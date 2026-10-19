@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MUF · 卡组编辑器样张（三处新设计）</title>
+<style>
+  :root{
+    --gold:#e0b34c; --gold2:#f6d98f; --ink:#0d0c0a; --panel:#1c1a17; --panel2:#141210;
+    --line:#363028; --txt:#e9e3d6; --dim:#9d9384; --ok:#9fd89f; --bad:#f09a8a;
+    --sd:#c8a24a; --gd:#4a86c8; --cb:#c0554a; --mz:#8f6bc0;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--ink);color:var(--txt);
+    font:14px/1.6 "PingFang SC","Microsoft YaHei",system-ui,sans-serif}
+  .serif{font-family:Georgia,"Songti SC","SimSun",serif}
+  .wrap{max-width:1180px;margin:0 auto;padding:22px 20px 40px}
+  header{display:flex;align-items:baseline;gap:14px;margin-bottom:6px}
+  header h1{font-family:Georgia,"Songti SC",serif;font-size:22px;font-weight:400;letter-spacing:.22em;color:var(--gold);margin:0}
+  header .sub{font-size:12.5px;color:var(--dim)}
+  .hint{font-size:12.5px;color:var(--dim);margin:8px 0 18px}
+  .hint b{color:var(--gold2);font-weight:400}
+
+  /* ---------- ① 国都卡 ---------- */
+  .cities{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}
+  .city{position:relative;text-align:left;cursor:pointer;color:inherit;font:inherit;
+    background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--fac);
+    border-radius:14px;padding:14px 14px 12px;transition:transform .14s,border-color .14s}
+  .city:hover{transform:translateY(-2px);border-color:#6b6152;border-top-color:var(--fac)}
+  .city.on{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold),0 0 22px rgba(224,179,76,.22)}
+  .city .cn{font-family:Georgia,"Songti SC",serif;font-size:17px;color:var(--txt);display:flex;align-items:center;gap:8px}
+  .city .cn i{width:26px;height:20px;border-radius:5px;background:var(--fac);opacity:.92;display:grid;place-items:center;
+    color:#161208;font-style:normal;font-size:9.5px;letter-spacing:.02em}
+  .city .hp{font-family:Georgia,serif;font-size:30px;color:var(--fac);line-height:1;margin:8px 0 2px}
+  .city .hp small{font-size:11px;color:var(--dim);letter-spacing:.14em;margin-left:4px}
+  .city .cm{font-size:11.5px;color:var(--dim);line-height:1.6}
+  .city .tag{position:absolute;right:12px;top:12px;font-size:10.5px;letter-spacing:.12em;color:var(--gold2);
+    border:1px solid rgba(224,179,76,.45);border-radius:99px;padding:2px 8px;display:none}
+  .city.on .tag{display:block}
+
+  /* ---------- 主体双栏 ---------- */
+  .board{display:grid;grid-template-columns:minmax(0,1.42fr) minmax(320px,.86fr);gap:14px;align-items:start}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+  .panel h2{font-family:Georgia,"Songti SC",serif;font-size:15px;font-weight:400;letter-spacing:.16em;
+    color:var(--gold2);margin:0 0 10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .panel h2 .n{font-size:11px;color:var(--dim);letter-spacing:.04em}
+
+  .tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .tools input{flex:1 1 150px;background:var(--panel2);border:1px solid var(--line);border-radius:8px;
+    color:var(--txt);padding:8px 10px;font:inherit;font-size:12.5px;outline:none}
+  .tools input:focus{border-color:var(--gold)}
+  .chip{font:inherit;font-size:12px;background:transparent;border:1px solid var(--line);color:var(--dim);
+    border-radius:99px;padding:4px 11px;cursor:pointer}
+  .chip.on{border-color:var(--gold);color:var(--gold2)}
+  .chip[disabled]{opacity:.35;cursor:not-allowed}
+
+  .pool{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:9px}
+  .pc{position:relative;background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--fac);
+    border-radius:9px;padding:8px 9px 7px;cursor:pointer;transition:.12s;min-height:86px}
+  .pc:hover{border-color:#6b6152;transform:translateY(-1px)}
+  .pc.lock{opacity:.32;cursor:not-allowed;filter:grayscale(.7)}
+  .pc.lock::after{content:"该城邦未开启";position:absolute;inset:0;display:grid;place-items:center;
+    font-size:10.5px;color:#cfc7b6;background:rgba(10,9,8,.45);border-radius:9px}
+  .pc .cost{position:absolute;right:8px;top:7px;width:19px;height:19px;border-radius:50%;
+    background:#2a2318;border:1px solid rgba(224,179,76,.5);display:grid;place-items:center;
+    font-size:11px;color:var(--gold2)}
+  .pc .nm{font-size:12.5px;color:var(--txt);line-height:1.35;padding-right:22px}
+  .pc .st{font-size:11px;color:var(--dim);margin-top:9px;display:flex;justify-content:space-between}
+  .pc .st b{color:#cfc7b6;font-weight:400;font-size:10px;letter-spacing:.04em}
+  .pc .cnt{position:absolute;right:8px;bottom:7px;font-size:10.5px;color:var(--gold2)}
+  .pc.max{opacity:.5}
+  .pc.max .cnt{color:var(--bad)}
+
+  /* ---------- ② 统帅区 + 城主印 ---------- */
+  .cmds{display:flex;gap:8px;margin-bottom:8px}
+  .cslot{flex:1;position:relative;background:var(--panel2);border:1px solid var(--line);
+    border-radius:9px;padding:8px 8px 7px;cursor:pointer;min-height:74px;transition:.12s}
+  .cslot:hover{border-color:#6b6152}
+  .cslot .nm{font-size:12px;line-height:1.35;color:var(--gold2);padding-right:16px}
+  .cslot .fc{font-size:10.5px;color:var(--dim);margin-top:5px}
+  .cslot .seal{position:absolute;right:6px;top:6px;width:18px;height:18px;border-radius:50%;
+    border:1px solid rgba(224,179,76,.75);color:var(--gold);display:grid;place-items:center;
+    font-size:9.5px;background:rgba(224,179,76,.13)}
+  .cslot .seal.off{display:none}
+  .cslot .cyc{position:absolute;right:7px;bottom:5px;font-size:9.5px;color:var(--dim)}
+  .sealrow{display:flex;align-items:center;justify-content:space-between;gap:10px;
+    font-size:12px;color:var(--dim);border:1px dashed #3c352c;border-radius:8px;padding:7px 9px;margin-bottom:12px}
+  .sealrow b{font-family:Georgia,serif;font-size:14px;color:var(--ok);font-weight:400}
+  .sealrow.bad{border-color:rgba(230,110,90,.5)}
+  .sealrow.bad b{color:var(--bad)}
+
+  /* ---------- 计数 / 卡组 / 曲线 ---------- */
+  .counts{display:flex;gap:14px;font-size:12px;color:var(--dim);margin:2px 0 10px;flex-wrap:wrap}
+  .counts b{color:var(--txt);font-weight:400}
+  .counts .warn b{color:var(--bad)}
+  .dlist{display:flex;flex-direction:column;gap:3px;max-height:208px;overflow:auto;padding-right:2px}
+  .drow{display:grid;grid-template-columns:20px 1fr auto;gap:8px;align-items:center;
+    font-size:12px;padding:4px 6px;border-radius:6px}
+  .drow:hover{background:#221f1a}
+  .drow .c{color:var(--gold2);font-family:Georgia,serif}
+  .drow .n{color:var(--txt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .drow .q{color:var(--dim);font-size:11px}
+  .curve{display:flex;align-items:flex-end;gap:5px;height:64px;margin-top:10px;padding:0 2px}
+  .bar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;height:100%}
+  .bar i{display:block;width:100%;background:var(--gold);opacity:.62;border-radius:2px 2px 0 0}
+  .bar em{font-style:normal;font-size:9.5px;color:var(--dim)}
+  .curve0{font-size:11.5px;color:var(--dim);margin-top:8px;display:flex;justify-content:space-between}
+
+  .foot{display:flex;gap:10px;align-items:center;margin-top:14px}
+  .btn{font:inherit;font-size:13px;letter-spacing:.08em;padding:9px 22px;border-radius:8px;cursor:pointer;
+    background:transparent;color:#cfc7b6;border:1px solid #4a4339}
+  .btn:hover{border-color:#8b7f68;color:#f2ead9}
+  .btn.go{background:var(--gold);border-color:var(--gold);color:#1b1710}
+  .btn.go[disabled]{background:#3a3226;border-color:#3a3226;color:#8b8069;cursor:not-allowed}
+  .note{font-size:11.5px;color:var(--dim);margin-left:auto}
+  @media(max-width:960px){
+    .cities{grid-template-columns:repeat(2,1fr)}
+    .board{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>卡组编辑器 · 样张</h1>
+    <span class="sub">三处 MUF 独有设计：国都卡 / 城主印 / 客将开启卡池</span>
+  </header>
+  <p class="hint">
+    <b>怎么试</b>：① 点上面四张国都卡换主城邦　② 点右下三个统帅槽循环换将（注意金色小印与下面的计数）　
+    ③ 把统帅换成外城邦的，看左边卡池里那个城邦的牌「亮起来」；换回主城邦，它又灰掉。
+  </p>
+
+  <!-- ① 国都卡 -->
+  <section class="cities" id="cities"></section>
+
+  <div class="board">
+    <!-- 左：卡池 -->
+    <section class="panel">
+      <h2>卡池 <span class="n" id="poolNote">仅主城邦</span></h2>
+      <div class="tools">
+        <input id="q" placeholder="搜索卡名 / 效果">
+        <button class="chip on" data-f="all">全部</button>
+        <button class="chip" data-f="单位">单位</button>
+        <button class="chip" data-f="法术">法术</button>
+      </div>
+      <div class="pool" id="pool"></div>
+    </section>
+
+    <!-- 右：卡组 -->
+    <section class="panel">
+      <h2>卡组 <span class="n" id="deckNote">33 张</span></h2>
+
+      <div class="cmds" id="cmds"></div>
+      <div class="sealrow" id="sealrow">
+        <span>主城邦统帅 <b id="sealCnt">3</b> <span style="font-size:11px">/ 需 ≥1（金色印记计入下限）</span></span>
+        <span id="sealState" style="font-size:11px">合法</span>
+      </div>
+
+      <div class="counts" id="counts"></div>
+      <div class="dlist" id="dlist"></div>
+      <div class="curve" id="curve"></div>
+      <div class="curve0"><span>费用曲线（1–9）</span><span id="avg">均费 2.93</span></div>
+
+      <div class="foot">
+        <button class="btn" id="save">保存</button>
+        <button class="btn go" id="play">用这套开战</button>
+        <span class="note" id="note">样张：数据为示意，规则与正式版一致</span>
+      </div>
+    </section>
+  </div>
+</div>
+
+<script>
+const FAC = {
+  SD:{name:'沙河王座', hp:28, c:'var(--sd)', g:'SD', tag:'后期 · 亡语成长',
+      cmds:['拉美西斯二世','图特摩斯三世','克利奥帕特拉'],
+      cards:[['负石者',1,'1/2'],['王室译吏',2,'1/2'],['青铜门闩',3,'2/3'],['纪年者',3,'2/2'],['永恒之墙',5,'2/5'],['坎新风',4,'法术']]},
+  GD:{name:'苍穹神域', hp:22, c:'var(--gd)', g:'GD', tag:'快攻 · 高攻决斗',
+      cmds:['阿喀琉斯','赫拉克勒斯','珀尔修斯'],
+      cards:[['轻盾手',1,'3/1'],['阿尔戈斯的持矛者',2,'3/2'],['马拉松的信使',3,'5/2'],['卡德摩斯的龙牙兵',3,'8/2'],['阿瑞斯的旗手',5,'8/3'],['宙斯的雷霆',4,'法术']]},
+  CB:{name:'赤壁', hp:25, c:'var(--cb)', g:'CB', tag:'锁链 · 连坐',
+      cmds:['周瑜','黄盖','诸葛亮'],
+      cards:[['江东水卒',1,'2/1'],['系舟之索',2,'法术'],['江陵之垒',3,'2/4'],['沿索之火',3,'法术'],['军令连坐',5,'法术'],['蒙冲斗舰',7,'5/3']]},
+  MZ:{name:'镜庭', hp:25, c:'var(--mz)', g:'MZ', tag:'增益 · 护盾复制',
+      cmds:['千镜织华','映心照法','镜外无名'],
+      cards:[['映镜学徒',1,'1/1'],['镜廊行者',3,'3/3'],['二重映',3,'法术'],['万镜之壁',6,'3/6'],['众镜齐明',6,'法术'],['千面映者',5,'1/8']]}
+};
+
+let main = 'CB';
+// 三个统帅槽：默认 3 张主城邦；点击循环换将
+const CMDR_POOL = [
+  ['CB','周瑜'],['CB','黄盖'],['CB','诸葛亮'],
+  ['SD','拉美西斯二世'],['SD','图特摩斯三世'],['SD','克利奥帕特拉'],
+  ['GD','阿喀琉斯'],['GD','赫拉克勒斯'],['GD','珀尔修斯'],
+  ['MZ','千镜织华'],['MZ','映心照法'],['MZ','镜外无名']
+];
+let slots = [['CB','周瑜'],['CB','周瑜'],['CB','周瑜']];
+
+function facOfCmd(n){ const f = CMDR_POOL.find(x=>x[1]===n); return f?f[0]:main; }
+
+function renderCities(){
+  const box = document.getElementById('cities');
+  box.innerHTML = Object.keys(FAC).map(f=>{
+    const d = FAC[f];
+    return `<button class="city ${f===main?'on':''}" data-f="${f}" style="--fac:${d.c}">
+      <span class="tag">国都</span>
+      <div class="cn"><i>${d.g}</i>${d.name}</div>
+      <div class="hp">${d.hp}<small>城池血量</small></div>
+      <div class="cm">${d.tag}<br>统帅：${d.cmds.join(' · ')}</div>
+    </button>`;
+  }).join('');
+  box.querySelectorAll('.city').forEach(el=>{
+    el.onclick = ()=>{
+      main = el.dataset.f;
+      slots = slots.map(()=>[main, FAC[main].cmds[0]]);
+      renderAll();
+    };
+  });
+}
+
+function openFacs(){
+  const s = new Set([main]);
+  slots.forEach(([f])=>s.add(f));
+  return [...s];
+}
+
+function renderCmds(){
+  const box = document.getElementById('cmds');
+  box.innerHTML = slots.map(([f,n],i)=>{
+    const isMain = f===main;
+    const fac = FAC[f];
+    return `<div class="cslot" data-i="${i}" style="--fac:${fac.c}">
+      <span class="seal ${isMain?'':'off'}" title="属主城邦，计入下限">印</span>
+      <div class="nm">${n}</div>
+      <div class="fc"><span style="color:${fac.c}">${fac.g}</span> ${fac.name}</div>
+      <span class="cyc">点击换将</span>
+    </div>`;
+  }).join('');
+  box.querySelectorAll('.cslot').forEach(el=>{
+    el.onclick = ()=>{
+      const i = +el.dataset.i;
+      const cur = CMDR_POOL.findIndex(x=>x[1]===slots[i][1]);
+      slots[i] = CMDR_POOL[(cur+1)%CMDR_POOL.length];
+      renderAll();
+    };
+  });
+
+  const n = slots.filter(([f])=>f===main).length;
+  const row = document.getElementById('sealrow');
+  document.getElementById('sealCnt').textContent = n;
+  row.classList.toggle('bad', n===0);
+  document.getElementById('sealState').textContent = n===0 ? '非法：缺少主城邦统帅' : '合法';
+  document.getElementById('play').disabled = n===0;
+  document.getElementById('save').disabled = false;
+}
+
+function renderPool(){
+  const open = openFacs();
+  const pool = [];
+  open.forEach(f=>FAC[f].cards.forEach(([n,c,st])=>pool.push({f,n,c,st})));
+  const facName = f=>FAC[f].name;
+  const note = document.getElementById('poolNote');
+  note.textContent = open.length>1
+    ? `主城邦 ${facName(main)} ＋ 副城邦 ${open.filter(f=>f!==main).map(facName).join('、')}（由统帅开启）`
+    : `仅主城邦 ${facName(main)}`;
+
+  const box = document.getElementById('pool');
+  box.innerHTML = pool.map(p=>{
+    const locked = p.f!==main && !open.includes(p.f);
+    const cnt = (p.n==='负石者'||p.n==='江东水卒') ? 3 : 1;
+    return `<div class="pc ${locked?'lock':''} ${cnt>=3?'max':''}" style="--fac:${FAC[p.f].c}" title="${p.n}">
+      <span class="cost">${p.c}</span>
+      <div class="nm">${p.n}</div>
+      <div class="st"><span>${p.st}</span><b>${FAC[p.f].g}</b></div>
+      <span class="cnt">${cnt}/3</span>
+    </div>`;
+  }).join('');
+
+  // 未开启的城邦也画出来（灰）
+  Object.keys(FAC).filter(f=>!open.includes(f)).forEach(f=>{
+    FAC[f].cards.slice(0,2).forEach(([n,c,st])=>{
+      const el = document.createElement('div');
+      el.className = 'pc lock'; el.style.setProperty('--fac',FAC[f].c);
+      el.innerHTML = `<span class="cost">${c}</span><div class="nm">${n}</div>
+        <div class="st"><span>${st}</span><b>${FAC[f].g}</b></div><span class="cnt">0/3</span>`;
+      box.appendChild(el);
+    });
+  });
+}
+
+function renderDeck(){
+  const rows = [
+    ['负石者',1,'×3'],['王室译吏',2,'×2'],['青铜门闩',3,'×3'],['纪年者',3,'×2'],
+    ['坎新风',4,'×2'],['永恒之墙',5,'×2'],['敕令四境',5,'×1']
+  ];
+  document.getElementById('dlist').innerHTML = rows.map(([n,c,q])=>
+    `<div class="drow"><span class="c">${c}</span><span class="n">${n}</span><span class="q">${q}</span></div>`).join('');
+  const cv=[0,5,8,6,4,3,2,0,0];
+  const mx=Math.max(...cv);
+  document.getElementById('curve').innerHTML = cv.map((n,i)=>
+    `<div class="bar"><i style="height:${Math.max(2,Math.round(n/mx*46))}px;opacity:${n?0.68:0.15}"></i><em>${i+1}</em></div>`).join('');
+
+  const n = slots.filter(([f])=>f===main).length;
+  document.getElementById('counts').innerHTML =
+    `<span>常规 <b>28</b>/30</span><span>统帅 <b>3</b>/3</span>` +
+    `<span class="${openFacs().length>2?'warn':''}">城邦 <b>${openFacs().length}</b>/2</span>` +
+    `<span class="${n===0?'warn':''}">主城邦统帅 <b>${n}</b>/≥1</span>`;
+  document.getElementById('deckNote').textContent = '统帅 3 · 常规 28（示意）';
+}
+
+function renderAll(){ renderCities(); renderCmds(); renderPool(); renderDeck(); }
+renderAll();
+</script>
+</body>
+</html>

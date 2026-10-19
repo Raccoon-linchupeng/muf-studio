@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MUF 作品集案例研究 · 本项目对标与调整方案</title>
+<style>
+  :root{
+    --bg:#f7f8fa; --panel:#ffffff; --ink:#1b1f24; --ink-2:#414a55; --ink-3:#6b7480;
+    --line:#e3e7ec; --line-2:#eef1f4;
+    --blue:#2f6fed; --blue-bg:#eef3ff; --blue-line:#c8d8ff;
+    --green:#1f9d63; --green-bg:#e9f7f0; --green-line:#bfe8d3;
+    --amber:#b7791f; --amber-bg:#fdf6e6; --amber-line:#f0dcae;
+    --red:#cf3b45; --red-bg:#fdeef0; --red-line:#f5cdd2;
+    --violet:#6d4bd1; --violet-bg:#f1ecfd; --violet-line:#dccffa;
+    --shadow:0 1px 2px rgba(20,30,50,.04),0 6px 20px rgba(20,30,50,.05);
+    --radius:12px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:15px/1.72 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;}
+  .wrap{max-width:1080px;margin:0 auto;padding:34px 22px 80px;}
+  header.top{margin-bottom:26px;}
+  .kicker{display:inline-block;font-size:12.5px;letter-spacing:.06em;color:var(--blue);
+    background:var(--blue-bg);border:1px solid var(--blue-line);padding:3px 11px;border-radius:999px;font-weight:600;}
+  h1{font-size:27px;line-height:1.34;margin:14px 0 8px;letter-spacing:-.01em;}
+  .sub{color:var(--ink-3);font-size:13.5px;}
+  h2{font-size:19.5px;margin:40px 0 12px;padding-bottom:9px;border-bottom:2px solid var(--line);letter-spacing:-.01em;}
+  h2 .n{color:var(--blue);font-weight:800;margin-right:8px;}
+  h3{font-size:16px;margin:26px 0 8px;color:var(--ink);}
+  h4{font-size:14.5px;margin:18px 0 6px;color:var(--ink-2);}
+  p{margin:9px 0;color:var(--ink-2);}
+  a{color:var(--blue);text-decoration:none;border-bottom:1px solid var(--blue-line);}
+  a:hover{border-bottom-color:var(--blue);}
+  code{font-family:"SF Mono",Consolas,Menlo,monospace;font-size:12.5px;background:#eef1f4;
+    padding:1px 5px;border-radius:4px;color:#334;}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+    padding:18px 20px;box-shadow:var(--shadow);margin:14px 0;}
+  .grid{display:grid;gap:12px;}
+  .g2{grid-template-columns:repeat(2,1fr)}
+  .g3{grid-template-columns:repeat(3,1fr)}
+  .g4{grid-template-columns:repeat(4,1fr)}
+  @media(max-width:820px){.g3,.g4{grid-template-columns:repeat(2,1fr)}}
+  @media(max-width:560px){.g2,.g3,.g4{grid-template-columns:1fr}}
+  .kpi{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+    padding:15px 16px;box-shadow:var(--shadow);}
+  .kpi .lab{font-size:12.5px;color:var(--ink-3);font-weight:600;}
+  .kpi .val{font-size:22px;font-weight:800;margin-top:5px;letter-spacing:-.02em;}
+  .kpi .note{font-size:12px;color:var(--ink-3);margin-top:3px;}
+  table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.5px;background:var(--panel);
+    border:1px solid var(--line);border-radius:10px;overflow:hidden;}
+  th,td{padding:9px 12px;text-align:left;border-bottom:1px solid var(--line-2);vertical-align:top;}
+  thead th{background:#f2f5f9;color:var(--ink);font-weight:700;font-size:12.5px;
+    letter-spacing:.02em;border-bottom:1px solid var(--line);}
+  tbody tr:last-child td{border-bottom:none;}
+  tbody tr:hover{background:#fafbfd;}
+  .pill{display:inline-block;font-size:11.5px;font-weight:700;padding:2px 9px;border-radius:999px;white-space:nowrap;}
+  .p-ok{background:var(--green-bg);color:var(--green);border:1px solid var(--green-line);}
+  .p-warn{background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber-line);}
+  .p-bad{background:var(--red-bg);color:var(--red);border:1px solid var(--red-line);}
+  .p-info{background:var(--blue-bg);color:var(--blue);border:1px solid var(--blue-line);}
+  .p-vio{background:var(--violet-bg);color:var(--violet);border:1px solid var(--violet-line);}
+  .box{border-radius:10px;padding:13px 16px;margin:14px 0;border:1px solid;}
+  .b-ok{background:var(--green-bg);border-color:var(--green-line);}
+  .b-warn{background:var(--amber-bg);border-color:var(--amber-line);}
+  .b-bad{background:var(--red-bg);border-color:var(--red-line);}
+  .b-info{background:var(--blue-bg);border-color:var(--blue-line);}
+  .b-vio{background:var(--violet-bg);border-color:var(--violet-line);}
+  .box .bt{font-weight:800;font-size:13.5px;margin-bottom:4px;}
+  .b-ok .bt{color:var(--green)} .b-warn .bt{color:var(--amber)}
+  .b-bad .bt{color:var(--red)} .b-info .bt{color:var(--blue)} .b-vio .bt{color:var(--violet)}
+  .box p{margin:5px 0;color:var(--ink-2);font-size:13.5px;}
+  ul,ol{margin:8px 0;padding-left:22px;color:var(--ink-2);}
+  li{margin:5px 0;}
+  .tag{font-size:11.5px;color:var(--ink-3);background:#f2f5f9;border:1px solid var(--line);
+    padding:1px 7px;border-radius:5px;margin-right:5px;}
+  hr{border:none;border-top:1px solid var(--line);margin:34px 0;}
+  .muted{color:var(--ink-3);font-size:12.5px;}
+  .lead{font-size:15.5px;color:var(--ink);font-weight:600;line-height:1.7;}
+  .toc{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
+    padding:14px 18px;box-shadow:var(--shadow);}
+  .toc ol{margin:4px 0;padding-left:20px;}
+  .toc a{border-bottom:none;}
+  .ref{font-size:12.5px;color:var(--ink-3);}
+  .ref li{margin:6px 0;}
+  .num{font-variant-numeric:tabular-nums;}
+  .big-score{font-size:30px;font-weight:800;letter-spacing:-.02em;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <span class="kicker">素材类交付 · 求职作品集</span>
+  <h1>MUF 作品集案例研究 · 本项目对标与调整方案</h1>
+  <div class="sub">2026-10-08 ｜ 目标读者：你 ｜ 用途：为《求职作品集 MUF 游戏总纲》提供外部参照 + 判定现有 MUF 是否达到「简历附件」标准</div>
+</header>
+
+<div class="box b-info">
+  <div class="bt">结论先行（两条）</div>
+  <p><b>1. 别人的作品集怎么做的 —— 新人合格线是一句话：</b>「<b>3–5 个完成度高的小件 + 每件都讲清「问题→我的角色→怎么决策→结果」+ 至少一个能点开就跑的东西</b>」。不是一份 200 页的策划案，也不是一个「施工中的完整游戏」。这条线，来自中外招聘方口径的一致归纳（下文 §1）。</p>
+  <p><b>2. 你的 MUF 对标结果：</b>作为「<b>系统/数值设计能力的证据</b>」它是<b>稀缺级</b>（普通新人拿不出 95 张卡 + 双侧定价模型 + 调参日志）；但作为「<b>直接投递的简历附件</b>」<b>目前不合格</b>。四个硬伤：<b>①无入口（40+ 散文件）②不可玩（工程轨 0）③未收尾（四城能力空白、规则 4 处未闭合）④它不是 case study（面试官 60 秒看不出「你做了什么、怎么想的」）</b>。</p>
+  <p><b>调整方向不是继续做设计，而是「裁剪 + 叙事化 + 补一个最小可玩件」。</b>详见 §3。</p>
+</div>
+
+<div class="toc">
+  <b>目录</b>
+  <ol>
+    <li><a href="#p1">真实作品集案例研究（外部参照）</a>
+      <ol>
+        <li><a href="#p1-1">招聘方到底看什么：5 条硬判据</a></li>
+        <li><a href="#p1-2">新人作品集的「标准配方」</a></li>
+        <li><a href="#p1-3">0 经验的四条真实路径（含具体做法与案例）</a></li>
+        <li><a href="#p1-4">Case Study 的黄金结构（五问 / PRDO）</a></li>
+        <li><a href="#p1-5">已被录用的真实作品集长什么样</a></li>
+        <li><a href="#p1-6">扣分清单：新人最常犯的 7 个错</a></li>
+        <li><a href="#p1-7">国内投递的落地规范（PDF / 命名 / 页数）</a></li>
+      </ol>
+    </li>
+    <li><a href="#p2">MUF 对标：是否满足「简历附件」要求</a></li>
+    <li><a href="#p3">调整方案：从「一个项目」到「一份作品集 + 一个 demo」</a></li>
+    <li><a href="#p4">参考来源</a></li>
+  </ol>
+</div>
+
+<!-- ================= PART 1 ================= -->
+<h2 id="p1"><span class="n">一</span>真实作品集案例研究</h2>
+<p class="muted">来源：中外游戏招聘方口径、从业者拆解教程、已被录用者的公开复盘（文末列源）。下面全部是可操作的事实与结构，不是励志话。</p>
+
+<h3 id="p1-1">1.1 招聘方到底看什么：5 条硬判据</h3>
+<p>无论中外，招聘方在两分钟内扫一份作品集时，找的是这五个信号（多家口径高度一致）：</p>
+<div class="grid g3">
+  <div class="card"><b>① 设计意图</b><p class="muted" style="margin:4px 0 0">你在解决什么玩家问题？目标体验是什么？</p></div>
+  <div class="card"><b>② 玩家共情</b><p class="muted" style="margin:4px 0 0">面向谁？玩家在什么节奏下会爽 / 挫败？</p></div>
+  <div class="card"><b>③ 系统推理</b><p class="muted" style="margin:4px 0 0">机制之间怎么咬合？数值曲线为什么是这个形状？</p></div>
+  <div class="card"><b>④ 完成度</b><p class="muted" style="margin:4px 0 0">「做完的小东西」＞「没做完的大东西」。这是新人第一死因。</p></div>
+  <div class="card"><b>⑤ 归属清晰</b><p class="muted" style="margin:4px 0 0">这件里「你」具体做了什么？团队作品必须点明自己的贡献。</p></div>
+</div>
+<div class="box b-warn">
+  <div class="bt">最关键的一句（反复出现在各来源）</div>
+  <p>招聘方看的<b>不是成品，是思考过程</b>。一句「我做了关卡」是<b>主张</b>；一段「我观察到玩家在第 3 关流失 → 改了敌人血量 → 复测留存 +2.3%」才是<b>证据</b>。「证据＞主张」是整份作品集的第一原则。</p>
+</div>
+
+<h3 id="p1-2">1.2 新人作品集的「标准配方」</h3>
+<p>把多个来源（腾讯/网易口径、海外 entry-level 指南、从业者教程）叠在一起，能收敛出一个可照抄的配方：</p>
+<table>
+  <thead><tr><th style="width:22%">组成</th><th style="width:44%">是什么</th><th>为什么它在</th></tr></thead>
+  <tbody>
+    <tr><td><b>1 份逆向拆解</b></td><td>挑一款你熟的、且和目标岗位相关的游戏，拆它的核心循环 / 某个系统 / 数值公式，写出「为什么这样设计」+ 优缺点 + 你的优化方案</td><td>成本最低、第一天就能做；直接暴露「设计者视角」vs「玩家测评」的区别</td></tr>
+    <tr><td><b>1–2 份原创系统设计</b></td><td>自己设计一个系统 / 玩法 / 角色机制，写清：目标玩家、核心循环、规则细节、资源投入产出、边界情况、与其它系统的连接</td><td>证明你能「把玩法真正设计出来」，而不是「我有很多想法」</td></tr>
+    <tr><td><b>1 个可玩原型 / Demo</b></td><td>一个机制、灰盒美术、能在浏览器里点开就玩、10 分钟长度。<b>这是新人最大的加分项</b></td><td>「能跑」是招聘方唯一无法反驳的证据；网页版一键可玩 > 需要下载</td></tr>
+    <tr><td><b>1 个 Game Jam / Mod / 关卡</b></td><td>参与一次限时开发，或给现成游戏做 Mod / 关卡，发到社区并记录反馈</td><td>证明「能在约束下交付」+「能拿到真实玩家反馈」</td></tr>
+  </tbody>
+</table>
+<div class="box b-info">
+  <div class="bt">一个被反复强调的参考排期（12 周，业余时间）</div>
+  <p><b>第 1–2 周</b>：写 1 篇拆解（约 1200 字，诊断一个具体问题 + 提出一个具体修法）→ <b>第 3–6 周</b>：做 1 个小原型（1 个机制、灰盒、浏览器可玩、10 分钟），找 ≥6 个人测试并记录改动 → <b>第 7–8 周</b>：参加 1 次 Game Jam，完赛并写 400 字「我砍掉了什么」 → <b>第 9–11 周</b>：做 1 个 Mod / 关卡并发到社区 → <b>第 12 周</b>：搭站点，把 4 件作品按统一结构写成案例，附 1 句岗位定位 + 联系方式。</p>
+  <p class="muted" style="margin-top:6px">要点：<b>每一件做完再开下一件</b>，不要 4 件同时做到 80%。</p>
+</div>
+
+<h3 id="p1-3">1.3 0 经验的四条真实路径</h3>
+<p>没有实习/项目经历时，实际被录用的人走的是下面四条路之一或组合。按<b>性价比（投入产出比）</b>排序：</p>
+
+<h4>路径 A · 逆向拆解案（成本最低，建议第一件就做）</h4>
+<ul>
+  <li><b>三步法</b>（从业者教程通用）：<b>内容拆解</b>（有哪些系统/规则/数值属性）→ <b>平衡性分析</b>（系统之间怎么咬合、数值曲线是线性还是指数）→ <b>设计分析</b>（设计目的、怎么达成体验目标、优缺点、优化方案）。</li>
+  <li><b>可套的理论框架</b>：MDA（机制→动态→体验）、GMT（目标→方法→工具）、TMV（目的→机制→验证）。写作时用它们当骨架，显得有方法论而不是凭感觉。</li>
+  <li><b>真实范例</b>：有人对《碧蓝幻想》做过完整的战斗公式反推（收集数据 → 前置分析 → 分步分析 → 公式总结 → 运营期改动）；有人对《帝国时代 2》做过单位效能建模（用 EHP / DPS / 资源转化效率建量化模型）。<b>共同点：都落到了「公式」和「可复算的数据」上，而不是形容词。</b></li>
+  <li><b>反例（一定要避开）</b>：写成普通测评（「画面精美、剧情感人、操作流畅」）。策划拆解要回答的是「<b>为什么</b>这样设计」，不是「好不好玩」。</li>
+</ul>
+
+<h4>路径 B · 原创系统设计（MUF 属于这一类）</h4>
+<ul>
+  <li>自研一个玩法/系统，写清：设计目标 → 目标玩家 → 核心循环 → 解锁条件 → 资源投入与产出 → 界面/流程 → 数据配置 → 异常与边界 → 与其它系统的连接 → 测试与调整方案。</li>
+  <li><b>落地的判定标准</b>：程序/美术能否「无需反复沟通就照着做」。写得越像可直接施工的规格，越值钱。</li>
+  <li><b>MUF 正好在这条路上，而且做得比绝大多数人深</b>——但见 §2 的包装问题。</li>
+</ul>
+
+<h4>路径 C · 可玩原型 / Game Jam（新人最大加分项）</h4>
+<ul>
+  <li>一个机制、灰盒、10 分钟、<b>浏览器一键可玩</b>（WebGL 传到 itch.io）。招聘方不用下载、不用装引擎，点一下就玩到。</li>
+  <li>测试环节：找 ≥6 人玩，记录「他们在哪里犹豫/卡住」，然后<b>据此改一次并记录这次改动</b>——这一步把「我做了个 demo」升级成「我有迭代证据」。</li>
+  <li>Game Jam（Ludum Dare、GMTK Jam、itch.io 定期 Jam）：限时完赛本身就是「能交付」的证明；写 400 字「我砍了什么」比展示成品更打动人。</li>
+</ul>
+
+<h4>路径 D · Mod / 关卡编辑（最像「真实工作」的一条）</h4>
+<ul>
+  <li>改现成游戏的数值文件（War3 地图、骑砍 Mod），或做一张关卡，发到玩家社区，记录社区评价。</li>
+  <li>信号极高：证明你能<b>在别人的约束下</b>工作，并且真的交付给了真实玩家——而这正是策划的日常。</li>
+</ul>
+
+<h3 id="p1-4">1.4 Case Study 的黄金结构（五问 / PRDO）</h3>
+<p>每一件作品都要能回答同样的五个问题。这是把「作品」变成「作品集」的关键一步：</p>
+<div class="grid g2">
+  <div class="card">
+    <b>五问版（更白话）</b>
+    <ol style="margin:8px 0 0">
+      <li>玩家的<b>问题</b>是什么？</li>
+      <li>你<b>试了</b>什么？</li>
+      <li>测试时<b>发生了什么</b>？</li>
+      <li>你因此<b>改了什么</b>？</li>
+      <li>你<b>学到了</b>什么？</li>
+    </ol>
+  </div>
+  <div class="card">
+    <b>PRDO 版（更像工作室评审）</b>
+    <ul style="margin:8px 0 0">
+      <li><b>P</b>roblem：挑战是什么（例：新手期流失高）</li>
+      <li><b>R</b>ole：你具体负责什么（例：独立负责数值）</li>
+      <li><b>D</b>ecisions：为什么这么做（例：用状态机简化操作）</li>
+      <li><b>O</b>utcome：可测量的结果（例：留存 +50%，100 人测过）</li>
+    </ul>
+  </div>
+</div>
+<p><b>必须附「过程资产」</b>——这是把作品集从「画廊」变成「工作文档」的分水岭：灰盒截图、草图、流程图、<b>调参表格</b>、测试笔记、改动前后对比、设计文档。</p>
+<div class="box b-ok">
+  <div class="bt">这一点上你已经领先</div>
+  <p>你的《调参日志》（基线 + 实验 #001–#005 + <b>假设被证伪的记录</b>）本身就是教科书级的「过程资产」。绝大多数新人交不出「我推翻过自己」的证据。</p>
+</div>
+
+<h3 id="p1-5">1.5 已被录用的真实作品集长什么样</h3>
+<table>
+  <thead><tr><th style="width:20%">案例</th><th style="width:20%">方向</th><th>构成 / 亮点（可借鉴点）</th></tr></thead>
+  <tbody>
+    <tr><td><b>Leah Ferguson</b></td><td>游戏设计师</td><td>网站干净专业；放<b>设计文档 + 表格 + 原型</b>展示过程；另有<b>设计博客</b>证明持续热情与专业度。→ 借鉴：过程文档要露出来，不要只放结论。</td></tr>
+    <tr><td><b>Ryan Gordon</b></td><td>程序员</td><td>GitHub 页 + 每仓详细 README（讲清代码、过程、如何解决问题）。→ 借鉴：<b>README 就是你的 case study</b>。</td></tr>
+    <tr><td>Lois van Baarle</td><td>原画</td><td>ArtStation + WIP 草图 + 过程博客。→ 借鉴：过程稿比成品更能看出方法。</td></tr>
+    <tr><td>春招复盘（牛客公开）</td><td>国内策划</td><td>投 36 家、面 9 家、拿 3 offer 的真实路径：<b>2 个 demo（UE4 FPS + 像素编辑器）+ 1 个系统拆解 + 1 个交互拆解</b>，简历因此从 1 页变 2 页。→ 借鉴：<b>「2 demo + 2 拆解」就是国内新人的实际达标配置</b>。</td></tr>
+    <tr><td>平台推荐配置（WPI / Sheffield）</td><td>学生/新人</td><td>新人标配：<b>Wix/Squarespace 站 + itch.io（可玩）</b>；程序员 = GitHub Pages + GitHub + itch.io。导航四页：Projects / About / CV / Contact。<b>首页第一屏必须是最好的那件作品。</b></td></tr>
+  </tbody>
+</table>
+
+<h3 id="p1-6">1.6 扣分清单：新人最常犯的 7 个错</h3>
+<table>
+  <thead><tr><th style="width:34%">错误</th><th>后果 / 正确做法</th></tr></thead>
+  <tbody>
+    <tr><td><b>1. 什么都放</b></td><td>20 个弱件 ＜ 3–5 个强件。只留有代表性的、和目标岗位相关的。</td></tr>
+    <tr><td><b>2. 没有说明 / 没有过程</b></td><td>只有成品图或结论，看不出你的角色与思考。→ 每件都配「问题→方案→验证」。</td></tr>
+    <tr><td><b>3. 只堆想法，不可验证</b></td><td>「我有一个很酷的玩法」= 减分。→ 必须落到原型 / 数据 / 测试。</td></tr>
+    <tr><td><b>4. 定位不清（最致命）</b></td><td>「游戏策划」太宽。招聘方要一眼把你的作品归到某个坑：<b>系统策划 / 数值策划 / 关卡 / 战斗 / 文案</b>。用同一份作品集投所有岗位 = 每个都不匹配。</td></tr>
+    <tr><td><b>5. 全是二创 / 同人</b></td><td>可以有一点，但主体必须是<b>你自己的原创设计</b>。</td></tr>
+    <tr><td><b>6. 页数过多 / 无重点</b></td><td>几十页没重点的文档 ＜ 10 页结构清楚、能落地的设计。理想 15–30 页高质量。</td></tr>
+    <tr><td><b>7. 看不见「证据」</b></td><td>「我设计了关卡」（主张）vs「我做了 5 张关卡，测试后把第 3 关难度下调，通关率从 40%→68%」（证据）。</td></tr>
+  </tbody>
+</table>
+
+<h3 id="p1-7">1.7 国内投递的落地规范（格式 / 命名 / 页数）</h3>
+<div class="grid g2">
+  <div class="card">
+    <b>文件与格式</b>
+    <ul style="margin:8px 0 0">
+      <li>一律 <b>PDF</b>（不要 PPT / Word / 压缩包——易乱码、打不开）</li>
+      <li>体积<b>≤ 30MB</b>（太大面试官下载麻烦）；也有口径给到 10–100MB，取保守值</li>
+      <li><b>页数 15–30 页</b>为宜；设计岗上限 50 页</li>
+      <li>导出时<b>嵌入字体</b>、页面统一 A4，防止对方机器上版式错位</li>
+    </ul>
+  </div>
+  <div class="card">
+    <b>命名与结构</b>
+    <ul style="margin:8px 0 0">
+      <li>命名：<code>姓名-应聘岗位-作品集-联系方式.pdf</code></li>
+      <li>简历与作品集<b>分成两个文件</b>，不要塞进一个包</li>
+      <li>结构：封面（姓名/岗位/联系方式）→ 目录 → 个人简介（1 页）→ 案例（王牌在前）→ 封底</li>
+      <li>作品集里的项目/数据必须与简历<b>完全一致</b>，不能打架</li>
+    </ul>
+  </div>
+</div>
+<div class="box b-warn">
+  <div class="bt">国内校招的两个额外事实（决定你怎么打）</div>
+  <p>① <b>笔试权重很高，且会考「自家游戏」</b>。网易雷火等厂的笔试里「游戏常识」基本考自家产品或自家研发过的品类，没玩过就答不出；米哈游/吉比特的数值笔试把概率论玩到马尔科夫链、转移矩阵。→ <b>投谁之前先玩谁。</b></p>
+  <p>② <b>大厂校招看学历 + 综合素质</b>，新人最稳的入行路径是<b>中小厂执行/助理策划、实习岗</b>起步，用作品集打开第一道门，再用项目经验跳。</p>
+</div>
+
+<hr>
+
+<!-- ================= PART 2 ================= -->
+<h2 id="p2"><span class="n">二</span>MUF 对标：是否满足「简历附件」要求</h2>
+<p class="muted">评估方式：把 §1 归纳出的招聘方判据，逐条拿去量现有的 MUF 资产（文件级事实，不是印象）。</p>
+
+<h3>2.1 需求侧：游戏策划「简历附件」的 7 条硬指标</h3>
+<table>
+  <thead><tr><th style="width:6%">#</th><th style="width:30%">指标</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td><b>单一入口</b></td><td>一份 PDF（或一个链接）能看完全部核心内容，60 秒内形成印象</td></tr>
+    <tr><td>2</td><td><b>岗位定位</b></td><td>明确指向系统/数值/关卡/战斗/文案中的某一类</td></tr>
+    <tr><td>3</td><td><b>完成度</b></td><td>呈现的是「已完成的作品」，不是「施工中的现场」</td></tr>
+    <tr><td>4</td><td><b>可验证</b></td><td>至少有可玩 demo、可复算数据或可读的验证记录</td></tr>
+    <tr><td>5</td><td><b>Case study 结构</b></td><td>每件作品能回答「问题→角色→决策→结果」</td></tr>
+    <tr><td>6</td><td><b>过程资产</b></td><td>露出设计文档、表格、流程图、迭代记录</td></tr>
+    <tr><td>7</td><td><b>规范交付</b></td><td>PDF / 页数 15–30 / 命名规范 / 目录清晰 / 与简历一致</td></tr>
+  </tbody>
+</table>
+
+<h3>2.2 MUF 现状盘点（文件级事实）</h3>
+<table>
+  <thead><tr><th style="width:26%">资产</th><th style="width:16%">形态</th><th>体量与状态</th></tr></thead>
+  <tbody>
+    <tr><td><b>主表</b> MUF-完整卡牌清单-v1.xlsx</td><td>xlsx</td><td>6 表（总览/统帅/常规卡/军备值/费用曲线/口径参考），<b>329 公式 · 0 错误</b>，最新（10-08 01:53）</td></tr>
+    <tr><td>设计文档库</td><td>md × 约 40</td><td>已按 8 个目录重组（规则内核 / 数值评估 / 卡牌 / 统帅 / 阵营决策 / 世界观 / 史料）</td></tr>
+    <tr><td>策划工具</td><td>HTML × 3</td><td>卡牌管理后台 / 卡牌价值计算器 / 机制对照实验台（都是<b>工具</b>，不是游戏）</td></tr>
+    <tr><td>模拟器</td><td>Python CLI</td><td>muf_sim.py，无界面；⚠️<b>跑的是已归档的旧配表</b>，历史胜率不可验收现行卡表</td></tr>
+    <tr><td>世界观</td><td>md × 2</td><td>城邦与统帅世界观 v3（LoL 宇宙体例）+ 星球版图 v2</td></tr>
+    <tr><td>过程记录</td><td>HTML × 2</td><td>卡名定稿清单 / 卡牌清单审阅与提案</td></tr>
+    <tr><td><b>可玩 demo / 游戏入口</b></td><td>—</td><td><b>不存在。工程轨 = 0%</b></td></tr>
+  </tbody>
+</table>
+
+<h3>2.3 逐条对照打分</h3>
+<table>
+  <thead><tr><th style="width:6%">#</th><th style="width:26%">指标</th><th style="width:14%">判定</th><th>依据</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td>单一入口</td><td><span class="pill p-bad">不合格</span></td><td>40+ 个文件散在 8 个目录 + 3 个 HTML 工具 + 1 份 xlsx；没有一份能「打开就看懂」的成品</td></tr>
+    <tr><td>2</td><td>岗位定位</td><td><span class="pill p-warn">部分</span></td><td>MUF 同时是玩法 + 系统 + 数值 + 世界观，四不像；没有 declare 目标岗位（你此前确认方向偏<b>数值策划</b>，但作品集没这么定位）</td></tr>
+    <tr><td>3</td><td>完成度</td><td><span class="pill p-bad">不合格</span></td><td>四城固有能力 0%；规则 4 处未闭合（时序/叠栈/先手/军备时点）；12 统帅技能未做可实现性审计；Δ 离群 6 张未收口</td></tr>
+    <tr><td>4</td><td>可验证</td><td><span class="pill p-warn">部分</span></td><td>强项：329 公式可复算、调参日志有 5 次实验。<b>弱项：无可玩 demo；现有模拟器数据源脱节，跑出的胜率不认现行卡表</b></td></tr>
+    <tr><td>5</td><td>Case study 结构</td><td><span class="pill p-bad">不合格</span></td><td>现在的文档是「一个完整游戏的施工档案」，不是「一个讲清问题→角色→决策→结果的案例」。面试官会迷路</td></tr>
+    <tr><td>6</td><td>过程资产</td><td><span class="pill p-ok">优秀</span></td><td>调参日志（含被证伪的假设）、机制定价锚提案、「减法」设计内核、竞品四维对标——<b>这是你最值钱的一层</b></td></tr>
+    <tr><td>7</td><td>规范交付</td><td><span class="pill p-bad">不合格</span></td><td>没有 PDF 作品集；文件名无「姓名-岗位」规范；无封面/目录/定位页</td></tr>
+  </tbody>
+</table>
+
+<h3>2.4 结论：两种评分，两个不同的数字</h3>
+<div class="grid g2">
+  <div class="kpi">
+    <div class="lab">作为「设计能力证据」</div>
+    <div class="val" style="color:var(--green)">8.5 / 10</div>
+    <div class="note">系统/数值层面的深度<b>远超普通新人</b>；「原创系统设计」这条路径你已站在很靠前的位置</div>
+  </div>
+  <div class="kpi">
+    <div class="lab">作为「可直接投递的简历附件」</div>
+    <div class="val" style="color:var(--red)">3 / 10</div>
+    <div class="note">无入口、不可玩、未收尾、不是 case study —— 四条硬伤各自都能单独把这次投递拦下来</div>
+  </div>
+</div>
+<div class="box b-bad">
+  <div class="bt">一句话诊断</div>
+  <p>MUF 现在是一份<b>写给自己的、极高质量的施工档案</b>，还不是一份<b>写给招聘方的、能自己讲故事的成品</b>。差距不在设计能力，<b>只在「包装与收尾」</b>——而后者恰恰是能靠几周补上的部分。</p>
+</div>
+
+<h3>2.5 五个具体硬伤（逐条展开）</h3>
+<ol>
+  <li><b>没有入口。</b>招聘方不会在你 40 个文件里自己找重点。<span class="muted">→ 需要一份带封面/目录/定位页的 PDF，把 6 个最强的东西拎到最前面。</span></li>
+  <li><b>不可玩。</b>你的核心卖点（对位博弈）是「<b>体验型</b>」的，纯文字/表格证明不了「好不好玩」。<span class="muted">→ 需要一个最小可玩件，哪怕只有 1 个机制、灰盒美术。</span></li>
+  <li><b>未收尾。</b>「四座城到现在只在坚固值上不同、选城无意义」——这类未完成项会被面试官一眼看穿。<span class="muted">→ 要么补上，要么在作品集里明说「这是 v1 边界，v2 规划见 X」。</span></li>
+  <li><b>不是 case study。</b>你现有的文档回答的是「这个游戏是什么」，而不是「<b>你遇到了什么问题、你怎么决策、结果如何</b>」。<span class="muted">→ 需要把「设计内容」重写成「设计故事」。</span></li>
+  <li><b>缺一件「拆解案」。</b>你手里全是原创设计，<b>没有一件是对现成游戏的逆向拆解</b>。而拆解案恰恰是新人最低成本、招聘方最认的一件。<span class="muted">→ 你熟 LoR，做一份 LoR 的系统/数值拆解案，天然贴合你「对位博弈」的设计叙事。</span></li>
+</ol>
+
+<hr>
+
+<!-- ================= PART 3 ================= -->
+<h2 id="p3"><span class="n">三</span>调整方案：从「一个项目」到「一份作品集 + 一个 demo」</h2>
+
+<h3>3.1 三种可选目标形态</h3>
+<table>
+  <thead><tr><th style="width:8%">方案</th><th style="width:26%">形态</th><th style="width:16%">成本</th><th>适用场景</th></tr></thead>
+  <tbody>
+    <tr><td><b>A</b></td><td>能力证据包（现状整理成册）</td><td>低（几天）</td><td>面试聊到时拿出来展示；作为<b>可投递 PDF 的素材底稿</b></td></tr>
+    <tr><td><b>B</b></td><td>一份 20 页 PDF 作品集</td><td>中（1–2 周）</td><td><b>简历附件的主力形态</b>；所有岗位都能用</td></tr>
+    <tr><td><b>C</b></td><td>B + 一个可玩 demo（+ itch.io 链接）</td><td>中高（3–6 周）</td><td>想冲大厂 / 想证明「能交付」时拉开差距</td></tr>
+  </tbody>
+</table>
+<div class="box b-info">
+  <div class="bt">推荐路径</div>
+  <p>先做 <b>A（把现有资产裁剪成册）</b> → 立刻能做 <b>B（重写成 case study 的 PDF）</b> → 时间允许再补 <b>C（最小可玩件）</b>。</p>
+  <p>理由：你现在<b>不缺内容，缺的是「剪刀」和「故事」</b>。A/B 是纯整理与改写，几周内能出成品；C 是新增工程量，放到最后。</p>
+</div>
+
+<h3>3.2 「最小改造」清单（不新增设计，只做裁剪与叙事）</h3>
+<table>
+  <thead><tr><th style="width:6%">#</th><th style="width:30%">动作</th><th>具体做什么</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td><b>定岗位</b></td><td>明确写「数值策划 / 系统策划（数值向）」；整份作品集围绕它组织，把世界观、美术向内容降为配角</td></tr>
+    <tr><td>2</td><td><b>挑 4 件</b></td><td>从现有资产里拎出 4 件最强（建议见 §3.3），其余全部降为「附录/过程留档」</td></tr>
+    <tr><td>3</td><td><b>重写成 case study</b></td><td>每件按「问题→我的角色→关键决策→结果」重写导语；把「设计内容」翻译成「设计故事」</td></tr>
+    <tr><td>4</td><td><b>露出过程资产</b></td><td>把调参日志、定价锚推导、竞品对标表<b>截图放进正文</b>——这是你最稀缺的武器</td></tr>
+    <tr><td>5</td><td><b>诚实标注状态</b></td><td>未完成项不藏：「四城固有能力 = v1 边界；v2 规划见附录」。诚实是加分项，藏被看穿是致命的</td></tr>
+    <tr><td>6</td><td><b>补 1 份拆解案</b></td><td>做一份 LoR 系统/数值拆解（你熟、且能反衬 MUF 的差异化），成本低、补上「拆解」这一格</td></tr>
+    <tr><td>7</td><td><b>做 PDF</b></td><td>封面 → 目录 → 1 页定位 → 4 个案例 → 附录；15–30 页、嵌字体、A4、命名规范</td></tr>
+  </tbody>
+</table>
+
+<h3>3.3 建议的作品集目录结构（可直接作为《作品集总纲》骨架）</h3>
+<div class="card">
+  <ol style="margin:4px 0">
+    <li><b>封面</b>：姓名 / 应聘岗位（数值策划·系统策划）/ 联系方式 / 日期</li>
+    <li><b>目录</b></li>
+    <li><b>1 页定位</b>：我是谁 + 我擅长什么（<b>用「对位博弈 / 数值建模 / 可复算验证」三个词定位</b>）+ 一句话介绍 MUF</li>
+    <li><b>案例 1 · MUF 数值体系</b>（王牌，放最前）
+      <ul><li>问题：市面上卡牌游戏的「未格挡 = 全额攻击力」把博弈压平成数量博弈 → 我要做一个「兑换需要技巧」的对位博弈</li>
+      <li>我的角色：独立完成全部设计、数值建模、配表、验证</li>
+      <li>关键决策：双侧定价模型（白板公式 + 关键词地板价 + 交互型效果重评）；v1.2 把未格挡改为「= 攻击力」；统帅加成删除并记账代价</li>
+      <li>结果：95 张卡 × 6 表 329 公式 0 错误；调参 5 组实验，攻血配比把极差从 68.1% 压到 51.5%</li>
+      <li><b>过程资产</b>：调参日志截图 + 定价锚推导表 + 竞品四维对标表</li></ul></li>
+    <li><b>案例 2 · 一次被证伪的假设</b>（独特卖点）
+      <ul><li>问题：我以为「击破层数」是收敛胜率差的杠杆</li>
+      <li>决策 & 结果：实验证明该杠杆无效 → 转攻攻血配比 → 记录下这次推翻</li>
+      <li><b>为什么放这件</b>：能展示「用数据推翻自己的假设」，这是招聘方最想看到的成熟度</li></ul></li>
+    <li><b>案例 3 · 逆向拆解案</b>（LoR 或 HS）
+      <ul><li>用「内容拆解 → 平衡性分析 → 设计分析」三步法，落到<b>可复算的公式</b>上；结尾给「如果我来改会怎么改」</li></ul></li>
+    <li><b>案例 4 · 卡牌管理后台（工具）</b>（展示工程化 / 自动化思维）
+      <ul><li>把「策划案 → 可运行工具」的能力露出来（管理后台 / 价值计算器 / 实验台）</li></ul></li>
+    <li><b>附录</b>：完整卡表、术语表、口径速查（供面试深挖时翻）</li>
+  </ol>
+</div>
+<p class="muted">注：如果你的目标是「玩法策划」而非「数值策划」，把案例 1 的标题改成「对位博弈玩法设计」，权重从数值转向机制与体验；结构不变。</p>
+
+<h3>3.4 三步走（含优先级）</h3>
+<table>
+  <thead><tr><th style="width:12%">顺序</th><th style="width:30%">做什么</th><th style="width:14%">产出</th><th>为什么这个顺序</th></tr></thead>
+  <tbody>
+    <tr><td><b>第一步</b></td><td>写《作品集总纲》：定岗位、定 4 个案例、定每案的「问题→角色→决策→结果」一句话</td><td>1 份总纲 md</td><td><b>性价比最高</b>。总纲一出来，后面所有裁剪都有依据，不会再迷路</td></tr>
+    <tr><td><b>第二步</b></td><td>把总纲扩展成 20 页 PDF 作品集（A→B）</td><td>1 份可投递 PDF</td><td>不新增设计，纯整理改写，能最快拿到「合格附件」</td></tr>
+    <tr><td><b>第三步</b></td><td>补一个最小可玩件（C）：单机制、灰盒、网页可玩</td><td>itch.io 链接</td><td>把「不可玩」这个最大硬伤补掉，从「有想法的人」升级为「能交付的人」</td></tr>
+  </tbody>
+</table>
+<div class="box b-ok">
+  <div class="bt">如果只能做一件事</div>
+  <p>做<b>第一步的《作品集总纲》</b>。它不改任何设计内容，但能立刻回答「我到底要交什么、缺什么」，并且是你后面投简历时唯一需要的「地图」。</p>
+</div>
+
+<hr>
+
+<!-- ================= PART 4 ================= -->
+<h2 id="p4"><span class="n">四</span>参考来源</h2>
+<ul class="ref">
+  <li>WPI Career Development Center — Building a Game Design Portfolio（作品集配置按目标岗位分档）</li>
+  <li>GameDesign.gg — The Game Design Portfolio Guide（12 周从零搭建计划）</li>
+  <li>GameDesigning.org — 10 Projects That Actually Get Interviews（案例研究结构 / 评审关注点）</li>
+  <li>Outlook Respawn — How to Build a Game Dev Portfolio（PRDO 结构 / itch.io + 个人站双层）</li>
+  <li>Adobe Express / Wix — How to make a game design portfolio（含 5 个范例）</li>
+  <li>名津求职 / 搜狐科技 — 留学生投递腾讯网易米哈游核心岗位（策划作品集三部分：分析 / 原创 / 验证；拆解 ≠ 测评）</li>
+  <li>牛客 · 26 届校招游戏「数值策划」要求解读（游鲨游戏圈）：Excel 精通、概率论笔试、反推经济系统</li>
+  <li>牛客 · 游戏策划春招复盘（2 篇，投 36 家/面 9 家）：真实达标配置「2 demo + 2 拆解」</li>
+  <li>GameRes — 游戏策划必备技能：以《杀戮尖塔》为例，从零开始拆解（三步法 + MDA/GMT/TMV）</li>
+  <li>《碧蓝幻想》战斗数值的设计推导以及反拆（mikezom.github.io）：数值反推的完整流程范例</li>
+  <li>TrueSight — AoE2 单位效能计算与战斗逻辑分析：EHP / DPS / 资源转化效率建模范例</li>
+  <li>稀土掘金 / 超级简历 / 新东方 — 求职材料规范化命名与 PDF 规范</li>
+</ul>
+<p class="muted" style="margin-top:22px">本文件为「素材类交付」，只做外部参照与对标评估，不含对 MUF 设计内容的改动建议。若需要，我可以下一步把 §3.3 的结构落成《作品集总纲》骨架文件。</p>
+
+</div>
+</body>
+</html>

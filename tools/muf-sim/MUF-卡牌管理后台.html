@@ -1,0 +1,2583 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MUF · 卡牌管理后台</title>
+<style>
+:root{
+  --bg:#f4f5f7; --surface:#ffffff; --surface2:#fafbfc; --well:#f7f8fa;
+  --ink:#15181d; --ink2:#5c6472; --ink3:#8e96a3; --ink4:#b0b7c2;
+  --line:#e6e9ee; --line2:#f0f2f5;
+  --brand:#2f6fd0; --brand-soft:#eaf1fd; --brand-deep:#1c4fa0;
+  --ok:#187a48; --ok-soft:#e8f6ef;
+  --warn:#9a6208; --warn-soft:#fdf4e3;
+  --bad:#c0392b; --bad-soft:#fdeceb;
+  --mono:ui-monospace,Consolas,"Cascadia Mono",monospace;
+  --r:10px; --r2:8px;
+}
+*{box-sizing:border-box}
+html{margin:0;padding:0}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;
+  -webkit-font-smoothing:antialiased}
+h1,h2,h3,h4{margin:0;font-weight:500}
+h2{font-size:15px;letter-spacing:-.01em}
+h3{font-size:13px}
+p{margin:0}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink);
+  border-radius:var(--r2);padding:5px 12px;transition:.12s}
+button:hover{border-color:#cfd5df;background:#fcfdff}
+button.pri{background:var(--brand);border-color:var(--brand);color:#fff}
+button.pri:hover{background:var(--brand-deep)}
+button.ghost{border-color:transparent;background:transparent;color:var(--ink2)}
+button.ghost:hover{background:#e9ecf1;color:var(--ink)}
+button.danger{color:var(--bad);border-color:#f0d0cc}
+button.danger:hover{background:var(--bad-soft)}
+button.sm{padding:3px 9px;font-size:12px}
+input,select,textarea{font:inherit;color:var(--ink);border:1px solid var(--line);background:#fff;
+  border-radius:var(--r2);padding:6px 9px;width:100%}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
+input[type=checkbox]{width:auto;accent-color:var(--brand)}
+table{width:100%;border-collapse:collapse}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+
+header{position:sticky;top:0;z-index:30;background:#fff;border-bottom:1px solid var(--line);
+  display:flex;align-items:center;gap:12px;padding:9px 20px;min-height:52px}
+.brand{font-size:15px;font-weight:500;letter-spacing:-.01em}
+.brand em{font-style:normal;color:var(--ink3);font-weight:400}
+.tagline{color:var(--ink3);font-size:11.5px;border-left:1px solid var(--line);padding-left:12px}
+.spacer{flex:1}
+.healthstrip{display:flex;gap:6px;align-items:center}
+.hchip{display:flex;align-items:center;gap:5px;padding:4px 11px;border-radius:20px;
+  border:1px solid var(--line);background:var(--surface2);font-size:11.5px;cursor:pointer;white-space:nowrap}
+.hchip:hover{border-color:#cfd5df}
+.hchip b{font-size:13px;font-weight:500;font-variant-numeric:tabular-nums}
+.hchip.hot{border-color:#f2cfcb;background:var(--bad-soft);color:#8e2a1e}
+.hchip.cool{border-color:#cbe3d7;background:var(--ok-soft);color:#125c37}
+.menu{position:relative}
+.menu>.pane{position:absolute;right:0;top:34px;background:#fff;border:1px solid var(--line);
+  border-radius:var(--r);padding:6px;min-width:228px;box-shadow:0 8px 26px rgba(17,24,39,.11);display:none}
+.menu.open>.pane{display:block}
+.menu .pane button{display:block;width:100%;text-align:left;border:none;background:transparent;
+  padding:7px 10px;border-radius:6px;font-size:12.5px;color:var(--ink)}
+.menu .pane button:hover{background:#f1f4f8}
+.menu .pane hr{border:none;border-top:1px solid var(--line2);margin:5px 4px}
+.menu .pane button.danger{color:var(--bad)}
+
+.wrap{display:flex;min-height:calc(100vh - 52px);max-width:1900px;margin:0 auto}
+nav{width:178px;flex:0 0 178px;padding:16px 12px;position:sticky;top:52px;align-self:flex-start}
+nav .grp{font-size:10.5px;color:var(--ink4);padding:14px 10px 5px;letter-spacing:.08em;font-weight:500}
+nav a{display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:8px;color:var(--ink2);
+  text-decoration:none;font-size:13px;margin-bottom:1px;position:relative}
+nav a:hover{background:#eaedf2;color:var(--ink)}
+nav a.on{background:#fff;color:var(--brand);font-weight:500;box-shadow:0 1px 3px rgba(17,24,39,.06)}
+nav a.on::before{content:"";position:absolute;left:-12px;top:6px;bottom:6px;width:3px;
+  border-radius:0 3px 3px 0;background:var(--brand)}
+nav a .cnt{margin-left:auto;font-size:11px;color:var(--ink3);font-variant-numeric:tabular-nums}
+nav a.on .cnt{color:var(--brand)}
+main{flex:1;min-width:0;padding:20px 24px 80px}
+section.view{display:none}
+section.view.on{display:block}
+.head{margin-bottom:16px}
+.head h2{margin-bottom:3px}
+.head .sub{color:var(--ink2);font-size:12.5px}
+
+.panel{background:var(--surface);border-radius:var(--r);border:1px solid var(--line);
+  padding:16px 18px;margin-bottom:14px}
+.panel.flush{padding:4px 0 0}
+.panel.flush .pt{padding:0 18px 10px}
+.panel .sub{color:var(--ink2);font-size:12.5px}
+.row{display:flex;align-items:center;gap:9px;margin-bottom:10px}
+.hint{color:var(--ink3);font-size:11.5px}
+.muted{color:var(--ink2)}
+.tiny{font-size:11px;color:var(--ink3)}
+
+.badge{display:inline-block;padding:1px 7px;border-radius:5px;font-size:11px;
+  background:#eef0f4;color:var(--ink2);vertical-align:1px}
+.badge.a{background:var(--ok-soft);color:var(--ok)}
+.badge.b{background:var(--brand-soft);color:var(--brand)}
+.badge.c{background:var(--warn-soft);color:var(--warn)}
+.pill{display:inline-block;padding:1px 8px;border-radius:20px;font-size:11px;border:1px solid var(--line);
+  color:var(--ink2);background:#fff;white-space:nowrap}
+.pill.f0{background:#eef1f5;border-color:#e2e6ec}
+.pill.f1{background:#eaf1fd;border-color:#cfe0f8;color:#1d4f9c}
+.pill.f2{background:#fdeceb;border-color:#f6d2cd;color:#a83224}
+.pill.f3{background:#e8f6ef;border-color:#c8e6d7;color:#146b3f}
+.pill.f4{background:#f3eefc;border-color:#e0d4f6;color:#5b39a8}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%}
+.dot.gray{background:#c4cad4} .dot.blue{background:var(--brand)} .dot.amber{background:#d99a1e}
+.dot.red{background:var(--bad)} .dot.green{background:var(--ok)}
+
+.ruler{position:relative;height:10px;border-radius:5px;overflow:hidden;background:var(--well)}
+.ruler .z{position:absolute;top:0;bottom:0}
+.ruler .z.mid{background:#dff1e8} .ruler .z.near{background:#fbeed6} .ruler .z.far{background:#f9ddd9}
+.ruler .mark{position:absolute;top:-3px;bottom:-3px;width:3px;border-radius:2px;background:#1f2430;
+  box-shadow:0 0 0 2px #fff}
+.ruler-wrap{display:flex;align-items:center;gap:10px}
+.ruler-wrap .ruler{flex:1}
+
+.chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.chip{padding:4px 11px;border-radius:20px;border:1px solid var(--line);background:#fff;
+  font-size:12px;color:var(--ink2);cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center}
+.chip:hover{border-color:#cfd5df}
+.chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.search{margin-left:auto;position:relative;min-width:220px}
+.search input{padding-left:29px}
+.search::before{content:"";position:absolute;left:9px;top:8px;width:11px;height:11px;border:1.5px solid var(--ink4);
+  border-radius:50%;pointer-events:none}
+.search::after{content:"";position:absolute;left:18px;top:19px;width:5px;height:1.5px;background:var(--ink4);
+  transform:rotate(45deg);pointer-events:none}
+
+table.grid{font-size:12.5px}
+table.grid th{text-align:left;padding:8px 10px;color:var(--ink3);font-weight:500;font-size:11px;
+  background:var(--well);border-bottom:1px solid var(--line);white-space:nowrap;
+  position:sticky;top:0;z-index:2}
+table.grid th.s{cursor:pointer;user-select:none}
+table.grid th.s:hover{color:var(--brand)}
+table.grid td{padding:7px 10px;border-bottom:1px solid var(--line2);vertical-align:middle}
+table.grid tbody tr{cursor:pointer}
+table.grid tbody tr:hover{background:#f8fafd}
+table.grid tbody tr.dead{opacity:.55}
+.cname{font-weight:500}
+.cname .kw{color:var(--ink3);font-size:11px;font-weight:400;margin-left:7px}
+.ctext{font-size:11px;color:var(--ink4);margin-top:2px;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;max-width:780px}
+.dbar{display:inline-block;height:5px;border-radius:3px;vertical-align:middle}
+.dwrap{display:flex;align-items:center;gap:9px;justify-content:flex-start}
+.dnum{font-variant-numeric:tabular-nums;font-weight:500;min-width:46px;text-align:right;font-size:13px}
+
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,352px);gap:16px;align-items:start}
+@media(max-width:1180px){.cols{grid-template-columns:minmax(0,1fr)}}
+.sticky{position:sticky;top:68px}
+.sec{border:1px solid var(--line);border-radius:var(--r);background:#fff;margin-bottom:12px;overflow:hidden}
+.sec>.sh{display:flex;align-items:center;gap:9px;padding:11px 16px;border-bottom:1px solid var(--line2)}
+.sec>.sh h3{font-size:13px}
+.sec>.sh .n{font-size:11px;color:var(--ink3)}
+.sec>.sb{padding:14px 16px}
+.sec.collapsed>.sb{display:none}
+.sec>.sh.clickable{cursor:pointer}
+.sec>.sh.clickable:hover{background:var(--surface2)}
+.sec>.sh .caret{margin-left:auto;color:var(--ink3);font-size:10px;transition:.15s}
+.sec.collapsed>.sh .caret{transform:rotate(-90deg)}
+.f2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px}
+.f3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 16px}
+.field{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
+.field>label{font-size:11.5px;color:var(--ink2)}
+.big-digit{font-size:44px;font-weight:500;line-height:1;letter-spacing:-.03em;
+  font-variant-numeric:tabular-nums}
+.delta-hero{background:var(--well);border-radius:var(--r);padding:16px;text-align:center;margin-bottom:14px}
+.delta-hero .lbl{font-size:11.5px;color:var(--ink3);margin-bottom:4px}
+.delta-hero .sub{font-size:12px;color:var(--ink2);margin-top:9px}
+.kw{display:flex;flex-wrap:wrap;gap:8px}
+.kwbtn{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:20px;border:1px solid var(--line);
+  background:#fff;font-size:12.5px;cursor:pointer;user-select:none}
+.kwbtn:hover{border-color:#cfd5df}
+.kwbtn.on{background:var(--brand-soft);border-color:#bed3f6;color:var(--brand-deep)}
+.kwbtn input[type=checkbox]{display:none}
+.kwbtn .lv{width:44px;border:none;border-bottom:1px solid var(--line);border-radius:0;padding:1px 2px;
+  text-align:center;font-size:12px;background:transparent}
+.kwbtn .lv:focus{box-shadow:none}
+.eff{border:1px solid var(--line);border-radius:var(--r2);background:var(--well);padding:9px 11px;margin-bottom:7px}
+.eff .l1{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.eff .vptag{margin-left:auto;font-size:11.5px;color:var(--ink2);font-family:var(--mono)}
+.eff select{flex:1;min-width:140px;width:auto}
+.eff input[type=number]{width:56px}
+.mini-l{font-size:11px;color:var(--ink3)}
+.notes{margin-top:4px}
+.note{border-radius:var(--r2);padding:8px 11px;font-size:12px;margin-top:7px;line-height:1.5}
+.note.ok{background:var(--ok-soft);color:#125c37}
+.note.warn{background:var(--warn-soft);color:#7a4c06}
+.note.bad{background:var(--bad-soft);color:#8e2a1e}
+.note.info{background:var(--brand-soft);color:#1a4c9b}
+
+.master{display:grid;grid-template-columns:272px minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:980px){.master{grid-template-columns:minmax(0,1fr)}}
+.clist{border:1px solid var(--line);border-radius:var(--r);background:#fff;overflow:hidden}
+.clist .i{display:flex;align-items:center;gap:10px;padding:9px 13px;border-bottom:1px solid var(--line2);
+  cursor:pointer}
+.clist .i:last-child{border-bottom:none}
+.clist .i:hover{background:var(--surface2)}
+.clist .i.on{background:var(--brand-soft)}
+.clist .i.on .nm{color:var(--brand-deep);font-weight:500}
+.clist .nm{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.clist .i .sub{font-size:10.5px;color:var(--ink3)}
+.chd .top{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.chd .top .nm{font-size:19px;font-weight:500;letter-spacing:-.01em}
+.chd .top .ti{color:var(--ink3);font-size:12.5px}
+.lvl3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}
+@media(max-width:900px){.lvl3{grid-template-columns:minmax(0,1fr)}}
+.lvcard{border:1px solid var(--line);border-radius:var(--r2);padding:12px;background:#fff}
+.lvcard.hot{border-color:#f2cfcb;background:#fffaf9}
+.lvcard .h{display:flex;align-items:baseline;gap:8px;margin-bottom:9px}
+.lvcard .h .t{font-size:12px;color:var(--ink2)}
+.lvcard .h .d{margin-left:auto;font-size:17px;font-weight:500;font-variant-numeric:tabular-nums}
+.kv2{display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:3px 0}
+.kv2 .k{color:var(--ink2)}
+.kv2 .v{font-variant-numeric:tabular-nums;text-align:right}
+.abox{border-top:1px solid var(--line2);margin-top:9px;padding-top:9px;font-size:11.5px;
+  color:var(--ink2);line-height:1.55}
+
+.tabs{display:flex;gap:6px;margin-bottom:14px;align-items:center}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px;margin-bottom:16px;
+  max-width:1040px}
+.kpi{background:var(--well);border-radius:var(--r2);padding:9px 11px}
+.kpi .k{font-size:11px;color:var(--ink2)}
+.kpi .v{font-size:19px;font-weight:500;font-variant-numeric:tabular-nums;line-height:1.3}
+.kpi .s{font-size:10.5px;color:var(--ink3)}
+svg.chart{display:block;width:100%;overflow:visible}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:11.5px;color:var(--ink2);margin-bottom:6px}
+.s2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:24px}
+@media(max-width:900px){.s2{grid-template-columns:minmax(0,1fr)}}
+.checkrow{display:flex;align-items:center;gap:9px;font-size:12.5px;padding:7px 11px;border-radius:8px;
+  margin-bottom:7px}
+
+.impact{border:1px solid #bed3f6;border-radius:var(--r);padding:14px 16px;margin-bottom:14px;
+  background:var(--brand-soft)}
+.impact h3{margin-bottom:7px;color:var(--brand-deep);font-size:13px}
+.impact .rowline{display:flex;gap:24px;flex-wrap:wrap;font-size:12.5px;color:#1a4c9b}
+.impact .rowline b{font-variant-numeric:tabular-nums;font-weight:500}
+/* 参数：自适应多列（宽屏 2–3 列，窄屏 1 列），名称与数值始终贴在一起 */
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:0 34px}
+.pitem{display:flex;gap:16px;align-items:flex-start;padding:11px 8px 11px 0;
+  border-bottom:1px solid var(--line2)}
+.pitem .txt{flex:1;min-width:0}
+.pitem .nm{font-size:12.5px}
+.pitem .why{font-size:11.5px;color:var(--ink2);margin-top:3px;line-height:1.55}
+.pitem .scope{font-size:11px;color:var(--ink4);margin-top:3px}
+.pitem .ctrl{flex:0 0 auto;padding-top:1px;text-align:right}
+.pitem.changed{background:var(--warn-soft)}
+.stepper{display:inline-flex;align-items:center;gap:4px}
+.stepper input{width:76px;text-align:right;font-variant-numeric:tabular-nums}
+.stepper button{padding:3px 9px;line-height:1;font-size:13px}
+
+/* ---- 编辑页：左表单 + 右实时卡面 ---- */
+.edprev{display:flex;justify-content:center;padding:12px 0 6px}
+.edprev .cf{width:230px;cursor:default}
+/* 焦点联动：聚焦哪个字段，卡面上对应那一块就亮起来（抄 nanDECK 的 Highlight） */
+.cf [data-p]{transition:box-shadow .12s,background .12s}
+.cf [data-p].hlat{box-shadow:0 0 0 2px var(--brand);border-radius:6px}
+.edhint{font-size:11.5px;color:var(--ink3);margin:8px 0 0;line-height:1.6}
+.edgroup{border-left:3px solid var(--line);padding-left:12px;margin-bottom:4px}
+/* 效果行：两行式，类型在上、参数在下，VP 右侧对齐 */
+.eff{border:1px solid var(--line);border-radius:10px;background:#fff;padding:9px 11px;margin-bottom:8px}
+.eff .l1{display:flex;gap:8px;align-items:center}
+.eff .l1 .et{flex:1;min-width:0}
+.eff .l1 .vptag{font-family:var(--mono);font-size:12px;color:var(--ink2);white-space:nowrap;
+  min-width:62px;text-align:right}
+.eff .l2{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-top:8px;
+  padding-top:8px;border-top:1px solid var(--line2)}
+.eff input[type=number]{width:52px}
+.eff .l2 label{display:inline-flex;align-items:center;gap:4px;white-space:nowrap;
+  font-size:11.5px;color:var(--ink2)}
+/* 底部动作条 */
+.actbar{position:sticky;bottom:0;z-index:20;display:flex;align-items:center;gap:9px;
+  margin-top:16px;padding:11px 14px;background:#fff;border:1px solid var(--line);
+  border-radius:var(--r);box-shadow:0 -4px 18px rgba(17,24,39,.07)}
+.actbar .tiny{font-variant-numeric:tabular-nums}
+
+/* ---- 卡牌画廊：卡面化 ---- */
+.facdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;
+  vertical-align:0;flex:0 0 auto}
+.panel.gallery{background:#e9ecf1;border-color:#dde1e8;padding:14px 14px 10px}
+.cardgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));
+  gap:20px 14px;padding:10px 6px 6px}
+.cf{position:relative;background:#fff;border:1px solid var(--cf-s,#b0b7c2);border-radius:12px;
+  padding:10px 10px 9px;cursor:pointer;display:flex;flex-direction:column;gap:5px;min-width:0;
+  transition:transform .13s,box-shadow .13s}
+.cf:hover{transform:translateY(-3px);box-shadow:0 8px 20px rgba(17,24,39,.13);z-index:2}
+.cf.on{border-width:2px;padding:9px 9px 8px;box-shadow:0 8px 20px rgba(17,24,39,.13)}
+.cf-gem{position:absolute;top:-11px;left:-11px;width:28px;height:28px;border-radius:50%;
+  background:var(--cf-s,#888);color:#fff;font-size:13px;font-weight:500;display:flex;
+  align-items:center;justify-content:center;font-variant-numeric:tabular-nums;z-index:3}
+.cf-art{height:70px;border-radius:8px;background:var(--cf-a,#f1efe8);display:flex;
+  align-items:center;justify-content:center;position:relative;overflow:hidden}
+.cf-id{position:absolute;left:7px;top:5px;font-family:var(--mono);font-size:10px;
+  color:rgba(20,24,32,.44);letter-spacing:.02em}
+.cf-st{position:absolute;right:5px;top:4px;font-size:10px;padding:1px 6px;border-radius:20px;
+  background:rgba(255,255,255,.85);color:#4a5058;white-space:nowrap}
+.cf-ph{position:absolute;right:6px;bottom:4px;font-size:9.5px;letter-spacing:.1em;
+  color:rgba(20,24,32,.34)}
+.cf-st.todo{background:#eef1f5;color:#6b7280}
+.cf-st.back{background:#fdf4e3;color:#8a5606}
+.cf-name{font-size:13px;font-weight:500;color:var(--cf-d,#2c2c2a);text-align:center;line-height:1.25}
+.cf-type{font-size:11px;color:var(--ink3);text-align:center;margin-top:-2px}
+.cf-kw{display:flex;flex-wrap:wrap;gap:4px;justify-content:center}
+.cf-kw span{font-size:10px;padding:1px 6px;border-radius:4px;background:var(--cf-a,#f1efe8);
+  color:var(--cf-d,#444441);white-space:nowrap}
+.cf-text{font-size:11px;line-height:1.5;color:var(--ink2);background:#f7f8fa;border-radius:8px;
+  padding:6px 8px;min-height:50px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;
+  overflow:hidden}
+.cf-foot{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-top:auto;padding-top:2px}
+.cf-badge{width:25px;height:25px;border-radius:7px;display:flex;align-items:center;justify-content:center;
+  font-size:12px;font-weight:500;color:#fff;font-variant-numeric:tabular-nums;flex:0 0 auto}
+.cf-badge.atk{background:#b07d16}
+.cf-badge.hp{background:#a8322a}
+.cf-badge.none{background:#c8ccd4}
+.dpill{font-size:11px;padding:2px 8px;border-radius:20px;background:#eef0f4;color:#5c6472;
+  white-space:nowrap;font-variant-numeric:tabular-nums}
+.dpill.mid{background:#fdf4e3;color:#8a5606}
+.dpill.out{background:#fdeceb;color:#a83224}
+.dpill.void{background:#eef1f5;color:#9aa1ab}
+.cf.empty{border-style:dashed}
+.cf.empty .cf-text{background:transparent;padding:0;color:#5c6472;-webkit-line-clamp:5;min-height:56px}
+.cf.empty .cf-name{color:#5c6472;font-weight:400}
+.cf.lg .cf-art{height:86px}
+.cf.lg .cf-name{font-size:14px}
+.cf.lg .cf-text{min-height:58px;-webkit-line-clamp:4}
+.cf.lg:hover{transform:none;box-shadow:none}
+/* 详情抽屉 */
+.drawer{position:fixed;top:52px;right:0;bottom:0;width:404px;max-width:94vw;background:#fff;
+  border-left:1px solid var(--line);z-index:45;overflow:auto;padding:14px 16px 60px;
+  box-shadow:-10px 0 30px rgba(17,24,39,.12);transform:translateX(102%);
+  transition:transform .18s ease}
+.drawer.on{transform:none}
+.drawer .dh{display:flex;align-items:center;gap:7px;margin-bottom:12px}
+.drawer .dh b{font-size:13px;font-weight:500;font-family:var(--mono)}
+.drawer .dface{display:flex;justify-content:center;margin-bottom:14px}
+.drawer .dface .cf{width:214px;cursor:default}
+.drawer .sec{margin-bottom:10px}
+.drawer .kv2{border-bottom:1px solid var(--line2)}
+.drawer .kv2:last-child{border-bottom:none}
+@media(max-width:900px){.drawer{width:100%;max-width:100%}}
+
+/* ---- 说明页 ---- */
+.helpgrid{display:grid;grid-template-columns:186px minmax(0,1fr);gap:20px;align-items:start;
+  max-width:1160px;margin:0 auto}
+#v-help .impact{max-width:1160px;margin-left:auto;margin-right:auto}
+#v-help .head{max-width:1160px;margin-left:auto;margin-right:auto}
+@media(max-width:900px){.helpgrid{grid-template-columns:minmax(0,1fr)}}
+.helpnav{position:sticky;top:68px;font-size:12.5px}
+.helpnav .grp{font-size:10.5px;color:var(--ink4);padding:13px 8px 4px;letter-spacing:.06em;font-weight:500}
+.helpnav a{display:block;padding:5px 9px;border-radius:6px;color:var(--ink2);text-decoration:none}
+.helpnav a:hover{background:#eaedf2;color:var(--ink)}
+.helpnav a.on{background:var(--brand-soft);color:var(--brand-deep)}
+.helpbody{max-width:900px}
+.hcard>p,.hcard>table,.hcard>div{max-width:760px}
+.hcard{background:#fff;border:1px solid var(--line);border-radius:var(--r);margin-bottom:10px;overflow:hidden}
+.hcard>summary{cursor:pointer;padding:12px 16px;font-size:13.5px;font-weight:500;list-style:none;
+  display:flex;align-items:center;gap:8px}
+.hcard>summary::-webkit-details-marker{display:none}
+.hcard>summary::after{content:"▾";margin-left:auto;color:var(--ink3);font-size:11px;transition:.15s}
+.hcard[open]>summary::after{transform:rotate(180deg)}
+.hcard>summary:hover{background:var(--surface2)}
+.hcard[open]>summary{border-bottom:1px solid var(--line2)}
+.hcard>*:not(summary){margin-left:16px;margin-right:16px}
+.hcard>p{font-size:12.5px;line-height:1.75;color:var(--ink);margin-top:10px;margin-bottom:10px}
+.hcard>p:last-child{margin-bottom:16px}
+.hcard>p.k{margin-top:16px;margin-bottom:6px;color:var(--ink2);font-size:12px}
+.hcard>details,.hcard>table{margin-bottom:14px}
+.hcard .ht{font-size:12.5px;margin-top:10px}
+.hcard .ht th{padding:7px 9px;background:var(--well);text-align:left;color:var(--ink3);
+  font-weight:500;font-size:11.5px;border-bottom:1px solid var(--line)}
+.hcard .ht td{padding:7px 9px;border-bottom:1px solid var(--line2)}
+.hformula{font-family:var(--mono);font-size:13px;background:var(--well);border:1px solid var(--line);
+  border-radius:var(--r2);padding:10px 14px;margin:12px 16px;color:var(--brand-deep);text-align:center}
+.hcard p.q{font-weight:500;color:var(--brand-deep);margin-top:16px;margin-bottom:4px}
+.hcard{scroll-margin-top:72px}
+.qm{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;
+  border-radius:50%;border:1px solid var(--line);color:var(--ink3);font-size:10.5px;
+  cursor:pointer;vertical-align:1px;margin-left:5px;background:#fff;font-weight:400;
+  font-family:var(--mono);text-decoration:none}
+.qm:hover{border-color:var(--brand);color:var(--brand);background:var(--brand-soft)}
+
+#toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(16px);
+  background:#20252e;color:#fff;padding:9px 18px;border-radius:9px;font-size:12.5px;opacity:0;
+  transition:.2s;pointer-events:none;z-index:99}
+#toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+
+<header>
+  <span class="brand">MUF <em>· 卡牌管理后台</em></span>
+  <span class="tagline">口径 v1.2 ｜ w_a = 1.0 ｜ 击破已移除</span>
+  <span class="spacer"></span>
+  <button class="ghost sm" id="btnHelpTop" title="术语说明">? 说明</button>
+  <div class="healthstrip" id="health"></div>
+  <div class="menu" id="menu">
+    <button class="ghost" id="menuBtn">⋯</button>
+    <div class="pane">
+      <button id="mMd">导出 Markdown 卡表（贴回文档）</button>
+      <button id="mTpl">下载导入模板（CSV）</button>
+      <button id="mImport">导入 JSON / CSV…</button>
+      <hr>
+      <button id="mExport">导出完整数据（JSON）</button>
+      <button id="mChampExp">只导出统帅</button>
+      <hr>
+      <button id="mParamReset">参数恢复默认</button>
+      <button id="mParamOld">参数切到旧口径 w_a = 0.8</button>
+      <hr>
+      <button class="danger" id="mSeed">恢复种子数据（覆盖当前）</button>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+<nav>
+  <a href="#" data-v="cards" class="on">卡牌库<span class="cnt" id="navCards"></span></a>
+  <a href="#" data-v="editor">添加 / 编辑</a>
+  <div class="grp">统帅</div>
+  <a href="#" data-v="champs">三级曲线<span class="cnt">12</span></a>
+  <div class="grp">分析</div>
+  <a href="#" data-v="stats">阵营统计</a>
+  <a href="#" data-v="params">规则与参数<span class="cnt" id="navParams"></span></a>
+  <div class="grp">帮助</div>
+  <a href="#" data-v="help">说明与术语</a>
+</nav>
+
+<main>
+
+<section class="view on" id="v-cards">
+  <div class="head">
+    <h2>卡牌库</h2>
+    <p class="sub">这一屏只回答一件事：<b>哪张卡有问题。</b>点任一卡面看它的 VP 分解，或直接在卡面上改。</p>
+  </div>
+
+  <div class="panel" style="padding:12px 16px 13px">
+    <div class="chips" id="fChips"></div>
+    <div class="chips" style="margin-bottom:0">
+      <span class="chip" data-k="typ" data-v="单位">单位</span>
+      <span class="chip" data-k="typ" data-v="法术">法术</span>
+      <span class="chip" data-k="st" data-v="已设计">已设计</span>
+      <span class="chip" data-k="st" data-v="待回填">待回填</span>
+      <span class="chip" data-k="st" data-v="待填">待填</span>
+      <span class="chip" data-k="sort" data-v="cost">按费用</span>
+      <span class="chip" data-k="sort" data-v="delta">按 Δ 降序</span>
+      <span class="chip" data-k="view" data-v="list">表格视图</span>
+      <span class="chip" id="btnNew" style="border-style:dashed">+ 新建卡牌</span>
+      <span class="search"><input id="fSearch" placeholder="搜卡名 / ID / 效果"></span>
+    </div>
+  </div>
+
+  <div class="panel gallery" id="gridWrap">
+    <div class="cardgrid" id="cardGrid"></div>
+    <p class="tiny" id="cardCount" style="margin:8px 4px 6px"></p>
+    <div style="border-top:1px solid #dde1e8;padding:9px 4px 2px;display:flex;flex-wrap:wrap;gap:6px 16px;
+      font-size:11.5px;color:var(--ink2)">
+      <span><b style="color:var(--ink)">左上宝石</b> 费用 C</span>
+      <span><b style="color:var(--ink)">边框 / 宝石 / 画窗</b> 阵营色</span>
+      <span><b style="color:var(--ink)">左下 / 右下</b> 攻击 / 血量</span>
+      <span><b style="color:var(--ink)">中间 Δ</b> 灰 ≤2 · 琥珀 2–5 · 红 &gt;5，正负看符号<a class="qm" data-to="h-delta" title="Δ 怎么读">?</a></span>
+      <span><b style="color:var(--ink)">虚线卡面</b> 待你填的空位</span>
+    </div>
+  </div>
+
+  <div class="panel flush" id="tableWrap" style="display:none">
+    <div style="max-height:calc(100vh - 290px);overflow:auto">
+    <table class="grid">
+      <thead><tr>
+        <th style="width:62px">ID</th>
+        <th>卡名</th>
+        <th style="width:94px">阵营</th>
+        <th class="s num" data-sort="cost" style="width:54px">费</th>
+        <th class="num" style="width:62px">攻/血</th>
+        <th class="s" style="width:196px"><span style="cursor:pointer" data-sort="delta">Δ（左负右正 · 参考刻度）</span><span class="qm" data-to="h-delta" title="Δ 怎么读">?</span></th>
+        <th class="num" style="width:66px">建议费</th>
+        <th style="width:84px">状态</th>
+        <th style="width:150px">标记</th>
+      </tr></thead>
+      <tbody id="cardBody"></tbody>
+    </table>
+    </div>
+    <p class="tiny" id="cardCount2" style="padding:8px 18px"></p>
+  </div>
+</section>
+
+<div class="drawer" id="cardDrawer"></div>
+
+<section class="view" id="v-editor">
+  <div class="head">
+    <h2 id="edTitle">新建卡牌</h2>
+    <p class="sub">左边改，<b>右边那张卡立刻长成那样</b>。聚焦任一输入框，卡面上对应那一块会亮起来。</p>
+  </div>
+
+  <div class="cols">
+    <div>
+      <div class="sec">
+        <div class="sh"><h3>卡面</h3><span class="n">这张卡长什么样</span></div>
+        <div class="sb">
+          <div class="f3">
+            <div class="field"><label>阵营</label><select id="eFac" data-hl="type"></select></div>
+            <div class="field"><label>费用 C</label><input id="eCost" data-hl="gem"
+              type="number" min="0" max="12" value="3"></div>
+            <div class="field"><label>类型</label><select id="eType" data-hl="type">
+              <option>单位</option><option>法术</option></select></div>
+          </div>
+          <div class="f2" id="eStats">
+            <div class="field"><label>攻击力 a</label><input id="eAtk" data-hl="atk"
+              type="number" min="0" max="30" value="2"></div>
+            <div class="field"><label>血量 h</label><input id="eHp" data-hl="hp"
+              type="number" min="0" max="30" value="3"></div>
+          </div>
+          <div class="f2">
+            <div class="field"><label>ID　（留空自动分配）</label><input id="eId" placeholder="SD-25"></div>
+            <div class="field"><label>卡名</label><input id="eName" data-hl="name" placeholder="卡牌名称"></div>
+          </div>
+          <div class="field"><label>卡面图　（留空＝用纹样占位；可填本地相对路径或 http 链接）</label>
+            <input id="eArt" data-hl="art" placeholder="art/SD-01.png"></div>
+          <div class="field" style="margin-bottom:0"><label>效果文本</label>
+            <textarea id="eText" data-hl="text" rows="2"
+              placeholder="写给人看的那句话。卡面文字只描述机制，不要写计价假设。"></textarea></div>
+        </div>
+      </div>
+
+      <div class="sec">
+        <div class="sh"><h3>机制</h3><span class="n">决定这张卡值多少 VP</span></div>
+        <div class="sb">
+          <div class="field"><label>关键词</label>
+            <div class="kw" id="kwRow">
+              <label class="kwbtn" data-k="rush"><input type="checkbox">疾步 <span class="badge b">+2</span></label>
+              <label class="kwbtn" data-k="tough"><input type="checkbox">不屈 <span class="badge b">+2</span></label>
+              <label class="kwbtn" data-k="duel"><input type="checkbox">决斗 <span class="badge b">+1</span></label>
+              <label class="kwbtn" data-k="sweep"><input type="checkbox">横扫 <span class="badge c">+2</span></label>
+              <label class="kwbtn" data-k="shield"><input type="checkbox">法术护盾
+                <input type="number" class="lv" id="kShieldN" min="1" max="6" value="1">层 <span class="badge b">+1/层</span></label>
+            </div>
+          </div>
+          <div class="field" style="margin-bottom:0"><label>效果行
+            <span class="qm" data-to="h-eff" title="效果单价一览">?</span>
+            <span class="tiny">每条独立计价；勾「每回合」= 按存活 3 回合再打五折</span></label>
+            <div id="effList"></div>
+            <button class="sm" id="btnAddEff" style="margin-top:2px">+ 添加效果行</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sec" id="secExtra">
+        <div class="sh clickable"><h3>判定与标记</h3><span class="n">不影响计价，但记录状态</span>
+          <span class="caret">▾</span></div>
+        <div class="sb">
+          <div class="field"><label>典故 / 备注</label><textarea id="eLore" rows="2"></textarea></div>
+          <div class="f3">
+            <div class="field"><label>状态</label><select id="eStatus">
+              <option>已设计</option><option>待填</option><option>待回填</option><option>已归档</option></select></div>
+            <div class="field"><label>风险标记</label><input id="eRisk" placeholder="R1 / R6 …"></div>
+            <div class="field"><label>破坏性判定</label><select id="eBreak">
+              <option value="">无</option><option>锁死</option><option>无法结算</option><option>上限不可测</option></select></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="sticky">
+      <div class="panel" style="padding:12px 14px 14px">
+        <div class="tiny" style="margin-bottom:2px">实时卡面预览</div>
+        <div class="edprev" id="edPreview"></div>
+        <p class="edhint">这一块就是卡牌库里那张卡的同一渲染器，不会出现「预览跟库里长得不一样」。</p>
+      </div>
+      <div class="panel">
+        <div class="delta-hero">
+          <div class="lbl">Δ 相对预算 <span class="qm" data-to="h-delta" title="Δ 怎么读">?</span></div>
+          <div class="big-digit" id="oDelta">—</div>
+          <div class="sub" id="oDeltaSub">填费用后显示</div>
+          <div style="margin-top:14px" class="ruler-wrap"><div class="ruler" id="oRuler"></div></div>
+          <div class="tiny" style="display:flex;justify-content:space-between;margin-top:6px">
+            <span>−7 欠模</span><span>0 贴线</span><span>+7 超模</span></div>
+        </div>
+        <div class="kv2"><span class="k">估值合计 <span class="qm" data-to="h-vp" title="VP 是什么">?</span></span>
+          <span class="v" id="oTotal">—</span></div>
+        <div class="kv2"><span class="k">费用预算 2C+1 <span class="qm" data-to="h-budget" title="预算怎么来的">?</span></span>
+          <span class="v" id="oBudget">—</span></div>
+        <div class="kv2" style="border-top:1px solid var(--line2);margin-top:7px;padding-top:9px">
+          <span class="k">反解建议费用 <span class="qm" data-to="h-cost" title="建议费用怎么算">?</span></span>
+          <span class="v" id="oCost" style="font-weight:500;font-size:15px">—</span></div>
+      </div>
+
+      <div class="sec">
+        <div class="sh clickable"><h3>VP 逐项分解</h3>
+          <span class="n">Δ 是从这些项加出来的</span><span class="caret">▾</span></div>
+        <div class="sb" style="padding:0">
+          <table class="grid" style="font-size:12px">
+            <thead><tr><th>项目</th><th class="num">VP</th><th class="num">折费</th></tr></thead>
+            <tbody id="oRows"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="sec collapsed">
+        <div class="sh clickable"><h3>Vanilla 对照 <span class="qm" data-to="h-vanilla" title="Vanilla 是什么">?</span></h3>
+          <span class="n">同价位的白板长什么样</span><span class="caret">▾</span></div>
+        <div class="sb" style="padding:0">
+          <table class="grid" style="font-size:12px">
+            <thead><tr><th>费用</th><th class="num">预算</th><th class="num">标准身材</th><th class="num">本卡</th></tr></thead>
+            <tbody id="oCmp"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="notes" id="oNotes"></div>
+    </div>
+  </div>
+
+  <div class="actbar">
+    <button class="sm" id="edPrevCard">← 上一张</button>
+    <button class="sm" id="edNextCard">下一张 →</button>
+    <span class="tiny" id="edPos"></span>
+    <span class="spacer"></span>
+    <button id="btnResetForm">清空表单</button>
+    <button class="danger" id="btnDel" style="display:none">删除</button>
+    <button class="pri" id="btnSave">保存这卡</button>
+  </div>
+</section>
+
+<section class="view" id="v-champs">
+  <div class="head">
+    <h2>统帅三级曲线</h2>
+    <p class="sub">每级增量预算 = <b>1.5 × (2C + 1) = 3C + 1.5 VP</b>
+      <span class="qm" data-to="h-champ" title="统帅为什么另算">?</span>。
+      左边挑人，右边看曲线形状。
+      <span class="badge c">⚠️</span>「能力附加」是主观项，默认未校准 —— Δ 为负只说明还没填，不代表这张牌弱。</p>
+  </div>
+  <div class="master">
+    <div>
+      <div class="chips" style="margin-bottom:10px" id="cfChips"></div>
+      <div class="clist" id="champList"></div>
+    </div>
+    <div id="champDetail"></div>
+  </div>
+</section>
+
+<section class="view" id="v-stats">
+  <div class="head">
+    <h2>阵营统计</h2>
+    <p class="sub">统计「有数值」的卡（已设计 + 待回填）。待填卡只计数、不进平均。</p>
+  </div>
+  <div class="tabs" id="statTabs"></div>
+  <div id="statBody"></div>
+</section>
+
+<section class="view" id="v-params">
+  <div class="head">
+    <h2>规则与参数</h2>
+    <p class="sub">这一页只回答一个问题：<b>改这个系数，全库会变成什么样。</b></p>
+  </div>
+
+  <div class="impact">
+    <h3>影响预览 <span class="qm" data-to="h-abc" title="系数徽章是什么意思">?</span>
+      <span class="tiny" style="font-weight:400;color:#3f6dbd">｜基准 = 系数默认值，改动后与基准逐卡比对</span></h3>
+    <div class="rowline" id="impactLine"></div>
+  </div>
+
+  <div class="sec" data-group="pBase">
+    <div class="sh clickable"><h3>基础（6 个）</h3><span class="n">影响所有卡</span>
+      <span class="badge c gstat hidden" style="margin-left:6px"></span><span class="caret">▾</span></div>
+    <div class="sb" style="padding:2px 16px 12px"><div class="pgrid" id="pBase"></div></div>
+  </div>
+  <div class="sec" data-group="pKw">
+    <div class="sh clickable"><h3>关键词（5 个）</h3><span class="n">只影响带该关键词的卡</span>
+      <span class="badge c gstat hidden" style="margin-left:6px"></span><span class="caret">▾</span></div>
+    <div class="sb" style="padding:2px 16px 12px"><div class="pgrid" id="pKw"></div></div>
+  </div>
+  <div class="sec" data-group="pEff">
+    <div class="sh clickable"><h3>效果单价（11 个）</h3><span class="n">只影响用了该类型效果行的卡</span>
+      <span class="badge c gstat hidden" style="margin-left:6px"></span><span class="caret">▾</span></div>
+    <div class="sb" style="padding:2px 16px 12px"><div class="pgrid" id="pEff"></div></div>
+  </div>
+
+  <div class="sec collapsed">
+    <div class="sh clickable"><h3>规则口径</h3><span class="n">v1.2 定死的，本页改不了</span>
+      <span class="caret">▾</span></div>
+    <div class="sb" style="padding:2px 16px 12px">
+      <div class="pgrid">
+        <div class="pitem"><div class="txt"><div class="nm">未格挡城池伤害</div>
+          <div class="why">一个单位没被格挡时，直接冲击城池造成的伤害。原为固定 1 点，与攻击力无关。</div></div>
+          <div class="ctrl"><b>= 该单位攻击力</b></div></div>
+        <div class="pitem"><div class="txt"><div class="nm">攻击力权重 w_a</div>
+          <div class="why">见「说明与术语」里的解释。原 0.8（打八折），因为那时攻击力换不成城池伤害。</div></div>
+          <div class="ctrl"><b>1.0</b></div></div>
+        <div class="pitem"><div class="txt"><div class="nm">攻击力软上限</div>
+          <div class="why">原 C ≥ 6 时攻击力封顶 7，因为超出的攻击力换不成城池伤害。</div></div>
+          <div class="ctrl"><b>已删除</b></div></div>
+        <div class="pitem"><div class="txt"><div class="nm">击破</div>
+          <div class="why">原先唯一能把攻击力兑换成城池伤害的通道。后续以其他形式补强。</div></div>
+          <div class="ctrl"><b>已移除</b></div></div>
+        <div class="pitem"><div class="txt"><div class="nm">城池坚固值 N</div>
+          <div class="why">城池的血量。打光就是赢。四阵营不同，是阵营差异的一部分。</div></div>
+          <div class="ctrl" style="font-size:12px">沙河 17 / 苍穹 13<br>赤壁 15 / 镜庭 15</div></div>
+        <div class="pitem"><div class="txt"><div class="nm">同名上限</div>
+          <div class="why">一套构筑 30 张常规牌 + 3 张统帅牌。带 3 张同名统帅才能升到 Lv3。</div></div>
+          <div class="ctrl"><b>每张至多 3 张</b></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sec" id="secData">
+    <div class="sh clickable"><h3>导入 / 导出</h3>
+      <span class="n">保存是自动的；同步到文档需要导出</span><span class="caret">▾</span></div>
+    <div class="sb">
+
+      <div class="note info">
+        <b>你在后台的编辑会自动保存</b> —— 存在浏览器本地（localStorage，键
+        <span class="mono">muf_cardadmin_v2</span>），关掉浏览器再开还在。<br>
+        <b>但它不会自动同步到任何 .md 文档。</b>那一步必须用下面的「导出 Markdown 卡表」，
+        再把结果贴回文档。<br>
+        ⚠️ 换电脑 / 换浏览器 / 清缓存都会丢 —— 长期保存请务必导出成文件。
+      </div>
+
+      <div class="pgrid" style="margin-bottom:14px">
+        <div class="pitem"><div class="txt">
+          <div class="nm">导出 Markdown 卡表</div>
+          <div class="why">把当前筛选出来的卡生成 markdown 表格，直接贴回 <span class="mono">archive/2026-10退役/MUF-常规卡组·沙河王座-v2.md</span>。这是"让工具和文档不分叉"的那一步。</div>
+        </div><div class="ctrl"><button class="sm pri" id="btnMd">生成</button></div></div>
+
+        <div class="pitem"><div class="txt">
+          <div class="nm">下载导入模板（CSV）</div>
+          <div class="why">带表头 + 2 行示例。填好后用下面的「应用」贴进来，一次可以加几十张 —— 铺另外三个阵营时用这个。</div>
+        </div><div class="ctrl"><button class="sm" id="btnTpl">下载</button></div></div>
+
+        <div class="pitem"><div class="txt">
+          <div class="nm">导出完整数据（JSON）</div>
+          <div class="why">卡牌 + 统帅 + 参数全量备份，可在另一台机器上原样恢复。</div>
+        </div><div class="ctrl"><button class="sm" id="btnJson">导出</button></div></div>
+      </div>
+
+      <label class="tiny" style="display:block;margin-bottom:5px">下面是粘贴区：
+        <b>粘 JSON</b> = 全量覆盖；<b>粘 CSV / 表格</b> = 批量新增或覆盖同 ID 的卡。</label>
+      <textarea id="ioBox" rows="8" class="mono" style="font-size:11.5px"
+        placeholder="把 JSON 或 CSV（也可直接从 Excel 复制整片单元格）粘到这里"></textarea>
+      <div class="row" style="margin-top:9px">
+        <button class="pri sm" id="btnIoApply">应用上面的内容</button>
+        <button class="sm" id="btnIoCopy">复制粘贴区内容</button>
+        <span class="tiny" id="ioMsg"></span></div>
+
+      <details style="margin-top:16px;border-top:1px solid var(--line2);padding-top:12px">
+        <summary style="cursor:pointer;font-size:12.5px">导入模板的字段说明（点开）</summary>
+        <table class="ht" style="margin-top:10px">
+          <thead><tr><th>列</th><th>必填</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">ID</td><td>否</td><td>留空自动分配 SD-xx。填了就是覆盖同 ID 的卡（= 修改）。</td></tr>
+            <tr><td class="mono">卡名</td><td><b>是</b></td><td></td></tr>
+            <tr><td class="mono">阵营</td><td>是</td><td>沙河王座 / 苍穹神域 / 赤壁 / 镜庭</td></tr>
+            <tr><td class="mono">费用</td><td>是</td><td>整数</td></tr>
+            <tr><td class="mono">类型</td><td>是</td><td>单位 / 法术</td></tr>
+            <tr><td class="mono">攻 / 血</td><td>单位必填</td><td>法术留空</td></tr>
+            <tr><td class="mono">关键词</td><td>否</td><td>空格分隔。例：<span class="mono">疾步 不屈 护盾2</span></td></tr>
+            <tr><td class="mono">效果行</td><td>否</td><td>
+              多条用 <span class="mono">|</span> 分隔；每条格式
+              <span class="mono">类型:参数1:参数2:次数:每回合</span>，尾部可省略。<br>
+              例：<span class="mono">buff:0:1</span>（+0/+1 永久）·
+              <span class="mono">aoe:2:5</span>（全场 2 点）·
+              <span class="mono">buff:1:0:1:1</span>（回合结束 +1/+0，勾了每回合）<br>
+              类型代码见下表。</td></tr>
+            <tr><td class="mono">效果文本</td><td>否</td><td>写给人看的那句话</td></tr>
+            <tr><td class="mono">典故</td><td>否</td><td></td></tr>
+            <tr><td class="mono">状态</td><td>否</td><td>已设计 / 待填 / 待回填 / 已归档，默认「已设计」</td></tr>
+            <tr><td class="mono">风险</td><td>否</td><td>R1 / R6 …</td></tr>
+          </tbody>
+        </table>
+        <p class="tiny" style="margin-top:10px">效果类型代码：</p>
+        <p class="tiny mono" id="effCodeList" style="line-height:1.9"></p>
+        <p class="tiny" style="margin-top:8px">
+          表头顺序无所谓，按<b>列名</b>匹配。逗号 / 制表符 / 从 Excel 直接复制都能识别。
+          缺的列按默认值处理，多出来的列忽略。</p>
+      </details>
+    </div>
+  </div>
+</section>
+
+<section class="view" id="v-help">
+  <div class="head">
+    <h2>说明与术语</h2>
+    <p class="sub">这个工具在用的每一个词，都在这里解释。看不懂任何一处都可以直接翻到这页。</p>
+  </div>
+
+  <div class="impact" style="border-color:#d6e0ef;background:#f4f7fd">
+    <h3 style="color:#1c4fa0">这个工具在算什么 —— 三句话</h3>
+    <div style="font-size:13px;color:#2b3d5c;line-height:1.85">
+      <b>1.</b> 把所有东西（攻击力、血量、关键词、效果）换算成同一种货币，叫 <b>VP</b>。<br>
+      <b>2.</b> 每张卡按它的费用，也有一条"应该值多少 VP"的线，叫 <b>预算</b>。<br>
+      <b>3.</b> 拿估值减预算，得到 <b>Δ</b>。正数=超模，负数=欠模，接近 0 = 贴着费用线。
+    </div>
+    <p class="tiny" style="margin-top:9px;color:#4a6b9e">
+      就这么简单。剩下的都是"某一类东西值多少 VP"和"这些数字该不该信"。
+    </p>
+  </div>
+
+  <div class="helpgrid">
+    <div class="helpnav">
+      <div class="grp">核心概念</div>
+      <a href="#h-vp" class="ha">VP 是什么</a>
+      <a href="#h-budget" class="ha">预算 2C+1 怎么来的</a>
+      <a href="#h-vanilla" class="ha">Vanilla 是什么</a>
+      <a href="#h-spellbudget" class="ha">法术为什么用另一条线</a>
+      <a href="#h-w" class="ha">w_a / w_h 是什么</a>
+      <a href="#h-delta" class="ha">Δ 怎么读</a>
+      <a href="#h-cost" class="ha">建议费用怎么反解</a>
+      <div class="grp">另外两套算法</div>
+      <a href="#h-eff" class="ha">效果单价一览</a>
+      <a href="#h-champ" class="ha">统帅为什么另算</a>
+      <div class="grp">可信度</div>
+      <a href="#h-abc" class="ha">A / B / C 徽章</a>
+      <a href="#h-v12" class="ha">口径 v1.2 改了什么</a>
+      <div class="grp">常见疑问</div>
+      <a href="#h-faq" class="ha">6 个高频疑问</a>
+    </div>
+
+    <div class="helpbody" id="helpBody">
+
+      <details class="hcard" id="h-vp" open>
+        <summary>VP 是什么</summary>
+        <p><b>VP = Value Point，价值点。</b>这个工具内部唯一的"货币"——所有东西都换算成它，才能互相比较。</p>
+        <p class="k">换算基准：<b>1 费 = 2 VP</b>。</p>
+        <p>意思是：一张 3 费卡如果什么效果都没有，它大概应该值 6~7 VP。一张 1 费的小兵值 3 VP 左右。</p>
+        <p class="k">为什么需要它：因为"这张卡强不强"这种话没法比较。攻 5 血 3 的 4 费卡和攻 2 血 5 的 3 费卡谁更值？只有换成同一个单位才能算。</p>
+      </details>
+
+      <details class="hcard" id="h-budget" open>
+        <summary>预算 2C+1 怎么来的</summary>
+        <p><b>预算 = 一张卡按它的费用，应该值多少 VP。</b>公式是 <span class="mono">2C + 1</span>，C 是费用。</p>
+        <table class="ht">
+          <thead><tr><th>费用 C</th><th class="num">预算 2C+1</th><th>大白话</th></tr></thead>
+          <tbody>
+            <tr><td>1 费</td><td class="num">3 VP</td><td>攻+血 大约 3</td></tr>
+            <tr><td>2 费</td><td class="num">5 VP</td><td>攻+血 大约 5</td></tr>
+            <tr><td>3 费</td><td class="num">7 VP</td><td>攻+血 大约 7</td></tr>
+            <tr><td>4 费</td><td class="num">9 VP</td><td>攻+血 大约 9</td></tr>
+            <tr><td>5 费</td><td class="num">11 VP</td><td>攻+血 大约 11</td></tr>
+            <tr><td>6 费</td><td class="num">13 VP</td><td>攻+血 大约 13</td></tr>
+            <tr><td>7 费</td><td class="num">15 VP</td><td>攻+血 大约 15</td></tr>
+          </tbody>
+        </table>
+        <p class="k">为什么不是线性的（不是 1 费 3、2 费 6、3 费 9）？</p>
+        <p>因为高费卡要"值回"你花在它身上的整回合。费用越高，每一点费用带来的收益越需要放大，否则没人愿意憋高费。这个 <span class="mono">2C+1</span> 是行业通用曲线（HS / LoR 都是这个量级），不是我自己拍的。</p>
+        <p class="k">它同时是"白板身材"的定义 —— 见下一条 Vanilla。</p>
+      </details>
+
+      <details class="hcard" id="h-vanilla" open>
+        <summary>Vanilla 是什么 <span class="badge b">你问过</span></summary>
+        <p><b>Vanilla 直译是"香草"，卡牌圈的用法是「白板」「素卡」</b> —— 指<b>只有攻击力和血量、没有任何关键词和效果的普通单位</b>。之所以叫 Vanilla，是因为它像香草冰淇淋一样"什么都没有"。</p>
+        <p class="k">它在这套体系里是干什么的：</p>
+        <p>它是<b>攻血和费用之间的换算基准</b>。有了它，你才能判断"一张带效果的卡是不是超模"——先算它按费用该有多少攻血，再看它有没有额外的关键词/效果，多出来的就是超模。</p>
+        <p class="k">本工具的 Vanilla 规则：</p>
+        <div class="hformula">攻击力 × w_a + 血量 × w_h = 2C + 1</div>
+        <p>翻译成人话：<b>一个单位的「攻击力 + 血量」总和，应该约等于「费用 × 2 + 1」。</b></p>
+        <p class="k">所以标准白板长这样：</p>
+        <table class="ht">
+          <thead><tr><th>费用</th><th>标准身材</th><th>也可换成</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td>1 费</td><td class="mono">1/2</td><td>2/1</td><td>攻血可互换，总数 3</td></tr>
+            <tr><td>2 费</td><td class="mono">2/3</td><td>3/2、1/4</td><td>总数 5</td></tr>
+            <tr><td>3 费</td><td class="mono">2/5</td><td>4/3</td><td>总数 7。MUF 偏血</td></tr>
+            <tr><td>4 费</td><td class="mono">3/6</td><td>5/4</td><td>总数 9</td></tr>
+            <tr><td>5 费</td><td class="mono">4/7</td><td>6/5</td><td>总数 11</td></tr>
+            <tr><td>6 费</td><td class="mono">5/8</td><td>7/6</td><td>总数 13</td></tr>
+            <tr><td>7 费</td><td class="mono">5/9</td><td>7/7</td><td>总数 14（高费照抄 HS 减 1）</td></tr>
+          </tbody>
+        </table>
+        <p class="k">⚠️ 同一费用内，攻和血可以互换（±1 以内），总数不变。这是"阵营风格"的实现方式 —— 沙河偏血拿 2/5，苍穹偏攻拿 4/3。</p>
+        <p class="k">「Vanilla 对照」那一栏怎么看：</p>
+        <p>编辑页右栏的「Vanilla 对照」表，是拿你正在编的这张卡<b>反推出它该是几费</b>，然后把<b>那个费用上下各一档的标准身材列出来</b>，让你直接比：我的卡比同价位的白板多了什么、少了什么。</p>
+      </details>
+
+      <details class="hcard" id="h-spellbudget" open>
+        <summary>法术为什么用另一条预算线</summary>
+        <p><b>单位用 <span class="mono">2C + 1</span>，法术用 <span class="mono">2C</span></b> —— 差一个常数项 1。</p>
+        <p class="k">这不是我拍的，是你的锚点算出来的：</p>
+        <table class="ht">
+          <thead><tr><th>你给的法术锚点</th><th class="num">费用 C</th><th class="num">折算 VP</th><th class="num">2C</th><th class="num">2C+1</th></tr></thead>
+          <tbody>
+            <tr><td>2 费 = 2 点伤害</td><td class="num">2</td><td class="num">4.0</td><td class="num"><b>4 ✓</b></td><td class="num">5</td></tr>
+            <tr><td>5 费 = 击杀 ≤5 血</td><td class="num">5</td><td class="num">10.0</td><td class="num"><b>10 ✓</b></td><td class="num">11</td></tr>
+            <tr><td>7 费 = 无条件击杀</td><td class="num">7</td><td class="num">14.0</td><td class="num"><b>14 ✓</b></td><td class="num">15</td></tr>
+          </tbody>
+        </table>
+        <p class="k">三个锚点<b>全部精确落在 2C 上，没有一个落在 2C+1 上</b>。所以法术的常数项应该是 0。</p>
+        <p class="k">为什么两条线会不一样：</p>
+        <p>单位的 <span class="mono">+1</span> 来自"两个单位互相攻击时战斗力随费用平方增长"这条规律（Lanchester 交换律），它是<b>身材</b>特有的。法术没有身材、一次性结算，伤害随费用线性增长，所以没有那个常数项。</p>
+        <p class="k">⚠️ 之前这个工具对法术也用 2C+1，是错的。修正后所有法术的 Δ 上移 1.0 VP（例如 2 费的沙暴从 −0.6 变成 +0.4）。</p>
+        <p class="k">「法术 Vanilla 常数」这个参数在参数页的「基础」组里，想回退把它改成 1 即可。</p>
+      </details>
+
+      <details class="hcard" id="h-w" open>
+        <summary>w_a / w_h 是什么</summary>
+        <p>它们是<b>权重</b>：告诉你"1 点攻击力值多少 VP""1 点血量值多少 VP"。</p>
+        <table class="ht">
+          <thead><tr><th>系数</th><th class="num">现在的值</th><th>意思</th></tr></thead>
+          <tbody>
+            <tr><td>w_a（攻击力权重）</td><td class="num">1.0</td><td>1 点攻击力 = 1 VP</td></tr>
+            <tr><td>w_h（血量权重）</td><td class="num">1.0</td><td>1 点血量 = 1 VP</td></tr>
+          </tbody>
+        </table>
+        <p class="k">为什么曾经 w_a = 0.8：</p>
+        <p>v1.2 之前，MUF 的攻击力<b>不能换成城池伤害</b>——超过对手血量的攻击力是纯浪费。所以那时候攻击力要"打八折"。<b>2026-10-02 改成主流模型后，攻击力能直接打脸了，就不再打折，w_a 上调到 1.0。</b></p>
+        <p class="k">这两个数一改，全库的卡价都会跟着动 —— 这就是参数页顶部「影响预览」存在的理由。</p>
+      </details>
+
+      <details class="hcard" id="h-delta" open>
+        <summary>Δ 怎么读</summary>
+        <p><b>Δ（Delta）= 卡牌总估值 VP − 它费用对应的预算 VP。</b></p>
+        <table class="ht">
+          <thead><tr><th>Δ</th><th>含义</th><th>怎么处理</th></tr></thead>
+          <tbody>
+            <tr><td>正数</td><td><b>超模</b> —— 它值钱过它的费用</td><td>看是不是刻意的</td></tr>
+            <tr><td>0 附近</td><td><b>贴线</b> —— 估值和费用匹配</td><td>没事</td></tr>
+            <tr><td>负数</td><td><b>欠模</b> —— 它不值它的费用</td><td>可能是刻意做的弱牌</td></tr>
+          </tbody>
+        </table>
+        <p class="k">分档（只是参考带）：</p>
+        <p><span class="badge" style="background:#e8f6ef;color:#187a48">|Δ| ≤ 2 贴线</span>
+           <span class="badge" style="background:#fdf4e3;color:#9a6208;margin:0 4px">2 ~ 5 偏离</span>
+           <span class="badge" style="background:#fdeceb;color:#c0392b">> 5 离群</span></p>
+        <p class="k">⚠️ 最重要的一条：按 v4 口径，<b>Δ 只是参考刻度，不是及格线。</b></p>
+        <p>你定过：Lv1/Lv2/Lv3 可以是 1弱3强、1强3弱、1弱2强3弱 —— 曲线形状本身就是设计内容。所以 <b>Δ 也不该拿来当"合格/不合格"判据</b>，它只回答"预算花在哪了"。</p>
+        <p class="k">唯一必须改的只有一种：破坏性（锁死对局 / 无法结算 / 上限不可测）。</p>
+      </details>
+
+      <details class="hcard" id="h-cost">
+        <summary>建议费用怎么反解</summary>
+        <p>把预算公式倒过来用：</p>
+        <div class="hformula">建议费用 = (总估值 VP − 1) ÷ 2</div>
+        <p>也就是"这张卡如果按白板标准定价，该收几费"。举例：一张卡算出 13 VP → (13−1)÷2 = 6 费。</p>
+        <p class="k">⚠️ 这个数字比 Δ 更不可信，因为它是从一堆未校准的系数里推出来的。把它当<b>排序参考</b>用（哪张比哪张贵），不要当结论用。</p>
+      </details>
+
+      <details class="hcard" id="h-eff">
+        <summary>效果单价一览（工具在背后用的数字）</summary>
+        <p>加点填进「效果行」后，工具就是按这张表算它值多少 VP 的。</p>
+        <table class="ht">
+          <thead><tr><th>类型</th><th>算法</th><th>举例</th></tr></thead>
+          <tbody>
+            <tr><td>单体伤害</td><td>点数 ÷ 0.5</td><td>4 点伤害 = 8 VP</td></tr>
+            <tr><td>AOE</td><td>点数 × [1+0.3×(目标数−1)] × 2</td><td>全场 2 点 = 8.8 VP</td></tr>
+            <tr><td>无条件击杀</td><td>固定 14 VP</td><td>= 7 费</td></tr>
+            <tr><td>条件击杀 ≤X 血</td><td>X ÷ 0.5</td><td>≤5 血 = 10 VP</td></tr>
+            <tr><td>增益（永久）</td><td>Δ攻 × w_a + Δ血 × w_h</td><td>+2/+2 = 4 VP</td></tr>
+            <tr><td>增益（本回合）</td><td>同上 × 0.6</td><td>+2/+2 本回合 = 2.4 VP</td></tr>
+            <tr><td>本回合授予疾步</td><td>疾步价 × 0.6</td><td>= 1.2 VP</td></tr>
+            <tr><td>城池直伤</td><td>点数 × 5</td><td>1 点 = 5 VP（⚠️ 待重定）</td></tr>
+            <tr><td>抽 1 张牌</td><td>固定 3 VP</td><td></td></tr>
+            <tr><td>定向检索 / 回收</td><td>固定 5 VP</td><td></td></tr>
+            <tr><td>召唤到战场</td><td>0.9 × (该牌费用 ×2 +1)</td><td>召唤 3 费单位 = 6.3 VP</td></tr>
+            <tr><td>每回合重复</td><td>上面的值 × 3 × 0.5</td><td>回合结束 +1/+0 = 1.5 VP</td></tr>
+          </tbody>
+        </table>
+        <p class="k">关键词：疾步 2 / 不屈 2 / 决斗 1 / 横扫 2 / 法术护盾 1 每层。</p>
+        <p class="k">「次数 n」= 命中几个目标或触发几次，直接乘。「每回合」勾上 = 按存活 3 回合、再打五折算。</p>
+      </details>
+
+      <details class="hcard" id="h-champ">
+        <summary>统帅为什么用另一套算法</summary>
+        <p>因为<b>统帅是投资品，不是普通卡</b>。你要付 C 打出 Lv1，再付 C 升 Lv2，再付 C 升 Lv3 —— 一共三笔。</p>
+        <p>而且你自己定过一条：<b>「统帅 = 1.5 个常规单位」</b>。所以：</p>
+        <div class="hformula">每级增量预算 = 1.5 × (2C + 1) = 3C + 1.5 VP</div>
+        <p>Lv1 拿全额，<b>Lv2 / Lv3 拿的是「增量」</b>——也就是和上一级的差，不是重新算一遍。这样每一级的"投入产出比"才可比。</p>
+        <p class="k">「能力附加」那一栏为什么是空的：</p>
+        <p>因为<b>工具算不出能力值多少钱</b>。"回合结束时给最强单位 +1/+1"值几 VP，取决于存活几回合、场上有几个单位、对手怎么解——这些是判断，不是公式。<b>所以留给人填。</b></p>
+        <p class="k">⚠️ 所以统帅的 Δ 大面积是负数，<b>不代表这些牌弱</b>，只代表"能力那一格还没填"。</p>
+        <p class="k">「校准状态」的用途：填完一格就点一下标记，让你看得出还有多少欠着。</p>
+      </details>
+
+      <details class="hcard" id="h-abc">
+        <summary>A / B / C 徽章是什么意思</summary>
+        <p>每个系数旁边都有一个小徽章，告诉你这个数字<b>有多可信</b>。</p>
+        <table class="ht">
+          <thead><tr><th>徽章</th><th>来源</th><th>能当结论用吗</th></tr></thead>
+          <tbody>
+            <tr><td><span class="badge a">A</span></td><td><b>你的原文</b> —— 你亲口定的规则或锚点</td><td>能，这是硬约束</td></tr>
+            <tr><td><span class="badge b">B</span></td><td><b>我推导的</b> —— 从你的规则推出来，但需要你点头</td><td>基本能，但可能有偏差</td></tr>
+            <tr><td><span class="badge c">C</span></td><td><b>占位假设</b> —— 我为了把公式补完填的，<b>没有实测依据</b></td><td><b>不能</b>。C 类的小数点是假精度</td></tr>
+          </tbody>
+        </table>
+        <p class="k">看到 C 就应该想：这个数字如果翻倍，结论会不会变？想得到就说明这个结论还不稳。</p>
+      </details>
+
+      <details class="hcard" id="h-v12">
+        <summary>口径 v1.2 改了什么（2026-10-02 拍板）</summary>
+        <table class="ht">
+          <thead><tr><th>项</th><th>旧</th><th>新</th></tr></thead>
+          <tbody>
+            <tr><td>未格挡的城池伤害</td><td>固定 1 点</td><td><b>= 该单位的攻击力</b></td></tr>
+            <tr><td>攻击力权重 w_a</td><td>0.8（打八折）</td><td><b>1.0</b></td></tr>
+            <tr><td>攻击力软上限</td><td>C ≥ 6 封顶 7</td><td><b>已删除</b></td></tr>
+            <tr><td>击破</td><td>+1.2 费 / 层</td><td><b>已暂时移除</b></td></tr>
+            <tr><td>城池坚固值 N</td><td colspan="2">不变（沙河 17 / 苍穹 13 / 赤壁 15 / 镜庭 15）</td></tr>
+          </tbody>
+        </table>
+        <p class="k">实测影响：四阵营极差 77.1% → 59.2%，对局长度 13.0 → 9.5 回合。</p>
+        <p class="k">现在还没解决的：沙河胜率 85.5% 明显偏高；城池直伤单价（5 VP/点）需要一个新值。</p>
+      </details>
+
+      <details class="hcard" id="h-faq">
+        <summary>6 个高频疑问</summary>
+
+        <p class="q">Q：Δ 一样的两张卡，实战强度会一样吗？</p>
+        <p>不会，而且可能差很多。原因有两个：① 系数是占位假设，没实测校准；② <b>MUF 攻击力兑换城池伤害的效率，取决于对手场上的血量分布</b> —— 这个信息公式表达不出来。所以攻高血低的卡最容易算错。</p>
+
+        <p class="q">Q：为什么统帅的 Δ 全是负的？</p>
+        <p>因为「能力附加」那一格还没填。它是主观判断，工具算不出来。填完就不负了。<b>负不代表弱。</b></p>
+
+        <p class="q">Q：我改了参数，卡牌数据会被改掉吗？</p>
+        <p>不会。参数只是"这套计算的口径"，卡牌数据是另一份。你可以随时「恢复默认」清零。只有点「保存这卡」才会改卡牌数据。</p>
+
+        <p class="q">Q：那 Δ 到底能用来干什么？</p>
+        <p>三个用途：① <b>排序</b>，一眼看出池子里谁明显贵了；② <b>假设显形</b>，改一个系数看结论怎么变，判断这个结论稳不稳；③ <b>发现离群</b>，找那些"值得单独复核"的卡。它不是用来判合格/不合格的。</p>
+
+        <p class="q">Q：「建议费用」和「Δ」哪个更可信？</p>
+        <p>Δ 更可信一点，因为它只用了这张卡自己的数。建议费用是把预算公式倒过来解，会把系数误差放大。<b>两个都只当参考。</b></p>
+
+        <p class="q">Q：数据存在哪？会丢吗？</p>
+        <p>存在浏览器本地（localStorage）。<b>换电脑、换浏览器、清缓存都会丢。</b>要长期保存就用右上角「⋯」里的导出，存成 JSON 文件。</p>
+      </details>
+
+    </div>
+  </div>
+</section>
+
+</main>
+</div>
+
+<div id="toast"></div>
+
+<script>
+"use strict";
+/* ============================================================
+   MUF 卡牌管理后台 v2 · 单文件 · 无外部依赖
+   口径 v1.2（2026-10-02）
+   v2 重写要点：每屏一个主任务 / 三档视觉权重 / 计算过程默认收起
+   ============================================================ */
+
+var FACTIONS = ["沙河王座","苍穹神域","赤壁","镜庭"];
+var FAC_N   = {"沙河王座":17,"苍穹神域":13,"赤壁":15,"镜庭":15};
+var LS_KEY  = "muf_cardadmin_v2";
+var K0 = {rush:0,tough:0,duel:0,sweep:0,shield:0};
+function k(o){ var r={rush:0,tough:0,duel:0,sweep:0,shield:0}; for(var i in o) r[i]=o[i]; return r; }
+
+var DEFAULTS = {
+  vA:2, vB:1, spellB:0, wa:1.0, wh:1.0, vpPerCost:2, champMult:1.5,
+  kwRush:2, kwTough:2, kwDuel:1, kwSweep:2, kwShield:1,
+  dmgPerVP:0.5, killVP:14, aoeDecay:0.3, cityVP:5,
+  drawVP:3, tutorVP:5, recurVP:5, summonCoef:0.9,
+  trigDisc:0.6, turns:3, repeatDisc:0.5
+};
+var PARAM_META = [
+  ["pBase","基础",[
+    ["vA","Vanilla 系数 a","属性 = aC + b","A","所有卡",1,3,0.1],
+    ["vB","Vanilla 系数 b（单位）","","A","单位卡",0,4,0.5],
+    ["spellB","Vanilla 系数 b（法术）","法术用另一条线","A","法术卡",0,4,0.5],
+    ["wa","攻击力权重 w_a","v1.2 定为 1.0","A","带攻击力的卡",0.5,1.2,0.05],
+    ["wh","血量权重 w_h","","A","单位卡",0.5,1.2,0.05],
+    ["vpPerCost","1 费 = ? VP","只影响「折费」显示","A","显示换算",1,4,0.5],
+    ["champMult","统帅溢价倍数","你的规则 = 1.5","A","12 位统帅的预算线",1,2,0.1]
+  ]],
+  ["pKw","关键词",[
+    ["kwRush","疾步","","B","带疾步的卡",0,4,0.5],
+    ["kwTough","不屈","","B","带不屈的卡",0,4,0.5],
+    ["kwDuel","决斗","","B","带决斗的卡",0,4,0.5],
+    ["kwSweep","横扫","未校准","C","带横扫的卡",0,4,0.5],
+    ["kwShield","法术护盾 / 层","","B","带护盾的卡",0,4,0.5]
+  ]],
+  ["pEff","效果",[
+    ["dmgPerVP","1 VP = ? 点伤害","0.5 → 1 点伤害 = 2 VP","A","所有伤害类效果",0.2,1,0.05],
+    ["killVP","无条件击杀","7 费 = 14 VP","A","击杀类效果",6,24,1],
+    ["aoeDecay","AOE 目标衰减","X × [1+0.3(N−1)]","B","AOE 效果",0,1,0.05],
+    ["cityVP","城池直伤 1 点","v1.2 待重定","A","城池直伤效果",2,10,0.5],
+    ["drawVP","抽 1 张牌","","C","抽牌效果",1,6,0.5],
+    ["tutorVP","定向检索","","C","检索效果",1,10,0.5],
+    ["recurVP","定向回收","","C","回收效果",1,10,0.5],
+    ["summonCoef","召唤到战场系数","0.9 × (2c+1)","B","召唤效果",0.3,1.2,0.05],
+    ["trigDisc","「本回合」折扣","也用于临时关键词","C","本回合类效果",0.2,1,0.05],
+    ["turns","存活回合 T","","C","每回合重复类",1,6,1],
+    ["repeatDisc","每回合重复折扣","","C","每回合重复类",0,1,0.05]
+  ]]
+];
+/* 每个系数的「这是什么」——只给公式不算解释，这里说人话 */
+var PARAM_DOC = {
+  vA:"白板曲线的斜率。数值越大，每多 1 费带来的属性增长越快。改它等于换掉整条白板基准线。",
+  vB:"白板曲线的截距，也就是 1 费单位能拿到的「兜底属性」。它同时决定了建议费用的反解结果。",
+  spellB:"法术的截距。你给的三个法术锚点（2费=2伤 / 5费=击杀≤5血 / 7费=无条件击杀）折算成 VP 正好是 4 / 10 / 14，也就是 <b>2C</b> —— 全部落在常数项为 0 的线上，而不是单位的 2C+1。所以法术用独立的预算线，默认常数 0。",
+  wa:"1 点攻击力值多少 VP。v1.2 之后攻击力能直接打城池伤害，所以是 1.0；之前不能，才要打八折。",
+  wh:"1 点血量值多少 VP。MUF 四阵营都以血量为主轴，这个值一般不动。",
+  vpPerCost:"只影响界面上「折费」那一列的换算显示，不改任何结论。",
+  champMult:"统帅相对常规单位的溢价倍数。你定的是 1.5 —— 统帅应该是军营里的核心，但不该强到没有对手。",
+  kwRush:"疾步：战斗时先手结算伤害。把「同归于尽」变成「白赚一个」。",
+  kwTough:"不屈：一次性免死，保住场面数量。但在 MUF 里数量本身就是胜利进度。",
+  kwDuel:"决斗：获得目标选择权（可以指定打谁），代价是必须硬碰那个单位。",
+  kwSweep:"横扫：连带打击右侧相邻的 1 个单位。站位第一次变成真决策 —— 但这条没有实测校准过。",
+  kwShield:"法术护盾：只挡法术伤害与法术效果，不挡战斗伤害。每层抵挡一次。",
+  dmgPerVP:"单体伤害的换算率。0.5 的意思是「1 VP 买 0.5 点伤害」，反过来就是 1 点伤害 = 2 VP。",
+  killVP:"「无条件击杀」的固定价。基线锚点：7 费 = 14 VP。它比同等伤害贵，因为击杀不吃护盾、不吃不屈。",
+  aoeDecay:"AOE 的目标衰减系数。0.3 表示每多打一个目标只加 30% 价值 —— 打 5 个不是 5 倍，是 2.2 倍。不衰减的话 AOE 永远超模。",
+  cityVP:"城池直伤每点值多少 VP。它无法被格挡、不触发完美格挡、不吃护盾，是一条对手完全无法交互的伤害，所以贵。⚠️ v1.2 之后这个值待重定。",
+  drawVP:"抽 1 张牌的价。有「压缩牌库」的隐性价值，但很难量化，所以标 C。",
+  tutorVP:"从牌库定向找指定牌的价。比单纯抽牌贵，因为结果可控 —— 多统帅构筑靠它凑齐统帅。",
+  recurVP:"从弃牌区定向回收 1 张牌的价。前提是它已经死过一次，所以和检索同价。",
+  summonCoef:"把一张牌直接召唤到战场的折扣。0.9 表示「白送一个战场单位」值它自身费用的九成。",
+  trigDisc:"「本回合」「条件触发」类效果的折扣。因为只生效一次、或需要条件才成立，不能按永久价算。它同时也用于「本回合授予的关键词」。",
+  turns:"假设一张重复型效果（回合开始 / 回合结束）的卡平均能活几回合。改它，所有重复型效果的价格一起动。",
+  repeatDisc:"重复型效果的单次折扣 —— 因为不是每回合都能兑现（可能被解、可能场上没目标）。"
+};
+var EFF_TYPES = [
+  {k:"",nm:"— 选择类型 —",l1:"参数1",l2:"参数2"},
+  {k:"dmg",nm:"单体伤害",l1:"点",l2:""},
+  {k:"aoe",nm:"AOE 每目标伤害 / 目标数",l1:"点/目标",l2:"目标数"},
+  {k:"kill",nm:"无条件击杀",l1:"",l2:""},
+  {k:"killX",nm:"条件击杀（≤X 血）",l1:"血",l2:""},
+  {k:"buff",nm:"增益 +攻 / +血（永久）",l1:"攻",l2:"血"},
+  {k:"buffT",nm:"增益 +攻 / +血（本回合）",l1:"攻",l2:"血"},
+  {k:"rushT",nm:"本回合授予疾步",l1:"",l2:""},
+  {k:"city",nm:"城池直伤",l1:"点",l2:""},
+  {k:"draw",nm:"抽牌",l1:"张",l2:""},
+  {k:"tutor",nm:"定向检索",l1:"张",l2:""},
+  {k:"recur",nm:"定向回收",l1:"张",l2:""},
+  {k:"summon",nm:"召唤到战场",l1:"该牌费用",l2:""},
+  {k:"raw",nm:"自定义 VP",l1:"VP",l2:""}
+];
+
+/* ---------- 种子数据 ---------- */
+function sd(id,name,cost,type,atk,hp,kw,effs,text,lore,status,risk,brk){
+  return {id:id,name:name,faction:"沙河王座",cost:cost,type:type,atk:atk,hp:hp,
+    kw:kw||k({}),effects:effs||[],text:text||"",lore:lore||"",
+    status:status||"已设计",risk:risk||"",breaking:brk||""};
+}
+var SEED_CARDS = [
+  sd("SD-01","尼罗河的劳工",1,"单位",1,1,K0,[{t:"buff",i1:0,i2:1,n:1,rep:false}],
+    "亡语：我方统帅获得 +0/+1","阿布辛贝与培-拉美西斯的建造者。","已设计","R2"),
+  sd("SD-02","青铜门闩",3,"单位",1,4,k({tough:1}),[],"不屈","尼罗河的青铜门闩。","已设计",""),
+  sd("SD-03","铭刻永生",3,"法术",null,null,K0,[{t:"buff",i1:0,i2:6,n:1,rep:false}],
+    "我方一个单位获得 +0/+5；若目标是统帅，改为 +0/+6","他在至少七座神庙的墙上刻下同一份战报。","已设计",""),
+  sd("SD-04","往生之渡",4,"法术",null,null,K0,[{t:"buff",i1:0,i2:6,n:1,rep:false}],
+    "我方统帅获得 +0/+6；若本回合内曾有我方单位阵亡，改为 +0/+9","埃及的丧葬渡船。","已设计","R3"),
+  sd("SD-05","永恒之墙",5,"单位",2,7,K0,[{t:"buff",i1:0,i2:3,n:1,rep:false}],
+    "亡语：我方统帅获得 +0/+3","他在 66 年里不断把自己的名字凿在更早的纪念物上。","已设计",""),
+  sd("SD-06","隘道急行",2,"法术",null,null,K0,
+    [{t:"rushT",i1:0,i2:0,n:1,rep:false},{t:"buffT",i1:1,i2:0,n:1,rep:false}],
+    "本回合，我方最强的单位获得疾步和 +1/+0","美吉多战役，他走最窄的阿鲁纳隘道。","已设计",""),
+  sd("SD-07","年鉴抄写员",3,"单位",2,4,K0,[{t:"buff",i1:1,i2:0,n:1,rep:true}],
+    "回合结束时，我方最强的非统帅单位获得 +1/+0","《图特摩斯三世年鉴》。","已设计",""),
+  sd("SD-08","尼罗方阵",4,"单位",2,6,K0,[{t:"buff",i1:1,i2:0,n:1,rep:true}],
+    "回合开始时，此牌获得 +1/+0","自己会长大的候选载体。","已设计",""),
+  sd("SD-09","尼罗河泛滥",4,"法术",null,null,K0,[{t:"aoe",i1:2,i2:5,n:1,rep:false}],
+    "对敌方所有单位造成 2 点伤害","泛滥既是生命线，也会摧毁一切。","已设计",""),
+  sd("SD-10","米坦尼的战利品",6,"单位",4,7,K0,[{t:"buffT",i1:1,i2:0,n:1,rep:false}],
+    "此牌攻击时，我方最强的非统帅单位获得 +1/+0 直到回合结束",
+    "原「击破 1 层」已随 v1.2 移除。回填方案：身材 4/7 → 5/8。","待回填",""),
+  sd("SD-11","王室书吏",1,"单位",1,1,K0,[{t:"draw",i1:1,i2:0,n:1,rep:false}],
+    "亡语：抽 1 张牌","她是托勒密王室中唯一学会埃及语的人。","已设计",""),
+  sd("SD-12","亚历山大里亚的使节",2,"单位",2,2,K0,[{t:"buff",i1:0,i2:1,n:1,rep:true}],
+    "此牌在场时，我方统帅获得 +0/+1","光环，对手解决掉即失效。","已设计",""),
+  sd("SD-13","冥府归返",2,"法术",null,null,K0,[{t:"recur",i1:1,i2:0,n:1,rep:false}],
+    "将我方弃牌区中 1 张统帅牌移回手牌","她的 Lv1 是复制进卡组，抽不到等于没给。","已设计","R1"),
+  sd("SD-14","敕令四境",5,"法术",null,null,K0,
+    [{t:"buff",i1:0,i2:4,n:2,rep:false},{t:"draw",i1:1,i2:0,n:1,rep:false}],
+    "我方各处的统帅获得 +0/+4，并抽 1 张牌",
+    "击破移除后「推过 6 血线」的目的落空。待克莉奥帕特拉 Lv3 重做后定。","待回填",""),
+  sd("SD-15","最后的毒蛇",7,"单位",5,8,K0,[{t:"dmg",i1:4,i2:0,n:1,rep:false}],
+    "亡语：对敌方最强的单位造成 4 点伤害","传说她以毒蛇自尽，没有被押到罗马游街。","已设计","R6"),
+  sd("SD-16","沙暴",2,"法术",null,null,K0,[{t:"aoe",i1:1,i2:5,n:1,rep:false}],
+    "对敌方所有单位造成 1 点伤害","坎新风。基线 §5.4 硬性要求。","已设计",""),
+  sd("SD-17","唤名之仪",2,"法术",null,null,K0,[{t:"tutor",i1:1,i2:0,n:1,rep:false}],
+    "从牌库中检索 1 张统帅牌","王名圈（cartouche）。","已设计","R7"),
+  sd("SD-18","索贝克的撕咬",6,"单位",6,5,k({rush:1}),[],"疾步",
+    "索贝克，鳄首神。v1.2 下沙河的攻击兑现通道。","已设计",""),
+  sd("SD-19","阿布辛贝的曙光",0,"单位",null,null,K0,[],"",
+    "拉美西斯二世 · 需一张能把累计血量/时间一次性兑现的爆发牌。","待填",""),
+  sd("SD-20","围城七月",0,"单位",null,null,K0,[],"",
+    "图特摩斯三世 · 需第二套拖延/消耗手段。","待填",""),
+  sd("SD-21","亚历山大里亚的赠礼",0,"单位",null,null,K0,[],"",
+    "克利奥帕特拉七世 · 需针对「统帅离场」的兜底。","待填",""),
+  sd("SD-22","开口仪式",0,"单位",null,null,K0,[],"",
+    "通用层 · 亡语触发时的回报。建议 3 费。","待填",""),
+  sd("SD-23","涅杰斯民兵",0,"单位",null,null,K0,[],"",
+    "通用层 · 低费站场。建议 2 费。","待填",""),
+  sd("SD-24","太阳船的夜行",0,"单位",null,null,K0,[],"",
+    "通用层 · 第二个终结手段。建议 7 费。","待填","")
+];
+function ch(fac,name,title,cost,a1,h1,a2,h2,a3,h3,kw1,kw2,kw3,ab1,ab2,ab3,v1,v2,v3,note){
+  return {faction:fac,name:name,title:title,cost:cost,atk1:a1,hp1:h1,atk2:a2,hp2:h2,atk3:a3,hp3:h3,
+    kw1:kw1,kw2:kw2,kw3:kw3,ab1:ab1,ab2:ab2,ab3:ab3,add1:v1,add2:v2,add3:v3,
+    addTag:["未校准","未校准","未校准"],note:note||""};
+}
+var SEED_CHAMPS = [
+  ch("沙河王座","拉美西斯二世","不朽的建造者",5, 5,5, 10,10, 15,15, k({}),k({shield:1}),k({shield:1}),
+    "战场上任一单位（我方与敌方）阵亡时，获得 +0/+1",
+    "回合开始时，若没有法术护盾，获得 1 法术护盾",
+    "存活时，城池受到的（所有来源的）坚固值伤害会转移给他", 3,2,20,
+    "Lv3 是规则级效果（把城池直伤整体转走），N=17 本就是全场最高，必须实测"),
+  ch("沙河王座","图特摩斯三世","帝国的征服者",4, 4,4, 6,6, 8,8, k({}),k({shield:1}),k({shield:2}),
+    "回合结束时，自己和最强非统帅单位获得 +1/+1",
+    "升级后召唤一张 4 费 4/4 的战车（原战车联动的击破已失效）",
+    "回合开始时，自己和最强非统帅单位获得 +2/+2", 6,9,6,
+    "全表最健康的一张，三段都贴线"),
+  ch("沙河王座","克利奥帕特拉七世","尼罗河的末代女王",6, 3,3, 6,6, 9,9,
+    k({shield:1}),k({shield:1}),k({shield:1}),
+    "打出时我方各处的统帅获得 +0/+2；其他统帅阵亡时往卡组复制 1 张",
+    "升级后手牌生成一张自己，各处统帅获得 +0/+3",
+    "同上 + 存活时血>6 的单位获得 1 击破（已移除，整条失效）", 7,11.8,11.8,
+    "Lv3 的击破效果整条作废，等重做。多统帅构筑的核心牌"),
+  ch("苍穹神域","阿喀琉斯","特洛伊的荣光",3, 3,3, 6,6, 9,9, k({rush:1}),k({rush:1}),k({rush:1}),
+    "若本回合我方拥有进攻权，本回合获得 +3/+0",
+    "升级时，立刻对全体敌方造成 1 点伤害",
+    "回合结束时，击杀所有（我方与敌方）攻击力 ≤3 的单位", 3,3.2,7.6,
+    "Lv3 是每回合重复的全场清场，而他自身攻击力远超 3，永不误伤 —— 是单向清场"),
+  ch("苍穹神域","赫拉克勒斯","十二试炼的完成者",8, 8,6, 14,12, 20,18, k({}),k({}),k({}),
+    "在场时，攻击力 ≥5 的我方单位获得 1 击破（已移除）",
+    "我方每造成 1 点击破伤害，获得 +1/+1（已移除）",
+    "击破伤害 +50%；每 1 点击破伤害城池回复 1 点（已移除）", 0,0,0,
+    "三级身材 + 三级能力 + 两个升级条件 = 八处全依赖击破，几乎是整条线要重做（空位最多）"),
+  ch("苍穹神域","珀尔修斯","弑魔者",7, 4,4, 8,8, 12,12,
+    k({duel:1}),k({duel:1}),k({duel:1,shield:2}),
+    "打出此牌以及攻击时，永久获得 +2/+2",
+    "在场时，敌方非统帅单位攻击力 −3",
+    "升级时获得一半攻击力的击破层数（已移除）；攻击中击杀敌方统帅时获得 +4/+0 与不屈", 10,5,3,
+    "v1.2 后「不格挡 = 天然克制」反转了：没人格挡反而让他全额攻击力打脸"),
+  ch("赤壁","周瑜","江东大都督",3, 2,3, 4,5, 6,7,
+    k({shield:1}),k({shield:1}),k({shield:2}),
+    "打出及回合开始时，在手牌生成一张 1 费法术「连锁」（施加/解除锁链）",
+    "回合开始时对敌方最弱且未施加锁链的单位施加锁链；若全被锁则获得 1 点军备值",
+    "存活时，我方所有锁链类法术牌的法力消耗 −1", 3,4,4,
+    "锁链是「等额」扩散：伤害越高越超模（5 点扩散到 5 个 = 25 点）"),
+  ch("赤壁","黄盖","三世老将",5, 5,5, 9,9, 13,13, k({}),k({}),k({}),
+    "攻击时施放技能「火攻」：对格挡者 1 点伤害；若没有格挡者，则摧毁 1 点敌方城池坚固值",
+    "攻击时施放 2 次「火攻」",
+    "升级时赋予我方所有单位决斗和 1 击破（击破已移除，决斗保留）", 4.8,4.8,3,
+    "v1.2 后「未格挡 = 攻击力伤害」→ 火攻的固定 1 点城池伤害被攻击力接管，实际收益变了"),
+  ch("赤壁","诸葛亮","卧龙",3, 2,3, 3,4, 4,5, k({}),k({}),k({shield:1}),
+    "打出及回合开始时，固定从「观星 / 陨星」选 1 张加入手牌",
+    "我方各处的陨星法术法力值消耗 −2",
+    "回合开始时获得 1 法术护盾；陨星可额外指定 1 名目标", 3,8,2,
+    "「陨星」打 3N 点：护盾 1 VP 换成 3 点伤害 = 价值放大 6 倍，唯一刹车是护盾层数上限"),
+  ch("镜庭","千镜织华","增幅之主",2, 1,2, 2,3, 3,4, k({}),k({}),k({shield:2}),
+    "我方攻击时，若她「在军营中而不是战场」，施放技能「织镜」：赋予最强单位 +n/+n（n = 她的身材）",
+    "我方攻击时，若她不在战场，施放 2 次「织镜」",
+    "「织镜」额外赋予最强单位她的特性（不可叠加的特性不会重复赋予）", 3,3,0,
+    "「不在战场」的区域定义未定；Lv3 的附加估值无法算"),
+  ch("镜庭","映心照法","万法之瞳",4, 3,4, 4,5, 5,6,
+    k({shield:1}),k({shield:1}),k({shield:1}),
+    "在场时，若其拥有法术护盾，则我方所有法术伤害 +1（持续检查）",
+    "升级时在手牌各复制 1 张我方其他统帅牌；回合结束时复制 1 张本回合最后打出的法术牌",
+    "我方每打出 1 张法术牌时，我方最强单位获得 +1/+1", 4.5,8.4,13.2,
+    "Lv1 是全局乘数：与 AOE 是乘法关系。镜庭一旦出现低费 AOE，这张会失控"),
+  ch("镜庭","镜外无名","不被映照者",4, 4,4, 6,6, 8,8,
+    k({shield:1}),k({shield:1}),k({shield:1}),
+    "受到的增益提高 50%（向下取整，包括特性；没有「至少 +1」）",
+    "受到的增益提高 100%（包括特性）",
+    "我方所有增益型法术消耗 −1；回合开始时随机在手牌生成 1 张我方初始卡组的增益型法术", 3,3,0,
+    "「向下取整」在 +1/+1 这类小增益上会失效（floor(1.5)=1），玩家会感觉时灵时不灵")
+];
+
+/* ---------- 状态 ---------- */
+var S = { cards:[], champs:[], P:Object.assign({},DEFAULTS) };
+var editingId = null;
+var F = { fac:"", typ:"", st:"", q:"", sort:"cost", dband:"", view:"face",
+          champFac:"", statFac:"沙河王座", openChamp:0 };
+
+function save(){
+  try{ localStorage.setItem(LS_KEY, JSON.stringify({v:2,cards:S.cards,champs:S.champs,P:S.P})); }
+  catch(e){ toast("保存失败："+e.message); }
+}
+/* 2026-10-03 法术改名（旧名 → 新名）。
+   只在「当前名字仍等于旧名」时替换，不会覆盖你自己改过的名字。 */
+var RENAME_MAP = {
+  "SD-03":"卡纳克的铭文>铭刻永生", "SD-04":"赴冥之舟>往生之渡", "SD-06":"阿鲁纳隘道>隘道急行",
+  "SD-13":"尼罗河的赠礼>冥府归返", "SD-14":"双语诏书>敕令四境", "SD-17":"王名圈>唤名之仪"
+};
+function migrate(cards){
+  var n=0;
+  (cards||[]).forEach(function(c){
+    var r=RENAME_MAP[c.id];
+    if(!r) return;
+    var pr=r.split(">");
+    if(c.name===pr[0]){ c.name=pr[1]; n++; }
+  });
+  return n;
+}
+function load(){
+  var raw=null; try{ raw=localStorage.getItem(LS_KEY); }catch(e){}
+  if(!raw){ try{ raw=localStorage.getItem("muf_cardadmin_v1"); }catch(e){} }   // v1 → v2 兼容
+  if(raw){ try{ var d=JSON.parse(raw);
+    if(d&&d.cards&&d.champs){
+      S.cards=d.cards; S.champs=d.champs; S.P=Object.assign({},DEFAULTS,d.P||{});
+      var n=migrate(S.cards);
+      if(n) try{ localStorage.setItem(LS_KEY,JSON.stringify({v:2,cards:S.cards,champs:S.champs,P:S.P})); }catch(e){}
+      return;
+    } }
+    catch(e){ toast("本地数据损坏，已回退种子数据"); } }
+  S.cards=JSON.parse(JSON.stringify(SEED_CARDS));
+  S.champs=JSON.parse(JSON.stringify(SEED_CHAMPS));
+  S.P=Object.assign({},DEFAULTS);
+}
+
+/* ============================================================
+   计价引擎（与 v1 同一套，已对拍验证）
+   ============================================================ */
+function P(){ return S.P; }
+function effVP(e, pOv){
+  var p=pOv||P(), v=0, n=(e.n===undefined||e.n===""?1:Number(e.n)), i1=Number(e.i1)||0, i2=Number(e.i2)||0;
+  switch(e.t){
+    case "dmg":    v=(i1/p.dmgPerVP)*n; break;
+    case "aoe":    v=(i1*(1+p.aoeDecay*(i2-1))*p.vpPerCost)*n; break;
+    case "kill":   v=p.killVP*n; break;
+    case "killX":  v=(i1/p.dmgPerVP)*n; break;
+    case "buff":   v=(i1*p.wa+i2*p.wh)*n; break;
+    case "buffT":  v=(i1*p.wa+i2*p.wh)*p.trigDisc*n; break;
+    case "rushT":  v=p.kwRush*p.trigDisc*n; break;
+    case "city":   v=i1*p.cityVP*n; break;
+    case "draw":   v=i1*p.drawVP*n; break;
+    case "tutor":  v=p.tutorVP*n; break;
+    case "recur":  v=p.recurVP*n; break;
+    case "summon": v=p.summonCoef*(p.vA*i1+p.vB)*n; break;
+    case "raw":    v=i1*n; break;
+    default: v=0;
+  }
+  if(e.rep) v=v*p.turns*p.repeatDisc;
+  return v;
+}
+function kwVP(kw, pOv){
+  var p=pOv||P(); if(!kw) return 0;
+  return (+kw.rush||0)*p.kwRush+(+kw.tough||0)*p.kwTough+(+kw.duel||0)*p.kwDuel
+       + (+kw.sweep||0)*p.kwSweep+(+kw.shield||0)*p.kwShield;
+}
+function cardRows(c,p){
+  p=p||P(); var rows=[];
+  if(c.type!=="法术"){
+    var a=Number(c.atk)||0, h=Number(c.hp)||0;
+    if(a||h) rows.push(["身材 "+a+"/"+h, a*p.wa+h*p.wh, "B"]);
+  }
+  var kv=kwVP(c.kw,p); if(kv) rows.push(["关键词", kv, "B"]);
+  (c.effects||[]).forEach(function(e){
+    if(!e.t) return;
+    var nm=(EFF_TYPES.filter(function(x){return x.k===e.t;})[0]||{}).nm||e.t;
+    rows.push([nm+(e.rep?"（每回合）":""), effVP(e,p), "C"]);
+  });
+  return rows;
+}
+/* 法术与单位用两条预算线：单位是 2C+1，法术是 2C（见 §说明） */
+function budgetB(c,p){ return (c && c.type==="法术") ? p.spellB : p.vB; }
+function calcCard(c, pOverride){
+  var p=pOverride||P(), rows=cardRows(c,p);
+  var total=rows.reduce(function(a,r){return a+r[1];},0);
+  var b=budgetB(c,p);
+  var out={rows:rows,total:total,cost:Math.round(Math.max(0,(total-b)/p.vA)*2)/2,constB:b};
+  if(c.cost!==""&&c.cost!==null&&c.cost!==undefined&&String(c.cost)!==""){
+    out.budget=p.vA*Number(c.cost)+b; out.delta=total-out.budget;
+  }
+  return out;
+}
+function champLevelsWith(c,p){
+  var bak=S.P; S.P=p; var r=champLevels(c); S.P=bak; return r;
+}
+function champLevels(c){
+  var p=P(), bud=p.champMult*(p.vA*c.cost+p.vB);
+  var abs=[{a:c.atk1,h:c.hp1,kw:c.kw1,ab:c.ab1,add:c.add1},
+           {a:c.atk2,h:c.hp2,kw:c.kw2,ab:c.ab2,add:c.add2},
+           {a:c.atk3,h:c.hp3,kw:c.kw3,ab:c.ab3,add:c.add3}];
+  var res=[];
+  for(var i=0;i<3;i++){
+    var cur=abs[i], prev=i>0?abs[i-1]:{a:0,h:0,kw:null};
+    var da=(Number(cur.a)||0)-(Number(prev.a)||0), dh=(Number(cur.h)||0)-(Number(prev.h)||0);
+    var body=da*p.wa+dh*p.wh, pk=prev.kw||k({}), dk={};
+    for(var kk in cur.kw) dk[kk]=(+cur.kw[kk]||0)-(+pk[kk]||0);
+    var kvp=kwVP(dk), add=Number(cur.add)||0, tot=body+kvp+add;
+    res.push({lv:i+1,body:body,kv:kvp,add:add,total:tot,budget:bud,delta:tot-bud,
+      absA:Number(cur.a)||0,absH:Number(cur.h)||0,da:da,dh:dh,ab:cur.ab,
+      calibrated:(c.addTag&&c.addTag[i]==="已校准")});
+  }
+  return res;
+}
+
+/* ---------- 工具 ---------- */
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g,function(m){
+  return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[m]; }); }
+function fmt(n,d){ if(n===null||n===undefined||isNaN(n)) return "—";
+  var m=Math.pow(10,d===undefined?1:d); return (Math.round(n*m)/m).toString(); }
+function signed(n,d){ return (n>0?"+":"")+fmt(n,d); }
+function dcl(d){ var a=Math.abs(d); return a<=2?"#1a8a63":(a<=5?"#c07d10":"#d0392b"); }
+/* 阵营配色：a=画窗底色 s=边框/费用宝石 d=卡名深字 */
+var FAC_C={"沙河王座":{a:"#FAEEDA",s:"#BA7517",d:"#854F0B"},
+           "苍穹神域":{a:"#E6F1FB",s:"#378ADD",d:"#0C447C"},
+           "赤壁":    {a:"#FCEBEB",s:"#E24B4A",d:"#A32D2D"},
+           "镜庭":    {a:"#EEEDFE",s:"#7F77DD",d:"#3C3489"}};
+function facCol(f){ return FAC_C[f]||{a:"#f1efe8",s:"#888780",d:"#444441"}; }
+function facDot(f){ return '<span class="facdot" style="background:'+facCol(f).s+'"></span>'; }
+function facPill(f){ var i=FACTIONS.indexOf(f);
+  return '<span class="pill f'+(i<0?0:i)+'">'+facDot(f)+esc(f)+"</span>"; }
+
+/* 画窗纹样：按 ID 取模稳定分配，同卡永远是同一枚 */
+function motif(id,color){
+  var s=0,t=String(id||""); for(var i=0;i<t.length;i++) s+=t.charCodeAt(i);
+  var M=['<path d="M4 11h32M4 17h32M4 23h32" stroke-dasharray="7 5"/>',
+         '<rect x="6" y="7" width="28" height="7" rx="2"/><rect x="6" y="16" width="18" height="7" rx="2"/><rect x="6" y="25" width="28" height="5" rx="2"/>',
+         '<path d="M4 25c5 0 5-8 10-8s5 8 10 8 5-8 10-8"/>',
+         '<path d="M4 22c5-6 9 6 14 0s9 6 14 0"/>',
+         '<path d="M20 5l13 13-13 13L7 18z"/>',
+         '<path d="M20 6l13 22H7z"/>'];
+  return '<svg width="44" height="34" viewBox="0 0 40 34" fill="none" stroke="'+color
+    +'" stroke-width="2" stroke-opacity=".5" stroke-linecap="round" stroke-linejoin="round">'
+    +M[s%M.length]+"</svg>";
+}
+/* 卡面图：现在没有正式立绘，先按 ID 生成纹样占位。
+   以后只要给卡牌填 art 字段（本地相对路径，或 http 图片链接），
+   卡面会自动换成真图，别的地方一行都不用改。 */
+function cardArt(c,color){
+  if(c.art) return '<img src="'+esc(c.art)+'" alt="" loading="lazy" '
+    +'style="width:100%;height:100%;object-fit:cover;display:block">';
+  return motif(c.id,color)+'<span class="cf-ph">占位</span>';
+}
+function kwLabel(c){
+  var L=[],kw=c.kw||{};
+  if(kw.rush)L.push("疾步"); if(kw.tough)L.push("不屈");
+  if(kw.duel)L.push("决斗"); if(kw.sweep)L.push("横扫");
+  if(kw.shield)L.push("护盾"+kw.shield);
+  return L;
+}
+function dpillCls(d){ var a=Math.abs(d); return a<=2?"":(a<=5?" mid":" out"); }
+/* 卡面渲染器：画廊与详情抽屉共用同一份，保证两处数字永远一致 */
+function cardFace(c,large,forceReal){
+  var col=facCol(c.faction), bl=forceReal?false:blank(c), r=calcCard(c);
+  var kws=kwLabel(c), isSpell=(c.type==="法术")||(c.atk==null&&c.hp==null);
+  var d=(bl||!r||r.delta===undefined)?null:r.delta;
+  var h='<div class="cf'+(large?" lg":"")+(bl?" empty":"")
+    +'" style="--cf-a:'+col.a+';--cf-s:'+col.s+';--cf-d:'+col.d+'" data-id="'+esc(c.id)+'">';
+  h+='<div class="cf-gem" data-p="gem">'+(bl?"?":esc(c.cost))+"</div>";
+  h+='<div class="cf-art" data-p="art"><span class="cf-id">'+esc(c.id)+"</span>"+cardArt(c,col.s);
+  if(c.status==="待填") h+='<span class="cf-st todo">待填</span>';
+  else if(c.status==="待回填") h+='<span class="cf-st back">待回填</span>';
+  else if(c.status&&c.status!=="已设计") h+='<span class="cf-st">'+esc(c.status)+"</span>";
+  h+="</div>";
+  h+='<div class="cf-name" data-p="name">'+esc(c.name||"（未命名）")+"</div>";
+  h+='<div class="cf-type" data-p="type">'+esc(c.type||"—")+" · "+esc(c.faction)+"</div>";
+  if(kws.length) h+='<div class="cf-kw" data-p="kw">'+kws.map(function(x){return "<span>"+x+"</span>";}).join("")+"</div>";
+  var body=bl?(c.lore||"　"):(c.text||c.lore||"　");
+  h+='<div class="cf-text" data-p="text">'+esc(body)+"</div>";
+  h+='<div class="cf-foot">';
+  if(isSpell||bl){
+    h+='<span class="cf-badge none">—</span>'
+      +'<span class="dpill'+(d===null?" void":dpillCls(d))+'">'+(d===null?"待填":signed(d,1))+"</span>"
+      +'<span class="cf-badge none">—</span>';
+  }else{
+    h+='<span class="cf-badge atk" data-p="atk" title="攻击力">'+esc(c.atk)+"</span>"
+      +'<span class="dpill'+(d===null?" void":dpillCls(d))+'">'+(d===null?"—":signed(d,1))+"</span>"
+      +'<span class="cf-badge hp" data-p="hp" title="血量">'+esc(c.hp)+"</span>";
+  }
+  return h+"</div></div>";
+}
+function toast(m){ var t=$("toast"); t.textContent=m; t.classList.add("on");
+  clearTimeout(toast._h); toast._h=setTimeout(function(){t.classList.remove("on");},1900); }
+function nextId(){ var mx=0; S.cards.forEach(function(c){
+  var m=/^SD-(\d+)$/.exec(c.id||""); if(m) mx=Math.max(mx,+m[1]); });
+  return "SD-"+(mx<99?("0"+(mx+1)).slice(-2):mx+1); }
+function hasNums(c){ return c.status!=="待填" && Number(c.cost)>0; }
+function blank(c){ return !hasNums(c); }
+
+function ruler(d){
+  var R=7, pos=Math.max(0,Math.min(1,(d+R)/(2*R)))*100;
+  function seg(a,b,cls){ return '<div class="z '+cls+'" style="left:'+((a+R)/(2*R)*100)
+    +'%;width:'+((b-a)/(2*R)*100)+'%"></div>'; }
+  return seg(-7,-5,"far")+seg(-5,-2,"near")+seg(-2,2,"mid")+seg(2,5,"near")+seg(5,7,"far")
+    +'<div class="mark" style="left:calc('+pos+'% - 1.5px)"></div>';
+}
+/* 零轴居中的双向迷你条：一眼看出正负与大小 */
+function dbar(d){
+  var W=86, half=W/2, max=8, len=Math.min(half-3,Math.abs(d)/max*half);
+  var left=(d>=0)?half:half-len;
+  return '<span style="display:inline-block;position:relative;width:'+W+'px;height:12px;vertical-align:middle">'
+    +'<span style="position:absolute;left:'+(half-0.5)+'px;top:0;bottom:0;width:1px;background:#e2e6ec"></span>'
+    +'<span style="position:absolute;left:'+left.toFixed(1)+'px;top:2px;height:8px;width:'
+    +Math.max(1.5,len).toFixed(1)+'px;border-radius:2px;background:'+dcl(d)+'"></span></span>';
+}
+function miniCurve(lv){
+  var w=76,h=24,pad=3, vals=lv.map(function(x){return x.delta;});
+  var lo=Math.min(-1,Math.min.apply(null,vals)), hi=Math.max(1,Math.max.apply(null,vals));
+  var span=hi-lo||1;
+  function Y(v){ return (pad+(1-(v-lo)/span)*(h-2*pad)).toFixed(1); }
+  var X=function(i){ return (4+i*(w-8)/2).toFixed(1); };
+  var pts=vals.map(function(v,i){ return X(i)+","+Y(v); }).join(" ");
+  var zero=(lo<0&&hi>0)?'<line x1="0" y1="'+Y(0)+'" x2="'+w+'" y2="'+Y(0)
+    +'" stroke="#dfe3e9" stroke-width="1" stroke-dasharray="2 2"/>':"";
+  var dots=vals.map(function(v,i){ return '<circle cx="'+X(i)+'" cy="'+Y(v)+'" r="2.6" fill="'+dcl(v)+'"/>'; }).join("");
+  return '<svg width="'+w+'" height="'+h+'" viewBox="0 0 '+w+" "+h+'" style="display:block;flex:0 0 auto">'
+    +zero+'<polyline points="'+pts+'" fill="none" stroke="#98a2b3" stroke-width="1.5" stroke-linejoin="round"/>'
+    +dots+"</svg>";
+}
+
+/* ============================================================
+   顶栏
+   ============================================================ */
+function renderHealth(){
+  var out=S.cards.filter(function(c){ var d=calcCard(c).delta; return d!==undefined&&Math.abs(d)>5; }).length;
+  var back=S.cards.filter(function(c){return c.status==="待回填";}).length;
+  var todo=S.cards.filter(function(c){return c.status==="待填";}).length;
+  var withN=S.cards.filter(hasNums);
+  var avg=withN.reduce(function(a,c){return a+Number(c.cost);},0)/Math.max(1,withN.length);
+  var items=[];
+  if(out) items.push(["hot",'<b>'+out+"</b> 张离群","out"]);
+  if(back) items.push(["",'<b>'+back+"</b> 待回填","back"]);
+  if(todo) items.push(["",'<b>'+todo+"</b> 待填卡位","todo"]);
+  items.push(["cool","平均 <b>"+fmt(avg,2)+"</b> 费","all"]);
+  $("health").innerHTML=items.map(function(it){
+    return '<span class="hchip '+it[0]+'" data-act="'+it[2]+'">'+it[1]+"</span>"; }).join("");
+  Array.prototype.forEach.call($("health").querySelectorAll(".hchip"),function(el){
+    el.onclick=function(){ healthClick(el.dataset.act); }; });
+  $("navCards").textContent=S.cards.length;
+  $("navParams").textContent=isDefaultParams()?"":"改过";
+}
+function isDefaultParams(){
+  return Object.keys(DEFAULTS).every(function(kk){ return S.P[kk]===DEFAULTS[kk]; });
+}
+function healthClick(act){
+  switchView("cards");
+  if(act==="out"){
+    F.dband="out"; F.st=""; F.q=""; F.sort="delta"; $("fSearch").value="";
+    renderFilterChips(); renderCards(); toast("已筛出离群卡，并按 Δ 降序");
+  } else if(act==="back"){ F.dband=""; F.sort="cost"; setChip("st","待回填"); }
+  else if(act==="todo"){ F.dband=""; F.sort="cost"; setChip("st","待填"); }
+  else { F.dband=""; F.sort="cost"; setChip("st",""); }
+}
+
+/* ============================================================
+   ① 卡牌库
+   ============================================================ */
+function renderFilterChips(){
+  var n=function(lo,hi){ return S.cards.filter(function(c){
+    var d=calcCard(c).delta; return d!==undefined&&Math.abs(d)>lo&&Math.abs(d)<=hi; }).length; };
+  var out=n(5,1e9), mid=n(2,5), ok=S.cards.filter(function(c){
+    var d=calcCard(c).delta; return d!==undefined&&Math.abs(d)<=2; }).length;
+  var defs=[["",'全部 <span class="tiny">'+S.cards.length+"</span>",null],
+            ["out",'离群 <span class="tiny">'+out+"</span>","#d0392b"],
+            ["mid",'偏离 <span class="tiny">'+mid+"</span>","#c07d10"],
+            ["ok",'贴线 <span class="tiny">'+ok+"</span>","#1a8a63"]];
+  var sep='<span style="width:1px;height:16px;background:var(--line);margin:0 4px"></span>';
+  var facs=FACTIONS.map(function(f){
+    var n=S.cards.filter(function(c){return c.faction===f;}).length;
+    var col=facCol(f), on=(F.fac===f);
+    return '<span class="chip'+(on?" on":"")+'" data-k="fac" data-v="'+f+'"'
+      +(on?' style="background:'+col.s+';border-color:'+col.s+';color:#fff"':"")
+      +">"+facDot(f)+esc(f)+' <span class="tiny">'+n+"</span></span>";
+  }).join("");
+  $("fChips").innerHTML=defs.map(function(d){
+    return '<span class="chip'+(F.dband===d[0]?" on":"")+'" data-k="dband" data-v="'+d[0]+'">'
+      +(d[2]?'<span class="dot" style="background:'+d[2]+';margin-right:6px"></span>':"")+d[1]+"</span>";
+  }).join("")+sep+facs;
+  Array.prototype.forEach.call($("fChips").querySelectorAll(".chip"),function(el){
+    el.onclick=function(){ setChip(el.dataset.k,el.dataset.v); }; });
+  Array.prototype.forEach.call(document.querySelectorAll('#v-cards .chips:last-child .chip[data-k]'),function(el){
+    el.classList.toggle("on",(F[el.dataset.k]||"")===el.dataset.v);
+    el.onclick=function(){ setChip(el.dataset.k,el.dataset.v); }; });
+}
+function setChip(key,val){
+  if(key==="dband") F.dband=(F.dband===val?"":val);
+  else if(key==="st") F.st=(F.st===val?"":val);
+  else if(key==="fac") F.fac=(F.fac===val?"":val);      // 再点一次同一个阵营 = 取消
+  else if(key==="typ") F.typ=(F.typ===val?"":val);
+  else if(key==="sort") F.sort=val;
+  else if(key==="view") F.view=(F.view===val?"face":val); // 卡面 ↔ 表格
+  else F[key]=val;
+  renderFilterChips(); renderCards();
+}
+function renderCards(){
+  var list=S.cards.filter(function(c){
+    if(F.fac && c.faction!==F.fac) return false;
+    if(F.typ && c.type!==F.typ) return false;
+    if(F.st  && c.status!==F.st) return false;
+    if(F.q){
+      var s=((c.id||"")+" "+(c.name||"")+" "+(c.text||"")+" "+(c.lore||"")).toLowerCase();
+      if(s.indexOf(F.q)<0) return false;
+    }
+    if(F.dband){
+      var d=calcCard(c).delta; if(d===undefined) return false;
+      var a=Math.abs(d);
+      if(F.dband==="ok"  && !(a<=2)) return false;
+      if(F.dband==="mid" && !(a>2&&a<=5)) return false;
+      if(F.dband==="out" && !(a>5)) return false;
+    }
+    return true;
+  });
+  function rank(c){ return c.status==="待填"?2:(c.status==="已归档"?1:0); }
+  list.sort(function(a,b){
+    if(F.sort==="delta"){
+      var da=calcCard(a).delta, db=calcCard(b).delta;
+      return (db===undefined?-999:db)-(da===undefined?-999:da);
+    }
+    return rank(a)-rank(b) || (Number(a.cost)||0)-(Number(b.cost)||0) || String(a.id).localeCompare(b.id);
+  });
+  S.lastList=list;
+  var isList=(F.view==="list");
+  $("gridWrap").style.display=isList?"none":"";
+  $("tableWrap").style.display=isList?"":"none";
+  var tail="显示 "+list.length+" / 共 "+S.cards.length+" 张"
+    +(F.sort==="delta"?" · 按 Δ 降序":" · 按费用升序");
+  if(isList) renderCardTable(list,tail);
+  else { renderCardFaces(list); $("cardCount").textContent=tail+" · 点卡面看 VP 分解"; }
+  renderHealth();
+}
+function renderCardTable(list,tail){
+  var html="";
+  list.forEach(function(c){
+    var r=calcCard(c), bl=blank(c), kwL=kwLabel(c);
+    var body=(c.type==="法术"||(c.atk==null&&c.hp==null))?"法术":(c.atk+"/"+c.hp);
+    html+='<tr data-id="'+esc(c.id)+'"'+(bl?' class="dead"':"")+">"
+      +'<td class="mono tiny">'+esc(c.id)+"</td>"
+      +'<td><span class="cname">'+esc(c.name||"（未命名）")+"</span>"
+        +(kwL.length?'<span class="kw">'+kwL.join(" · ")+"</span>":"")
+        +(c.text?'<div class="ctext" title="'+esc(c.text)+'">'+esc(c.text)+"</div>":"")+"</td>"
+      +"<td>"+facPill(c.faction)+"</td>"
+      +'<td class="num">'+(bl?"—":c.cost)+"</td>"
+      +'<td class="num mono tiny">'+(bl?"—":body)+"</td>"
+      +"<td>"+(bl?"—":'<span class="dwrap">'+dbar(r.delta)
+        +'<span class="dnum" style="color:'+dcl(r.delta)+'">'+signed(r.delta,1)+"</span></span>")+"</td>"
+      +'<td class="num tiny">'+(bl?"—":fmt(r.cost,1))+"</td>"
+      +"<td>"+statusChip(c.status)+"</td>"
+      +'<td class="tiny">'+riskChip(c)+"</td></tr>";
+  });
+  $("cardBody").innerHTML=html||'<tr><td colspan="9" class="tiny" style="padding:24px;text-align:center">没有匹配的卡</td></tr>';
+  $("cardCount2").textContent=tail;
+}
+/* ---- 卡面画廊 ---- */
+function renderCardFaces(list){
+  var g=$("cardGrid");
+  g.innerHTML=list.map(function(c){ return cardFace(c); }).join("")
+    || '<p class="tiny" style="padding:26px;text-align:center">没有匹配的卡</p>';
+  Array.prototype.forEach.call(g.querySelectorAll(".cf"),function(el){
+    el.onclick=function(){ openDrawer(el.dataset.id); }; });
+}
+var DR_IDX=-1;
+function openDrawer(id){
+  var list=S.lastList||S.cards;
+  DR_IDX=-1;
+  for(var i=0;i<list.length;i++){ if(list[i]&&list[i].id===id){ DR_IDX=i; break; } }
+  if(DR_IDX<0){
+    var c=S.cards.filter(function(x){return x.id===id;})[0];
+    if(!c) return;
+    S.lastList=[c]; DR_IDX=0;
+  }
+  drawDrawer(); $("cardDrawer").classList.add("on");
+}
+function closeDrawer(){
+  $("cardDrawer").classList.remove("on");
+  Array.prototype.forEach.call(document.querySelectorAll(".cf.on"),function(e){ e.classList.remove("on"); });
+}
+function stepDrawer(n){
+  var list=S.lastList||S.cards; if(!list.length) return;
+  DR_IDX=(DR_IDX+n+list.length)%list.length; drawDrawer();
+}
+function drawDrawer(){
+  var list=S.lastList||S.cards, c=list[DR_IDX]; if(!c){ closeDrawer(); return; }
+  Array.prototype.forEach.call(document.querySelectorAll(".cf"),function(e){
+    e.classList.toggle("on",e.dataset.id===c.id); });
+  var bl=blank(c), r=calcCard(c);
+  var h='<div class="dh"><b>'+esc(c.id)+"</b>"+facDot(c.faction)+'<span class="tiny">'+esc(c.faction)+"</span>"
+    +'<button class="sm ghost" id="drPrev" title="上一张">←</button>'
+    +'<button class="sm ghost" id="drNext" title="下一张">→</button>'
+    +'<button class="sm ghost" id="drClose" style="margin-left:auto">✕</button></div>';
+  h+='<div class="dface">'+cardFace(c,true)+"</div>";
+  if(!bl&&r.delta!==undefined){
+    h+='<div class="delta-hero"><div class="lbl">Δ ＝ 总 VP − 预算 VP</div>'
+      +'<div class="big-digit" style="color:'+dcl(r.delta)+'">'+signed(r.delta,1)+"</div>"
+      +'<div class="ruler-wrap" style="margin:10px 0 6px">'+ruler(r.delta)+"</div>"
+      +'<div class="sub">总 '+fmt(r.total,1)+" VP ｜ 预算 "+fmt(r.budget,1)
+      +" VP ｜ 建议费用 "+fmt(r.cost,1)+' 费<a class="qm" data-to="h-delta" title="Δ 怎么读">?</a></div></div>';
+  }
+  h+='<div class="sec"><div class="sh"><h3>VP 逐项分解</h3><span class="n">共 '+fmt(r.total,1)+" VP</span></div><div class=\"sb\">";
+  if(r.rows.length){
+    r.rows.forEach(function(x){
+      h+='<div class="kv2"><span class="k">'+esc(x[0])+"</span><span class=\"v\">"+fmt(x[1],1)+"</span></div>";
+    });
+    h+='<div class="kv2" style="border-top:1px solid var(--line);margin-top:5px;padding-top:6px">'
+      +'<span class="k"><b>预算线</b>（'+(c.type==="法术"?"法术 2C":"单位 2C+1")+'）</span>'
+      +'<span class="v"><b>'+fmt(r.budget,1)+"</b></span></div>";
+  }else{
+    h+='<p class="tiny">（待填卡，还没有数值）</p>';
+  }
+  h+="</div></div>";
+  var notes="";
+  if(c.text) notes+='<div class="note info">'+esc(c.text)+"</div>";
+  if(c.lore) notes+='<div class="note" style="background:var(--well);color:var(--ink2)">典故：'+esc(c.lore)+"</div>";
+  var rk=riskChip(c);
+  if(rk.indexOf("—")<0) notes+='<div class="note warn">标记：'+rk+"</div>";
+  if(notes) h+='<div class="sec"><div class="sh"><h3>文本与标记</h3></div><div class="sb notes">'+notes+"</div></div>";
+  h+='<button class="pri" id="drEdit" style="width:100%;margin-top:4px">编辑这张卡</button>';
+  var d=$("cardDrawer");
+  d.innerHTML=h;
+  $("drClose").onclick=closeDrawer;
+  $("drPrev").onclick=function(){ stepDrawer(-1); };
+  $("drNext").onclick=function(){ stepDrawer(1); };
+  $("drEdit").onclick=function(){ editingId=c.id; fillForm(c); switchView("editor"); closeDrawer(); };
+}
+function statusChip(st){
+  if(st==="已设计") return '<span class="tiny" style="color:var(--ink2)"><span class="dot green"></span> 已设计</span>';
+  if(st==="待回填") return '<span class="pill" style="background:#fdf4e3;border-color:#f0dcb4;color:#8a5606">待回填</span>';
+  if(st==="待填")   return '<span class="pill" style="background:#eef1f5;color:#6b7280">待填</span>';
+  return '<span class="pill">'+esc(st)+"</span>";
+}
+function riskChip(c){
+  var out=[];
+  if(c.breaking) out.push('<span class="pill" style="background:#fdeceb;border-color:#f6d2cd;color:#a83224">'
+    +esc(c.breaking)+"</span>");
+  if(c.risk) out.push('<span class="mono">'+esc(c.risk)+"</span>");
+  var bl=blank(c), d=bl?undefined:calcCard(c).delta;
+  if(!bl&&d!==undefined&&Math.abs(d)>5) out.push('<span style="color:#d0392b">需复核</span>');
+  return out.join(" ")||'<span style="color:var(--ink4)">—</span>';
+}
+
+/* ============================================================
+   ② 编辑
+   ============================================================ */
+function effRowHTML(e){
+  e=e||{t:"",i1:0,i2:0,n:1,rep:false};
+  var opts=EFF_TYPES.map(function(x){
+    return '<option value="'+x.k+'"'+(x.k===e.t?" selected":"")+">"+x.nm+"</option>"; }).join("");
+  var meta=EFF_TYPES.filter(function(x){return x.k===e.t;})[0]||{l1:"",l2:""};
+  return '<div class="eff">'
+    +'<div class="l1">'
+      +'<select class="et">'+opts+"</select>"
+      +'<span class="vptag"></span>'
+      +'<button class="sm ghost edel" type="button" title="删除这行">✕</button>'
+    +"</div>"
+    +'<div class="l2">'
+      +'<span class="mini-l lbl1">'+esc(meta.l1||"")+"</span>"
+      +'<input type="number" class="i1" value="'+(e.i1||0)+'">'
+      +'<span class="mini-l lbl2"'+(meta.l2?"":' style="display:none"')+">"+esc(meta.l2||"")+"</span>"
+      +'<input type="number" class="i2" value="'+(e.i2||0)+'"'+(meta.l2?"":' style="display:none"')+'>'
+      +'<label>次数<input type="number" class="en" value="'+(e.n===undefined?1:e.n)+'" min="1"></label>'
+      +'<label><input type="checkbox" class="rep"'+(e.rep?" checked":"")+'">每回合</label>'
+    +"</div></div>";
+}
+function renderEffList(effs){
+  var host=$("effList");
+  host.innerHTML=(effs&&effs.length?effs:[{t:"",i1:0,i2:0,n:1,rep:false}]).map(effRowHTML).join("");
+  Array.prototype.forEach.call(host.querySelectorAll(".eff"),function(el){
+    var upd=function(){ el.querySelector(".vptag").textContent=fmt(effVP(readEff(el)),1)+" VP"; calcEditor(); };
+    el.querySelector(".et").onchange=function(){
+      var meta=EFF_TYPES.filter(function(x){return x.k===this.value;},this)[0]||{};
+      el.querySelector(".lbl1").textContent=meta.l1||"";
+      el.querySelector(".lbl2").textContent=meta.l2||"";
+      el.querySelector(".lbl2").style.display=meta.l2?"":"none";
+      el.querySelector(".i2").style.display=meta.l2?"":"none";
+      upd();
+    };
+    ["i1","i2","en"].forEach(function(c){ el.querySelector("."+c).oninput=upd; });
+    el.querySelector(".rep").onchange=upd;
+    el.querySelector(".edel").onclick=function(){ el.remove(); calcEditor(); };
+    upd();
+  });
+}
+function readEff(el){
+  return {t:el.querySelector(".et").value, i1:Number(el.querySelector(".i1").value)||0,
+          i2:Number(el.querySelector(".i2").value)||0,
+          n:(el.querySelector(".en").value===""?1:Number(el.querySelector(".en").value)),
+          rep:el.querySelector(".rep").checked};
+}
+function readKw(){
+  var o={};
+  ["rush","tough","duel","sweep","shield"].forEach(function(key){
+    var el=document.querySelector('.kwbtn[data-k="'+key+'"]');
+    var on=el.querySelector("input[type=checkbox]").checked;
+    if(key==="shield") o.shield=on?(Number($("kShieldN").value)||1):0;
+    else o[key]=on?1:0;
+  });
+  return o;
+}
+function readForm(){
+  var typ=$("eType").value;
+  return {id:$("eId").value.trim(), name:$("eName").value.trim(), faction:$("eFac").value,
+    cost:$("eCost").value===""?"":Number($("eCost").value), type:typ,
+    atk: typ==="法术"?null:($("eAtk").value===""?0:Number($("eAtk").value)),
+    hp:  typ==="法术"?null:($("eHp").value===""?0:Number($("eHp").value)),
+    kw:readKw(),
+    effects:Array.prototype.map.call($("effList").querySelectorAll(".eff"),readEff)
+      .filter(function(e){return e.t;}),
+    text:$("eText").value.trim(), lore:$("eLore").value.trim(), art:$("eArt").value.trim(),
+    status:$("eStatus").value, risk:$("eRisk").value.trim(), breaking:$("eBreak").value};
+}
+function fillForm(c){
+  $("eId").value=c?c.id:nextId(); $("eName").value=c?c.name:"";
+  $("eFac").value=c?c.faction:FACTIONS[0];
+  $("eCost").value=(c&&c.cost!==""&&c.cost!==null)?c.cost:3;
+  $("eType").value=c?c.type:"单位";
+  $("eAtk").value=(c&&c.atk!=null)?c.atk:2; $("eHp").value=(c&&c.hp!=null)?c.hp:3;
+  var kw=(c&&c.kw)||K0;
+  ["rush","tough","duel","sweep","shield"].forEach(function(key){
+    var el=document.querySelector('.kwbtn[data-k="'+key+'"]'), v=+kw[key]||0;
+    el.querySelector("input[type=checkbox]").checked=!!v;
+    el.classList.toggle("on",!!v);
+  });
+  $("kShieldN").value=kw.shield||1;
+  $("eText").value=c?c.text:""; $("eLore").value=c?c.lore:""; $("eArt").value=c?(c.art||""):"";
+  $("eStatus").value=c?c.status:"已设计"; $("eRisk").value=c?c.risk:"";
+  $("eBreak").value=c?c.breaking:"";
+  renderEffList(c?c.effects:null);
+  $("edTitle").textContent=c?("编辑 · "+c.name):"新建卡牌";
+  $("btnDel").style.display=c?"":"none";
+  toggleStats(); calcEditor(); refreshEdPos();
+}
+function toggleStats(){ $("eStats").style.display=$("eType").value==="法术"?"none":""; }
+/* 实时卡面预览：与卡牌库共用 cardFace，改一个字卡面就跟着变 */
+function renderEdPreview(c){
+  var pc={};
+  for(var k in c) pc[k]=c[k];
+  pc.cost=(pc.cost===""||pc.cost===null)?0:Number(pc.cost);
+  pc.name=pc.name||"";
+  pc.id=pc.id||"—";
+  if(pc.status!=="待填") pc.status="已设计";
+  $("edPreview").innerHTML=cardFace(pc,true,true);
+}
+/* 聚焦联动：聚焦哪个输入框，卡面上对应那一块就亮（抄 nanDECK 的 Highlight） */
+function hlPart(part){
+  var pv=$("edPreview");
+  Array.prototype.forEach.call(pv.querySelectorAll("[data-p]"),function(el){
+    el.classList.toggle("hlat",!!part&&el.dataset.p===part); });
+}
+function wireEditorHighlight(){
+  Array.prototype.forEach.call(document.querySelectorAll("[data-hl]"),function(el){
+    el.addEventListener("focus",function(){ hlPart(el.dataset.hl); });
+    el.addEventListener("blur",function(){ hlPart(null); });
+  });
+}
+/* 在编辑器里翻上一张 / 下一张 */
+function stepEditor(n){
+  var list=(S.lastList&&S.lastList.length)?S.lastList:S.cards;
+  if(!list.length) return;
+  var i=-1;
+  for(var k=0;k<list.length;k++) if(list[k].id===editingId){ i=k; break; }
+  if(i<0) i=0; else i=(i+n+list.length)%list.length;
+  editingId=list[i].id; fillForm(list[i]);
+}
+function refreshEdPos(){
+  var list=(S.lastList&&S.lastList.length)?S.lastList:S.cards;
+  var i=-1;
+  for(var k=0;k<list.length;k++) if(list[k].id===editingId){ i=k; break; }
+  $("edPos").textContent=(i<0)?"新建中（不在当前列表里）":("第 "+(i+1)+" / "+list.length+" 张");
+}
+function calcEditor(){
+  var c=readForm(), r=calcCard(c), p=P();
+  renderEdPreview(c);
+  var d=$("oDelta");
+  if(r.delta===undefined){
+    d.textContent="—"; d.style.color="var(--ink4)"; $("oDeltaSub").textContent="填费用后显示";
+    $("oRuler").innerHTML='<div class="z mid" style="left:35.7%;width:28.6%"></div>';
+  }else{
+    d.textContent=signed(r.delta,1);
+    d.style.color=dcl(r.delta);
+    var a=Math.abs(r.delta);
+    $("oDeltaSub").innerHTML="预算 "+fmt(r.budget,1)+" VP ｜ <b style=\"color:"+dcl(r.delta)+"\">"
+      +(a<=2?"贴线":(a<=5?"偏离":"离群"))+"</b>";
+    $("oRuler").innerHTML=ruler(r.delta);
+  }
+  $("oTotal").textContent=fmt(r.total,1)+" VP";
+  $("oBudget").textContent=(r.budget===undefined?"—":fmt(r.budget,1)+" VP");
+  $("oCost").textContent=fmt(r.cost,1)+" 费";
+  $("oRows").innerHTML=r.rows.map(function(x){
+    return "<tr><td>"+esc(x[0])+' <span class="badge '+(x[2]==="A"?"a":x[2]==="B"?"b":"c")+'">'+x[2]+"</span></td>"
+      +'<td class="num">'+fmt(x[1],1)+'</td><td class="num muted">'+fmt(x[1]/p.vpPerCost,2)+"</td></tr>";
+  }).join("")+'<tr style="border-top:1.5px solid var(--line)"><td><b>合计</b></td><td class="num"><b>'
+    +fmt(r.total,1)+'</b></td><td class="num muted">'+fmt(r.total/p.vpPerCost,2)+"</td></tr>";
+
+  var base=Math.round(r.cost), cr="";
+  [-1,0,1].forEach(function(o){
+    var cc=base+o; if(cc<0) return;
+    var bud=p.vA*cc+r.constB, den=4*p.wa+5*p.wh;
+    cr+='<tr'+(o===0?' style="background:var(--brand-soft)"':"")+"><td>"+cc+" 费</td><td class=\"num\">"
+      +fmt(bud,1)+'</td><td class="num">'+Math.round(bud/den*4)+"/"+Math.round(bud/den*5)
+      +'</td><td class="num muted">'+(c.type==="法术"?"—":fmt((Number(c.atk)||0)*p.wa+(Number(c.hp)||0)*p.wh,1))+"</td></tr>";
+  });
+  $("oCmp").innerHTML=cr;
+
+  var notes=[];
+  if(c.type==="法术")
+    notes.push(["info","法术用的是<b>另一条预算线</b>：单位 2C+1，法术 2C（常数项 0）。"
+      +"依据是你给的三个法术锚点折算后全部落在 2C 上。<a href=\"#\" class=\"qm\" data-to=\"h-spellbudget\" "
+      +"style=\"width:auto;border-radius:5px;padding:0 6px;margin-left:4px\">看依据</a>"]);
+  if(c.status==="待填") notes.push(["warn","状态是「待填」—— 这张卡还没有数值，Δ 不代表任何东西。"]);
+  if(c.type!=="法术"&&p.wa>=0.99&&(Number(c.atk)||0)>=5)
+    notes.push(["info","w_a = 1.0：这 "+c.atk+" 点攻击力现在<b>能直接兑换城池伤害</b>（未格挡时全额）。"]);
+  if((c.effects||[]).some(function(e){return e.t==="city";}))
+    notes.push(["warn","城池直伤单价 5 VP/点 在 v1.2 下<b>待重定</b>（占胜利进度已从 7.1% 降到 3.5%）。"]);
+  if(c.breaking) notes.push(["bad","标记为破坏性：<b>"+esc(c.breaking)+"</b>。按 v4 口径，这是唯一必须改的一类。"]);
+  if(r.delta!==undefined&&Math.abs(r.delta)>5)
+    notes.push(["bad","|Δ| > 5，超出参考带。先确认是不是<b>系数未校准</b>造成的，再判断卡本身。"]);
+  $("oNotes").innerHTML=notes.map(function(n){ return '<div class="note '+n[0]+'">'+n[1]+"</div>"; }).join("");
+}
+
+/* ============================================================
+   ③ 统帅
+   ============================================================ */
+function renderChamps(){
+  var list=S.champs.map(function(c,i){return {c:c,i:i};})
+    .filter(function(o){ return !F.champFac || o.c.faction===F.champFac; });
+  $("champList").innerHTML=list.map(function(o){
+    return '<div class="i'+(o.i===F.openChamp?" on":"")+'" data-i="'+o.i+'">'
+      +'<div style="flex:1;min-width:0"><div class="nm">'+esc(o.c.name)+"</div>"
+      +'<div class="sub">'+o.c.cost+" 费 · "+esc(o.c.title||"")+"</div></div>"
+      +miniCurve(champLevels(o.c))+"</div>";
+  }).join("")||'<div class="i tiny">没有匹配的统帅</div>';
+  Array.prototype.forEach.call($("champList").querySelectorAll(".i"),function(el){
+    el.onclick=function(){ F.openChamp=+el.dataset.i; renderChamps(); }; });
+  renderChampChips(); renderChampDetail();
+}
+function renderChampChips(){
+  $("cfChips").innerHTML=['<span class="chip'+(!F.champFac?" on":"")+'" data-f="">全部</span>']
+    .concat(FACTIONS.map(function(f){ var i=FACTIONS.indexOf(f);
+      return '<span class="chip'+(F.champFac===f?" on":"")+'" data-f="'+f+'">'
+        +'<span class="dot" style="background:'+["#2f6fd0","#c0392b","#187a48","#6b46c1"][i]
+        +';margin-right:5px"></span>'+f+"</span>"; })).join("");
+  Array.prototype.forEach.call($("cfChips").querySelectorAll(".chip"),function(el){
+    el.onclick=function(){ F.champFac=el.dataset.f; renderChamps(); }; });
+}
+function renderChampDetail(){
+  var c=S.champs[F.openChamp];
+  if(!c){ $("champDetail").innerHTML='<div class="panel tiny">左边选一位统帅</div>'; return; }
+  var lv=champLevels(c), vals=lv.map(function(x){return x.delta;}), chg=vals[2]-vals[0];
+
+  var big=(function(){
+    var w=440,h=136,padL=26,padR=34,padT=24,padB=22;
+    var lo=Math.min(-2,Math.min.apply(null,vals)), hi=Math.max(2,Math.max.apply(null,vals)), span=hi-lo||1;
+    function X(i){ return (padL+i*(w-padL-padR)/2).toFixed(1); }
+    function Y(v){ return (padT+(1-(v-lo)/span)*(h-padT-padB)).toFixed(1); }
+    var pts=vals.map(function(v,i){ return X(i)+","+Y(v); }).join(" ");
+    return '<svg viewBox="0 0 '+w+" "+h+'" style="width:100%;max-width:460px;display:block" role="img">'
+      +'<line x1="'+padL+'" y1="'+Y(0)+'" x2="'+(w-padR+8)+'" y2="'+Y(0)
+        +'" stroke="#dfe3e9" stroke-width="1" stroke-dasharray="3 3"/>'
+      +'<text x="'+(padL-5)+'" y="'+(+Y(0)+4)+'" text-anchor="end" font-size="10" fill="#8e96a3">0</text>'
+      +'<polyline points="'+pts+'" fill="none" stroke="#98a2b3" stroke-width="2" stroke-linejoin="round"/>'
+      +vals.map(function(v,i){
+        return '<circle cx="'+X(i)+'" cy="'+Y(v)+'" r="4.5" fill="#fff" stroke="'+dcl(v)+'" stroke-width="2.5"/>'
+          +'<text x="'+X(i)+'" y="'+(+Y(v)+(v>=0?-11:19))+'" text-anchor="middle" font-size="12" font-weight="500" fill="'
+            +dcl(v)+'">'+signed(v,1)+"</text>"
+          +'<text x="'+X(i)+'" y="'+(h-5)+'" text-anchor="middle" font-size="11" fill="#8e96a3">Lv'+(i+1)+"</text>";
+      }).join("")+"</svg>";
+  })();
+  var calCount=c.addTag.filter(function(x){return x==="已校准";}).length;
+
+  $("champDetail").innerHTML='<div class="panel chd">'
+    +'<div class="top"><span class="nm">'+esc(c.name)+'</span>'
+    +'<span class="ti">'+esc(c.title||"")+facPill(c.faction)
+    +'<span class="badge" style="margin-left:6px">'+c.cost+' 费</span></span>'
+    +'<span class="tiny" style="margin-left:auto">每级预算 '+fmt(lv[0].budget,1)
+      +" VP ｜ 坚固值 N = "+FAC_N[c.faction]+"</span></div>"
+    +'<div style="display:flex;align-items:center;gap:26px;flex-wrap:wrap;margin-top:12px">'
+      +'<div style="flex:1;min-width:280px;max-width:470px">'+big+"</div>"
+      +'<div style="font-size:12.5px;color:var(--ink2);line-height:1.9">'
+        +"Lv3 − Lv1 的 Δ 变化：<br><b style=\"font-size:17px;color:"
+        +(chg<-3?"#d0392b":(chg>3?"#1a8a63":"var(--ink)"))+"\">"+signed(chg,1)+" VP</b><br>"
+        +'<span class="tiny">'+(chg<-3?"越升级越亏 —— 检查 Lv2/Lv3 的能力价值是否还没填"
+          :chg>3?"越升级越强 —— 确认不会滚雪球":"曲线平稳")+"</span></div></div>"
+    +'<div class="lvl3">'+lv.map(function(L){
+      return '<div class="lvcard'+(Math.abs(L.delta)>5?" hot":"")+'">'
+        +'<div class="h"><span class="t">Lv'+L.lv+'</span>'
+        +'<span class="d" style="color:'+dcl(L.delta)+'">'+signed(L.delta,1)+"</span></div>"
+        +'<div class="kv2"><span class="k">身材</span><span class="v">'+L.absA+"/"+L.absH
+          +'<br><span class="tiny">增量 '+signed(L.da,0)+"/"+signed(L.dh,0)+" = "+fmt(L.body,1)+"</span></span></div>"
+        +'<div class="kv2"><span class="k">关键词增量</span><span class="v">'+fmt(L.kv,1)+"</span></div>"
+        +'<div class="kv2"><span class="k">能力附加 <span class="badge '+(L.calibrated?"a":"c")+'">'
+          +(L.calibrated?"已校准":"未校准")+'</span></span><span class="v">'
+        +'<input type="number" step="0.5" class="addin" data-lv="'+L.lv+'" value="'+L.add
+          +'" style="width:70px;text-align:right"></span></div>'
+        +'<div class="kv2" style="border-top:1px solid var(--line2);margin-top:7px;padding-top:8px">'
+          +'<span class="k">估值合计</span><span class="v"><b>'+fmt(L.total,1)+"</b></span></div>"
+        +'<div class="abox">'+esc(L.ab||"（能力待填）")+"</div></div>";
+    }).join("")+"</div>"
+    +'<div class="f3" style="margin-top:14px">'
+      +'<div class="field" style="margin:0"><label>备注</label><input class="cnote" value="'+esc(c.note||"")+'"></div>'
+      +'<div class="field" style="margin:0"><label>校准状态</label>'
+        +'<div class="row" style="margin:0"><button class="sm ccal">标记三级为「已校准」</button>'
+        +'<span class="tiny">当前 '+calCount+' / 3</span></div></div>'
+      +'<div class="field" style="margin:0"><label>操作</label>'
+        +'<button class="sm" id="btnChampExp">导出这 12 位（JSON）</button></div>'
+    +"</div></div>";
+
+  Array.prototype.forEach.call($("champDetail").querySelectorAll(".addin"),function(inp){
+    inp.oninput=function(){ c["add"+(+inp.dataset.lv)]=Number(inp.value)||0; save(); refreshChamp(); }; });
+  $("champDetail").querySelector(".cnote").oninput=function(){ c.note=this.value; save(); };
+  $("champDetail").querySelector(".ccal").onclick=function(){
+    c.addTag=["已校准","已校准","已校准"]; save(); renderChamps(); toast("已标为已校准"); };
+  $("btnChampExp").onclick=function(){
+    download("muf-champs.json", JSON.stringify({champs:S.champs},null,2)); toast("已导出统帅 JSON"); };
+}
+function refreshChamp(){
+  var c=S.champs[F.openChamp]; if(!c) return;
+  var lv=champLevels(c), cards=$("champDetail").querySelectorAll(".lvcard");
+  Array.prototype.forEach.call(cards,function(el,i){
+    var L=lv[i];
+    el.classList.toggle("hot",Math.abs(L.delta)>5);
+    var dEl=el.querySelector(".d");
+    dEl.textContent=signed(L.delta,1); dEl.style.color=dcl(L.delta);
+    var vs=el.querySelectorAll(".kv2 .v");
+    vs[0].innerHTML=L.absA+"/"+L.absH+'<br><span class="tiny">增量 '+signed(L.da,0)+"/"+signed(L.dh,0)
+      +" = "+fmt(L.body,1)+"</span>";
+    vs[1].textContent=fmt(L.kv,1);
+    vs[2].querySelector("b").textContent=fmt(L.total,1);
+  });
+  renderHealth();
+}
+
+/* ============================================================
+   ④ 阵营统计
+   ============================================================ */
+function barChart(items,opt){
+  opt=opt||{};
+  var w=opt.w||480, rowH=opt.rowH||24, padL=opt.padL||86, padR=48;
+  var h=items.length*rowH+12;
+  var max=Math.max(1,Math.max.apply(null,items.map(function(i){return Math.abs(i.v);})));
+  var x0=padL, wBar=w-padL-padR, zero=x0+wBar/2;
+  var s='<svg class="chart" viewBox="0 0 '+w+" "+h+'" role="img">'
+    +'<line x1="'+zero+'" y1="0" x2="'+zero+'" y2="'+h+'" stroke="#e6e9ee" stroke-width="1"/>';
+  items.forEach(function(it,i){
+    var y=i*rowH+6, len=Math.abs(it.v)/max*(wBar/2-8), xx=it.v>=0?zero:zero-len;
+    s+='<text x="'+(padL-8)+'" y="'+(y+11)+'" text-anchor="end" font-size="11" fill="#5c6472">'+esc(it.label)+"</text>"
+      +'<rect x="'+xx+'" y="'+y+'" width="'+Math.max(1,len)+'" height="'+Math.max(2,rowH-11)
+      +'" rx="2" fill="'+(it.c||"#8ab0e6")+'"/>'
+      +'<text x="'+(it.v>=0?zero+len+6:zero-len-6)+'" y="'+(y+11)+'" text-anchor="'
+      +(it.v>=0?"start":"end")+'" font-size="11" fill="#15181d">'+esc(it.t||fmt(it.v,1))+"</text>";
+  });
+  return s+"</svg>";
+}
+function curveSVG(cards){
+  var w=480,h=156,padL=26,padB=26,padT=12,padR=10,byCost={};
+  cards.forEach(function(c){ var kk=Math.max(1,Math.min(8,Number(c.cost)||1)); byCost[kk]=(byCost[kk]||0)+1; });
+  var maxN=Math.max(1,Math.max.apply(null,Object.keys(byCost).map(function(x){return byCost[x];})));
+  var bw=(w-padL-padR)/8, s='<svg class="chart" viewBox="0 0 '+w+" "+h+'" role="img">'
+    +'<line x1="'+padL+'" y1="'+(h-padB)+'" x2="'+(w-padR)+'" y2="'+(h-padB)+'" stroke="#e6e9ee"/>';
+  for(var cc=1;cc<=8;cc++){
+    var n=byCost[cc]||0, bh=(h-padT-padB)*n/maxN, x=padL+(cc-1)*bw+5;
+    if(n) s+='<rect x="'+x+'" y="'+(h-padB-bh)+'" width="'+(bw-12)+'" height="'+Math.max(1,bh)
+      +'" rx="3" fill="#8ab0e6"/>'
+      +'<text x="'+(x+(bw-12)/2)+'" y="'+(h-padB-bh-5)+'" text-anchor="middle" font-size="11" fill="#15181d">'+n+"</text>";
+    s+='<text x="'+(x+(bw-12)/2)+'" y="'+(h-padB+15)+'" text-anchor="middle" font-size="11" fill="#8e96a3">'+cc+"</text>";
+  }
+  return s+'<text x="'+padL+'" y="9" font-size="10" fill="#8e96a3">张数</text></svg>';
+}
+function renderStatTabs(){
+  $("statTabs").innerHTML=FACTIONS.map(function(f){
+    var n=S.cards.filter(function(c){return c.faction===f;}).length;
+    return '<span class="chip'+(F.statFac===f?" on":"")+'" data-f="'+f+'">'+f
+      +' <span class="tiny" style="opacity:.7">'+n+"</span></span>"; }).join("");
+  Array.prototype.forEach.call($("statTabs").querySelectorAll(".chip"),function(el){
+    el.onclick=function(){ F.statFac=el.dataset.f; renderStats(); }; });
+}
+function renderStats(){
+  renderStatTabs();
+  var f=F.statFac, all=S.cards.filter(function(c){return c.faction===f;});
+  if(!all.length){ $("statBody").innerHTML='<div class="panel tiny">这个阵营还没有卡。</div>'; return; }
+  var done=all.filter(hasNums), todo=all.filter(function(c){return c.status==="待填";});
+  var back=all.filter(function(c){return c.status==="待回填";});
+  var units=done.filter(function(c){return c.type==="单位";}).length;
+  var spells=done.filter(function(c){return c.type==="法术";}).length;
+  var tot=done.reduce(function(a,c){return a+Number(c.cost);},0);
+  var avg=done.length?tot/done.length:0;
+  var lo=done.filter(function(c){return Number(c.cost)<=2;}).length;
+  var aoe=done.filter(function(c){return (c.effects||[]).some(function(e){return e.t==="aoe";});}).length;
+  var aoe1=done.filter(function(c){return (c.effects||[]).some(function(e){
+    return e.t==="aoe"&&Number(e.i1)===1; });}).length;
+  var ds=done.map(function(c){ return {c:c,d:calcCard(c).delta}; }).filter(function(x){return x.d!==undefined;});
+  var dtot=ds.reduce(function(a,x){return a+x.d;},0);
+  var outs=ds.filter(function(x){return Math.abs(x.d)>5;});
+
+  var checks=[
+    ["1–2 费 ≥ 3 张", lo>=3, lo+" 张"],
+    ["AOE ≥ 2 张", aoe>=2, aoe+" 张"],
+    ["含「全场 1 点」档", aoe1>=1, aoe1+" 张"],
+    ["平均费用 ≈ 3.5", Math.abs(avg-3.5)<=0.4, fmt(avg,2)],
+    ["无离群 |Δ| > 5", outs.length===0, outs.length+" 张"],
+    ["卡位 20–25 张", all.length>=20&&all.length<=25, all.length+" 张"],
+    ["留给你 ≥ 5 个卡位", todo.length>=5, todo.length+" 个"]
+  ];
+  var pass=checks.filter(function(x){return x[1];}).length;
+
+  // 关键词 / 效果分布：既填版面，也能看出池子有没有"清一色"
+  var KWNAME={rush:"疾步",tough:"不屈",duel:"决斗",sweep:"横扫",shield:"法术护盾"};
+  var dist={};
+  done.forEach(function(c){
+    Object.keys(KWNAME).forEach(function(kk){ if(+c.kw[kk]>0) dist[KWNAME[kk]]=(dist[KWNAME[kk]]||0)+1; });
+    (c.effects||[]).forEach(function(e){
+      if(!e.t) return;
+      var nm=(EFF_TYPES.filter(function(x){return x.k===e.t;})[0]||{}).nm||e.t;
+      nm=nm.split("（")[0].split(" /")[0];
+      dist[nm]=(dist[nm]||0)+1;
+    });
+  });
+  var darr=Object.keys(dist).map(function(kk){return {label:kk,v:dist[kk]};})
+    .sort(function(a,b){return b.v-a.v;});
+  var dmax=Math.max(1,Math.max.apply(null,darr.map(function(x){return x.v;})));
+  var kwList=darr.length?darr.map(function(x){
+    return '<div style="display:flex;align-items:center;gap:9px;font-size:12px;padding:3px 0">'
+      +'<span style="flex:0 0 104px;color:var(--ink2);white-space:nowrap;overflow:hidden;'
+        +'text-overflow:ellipsis">'+esc(x.label)+"</span>"
+      +'<span style="flex:1;height:6px;border-radius:3px;background:#eef1f5;overflow:hidden">'
+      +'<i style="display:block;height:100%;width:'+(x.v/dmax*100)+'%;background:#8ab0e6"></i></span>'
+      +'<span class="tiny" style="flex:0 0 26px;text-align:right">'+x.v+"</span></div>";
+  }).join(""):'<div class="tiny">还没有带关键词或效果的卡</div>';
+
+  $("statBody").innerHTML=
+    '<div class="panel">'
+    +'<h2 style="margin-bottom:12px">'+facPill(f)
+      +' <span class="tiny">坚固值 N = '+FAC_N[f]+"</span></h2>"
+    +'<div class="kpis">'+[["有值卡",done.length,"待填 "+todo.length+" / 待回填 "+back.length],
+      ["平均费用",fmt(avg,2),"目标 ≈ 3.5"],["1–2 费",lo,"硬约束 ≥ 3"],
+      ["单位 / 法术",units+" / "+spells,""],["AOE",aoe,"需 ≥ 2"],
+      ["Δ 合计",signed(dtot,1),"整池净偏差"]].map(function(r){
+      return '<div class="kpi"><div class="k">'+r[0]+'</div><div class="v">'+r[1]
+        +'</div><div class="s">'+r[2]+"</div></div>"; }).join("")+"</div>"
+
+    +'<div style="border-top:1px solid var(--line2);padding-top:12px">'
+      +'<h3 style="margin-bottom:9px">硬性约束体检 '
+      +'<span class="badge '+(pass===checks.length?"a":"c")+'">'+pass+" / "+checks.length+" 通过</span></h3>"
+      +'<div style="display:flex;flex-wrap:wrap;gap:7px">'
+      +checks.map(function(x){
+        return '<div class="checkrow" style="margin:0;padding:5px 11px;background:'
+          +(x[1]?"var(--ok-soft)":"var(--bad-soft)")+'">'
+          +'<span class="dot '+(x[1]?"green":"red")+'"></span><span>'+esc(x[0])+"</span>"
+          +'<span class="tiny" style="margin-left:2px">'+esc(x[2])+"</span></div>"; }).join("")
+      +"</div></div>"
+    +(outs.length?'<div class="note bad" style="margin-top:12px">离群卡：'
+      +outs.map(function(x){return esc(x.c.id+" "+x.c.name)+" "+signed(x.d,1);}).join(" ｜ ")+"</div>":"")
+    +"</div>"
+
+    +'<div class="panel">'
+    +'<div class="s2">'
+      +"<div><div class=\"legend\"><span>费用曲线（"+done.length+" 张）</span></div>"+curveSVG(done)
+        +'<div class="legend" style="margin-top:14px"><span>关键词 / 效果出现次数</span></div>'
+        +kwList+"</div>"
+      +"<div><div class=\"legend\"><span>Δ 分布（按卡，左负右正）</span></div>"
+      +(ds.length?barChart(ds.map(function(x){ return {label:x.c.id+" "+x.c.name, v:x.d, c:dcl(x.d)}; })
+          .sort(function(a,b){return b.v-a.v;}),{padL:152,rowH:23})
+        :'<div class="tiny">暂无数据</div>')+"</div>"
+    +"</div></div>";
+}
+
+/* ============================================================
+   ⑤ 参数
+   ============================================================ */
+function findMeta(key){
+  for(var i=0;i<PARAM_META.length;i++){
+    var rows=PARAM_META[i][2];
+    for(var j=0;j<rows.length;j++) if(rows[j][0]===key)
+      return {label:rows[j][1],min:rows[j][5],max:rows[j][6],step:rows[j][7]};
+  }
+  return {label:key,min:0,max:999,step:1};
+}
+function buildParams(){
+  PARAM_META.forEach(function(g){
+    var host=$(g[0]); if(!host) return;
+    host.innerHTML=g[2].map(function(s){
+      var key=s[0],label=s[1],why=s[2],src=s[3],scope=s[4],mn=s[5],mx=s[6],st=s[7];
+      var doc=PARAM_DOC[key]||"";
+      return '<div class="pitem" data-key="'+key+'">'
+        +'<div class="txt"><div class="nm">'+label+" "
+          +'<span class="badge '+(src==="A"?"a":src==="B"?"b":"c")+'">'+src+"</span>"
+          +(why?' <span class="tiny">（'+why+'）</span>':"")+"</div>"
+        +(doc?'<div class="why">'+doc+"</div>":"")
+        +'<div class="scope">影响：'+scope+"</div></div>"
+        +'<div class="ctrl"><span class="stepper">'
+        +'<button data-d="-1" data-k="'+key+'" type="button">−</button>'
+        +'<input type="number" data-k="'+key+'" step="'+st+'" min="'+mn+'" max="'+mx+'" value="'+S.P[key]+'">'
+        +'<button data-d="1" data-k="'+key+'" type="button">+</button></span></div></div>';
+    }).join("");
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.pgrid input[data-k]'),function(inp){
+    inp.oninput=function(){ var v=Number(inp.value); if(isNaN(v)) return;
+      S.P[inp.dataset.k]=v; syncParam(inp.dataset.k); };
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.pgrid button[data-d]'),function(b){
+    b.onclick=function(){
+      var key=b.dataset.k, meta=findMeta(key);
+      var v=S.P[key]+Number(b.dataset.d)*meta.step;
+      v=Math.max(meta.min,Math.min(meta.max,Math.round(v*1000)/1000));
+      S.P[key]=v; syncParam(key);
+    };
+  });
+  markChanged();
+}
+function markChanged(){
+  Array.prototype.forEach.call(document.querySelectorAll('.pitem[data-key]'),function(tr){
+    tr.classList.toggle("changed", S.P[tr.dataset.key]!==DEFAULTS[tr.dataset.key]); });
+  Array.prototype.forEach.call(document.querySelectorAll('.sec[data-group]'),function(sec){
+    var n=sec.querySelectorAll('.pitem.changed').length;
+    var b=sec.querySelector('.gstat');
+    b.classList.toggle("hidden",n===0);
+    if(n) b.textContent=n+" 个已改";
+  });
+}
+function syncParam(key){
+  Array.prototype.forEach.call(document.querySelectorAll('input[data-k="'+key+'"]'),function(o){
+    if(o.tagName==="INPUT") o.value=S.P[key]; });
+  markChanged();
+  save(); renderImpact(); renderCards(); renderStats(); calcEditor();
+}
+function renderImpact(){
+  var changed=0, maxD=0, maxCard="";
+  var nBase=S.cards.filter(hasNums).length;
+  S.cards.forEach(function(c){
+    if(!hasNums(c)) return;
+    var diff=calcCard(c,S.P).cost-calcCard(c,DEFAULTS).cost;
+    if(Math.abs(diff)>0.001){ changed++;
+      if(Math.abs(diff)>maxD){ maxD=Math.abs(diff); maxCard=c.id+" "+c.name; } }
+  });
+  var champDelta=0;
+  S.champs.forEach(function(c){
+    var a=champLevelsWith(c,DEFAULTS), b=champLevels(c);
+    for(var i=0;i<3;i++) champDelta+=Math.abs(b[i].delta-a[i].delta);
+  });
+  var cnt=function(p){ return S.cards.filter(function(c){ var d=calcCard(c,p).delta;
+    return d!==undefined&&Math.abs(d)>5; }).length; };
+  $("impactLine").innerHTML = isDefaultParams()
+    ? "<span>所有系数都是默认值（v1.2）。改动任意一个，这里立刻告诉你全库发生了什么。</span>"
+    : "<span>建议费用变化 <b>"+changed+"</b> / "+nBase+" 张</span>"
+      +"<span>最大变动 <b>"+fmt(maxD,1)+" 费</b>"+(maxCard?"（"+esc(maxCard)+"）":"")+"</span>"
+      +"<span>离群卡 <b>"+cnt(DEFAULTS)+" → "+cnt(S.P)+"</b> 张</span>"
+      +"<span>统帅 Δ 总变动 <b>"+fmt(champDelta,1)+" VP</b></span>";
+  $("navParams").textContent=isDefaultParams()?"":"改过";
+}
+function download(name,text,mime){
+  var b=new Blob([text],{type:(mime||"application/json")+";charset=utf-8"});
+  var a=document.createElement("a"); a.href=URL.createObjectURL(b); a.download=name; a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+/* ============================================================
+   导出 Markdown 卡表 —— 用来把工具里的数贴回 .md 文档
+   ============================================================ */
+function mdTable(cards){
+  var p=P();
+  var out=["| ID | 卡名 | 阵营 | 费 | 类 | 攻/血 | 关键词 | 估值 VP | 预算 | Δ | 建议费 | 状态 |",
+           "|---|---|---|---|---|---|---|---|---|---|---|---|"];
+  cards.forEach(function(c){
+    var r=calcCard(c), bl=blank(c), kwL=[];
+    if(c.kw.rush) kwL.push("疾步"); if(c.kw.tough) kwL.push("不屈");
+    if(c.kw.duel) kwL.push("决斗"); if(c.kw.sweep) kwL.push("横扫");
+    if(c.kw.shield) kwL.push("护盾"+c.kw.shield);
+    var body=(c.type==="法术"||(c.atk==null&&c.hp==null))?"—":(c.atk+"/"+c.hp);
+    var txt=String(c.text||"").replace(/\|/g,"／").replace(/\n/g," ");
+    out.push("| "+[esc(c.id), esc(c.name||""), esc(c.faction), bl?"—":c.cost,
+      bl?"—":c.type, bl?"—":body, kwL.join(" ")||"—",
+      bl?"—":fmt(r.total,1), bl?"—":fmt(r.budget,1),
+      bl?"—":signed(r.delta,1), bl?"—":fmt(r.cost,1), c.status].join(" | ")+" |");
+  });
+  return out.join("\n");
+}
+function doExportMd(){
+  var list=S.cards.filter(function(c){ return !F.fac||c.faction===F.fac; })
+    .sort(function(a,b){ return (Number(a.cost)||0)-(Number(b.cost)||0)||String(a.id).localeCompare(b.id); });
+  var head="# 沙河王座 · 卡表（由管理后台导出 "+new Date().toISOString().slice(0,10)+"）\n\n"
+    +"共 "+list.length+" 张。Δ 口径：单位 2C+1 / 法术 2C，参考刻度非及格线。\n\n";
+  var md=head+mdTable(list)+"\n\n> 由 `tools/muf-sim/MUF-卡牌管理后台.html` 导出，请勿手改 —— 改后台再重新导出。\n";
+  switchView("params"); $("secData").classList.remove("collapsed");
+  showIO(md,"已生成 "+list.length+" 张的 markdown 表格");
+  tryCopy(md);
+}
+function mdSummary(){
+  var md=mdTable(S.cards.slice().sort(function(a,b){
+    return (Number(a.cost)||0)-(Number(b.cost)||0); }));
+  return md;
+}
+
+/* ============================================================
+   导入：CSV / TSV / 从 Excel 直接粘贴
+   ============================================================ */
+function splitLine(line, delim){
+  var out=[], cur="", q=false;
+  for(var i=0;i<line.length;i++){
+    var ch=line[i];
+    if(q){ if(ch==='"'){ if(line[i+1]==='"'){ cur+='"'; i++; } else q=false; } else cur+=ch; }
+    else { if(ch==='"') q=true; else if(ch===delim){ out.push(cur); cur=""; } else cur+=ch; }
+  }
+  out.push(cur);
+  return out;
+}
+function parseKwStr(str){
+  var o=k({});
+  String(str||"").split(/[\s、,，]+/).forEach(function(t){
+    t=t.trim(); if(!t) return;
+    if(t==="疾步") o.rush=1;
+    else if(t==="不屈") o.tough=1;
+    else if(t==="决斗") o.duel=1;
+    else if(t==="横扫") o.sweep=1;
+    else {
+      var m=/^(?:法术)?护盾\s*(\d+)?$/.exec(t);
+      if(m) o.shield=m[1]?Number(m[1]):1;
+    }
+  });
+  return o;
+}
+function parseEffStr(str){
+  if(!str) return [];
+  return String(str).split("|").map(function(part){
+    part=part.trim(); if(!part) return null;
+    var seg=part.split(":");
+    var t=seg[0].trim();
+    if(!EFF_TYPES.some(function(x){return x.k===t && x.k!=="";})) return null;
+    var rep=(seg[4]||"").trim();
+    return {t:t, i1:Number(seg[1])||0, i2:Number(seg[2])||0,
+      n:(seg[3]===undefined||String(seg[3]).trim()===""?1:Number(seg[3])),
+      rep:(rep==="1"||rep.toLowerCase()==="true"||rep==="是"||rep==="每回合")};
+  }).filter(Boolean);
+}
+function importCardsTable(text){
+  var lines=String(text).replace(/\r/g,"").split("\n")
+    .filter(function(l){ return l.trim()!==""; });
+  if(lines.length<2) throw new Error("至少需要「表头 + 一行数据」");
+  var delim = lines[0].indexOf("\t")>=0 ? "\t" : ",";
+  var head = splitLine(lines[0],delim).map(function(s){ return s.trim(); });
+  var idx={}; head.forEach(function(h,i){ if(h) idx[h]=i; });
+  if(idx["卡名"]===undefined) throw new Error("表头里找不到「卡名」列。可用表头："+head.join(" / "));
+  var need=["阵营","费用","类型"];
+  need.forEach(function(n){ if(idx[n]===undefined) throw new Error("表头里找不到「"+n+"」列"); });
+
+  var added=0, updated=0, skipped=[];
+  for(var li=1; li<lines.length; li++){
+    var cells=splitLine(lines[li],delim).map(function(s){ return s.trim(); });
+    var get=function(name){ var i=idx[name]; return (i===undefined)?"":(cells[i]||""); };
+    var name=get("卡名");
+    if(!name){ skipped.push("第 "+(li+1)+" 行：卡名空"); continue; }
+    var type=get("类型")==="法术" ? "法术" : "单位";
+    var card={
+      id:get("ID"), name:name, faction:get("阵营")||FACTIONS[0],
+      cost:Number(get("费用"))||0, type:type,
+      atk: type==="法术"?null:(get("攻")===""?0:Number(get("攻"))),
+      hp:  type==="法术"?null:(get("血")===""?0:Number(get("血"))),
+      kw:parseKwStr(get("关键词")), effects:parseEffStr(get("效果行")),
+      text:get("效果文本"), lore:get("典故"), art:get("卡面图"),
+      status:get("状态")||"已设计", risk:get("风险"), breaking:get("破坏性")
+    };
+    if(card.id){
+      var i=-1; for(var n2=0;n2<S.cards.length;n2++) if(S.cards[n2].id===card.id){ i=n2; break; }
+      if(i>=0){ S.cards[i]=card; updated++; }
+      else { S.cards.push(card); added++; }
+    } else {
+      card.id=nextId(); S.cards.push(card); added++;
+    }
+  }
+  return {added:added, updated:updated, skipped:skipped};
+}
+function importJSONText(text){
+  var d=JSON.parse(text);
+  var n1=0,n2=0;
+  if(Array.isArray(d)){                       // 只给了一个卡数组
+    var r=importCardsArray(d); return r;
+  }
+  if(d.cards){ S.cards=d.cards; n1=d.cards.length; }
+  if(d.champs) S.champs=d.champs;
+  if(d.P) S.P=Object.assign({},DEFAULTS,d.P);
+  return {mode:"json", cards:n1, champs:(d.champs||[]).length};
+}
+function importCardsArray(arr){
+  var added=0, updated=0;
+  arr.forEach(function(c){
+    if(!c || !c.name) return;
+    c.kw=Object.assign(k({}), c.kw||{});
+    c.effects=c.effects||[];
+    c.status=c.status||"已设计";
+    if(c.id){
+      var i=-1; for(var n=0;n<S.cards.length;n++) if(S.cards[n].id===c.id){ i=n; break; }
+      if(i>=0){ S.cards[i]=c; updated++; } else { S.cards.push(c); added++; }
+    } else { c.id=nextId(); S.cards.push(c); added++; }
+  });
+  return {mode:"csv", added:added, updated:updated, skipped:[]};
+}
+function applyImport(){
+  var t=$("ioBox").value.trim();
+  if(!t){ $("ioMsg").textContent="粘贴区是空的"; return; }
+  var head=t.replace(/^\uFEFF/,"").slice(0,1);
+  try{
+    var r;
+    if(head==="{" || head==="["){
+      var d=JSON.parse(t);
+      if(Array.isArray(d)) r=importCardsArray(d);
+      else { r=importJSONText(t); }
+      $("ioMsg").textContent = (r.mode==="json")
+        ? ("已导入 JSON：卡 "+r.cards+" 张 / 统帅 "+r.champs+" 位")
+        : ("已合并 "+(r.added+r.updated)+" 张（新增 "+r.added+" / 覆盖 "+r.updated+"）");
+    } else {
+      r=importCardsTable(t);
+      $("ioMsg").textContent = "已导入：新增 "+r.added+" 张 / 覆盖 "+r.updated+" 张"
+        +(r.skipped.length?(" / 跳过 "+r.skipped.length+" 行（"+r.skipped.slice(0,2).join("；")+"）"):"");
+    }
+    save(); buildParams(); renderFilterChips(); renderCards();
+    renderChamps(); renderStats(); renderImpact(); renderHealth();
+    toast("导入完成");
+  }catch(err){ $("ioMsg").textContent="导入失败："+err.message; }
+}
+function tryCopy(text){
+  try{
+    if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(text); return true; }
+  }catch(e){}
+  try{
+    var b=$("ioBox"); b.value=text; b.select(); document.execCommand("copy"); return true;
+  }catch(e){ return false; }
+}
+function csvTemplate(){
+  var rows=[
+    ["ID","卡名","阵营","费用","类型","攻","血","关键词","效果行","效果文本","典故","状态","风险","卡面图"],
+    ["","示例·石像卫士","沙河王座","3","单位","1","5","不屈","","不屈。","示例行，可删。","已设计","",""],
+    ["","示例·沙之怒","沙河王座","4","法术","","","","aoe:2:5","对敌方所有单位造成 2 点伤害。","示例行，可删。","已设计","",""]
+  ];
+  return rows.map(function(r){
+    return r.map(function(x){ return /[",\n]/.test(x) ? '"'+String(x).replace(/"/g,'""')+'"' : x; }).join(",");
+  }).join("\n");
+}
+
+/* ============================================================
+   路由 / 事件 / 启动
+   ============================================================ */
+/* 把文本写进粘贴区并给个提示 */
+function showIO(text,msg){
+  var b=$("ioBox");
+  if(b && text!==undefined && text!==null) b.value=text;
+  var m=$("ioMsg"); if(m) m.textContent=msg||"";
+}
+
+/* 打开说明页并滚到指定条目 */
+function openHelp(anchor){
+  switchView("help");
+  if(!anchor) return;
+  var el=document.getElementById(anchor);
+  if(el){
+    el.open=true;
+    setTimeout(function(){
+      var top=el.getBoundingClientRect().top+window.pageYOffset-72;
+      window.scrollTo({top:top,behavior:"smooth"});
+    },40);
+  }
+}
+var VIEWS=["cards","editor","champs","stats","params","help"];
+function switchView(v){
+  if(VIEWS.indexOf(v)<0) v="cards";
+  Array.prototype.forEach.call(document.querySelectorAll("section.view"),function(s){
+    s.classList.toggle("on",s.id==="v-"+v); });
+  Array.prototype.forEach.call(document.querySelectorAll("nav a"),function(a){
+    a.classList.toggle("on",a.dataset.v===v); });
+  if(v==="stats") renderStats();
+  if(v==="champs") renderChamps();
+  if(v==="params") renderImpact();
+  if(v!=="cards"&&typeof closeDrawer==="function") closeDrawer();
+  if(location.hash!=="#"+v) try{ history.replaceState(null,"","#"+v); }catch(e){ location.hash=v; }
+  window.scrollTo(0,0);
+}
+function wire(){
+  Array.prototype.forEach.call(document.querySelectorAll("nav a"),function(a){
+    a.onclick=function(e){ e.preventDefault(); switchView(a.dataset.v); }; });
+  Array.prototype.forEach.call(document.querySelectorAll(".sec>.sh.clickable"),function(h){
+    h.onclick=function(){ h.parentNode.classList.toggle("collapsed"); }; });
+
+  $("btnHelpTop").onclick=function(){ switchView("help"); };
+  Array.prototype.forEach.call(document.querySelectorAll(".helpnav a.ha"),function(a){
+    a.onclick=function(e){
+      e.preventDefault();
+      var id=a.getAttribute("href").slice(1), el=document.getElementById(id);
+      if(!el) return;
+      el.open=true;
+      var top=el.getBoundingClientRect().top+window.pageYOffset-72;
+      window.scrollTo({top:top,behavior:"smooth"});
+      Array.prototype.forEach.call(document.querySelectorAll(".helpnav a.ha"),function(x){
+        x.classList.toggle("on",x===a); });
+    };
+  });
+  document.addEventListener("click",function(e){
+    var q=e.target.closest(".qm");
+    if(q){ e.preventDefault(); openHelp(q.dataset.to); }
+  });
+
+  $("fSearch").oninput=function(){ F.q=this.value.trim().toLowerCase(); renderCards(); };
+  document.addEventListener("keydown",function(e){
+    if(e.key==="Escape"&&$("cardDrawer").classList.contains("on")) closeDrawer();
+    if(!$("cardDrawer").classList.contains("on")) return;
+    if(e.target&&/input|textarea|select/i.test(e.target.tagName)) return;
+    if(e.key==="ArrowLeft") stepDrawer(-1);
+    if(e.key==="ArrowRight") stepDrawer(1);
+  });
+  $("btnNew").onclick=function(){ editingId=null; fillForm(null); switchView("editor"); };
+  Array.prototype.forEach.call(document.querySelectorAll('#v-cards th.s'),function(th){
+    th.onclick=function(e){
+      if(e.target.closest(".qm")) return;         // 点「?」不要顺带排序
+      F.sort=(F.sort==="delta"?"cost":"delta"); renderCards();
+      toast(F.sort==="delta"?"按 Δ 降序":"按费用升序");
+    };
+  });
+
+  $("eType").onchange=function(){ toggleStats(); calcEditor(); };
+  ["eId","eName","eCost","eAtk","eHp"].forEach(function(id){ $(id).oninput=calcEditor; });
+  $("kShieldN").oninput=calcEditor;
+  Array.prototype.forEach.call(document.querySelectorAll(".kwbtn"),function(el){
+    el.querySelector("input[type=checkbox]").onchange=function(){
+      el.classList.toggle("on",this.checked); calcEditor(); };
+  });
+  $("btnAddEff").onclick=function(){
+    var list=Array.prototype.map.call($("effList").querySelectorAll(".eff"),readEff);
+    list.push({t:"",i1:0,i2:0,n:1,rep:false}); renderEffList(list); };
+  $("btnResetForm").onclick=function(){ editingId=null; fillForm(null); };
+  $("edPrevCard").onclick=function(){ stepEditor(-1); };
+  $("edNextCard").onclick=function(){ stepEditor(1); };
+  wireEditorHighlight();
+  $("btnSave").onclick=function(){
+    var c=readForm();
+    if(!c.name){ toast("卡名不能为空"); return; }
+    if(!c.id) c.id=nextId();
+    if(editingId===null){
+      if(S.cards.some(function(x){return x.id===c.id;})){ toast("ID "+c.id+" 已存在"); return; }
+      S.cards.push(c); toast("已新建 "+c.id);
+    }else{
+      var i=-1; for(var n=0;n<S.cards.length;n++) if(S.cards[n].id===editingId){ i=n; break; }
+      if(i<0) S.cards.push(c); else S.cards[i]=c;
+      toast("已保存 "+c.id);
+    }
+    editingId=c.id; save(); renderCards(); fillForm(c);
+  };
+  $("btnDel").onclick=function(){
+    if(!editingId) return;
+    if(!confirm("删除 "+editingId+" ？不可撤销。")) return;
+    S.cards=S.cards.filter(function(x){return x.id!==editingId;});
+    editingId=null; save(); fillForm(null); renderCards(); toast("已删除");
+  };
+  $("cardBody").onclick=function(e){
+    var tr=e.target.closest("tr"); if(!tr||!tr.dataset.id) return;
+    var c=S.cards.filter(function(x){return x.id===tr.dataset.id;})[0]; if(!c) return;
+    editingId=c.id; fillForm(c); switchView("editor");
+  };
+
+  $("menuBtn").onclick=function(e){ e.stopPropagation(); $("menu").classList.toggle("open"); };
+  document.addEventListener("click",function(){ $("menu").classList.remove("open"); });
+  $("menu").onclick=function(e){ e.stopPropagation(); };
+  function fullJSON(){
+    return JSON.stringify({v:2,exported:new Date().toISOString(),cards:S.cards,champs:S.champs,P:S.P},null,2);
+  }
+  function gotoData(focus){
+    switchView("params"); $("secData").classList.remove("collapsed");
+    if(focus) setTimeout(function(){ $("ioBox").focus(); },70);
+  }
+  $("mExport").onclick=$("btnJson").onclick=function(){
+    var t=fullJSON();
+    download("muf-cards-"+new Date().toISOString().slice(0,10)+".json",t);
+    gotoData(false); showIO(t,"已导出完整数据（含参数与统帅）"); toast("已导出 JSON"); };
+  $("mChampExp").onclick=function(){
+    download("muf-champs.json",JSON.stringify({champs:S.champs},null,2)); toast("已导出统帅 JSON"); };
+  $("mMd").onclick=$("btnMd").onclick=function(){ doExportMd(); };
+  $("mTpl").onclick=$("btnTpl").onclick=function(){
+    download("muf-导入模板.csv", "\uFEFF"+csvTemplate(), "text/csv"); toast("模板已下载"); };
+  $("mImport").onclick=function(){ gotoData(true); };
+  $("btnIoCopy").onclick=function(){
+    if(tryCopy($("ioBox").value)) toast("已复制到剪贴板");
+    else toast("复制失败，请手动全选复制"); };
+  $("mParamReset").onclick=function(){ S.P=Object.assign({},DEFAULTS); buildParams();
+    save(); renderImpact(); renderCards(); renderStats(); calcEditor(); toast("参数已恢复默认"); };
+  $("mParamOld").onclick=function(){ S.P.wa=0.8; buildParams();
+    save(); renderImpact(); renderCards(); renderStats(); calcEditor(); toast("已切到旧口径 w_a = 0.8"); };
+  $("mSeed").onclick=function(){
+    if(!confirm("用种子数据覆盖当前全部卡牌与统帅？当前编辑会丢失。")) return;
+    S.cards=JSON.parse(JSON.stringify(SEED_CARDS));
+    S.champs=JSON.parse(JSON.stringify(SEED_CHAMPS));
+    S.P=Object.assign({},DEFAULTS);
+    save(); buildParams(); renderCards(); fillForm(null); renderChamps(); renderStats(); renderImpact();
+    toast("已恢复种子数据");
+  };
+  $("btnIoApply").onclick=applyImport;
+  window.addEventListener("hashchange",function(){
+    switchView((location.hash||"").replace("#","")||"cards"); });
+}
+function boot(){
+  load();
+  $("eFac").innerHTML=FACTIONS.map(function(f){return "<option>"+f+"</option>";}).join("");
+  $("effCodeList").innerHTML=EFF_TYPES.filter(function(x){return x.k;}).map(function(x){
+    return '<b>'+x.k+'</b>'+(x.l1?("<"+x.l1+">"):"")+(x.l2?("<"+x.l2+">"):"")
+      +'　'+x.nm; }).join("　·　");
+  buildParams();
+  renderFilterChips(); renderCards(); fillForm(null);
+  renderChamps(); renderStatTabs(); renderStats(); renderImpact();
+  wire();
+  switchView((location.hash||"").replace("#","")||"cards");
+}
+boot();
+</script>
+</body>
+</html>

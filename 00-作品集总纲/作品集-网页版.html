@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>林楚朋 - 数值策划作品集</title>
+<style>
+  @page { size: A4; margin: 0; }
+  *{ box-sizing:border-box; margin:0; padding:0; }
+  html,body{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  body{
+    font-family:"Microsoft YaHei","PingFang SC","Hiragino Sans GB",sans-serif;
+    color:#1c2430; background:#fff; font-size:9.6pt; line-height:1.6;
+  }
+  :root{
+    --ink:#1c2430; --ink2:#3b4757; --ink3:#6b7787;
+    --line:#dfe4ea; --line2:#eef1f5;
+    --blue:#2f5fd0; --blue-bg:#eef3fe; --blue-line:#c9d8f8;
+    --green:#1f8a5b; --green-bg:#e9f6ef;
+    --red:#c8383f; --red-bg:#fdeef0;
+    --amber:#a9761b; --amber-bg:#fdf6e6;
+    --slate:#2b3a55;
+  }
+  .page{
+    width:210mm; height:297mm; padding:15mm 15mm 12mm;
+    position:relative; overflow:hidden; page-break-after:always; background:#fff;
+  }
+  .page:last-child{ page-break-after:auto; }
+  .pfoot{
+    position:absolute; left:15mm; right:15mm; bottom:6mm;
+    display:flex; justify-content:space-between; align-items:center;
+    font-size:7.6pt; color:#9aa5b4; border-top:1px solid var(--line2); padding-top:3mm;
+  }
+  h1{ font-size:24pt; letter-spacing:-.5pt; }
+  h2{ font-size:15pt; letter-spacing:-.2pt; margin-bottom:2mm; color:var(--ink); }
+  h3{ font-size:11.4pt; margin:4mm 0 1.6mm; color:var(--ink); }
+  h4{ font-size:10pt; margin:3mm 0 1mm; color:var(--ink2); }
+  p{ color:var(--ink2); margin:1.4mm 0; }
+  ul,ol{ margin:1.6mm 0 1.6mm 5mm; color:var(--ink2); }
+  li{ margin:.8mm 0; }
+  b,strong{ color:var(--ink); }
+  .muted{ color:var(--ink3); font-size:8.6pt; }
+  .kicker{ font-size:8.6pt; letter-spacing:.14em; color:var(--blue); font-weight:700; text-transform:uppercase; }
+  .sechead{ display:flex; align-items:baseline; gap:3mm; border-bottom:2px solid var(--slate); padding-bottom:2mm; margin-bottom:3.4mm; }
+  .sechead .no{ font-size:19pt; font-weight:800; color:var(--slate); letter-spacing:-.5pt; }
+  .sechead .ti{ font-size:13.4pt; font-weight:800; color:var(--ink); }
+  .sechead .tag{ margin-left:auto; font-size:8.2pt; color:#fff; background:var(--slate); padding:1mm 2.6mm; border-radius:999px; }
+  table{ width:100%; border-collapse:collapse; margin:2mm 0; font-size:8.7pt; }
+  th,td{ border:1px solid var(--line); padding:1.3mm 2mm; text-align:left; vertical-align:top; }
+  th{ background:#f2f5f9; font-weight:700; font-size:8.3pt; color:var(--ink); }
+  tr:nth-child(even) td{ background:#fafbfd; }
+  .tnum{ font-variant-numeric:tabular-nums; }
+  .box{ border:1px solid var(--line); border-left:3px solid var(--slate); background:#fafbfd; padding:2.4mm 3mm; margin:2.4mm 0; border-radius:2px; }
+  .box .bt{ font-weight:800; font-size:9.2pt; color:var(--slate); margin-bottom:.8mm; }
+  .box.bad{ border-left-color:var(--red); background:var(--red-bg); }
+  .box.bad .bt{ color:var(--red); }
+  .box.good{ border-left-color:var(--green); background:var(--green-bg); }
+  .box.good .bt{ color:var(--green); }
+  .box.warn{ border-left-color:var(--amber); background:var(--amber-bg); }
+  .box.warn .bt{ color:var(--amber); }
+  .box.blue{ border-left-color:var(--blue); background:var(--blue-bg); }
+  .box.blue .bt{ color:var(--blue); }
+  .grid{ display:grid; gap:2.4mm; }
+  .g2{ grid-template-columns:1fr 1fr; }
+  .g3{ grid-template-columns:1fr 1fr 1fr; }
+  .g4{ grid-template-columns:repeat(4,1fr); }
+  .card{ border:1px solid var(--line); border-radius:2px; padding:2.6mm 3mm; background:#fff; }
+  .card .ct{ font-weight:800; font-size:9.4pt; color:var(--ink); margin-bottom:.6mm; }
+  .card .cd{ font-size:8.5pt; color:var(--ink3); }
+  .kv{ display:flex; gap:2mm; margin:1.2mm 0; font-size:9pt; }
+  .kv .k{ flex:0 0 20mm; font-weight:800; color:var(--slate); }
+  .kv .v{ flex:1; color:var(--ink2); }
+  .pill{ display:inline-block; font-size:7.6pt; font-weight:700; padding:.4mm 2mm; border-radius:999px; margin-right:1mm; }
+  .pill.b{ background:var(--blue-bg); color:var(--blue); border:1px solid var(--blue-line); }
+  .pill.g{ background:var(--green-bg); color:var(--green); border:1px solid #bfe3d1; }
+  .pill.r{ background:var(--red-bg); color:var(--red); border:1px solid #f3ccd0; }
+  .pill.a{ background:var(--amber-bg); color:var(--amber); border:1px solid #eddcae; }
+  .flow{ display:flex; align-items:stretch; gap:0; margin:3mm 0; }
+  .flow .step{ flex:1; border:1px solid var(--line); border-right:none; padding:2.6mm 1mm; text-align:center; background:#fafbfd; }
+  .flow .step:last-child{ border-right:1px solid var(--line); }
+  .flow .step .s{ font-size:8pt; color:var(--ink3); }
+  .flow .step .m{ font-weight:800; font-size:9.6pt; color:var(--slate); }
+  .flow .arrow{ display:flex; align-items:center; color:var(--blue); font-weight:800; padding:0 .6mm; }
+  .cover{ display:flex; flex-direction:column; height:100%; }
+  .cover .top{ display:flex; justify-content:space-between; align-items:center; font-size:8.6pt; color:var(--ink3); letter-spacing:.12em; }
+  .cover .mid{ margin-top:38mm; }
+  .cover h1{ font-size:33pt; line-height:1.15; color:var(--slate); }
+  .cover .sub{ font-size:13pt; color:var(--ink2); margin-top:4mm; font-weight:600; }
+  .cover .oneline{ font-size:10pt; color:var(--ink3); margin-top:3mm; max-width:130mm; }
+  .cover .rule{ width:26mm; height:3px; background:var(--blue); margin:7mm 0; }
+  .cover .block{ margin-top:auto; display:flex; justify-content:space-between; align-items:flex-end; }
+  .cover .who .n{ font-size:15pt; font-weight:800; color:var(--ink); }
+  .cover .who .r{ font-size:9.4pt; color:var(--ink3); margin-top:1mm; }
+  .cover .meta{ text-align:right; font-size:9pt; color:var(--ink3); line-height:1.9; }
+  .cover .motif{ position:absolute; right:-30mm; top:-30mm; width:110mm; height:110mm; border:14px solid #eef3fe; border-radius:50%; }
+  .cover .motif2{ position:absolute; right:6mm; top:20mm; width:56mm; height:56mm; border:2px solid var(--blue-line); border-radius:50%; }
+  .toc{ margin-top:4mm; }
+  .toc .row{ display:flex; align-items:baseline; border-bottom:1px dotted var(--line); padding:1.7mm 0; font-size:9.6pt; }
+  .toc .row .pg{ margin-left:auto; font-weight:800; color:var(--slate); font-variant-numeric:tabular-nums; }
+  .toc .row.grp{ border-bottom:1.5px solid var(--slate); font-weight:800; color:var(--slate); margin-top:2.6mm; }
+  .toc .row .d{ color:var(--ink3); font-size:8.4pt; margin-left:2mm; }
+  .score{ font-size:20pt; font-weight:800; letter-spacing:-.5pt; }
+</style>
+</head>
+<body>
+
+<!-- ============ P1 封面 ============ -->
+<section class="page">
+  <div class="cover">
+    <div class="motif"></div><div class="motif2"></div>
+    <div class="top"><span>求职作品集 · PORTFOLIO</span><span>2026.10</span></div>
+    <div class="mid">
+      <div class="rule"></div>
+      <h1>M-UNIVERSE'S FIGHT</h1>
+      <div class="sub">一款以「对位博弈」为核心技巧的 1v1 回合制卡牌游戏</div>
+      <p class="oneline">用一套可复算的数值模型，和一组可证伪的调参实验，把它从 0 做到 103 张卡、7 张表、339 条公式零错误。</p>
+    </div>
+    <div class="block">
+      <div class="who">
+        <div class="n">林楚朋</div>
+        <div class="r">应聘岗位：数值策划 / 系统策划（数值向）</div>
+      </div>
+      <div class="meta">
+        手机：【待填】<br>
+        邮箱：【待填】<br>
+        作品集版本：v1 · 2026-10-08
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ P2 目录 ============ -->
+<section class="page">
+  <div class="sechead"><span class="no">00</span><span class="ti">目录</span><span class="tag">CONTENTS</span></div>
+  <div class="toc">
+    <div class="row grp"><span>封面 · 定位</span><span class="pg">P1–P3</span></div>
+    <div class="row"><span>封面</span><span class="pg">P1</span></div>
+    <div class="row"><span>目录</span><span class="pg">P2</span></div>
+    <div class="row"><span>个人定位：三个能力词</span><span class="pg">P3</span></div>
+
+    <div class="row grp"><span>案例一 · MUF 数值体系：给「对位博弈」配一把可复算的尺子</span><span class="pg">P4–P8</span></div>
+    <div class="row"><span>玩法设计与核心循环</span><span class="pg">P4</span></div>
+    <div class="row"><span>规则体系与差异化</span><span class="pg">P5</span></div>
+    <div class="row"><span>数值模型 A：白板锚点</span><span class="pg">P6</span></div>
+    <div class="row"><span>数值模型 B：关键词定价与解牌锚点</span><span class="pg">P7</span></div>
+    <div class="row"><span>数值模型 C：AOE / 城池直伤 / 统帅定价</span><span class="pg">P8</span></div>
+
+    <div class="row grp"><span>案例二 · 一次被证伪的假设：我以为「击破层数」是杠杆</span><span class="pg">P9–P11</span></div>
+    <div class="row"><span>实验 #001：假设被证伪</span><span class="pg">P9</span></div>
+    <div class="row"><span>方法论纠错与真杠杆（#002 / #004）</span><span class="pg">P10</span></div>
+    <div class="row"><span>机制切换实测（#005）</span><span class="pg">P11</span></div>
+
+    <div class="row grp"><span>案例三 · 竞品拆解：五款卡牌游戏的真实费用锚点</span><span class="pg">P12–P13</span></div>
+    <div class="row"><span>竞品实测锚点</span><span class="pg">P12</span></div>
+    <div class="row"><span>驱动差异的四个因素 · LoR 冠军亏空</span><span class="pg">P13</span></div>
+
+    <div class="row grp"><span>案例四 · 从设计到工具：把策划案做成能跑的东西</span><span class="pg">P14–P15</span></div>
+    <div class="row"><span>三件离线工具</span><span class="pg">P14</span></div>
+    <div class="row"><span>主表与工程化</span><span class="pg">P15</span></div>
+
+    <div class="row grp"><span>附录 · 现状</span><span class="pg">P16–P20</span></div>
+    <div class="row"><span>附录 A：卡池总览</span><span class="pg">P16</span></div>
+    <div class="row"><span>附录 B：四阵营柱石与强弱项</span><span class="pg">P17</span></div>
+    <div class="row"><span>附录 C：术语表</span><span class="pg">P18</span></div>
+    <div class="row"><span>现状与规划（诚实标注）</span><span class="pg">P19</span></div>
+    <div class="row"><span>封底</span><span class="pg">P20</span></div>
+  </div>
+  <div class="pfoot"><span>M-UNIVERSE'S FIGHT · 求职作品集</span><span>林楚朋 · 数值策划 / 系统策划</span></div>
+</section>
+
+<!-- ============ P3 个人定位 ============ -->
+<section class="page">
+  <div class="sechead"><span class="no">01</span><span class="ti">个人定位</span><span class="tag">ABOUT</span></div>
+  <p style="font-size:11pt;color:var(--ink);font-weight:600;line-height:1.7;">
+    我是数值 / 系统策划方向的求职者。这份作品集只讲一件事：<br>
+    我用一套<b>可复算的数值模型</b>和一组<b>可证伪的调参实验</b>，把一款原创卡牌游戏从 0 做到 103 张卡。
+  </p>
+  <h3>三个能力词</h3>
+  <div class="grid g3">
+    <div class="card"><div class="ct">对位博弈设计</div><div class="cd">把「哪个单位撞哪个」做成核心技巧，用规则而非数值堆叠创造决策深度。</div></div>
+    <div class="card"><div class="ct">数值建模</div><div class="cd">白板锚点 + 关键词定价 + 解牌 / AOE / 城池直伤锚点，构成一套可复算的定价体系。</div></div>
+    <div class="card"><div class="ct">可复算验证</div><div class="cd">写脚本做对照实验，用数据推翻自己的假设；每次改动都可重放、可对拍。</div></div>
+  </div>
+
+  <h3>我与其他新人的不同</h3>
+  <table>
+    <thead><tr><th style="width:30%">维度</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><b>数据背景</b></td><td>两段数据库开发经历（SQL 为主），天然适合「配表 + 数据驱动 + 自动化校验」的工作方式。</td></tr>
+      <tr><td><b>完整链条</b></td><td>独立完成「设计 → 建模 → 配表 → 模拟 → 调参」全链路，不是只写想法。</td></tr>
+      <tr><td><b>会推翻自己</b></td><td>作品里有一条<b>完整的「假设被证伪」记录</b>（案例二）——这是我认为最值钱的一页。</td></tr>
+    </tbody>
+  </table>
+
+  <h3>技能</h3>
+  <div class="grid g2">
+    <div class="card">
+      <div class="ct">策划 / 数值</div>
+      <div class="cd">单卡价值评估 · 费用身材锚点 · 关键词定价 · 成长曲线 · 资源循环 · 平衡性验证 · 竞品对标</div>
+    </div>
+    <div class="card">
+      <div class="ct">工具</div>
+      <div class="cd">Excel / openpyxl（公式与数据透视）· SQL · Python（蒙特卡洛模拟、脚本化配表）· HTML（策划工具）</div>
+    </div>
+  </div>
+
+  <div class="box blue">
+    <div class="bt">这份作品集的阅读建议</div>
+    <p>案例一讲「怎么做一套数值体系」，案例二讲「怎么用数据检验它」，案例三讲「怎么对标竞品」，案例四讲「怎么把它做成可维护的工具」。<b>四个案例共享同一个项目：M-UNIVERSE'S FIGHT。</b></p>
+  </div>
+  <div class="pfoot"><span>M-UNIVERSE'S FIGHT · 求职作品集</span><span>P3</span></div>
+</section>
+
+<!-- ============ P4 案例一 玩法 ============ -->
+<section class="page">
+  <div class="sechead"><span class="no">02</span><span class="ti">案例一 · MUF 数值体系</span><span class="tag">P4</span></div>
+  <h3 style="margin-top:0">给「对位博弈」配一把可复算的尺子</h3>
+
+  <div class="kv"><span class="k">问题</span><span class="v">市面卡牌游戏的通用模型是「未格挡 = 全额攻击力」，它把博弈压平成<b>数量博弈</b>（我人比你多就赢）。我想做一个<b>兑换需要技巧</b>的对位博弈，但没有现成的定价模型可用。</span></div>
+  <div class="kv"><span class="k">我的角色</span><span class="v">独立完成：玩法定义 → 数值建模 → 103 张卡配表 → 模拟验证。</span></div>
+  <div class="kv"><span class="k">关键决策</span><span class="v">① 建立<b>双侧定价模型</b>；② 对标竞品<b>实测</b>锚点而非照搬「行业标准」；③ 对高方差效果单独重估。</span></div>
+  <div class="kv"><span class="k">结果</span><span class="v">主表 7 表、<b>339 条公式、0 错误</b>；现行配置（未格挡 = 攻击力 + 无击破）四阵营极差 <b>59.2%</b>，同实验内较旧机制 77.1% 改善 17.9pp；另经验证「攻血配比 +2/−2」可把极差从 68.1% 压到 51.5%。</span></div>
+
+  <h3>一句话内核</h3>
+  <div class="box blue">
+    <div class="bt">MUF 是一个「用对位博弈换取胜利进度」的卡牌游戏。</div>
+    <p>不是铺场游戏，不是法术游戏。<b>它的核心技巧是「对位」—— 你把哪个单位放在哪个位置、去撞哪一个。</b></p>
+  </div>
+
+  <h3>核心体验循环</h3>
+  <div class="flow">
+    <div class="step"><div class="m">铺场</div><div class="s">攒数量</div></div>
+    <div class="arrow">→</div>
+    <div class="step"><div class="m">对位</div><div class="s">技巧：谁撞谁</div></div>
+    <div class="arrow">→</div>
+    <div class="step"><div class="m">未格挡</div><div class="s">兑换：攻击力全额打脸</div></div>
+    <div class="arrow">→</div>
+    <div class="step"><div class="m">终结</div><div class="s">城池归零</div></div>
+  </div>
+
+  <h3>一句设计原则（品味 = 明确写出不做什么）</h3>
+  <table>
+    <thead><tr><th style="width:52%">我们做什么</th><th>我们不做</th></tr></thead>
+    <tbody>
+      <tr><td>胜利进度必须靠对位挣来</td><td>不做「随便打打就能赢」</td></tr>
+      <tr><td>用可预测的规则代替随机</td><td>不做掷骰、随机目标、随机弃牌</td></tr>
+      <tr><td>终结手段必须建在场面之上</td><td>不做「一张牌直接赢」</td></tr>
+      <tr><td>每个强效果都有可被利用的弱点</td><td>不做无条件免疫、免费不可指定单位</td></tr>
+    </tbody>
+  </table>
+  <div class="pfoot"><span>案例一 · 玩法设计与核心循环</span><span>P4</span></div>
+</section>
+
+<!-- ============ P5 案例一 规则 ============ -->
+<section class="page">
+  <div class="sechead"><span class="no">02</span><span class="ti">案例一 · 规则体系与差异化</span><span class="tag">P5</span></div>
+
+  <h3 style="margin-top:0">规则要点（定稿）</h3>
+  <div class="grid g2">
+    <div class="card">
+      <div class="ct">城池与棋盘</div>
+      <div class="cd">
+        城池血量 N：沙河 28 / 苍穹 22 / 赤壁 25 / 镜庭 25（2026-10-09 重定）；上限不可超过初始值。<br>
+        军营 7 格（统帅占格）／战场 5 格。<br>
+        <b>城池不会因「挨打」而损耗，只会因「被突破」而损耗</b>——防守方挡住全部，城池毫发无损。
+      </div>
+    </div>
+    <div class="card">
+      <div class="ct">牌库与构筑</div>
+      <div class="cd">
+        一套构筑 = 1 城池 + 3 统帅 + 30 常规 = <b>33 张混洗</b>（统帅就是手牌，无独立统帅区）。<br>
+        同名最多 3 张；最多 2 阵营；主阵营至少 1 张统帅。<br>
+        起手：抽 4 → 全换 1 次 → 定向检索 1 张统帅 → 起手 5 张。
+      </div>
+    </div>
+    <div class="card">
+      <div class="ct">资源</div>
+      <div class="cd">
+        能量：第 R 回合上限 min(10, R)，每回合回满。<br>
+        军备值：未用完的能量 <b>1:1 转入，上限 3</b>，不可转回能量，只能买该城邦 3 张<b>刻意亏模的选项牌</b>。<br>
+        单回合最高消耗 = 10 + 3 = 13。
+      </div>
+    </div>
+    <div class="card">
+      <div class="ct">战斗</div>
+      <div class="cd">
+        攻防令牌轮替，每回合仅一方可进攻一次。<br>
+        <b>未格挡 = 造成等同于该单位攻击力的城池伤害</b>（v1.2 定稿）。<br>
+        格挡单位若在结算前被法术移除，<b>攻击不被阻止，直接命中城池</b>。
+      </div>
+    </div>
+  </div>
+
+  <h3>与 LoR 的差异化（我逐项对照过，差异只存在于「参数与判定」层）</h3>
+  <table>
+    <thead><tr><th style="width:22%">项目</th><th style="width:39%">MUF</th><th>LoR</th></tr></thead>
+    <tbody>
+      <tr><td>未用完的资源</td><td><b>军备值（兜底器）</b>，只买 3 张亏模选项牌</td><td>法术法力（提速器），可用于高费法术</td></tr>
+      <tr><td>格挡者被移除后</td><td><b>攻击不被阻止</b>，直接冲城池</td><td>攻击仍被阻止</td></tr>
+      <tr><td>战场 / 后备容量</td><td>5 / 7</td><td>6 / 6</td></tr>
+      <tr><td>主堡</td><td>28 / 22 / 25 / 25</td><td>20 血</td></tr>
+      <tr><td>统帅</td><td>固定 3 张，升级是<b>付费投资</b></td><td>最多 6 张，升级是<b>条件达成后白送</b></td></tr>
+    </tbody>
+  </table>
+
+  <div class="box good">
+    <div class="bt">可辩护的原创点</div>
+    <p><b>LoR 的升级是「等待」，MUF 的升级是「投资决策」</b>——玩家要判断「这一手押不押」。Lv1 刻意低于曲线，升级那一下的翻盘感更强。</p>
+  </div>
+  <div class="pfoot"><span>案例一 · 规则体系与差异化</span><span>P5</span></div>
+</section>
+
+<!-- ============ P6 数值模型 A ============ -->
+<section class="page">
+  <div class="sechead"><span class="no">02</span><span class="ti">数值模型 A · 白板锚点</span><span class="tag">P6</span></div>
+
+  <h3 style="margin-top:0">总属性预算</h3>
+  <div class="box blue">
+    <div class="bt">攻 + 血 = 2C + 1（C = 费用，w_a = w_h = 1.0）</div>
+    <p>等价于 <span class="tnum">a × h ≈ C(C+1)</span>，即两单位互攻时战斗力随费用平方增长，符合 Lanchester 交换律。这条不是照搬「行业标准」—— 我在案例三里对五款竞品做了实测，确认它是行业共识后才采用。</p>
+  </div>
+
+  <h3>Vanilla 表（MUF 定稿）</h3>
+  <table class="tnum">
+    <thead><tr><th>费用 C</th><th>总属性</th><th>MUF 均衡（默认）</th><th>进攻型</th><th>极限防守</th><th>备注</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>3</td><td>1 / 2</td><td>2 / 1</td><td>1 / 2</td><td></td></tr>
+      <tr><td>2</td><td>5</td><td>2 / 3</td><td>3 / 2</td><td>1 / 4</td><td></td></tr>
+      <tr><td>3</td><td>7</td><td>2 / 5</td><td>4 / 3</td><td>2 / 5</td><td>（原为 3/4）</td></tr>
+      <tr><td>4</td><td>9</td><td>3 / 6</td><td>5 / 4</td><td>2 / 7</td><td>（原为 4/5）</td></tr>
+      <tr><td>5</td><td>11</td><td>4 / 7</td><td>6 / 5</td><td>3 / 8</td><td>攻击力开始封顶</td></tr>
+      <tr><td>6</td><td>13</td><td>5 / 8</td><td>7 / 6</td><td>3 / 10</td><td></td></tr>
+      <tr><td>7</td><td>14</td><td>5 / 9</td><td>7 / 7</td><td>3 / 11</td><td>沿用 HS 高费 −1</td></tr>
+      <tr><td>8</td><td>16</td><td>6 / 10</td><td>7 / 9</td><td>4 / 12</td><td></td></tr>
+    </tbody>
+  </table>
+  <p class="muted">使用规则：同一费用下 a/h 可在 ±1 内调配，总属性不变；阵营风格通过固定偏向某一侧体现。</p>
+
+  <h3>四阵营的 Vanilla 偏移</h3>
+  <table>
+    <thead><tr><th style="width:20%">阵营</th><th style="width:24%">主题</th><th>偏移</th></tr></thead>
+    <tbody>
+      <tr><td><b>沙河王座</b>（古埃及）</td><td>高生命值</td><td>血量 +1、攻击 −1（如 3 费 2/5）</td></tr>
+      <tr><td><b>苍穹神域</b>（希腊）</td><td>高攻击力</td><td>攻击 +1、血量 −1（如 3 费 4/3）</td></tr>
+      <tr><td><b>赤壁</b>（三国）</td><td>高法术伤害</td><td>保持均衡；AOE 数量最多</td></tr>
+      <tr><td><b>镜庭</b>（原创）</td><td>高法术强化</td><td>保持均衡；增益类层数 +1 / 费用 −0.5</td></tr>
+    </tbody>
+  </table>
+  <div class="pfoot"><span>案例一 · 数值模型 A</span><span>P6</span></div>
+</section>
+
+<!-- ============ P7 数值模型 B ============ -->
+<section class="page">
+  <div class="sechead"><span class="no">02</span><span class="ti">数值模型 B · 关键词与解牌</span><span class="tag">P7</span></div>
+
+  <h3 style="margin-top:0">关键词定价表（以 1 费 ≈ 2 点属性 换算）</h3>
+  <table>
+    <thead><tr><th style="width:16%">关键词</th><th style="width:14%">定价</th><th style="width:14%">折合属性</th><th>理由</th></tr></thead>
+    <tbody>
+      <tr><td><b>疾步</b></td><td>+1 费</td><td>+2</td><td>先手结算，把「同归于尽」变成「白赚一个」</td></tr>
+      <tr><td><b>不屈</b></td><td>+1 费</td><td>+2</td><td>一次性免死，保住场面数量。稀有词条，不铺低费牌</td></tr>
+      <tr><td><b>法术护盾</b></td><td>+0.5 费 / 层</td><td>+1 / 层</td><td><b>只挡法术，不挡战斗伤害</b>。可叠加，触发消耗 1 层</td></tr>
+      <tr><td><b>决斗</b></td><td>+0.5 费</td><td>+1</td><td>目标选择权，工具性价值；代价是必须硬碰该单位</td></tr>
+      <tr><td><b>横扫</b></td><td>+1 费</td><td>+2</td><td>连带打击右侧相邻单位（m=1 / α=1.0）</td></tr>
+    </tbody>
+  </table>
+
+  <h3>解牌锚点（我给的三个起点，全表由此推出）</h3>
+  <table>
+    <thead><tr><th style="width:24%">费用</th><th>效果</th></tr></thead>
+    <tbody>
+      <tr><td>2 费</td><td>对 1 个单位造成 2 点伤害</td></tr>
+      <tr><td>5 费</td><td>击杀 1 个血量 ≤ 5 的单位（条件性击杀）</td></tr>
+      <tr><td>7 费</td><td>击杀 1 个单位（无条件硬移除）</td></tr>
+    </tbody>
+  </table>
+  <p class="muted">由锚点推出：<b>单体伤害 = 1 费 / 点（线性）</b>；无条件移除 ≈ 条件性移除的 1.4 倍。</p>
+
+  <h3>一处被我自己揪出的矛盾</h3>
+  <div class="box warn">
+    <div class="bt">「5 费造成 5 点伤害」与「5 费击杀 ≤5 血单位」同价，但后者严格更优。</div>
+    <p>处理方式：裁定<b>进攻伤害与「击杀」效果都先消耗护盾</b>，两条路径待遇一致 → 真正同价。后来护盾改名「法术护盾」（只挡法术）后，结论仍成立，只是理由从「护盾是通用吸收层」改为「两条路径护盾待遇一致」。</p>
+  </div>
+
+  <h3>交互型 / 高方差效果的单独重估</h3>
+  <p>「护盾」「破盾」「定向生成统帅牌」这类效果早期被给了地板价，导致整批卡被低估。我用新方法论回头重算，修正幅度最大的一批：</p>
+  <table>
+    <thead><tr><th>效果</th><th style="width:18%">原估值</th><th style="width:18%">修正后</th></tr></thead>
+    <tbody>
+      <tr><td>破盾</td><td>2</td><td><b>7</b></td></tr>
+      <tr><td>抵消（法术）</td><td>2</td><td><b>7</b></td></tr>
+      <tr><td>主动赋予法术护盾</td><td>1</td><td><b>3</b></td></tr>
+      <tr><td>定向生成统帅牌</td><td>5</td><td><b>9</b></td></tr>
+    </tbody>
+  </table>
+  <div class="pfoot"><span>案例一 · 数值模型 B</span><span>P7</span></div>
+</section>
+
+<!-- ============ P8 数值模型 C ============ -->
+<section class="page">
+  <div class="sechead"><span class="no">02</span><span class="ti">数值模型 C · AOE / 城池 / 统帅</span><span class="tag">P8</span></div>
+
+  <h3 style="margin-top:0">AOE 定价（对抗铺场的关键武器）</h3>
+  <div class="box blue">
+    <div class="bt">AOE 费用 = X × [1 + 0.3 × (N − 1)]</div>
+    <p>X = 对每个目标的伤害点数；N = 目标数量（典型 3~4，满铺 7）。<b>1 费 / 点的线性定价会让清场贵到用不起，所以 AOE 必须给折扣。</b></p>
+  </div>
+  <table>
+    <thead><tr><th>效果</th><th style="width:26%">计算</th><th style="width:20%">定价</th></tr></thead>
+    <tbody>
+      <tr><td>对单体 2 点</td><td>2 × 1.0</td><td>2 费</td></tr>
+      <tr><td>对最多 3 个单位各 2 点</td><td>2 × 1.6</td><td>3.2 → 3 费</td></tr>
+      <tr><td>对全场各 1 点</td><td>1 × 2.2</td><td>2 费</td></tr>
+      <tr><td>对全场各 2 点</td><td>2 × 2.2</td><td>4.4 → 4~5 费</td></tr>
+    </tbody>
+  </table>
+
+  <h3>城池直伤定价</h3>
+  <p>城池直伤<b>无法被格挡、不触发完美格挡、不吃护盾</b>，是一条对手完全无法交互的伤害来源——它不是移除手段，<b>是胜利进度本身，必须贵</b>。</p>
+  <div class="box blue">
+    <div class="bt">已定稿：2 费 / 点（= 4 VP / 点）</div>
+    <p>三条理由：① 竞品锚点是 <b>1–1.5 费 / 点</b>，而城池直伤<b>无法被格挡、不触发完美格挡、不吃护盾</b>——对手完全无法交互，必须溢价；② 它是对手无法响应的<b>胜利进度本身</b>，不是移除手段；③ 原先「直伤不吃统帅加成」的辩护随统帅加成<b>永久取消</b>而失效。<b>2026-10-08 定为 4 VP/点 = 2 费/点（单体法术伤害的 2.0×）。</b></p>
+  </div>
+
+  <h3>统帅定价</h3>
+  <div class="box blue">
+    <div class="bt">Lv1 = 白板(C) − 1~2 点 + 关键词；Lv2 / Lv3 = + k × C，k = 1.3</div>
+    <p>这条对标的是 LoR 冠军的实测规律：<b>冠军在 Lv1 时普遍低于曲线</b>（Zed −2、Ornn −7），用关键词和升级潜力来补，不是一开始就超模。MUF 更进一步——<b>Lv1 亏得越多，升级那一下的翻盘感越强。</b></p>
+  </div>
+  <table>
+    <thead><tr><th style="width:26%">项</th><th>定稿</th></tr></thead>
+    <tbody>
+      <tr><td>统帅预算</td><td><b>1.5 × (2C + 1) = 3C + 1.5 VP</b>，Lv1 / Lv2 / Lv3 每一级都按 1.5×</td></tr>
+      <tr><td>Lv3 超模额度</td><td>按升级条件达成率 p 分档：p≥0.6 → +0%；p 0.4–0.6 → +10~15%；p&lt;0.4 → +20~25%</td></tr>
+      <tr><td>升级费用</td><td>该统帅是几费牌，升级就付几费</td></tr>
+      <tr><td>升级途径</td><td>① 打出同名牌；② 专用升级法术（单回合升一级）</td></tr>
+    </tbody>
+  </table>
+  <div class="pfoot"><span>案例一 · 数值模型 C</span><span>P8</span></div>
+</section>
+
+<!-- ============ P9 案例二 #001 ============ -->
+<section class="page">
+  <div class="sechead"><span class="no">03</span><span class="ti">案例二 · 一次被证伪的假设</span><span class="tag">P9</span></div>
+  <h3 style="margin-top:0">我以为「击破层数」是杠杆。数据说：不是。</h3>
+
+  <div class="kv"><span class="k">问题</span><span class="v">苍穹神域（高攻阵营）对沙河只有 <b>2.9%</b> 胜率。我判断瓶颈是「击破」——把攻击力兑换成城池伤害的通道太窄。</span></div>
+  <div class="kv"><span class="k">我的角色</span><span class="v">设计对照实验、写扫描脚本、下结论、<b>推翻自己的判断</b>。</span></div>
+  <div class="kv"><span class="k">关键决策</span><span class="v">把击破总层数从 0 扫到 10（<b>翻了 14 倍</b>），看胜率是否改善。</span></div>
+
+  <h3>实验 #001 · 击破层数扫描（1500 局 / 组）</h3>
+  <table class="tnum">
+    <thead><tr><th>总层数</th><th>0</th><th>2</th><th>4</th><th>6</th><th>8</th><th>10</th></tr></thead>
+    <tbody>
+      <tr><td>苍穹先胜率</td><td>2.4%</td><td>2.1%</td><td>2.3%</td><td>2.2%</td><td>2.3%</td><td>2.2%</td></tr>
+      <tr><td>苍穹后胜率</td><td>1.4%</td><td>2.3%</td><td>2.3%</td><td>2.8%</td><td>2.5%</td><td>2.0%</td></tr>
+      <tr><td>击破 / 局</td><td>0.72</td><td>0.81</td><td>0.85</td><td>0.98</td><td>1.04</td><td>1.05</td></tr>
+    </tbody>
+  </table>
+
+  <div class="box bad">
+    <div class="bt">结论：层数翻了 14 倍，胜率纹丝不动。击破不是瓶颈。</div>
+    <p>为什么？击破的触发前提是<b>先击杀格挡者</b>。苍穹单位攻击力上限 5，而沙河有 5/6、6/7、7 费 5/8 —— <b>根本杀不动</b>。通道加得再宽，门槛过不去就是空转。</p>
+  </div>
+
+  <h3>我错在哪（我自己写下来的）</h3>
+  <div class="box warn">
+    <div class="bt">方向对，顺序错。</div>
+    <p>我在《设计内核》里写「击破是爽点①的唯一兑现通道，必须便宜、必须宽」——<b>通道宽度是二阶问题，「能不能击杀格挡者」才是一阶问题。</b></p>
+  </div>
+
+  <h3>这次实验换来的一条结构性结论</h3>
+  <p>「让单位在交换中<b>变大 / 活下来</b>」就能赢；「清场和解牌」都不是关键。<br>
+  MUF 的实际胜负手是 <b>「单位交换后是否存活」，而不是「铺多少」</b>——这条直接推翻了我更早的一个判断（「MUF 结构性偏向铺场」）。</p>
+  <div class="pfoot"><span>案例二 · 实验 #001</span><span>P9</span></div>
+</section>
+
+<!-- ============ P10 案例二 #002/#004 ============ -->
+<section class="page">
+  <div class="sechead"><span class="no">03</span><span class="ti">案例二 · 方法论纠错与真杠杆</span><span class="tag">P10</span></div>
+
+  <h3 style="margin-top:0">先承认一个方法论错误（#002 作废）</h3>
+  <div class="box bad">
+    <div class="bt">「你不能只考虑身材不考虑费用。」—— 这条批评成立。</div>
+    <p>#002 里我逐个给苍穹单位「+1 攻 / +2 攻 / +1 血」，全是<b>免费加属性、不涨费用</b>——任何游戏里白送属性都能赢。那个实验只证明了「属性有用」这句废话。<b>实验作废，用 #004 重做。</b></p>
+  </div>
+
+  <h3>实验 #004 · 费用中立的攻血置换（替代作废的 #002）</h3>
+  <p>做法：总属性点数不变，只做攻 ⇄ 血置换（+k 攻 / −k 血）。平衡指标 = 四阵营平均胜率的<b>极差</b>（越小越平衡）。</p>
+  <table class="tnum">
+    <thead><tr><th>置换（MUF 原创规则）</th><th>沙河</th><th>苍穹</th><th>赤壁</th><th>镜庭</th><th>极差</th></tr></thead>
+    <tbody>
+      <tr><td>−1 攻</td><td>89.2%</td><td>40.1%</td><td>16.3%</td><td>52.6%</td><td>72.8%</td></tr>
+      <tr><td>不变（现状）</td><td>89.5%</td><td>33.1%</td><td>21.3%</td><td>53.9%</td><td>68.1%</td></tr>
+      <tr><td>+1 攻</td><td>86.9%</td><td>42.9%</td><td>30.6%</td><td>36.6%</td><td>56.4%</td></tr>
+      <tr><td><b>+2 攻</b></td><td>75.8%</td><td><b>48.6%</b></td><td>47.6%</td><td>24.3%</td><td><b>51.5%</b></td></tr>
+    </tbody>
+  </table>
+
+  <div class="box good">
+    <div class="bt">真正的杠杆是「攻血配比」，不是「兑换规则」。</div>
+    <p><b>只做攻血修正（+2 攻 / −2 血），在自己的规则内就能把极差从 68.1% 压到 51.5%，代价为零</b>——费用中立、不动任何规则。（实验在旧机制「未格挡固定 1 点」下完成；修正尚未落到卡池，v1.2 下待重跑。）苍穹受益最大（33.1% → 48.6%），完全符合它「高攻击力阵营」的定位。</p>
+  </div>
+
+  <h3>由此得出的两个设计结论</h3>
+  <table>
+    <thead><tr><th style="width:32%">问题</th><th>结论（有数据支撑）</th></tr></thead>
+    <tbody>
+      <tr><td>要不要改回竞品规则（未格挡 = 全额）？</td><td><b>不要。</b>改回只解决 20pp 失衡（66.1% → 45.7%），却要付出「失去差异化 + 对局压缩 32%」的代价，而攻血修正在自己规则内就能做。</td></tr>
+      <tr><td>苍穹的问题出在哪？</td><td><b>不是定位错了，是配表没给它足够的攻击力。</b>这修正了「阵营设计失败」的误判。</td></tr>
+    </tbody>
+  </table>
+  <p class="muted">附：这一路我一共推翻了 7 条自己的判断——4 条是被反问推翻的，3 条是被数据推翻的。我把它们全部留在日志里，因为一份只记录成功的调参日志是没有说服力的。</p>
+  <div class="pfoot"><span>案例二 · 方法论纠错与真杠杆</span><span>P10</span></div>
+</section>
+
+<!-- ============ P11 案例二 #005 ============ -->
+<section class="page">
+  <div class="sechead"><span class="no">03</span><span class="ti">案例二 · 机制切换实测</span><span class="tag">P11</span></div>
+
+  <h3 style="margin-top:0">实验 #005 · 切换「未格挡兑换规则」并移除击破</h3>
+  <p>背景：两条机制同时拍板 —— ① 攻击力收益改为主流模型（未格挡 = 攻击力）；② 击破暂时移除。全 4×4 矩阵，1500 局 / 组。</p>
+  <table class="tnum">
+    <thead><tr><th>配置</th><th>沙河</th><th>苍穹</th><th>赤壁</th><th>镜庭</th><th>极差</th><th>回合</th></tr></thead>
+    <tbody>
+      <tr><td>flat1 + 有击破（旧）</td><td>96.1%</td><td>28.0%</td><td>19.0%</td><td>54.6%</td><td><b>77.1%</b></td><td>13.0</td></tr>
+      <tr><td>power + 有击破</td><td>84.4%</td><td>31.8%</td><td>28.9%</td><td>53.8%</td><td><b>55.5%</b></td><td>9.2</td></tr>
+      <tr><td><b>power + 无击破（当前）</b></td><td>85.5%</td><td>33.9%</td><td>26.2%</td><td>51.6%</td><td><b>59.2%</b></td><td>9.5</td></tr>
+    </tbody>
+  </table>
+
+  <div class="box good">
+    <div class="bt">读数一：换机制本身就是一次强力调参</div>
+    <p>极差 <b>77.1% → 55.5%（−21.6pp）</b>。对照既有成果：攻血配比 +2/−2 把极差从 68.1% 压到 51.5%。<b>换机制的效果 ≈ 一次调参。</b></p>
+  </div>
+  <div class="box warn">
+    <div class="bt">读数二：移除击破让极差回到 59.2%（+3.7pp）</div>
+    <p>说明击破原本承担了「弱势阵营兑现手段」的角色（赤壁 28.9% → 26.2%）。<b>补强时要优先补在赤壁 / 苍穹拿得到的地方。</b></p>
+  </div>
+
+  <h3>一条被推翻过两次的判断：N 到底该多大</h3>
+  <p>第一轮 · 简化公式 <span class="tnum">T = 2N / D̄</span> 说「换机制要把 N 从 15 提到 ~39」。实测否掉了它：</p>
+  <table class="tnum">
+    <thead><tr><th>N 倍率</th><th>平均回合</th><th>极差</th><th>沙河</th></tr></thead>
+    <tbody>
+      <tr><td>×1.0（17/13/15/15）</td><td>9.2</td><td><b>53.9%</b></td><td>84%</td></tr>
+      <tr><td>×1.3（22/16/19/19）</td><td>10.0</td><td>66.8%</td><td>90%</td></tr>
+      <tr><td>×1.6（27/20/24/24）</td><td>11.0</td><td><b>78.1%</b></td><td>94%</td></tr>
+    </tbody>
+  </table>
+  <div class="box warn">
+    <div class="bt">第一轮结论：N 保持不动。教训：简化公式算出的方向可能和真实模拟相反。</div>
+    <p>提高 N 能修回对局长度，但极差会重新恶化——对局越长沙河（质量流）越占优。</p>
+  </div>
+
+  <h3>第二轮 · 静态卡池校验又把这个结论翻了一次（2026-10-09）</h3>
+  <p>复核时发现原 N 有一处<b>漏算</b>：它标定于「未格挡 = 固定 1 点」的旧模型，而 v1.2 已改成全额攻击力（约 3×），<b>N 却从未跟着重算</b>。静态推算：5 格 × 10 能量的单回合极限突破 = <b>21 点</b>，而原 N 只有 17 / 13 / 15 / 15 → <b>四座城全部一回合可破</b>。</p>
+  <div class="box good">
+    <div class="bt">定稿：沙河 28 / 苍穹 22 / 赤壁 25 / 镜庭 25（约 ×1.67）</div>
+    <p>它恰好落在上表 ×1.6 档附近，而该档的 11.0 回合正落在目标区间 10–12。<b>公式、模拟、静态校验三条路各有一处盲区，全局参数必须互校。</b></p>
+  </div>
+  <div class="pfoot"><span>案例二 · 实验 #005</span><span>P11</span></div>
+</section>
+
+<!-- ============ P12 案例三 竞品表 ============ -->
+<section class="page">
+  <div class="sechead"><span class="no">04</span><span class="ti">案例三 · 竞品实测费用锚点</span><span class="tag">P12</span></div>
+  <h3 style="margin-top:0">我最初写「沿用行业标准 2C+1」——这是跳过论证。任何数值结论都必须先测竞品。</h3>
+
+  <h4>Hearthstone · 总属性 = 2C + 1（低费 +1 / 高费 −1）</h4>
+  <p class="muted">冰风雪人 4 费 4/5 = 9 ✓；War Golem 7 费 7/7 = 14，比公式少 1（高费惩罚）。</p>
+
+  <h4>Legends of Runeterra（最相关）· 2C+1 普通 / 2C+2 premium</h4>
+  <p class="muted">Mystic Shot：2 费 2 点伤害 → <b>「1 费 = 1 点伤害」是 LoR 的基本律</b>，与 MUF 锚点一致。</p>
+
+  <h4>Magic: The Gathering</h4>
+  <p class="muted">现代卡约 2C ~ 2C+1。官方社区共识：<b>5 费以上的白板身材通常不足以支撑，必须带关键词。</b></p>
+
+  <h4>Shadowverse</h4>
+  <p class="muted">低费 2C ~ 2C+1；<b>高费远低于曲线</b>（8 费 5/6 = 11，曲线应为 17）——因为每张随从都能「进化」（普遍 +2/+2），进化点是稀缺资源。<b>把强度从「卡面」搬到「玩家操作」上。</b></p>
+
+  <h3>对照总表</h3>
+  <table>
+    <thead><tr><th style="width:20%">游戏</th><th style="width:26%">锚点公式</th><th style="width:26%">攻击力能否兑换胜利进度</th><th>高费处理</th></tr></thead>
+    <tbody>
+      <tr><td>Hearthstone</td><td>2C+1（低费+1 / 高费−1）</td><td>能（打脸）</td><td>−1，且高费白板偏弱</td></tr>
+      <tr><td>LoR</td><td>2C+1 普通 / 2C+2 premium</td><td>能（未格挡全额）</td><td>冠军亏空 1–7 点换升级</td></tr>
+      <tr><td>MTG（现代）</td><td>2C ~ 2C+1</td><td>能（未阻挡打玩家）</td><td><b>5 费以上必须有关键词</b></td></tr>
+      <tr><td>Shadowverse</td><td>低费 2C~2C+1 / 高费远低</td><td>能（打 leader）</td><td>压低身材，强度放进进化</td></tr>
+      <tr><td>Marvel Snap</td><td>力量 = C+1（无血量）</td><td>—</td><td>完全不同的模型</td></tr>
+      <tr><td><b>MUF</b></td><td><b>2C + 1</b></td><td>能（未格挡 = 攻击力）</td><td>满分 2C+1；冠军亏空换升级</td></tr>
+    </tbody>
+  </table>
+
+  <div class="box blue">
+    <div class="bt">这张表带来的最大收获</div>
+    <p>同为 2C+1，<b>但每款游戏的高费处理都不同</b>——差异不是随机的，而是由四个因素驱动的（见下一页）。这让我确信：不能只抄公式，要抄「公式背后的驱动力」。</p>
+  </div>
+  <div class="pfoot"><span>案例三 · 竞品实测锚点</span><span>P12</span></div>
+</section>
+
+<!-- ============ P13 案例三 因素 ============ -->
+<section class="page">
+  <div class="sechead"><span class="no">04</span><span class="ti">案例三 · 驱动差异的四个因素</span><span class="tag">P13</span></div>
+
+  <h3 style="margin-top:0">为什么同为 2C+1，处理方式却不同？</h3>
+  <table>
+    <thead><tr><th style="width:26%">因素</th><th>如何影响锚点</th></tr></thead>
+    <tbody>
+      <tr><td><b>① 攻击力能否兑换胜利进度</b></td><td>能 → 攻击力有额外出口、不会浪费 → 攻血接近等价；<b>不能 → 溢出攻击力纯浪费 → 攻击力必须打折</b>。</td></tr>
+      <tr><td><b>② 资源曲线</b></td><td>每回合 +1 且上限 10（HS / LoR / Shadowverse / MUF）→ 可用同一套公式；MTG 用地牌、非线性 → 曲线不同。</td></tr>
+      <tr><td><b>③ 对手回合的互动深度</b></td><td>互动越深（MTG 瞬间 + 堆叠），单位越容易被去除 → 身材越保守；HS 无对手回合 → 身材最大。</td></tr>
+      <tr><td><b>④ 一张牌的稀缺性</b></td><td>牌库越小、抽牌越少 → 每张牌越珍贵 → 低费要补、高费可亏一点。<b>MUF 牌库 33 张（LoR 40）→ 每张牌比 LoR 更珍贵。</b></td></tr>
+    </tbody>
+  </table>
+
+  <h3>用 LoR 冠军的「身材亏空」反推 MUF 统帅定价</h3>
+  <table class="tnum">
+    <thead><tr><th>冠军</th><th>费用</th><th>身材</th><th>曲线应为</th><th>差</th></tr></thead>
+    <tbody>
+      <tr><td>Kennen</td><td>1</td><td>2/1 = 3</td><td>3</td><td>0</td></tr>
+      <tr><td>Lucian</td><td>2</td><td>3/2 = 5</td><td>5</td><td>0</td></tr>
+      <tr><td>Zed</td><td>3</td><td>3/2 = 5</td><td>7</td><td><b>−2</b></td></tr>
+      <tr><td>Braum</td><td>4</td><td>0/6 = 6</td><td>9</td><td><b>−3</b></td></tr>
+      <tr><td>Karma</td><td>5</td><td>4/4 = 8</td><td>11</td><td><b>−3</b></td></tr>
+      <tr><td>Anivia</td><td>6</td><td>3/5 = 8</td><td>13</td><td><b>−5</b></td></tr>
+      <tr><td>Ornn</td><td>7</td><td>4/4 = 8</td><td>15</td><td><b>−7</b></td></tr>
+    </tbody>
+  </table>
+  <div class="box good">
+    <div class="bt">规律：费用越高，冠军的身材亏空越大 —— 因为升级潜力本身就是价值。</div>
+    <p>据此修正我 v1 的错误：「Lv1 = 白板 + 溢价」是错的，应为 <b>「Lv1 = 白板 − 1~2 点 + 关键词 + 升级潜力」</b>。<b>Δ 为负是正常现象，不是「这个统帅弱」。</b></p>
+  </div>
+
+  <h3>顺带学到的两条 LoR 设计纪律</h3>
+  <ul>
+    <li><b>每个地区必须同时有明确的强项与明确的弱项</b>，且弱项要写成「不能做什么」（例：德玛西亚 = 必须靠自己的单位解场，且没有抽牌）。</li>
+    <li><b>关键词按地区独占</b>，地区才有辨识度。<span class="muted">（MUF 目前尚未按阵营分配，已列为待办。）</span></li>
+  </ul>
+  <div class="pfoot"><span>案例三 · 四个驱动因素</span><span>P13</span></div>
+</section>
+
+<!-- ============ P14 案例四 工具 ============ -->
+<section class="page">
+  <div class="sechead"><span class="no">05</span><span class="ti">案例四 · 从设计到工具</span><span class="tag">P14</span></div>
+  <h3 style="margin-top:0">问题：40 多份文档、近百张卡，纯靠 Word 改会失控（口径打架、数值漂移）。</h3>
+
+  <h3>三件离线工具（单文件 HTML，双击即用、离线可用）</h3>
+  <div class="grid g3">
+    <div class="card">
+      <div class="ct">卡牌管理后台</div>
+      <div class="cd">卡面画廊（费用宝石 / 阵营色边框 / Δ 状态条）+ 编辑页「左表单右实时卡面预览」+ 统帅三级曲线 + 阵营统计 + 22 个系数白话解释。支持 Markdown / CSV / Excel / JSON 导入导出。</div>
+    </div>
+    <div class="card">
+      <div class="ct">卡牌价值计算器</div>
+      <div class="cd">单卡速算：攻 / 血 / 关键词 / 效果 → 建议费用 + Δ + 逐项分解。21 个系数可调，每个标来源。</div>
+    </div>
+    <div class="card">
+      <div class="ct">机制对照实验台</div>
+      <div class="cd">事后复盘工具：两套机制（打脸 / 不打脸）的代价对照，把「换了机制之后失去了什么」记成一本账。</div>
+    </div>
+  </div>
+
+  <h3>为什么这算「作品」</h3>
+  <div class="box blue">
+    <div class="bt">它证明的不是「我会写网页」，而是「我把策划案变成了可维护的数据」。</div>
+    <p>新人常见做法是把设计写成一份 Word/PDF —— 改一个数值要翻半天、且极易前后打架。<b>这三件工具让「改数值」变成一次重算</b>，直接对应数值策划的日常工作方式（配表 + 数据驱动）。</p>
+  </div>
+
+  <h3>工具链解决了什么具体问题</h3>
+  <table>
+    <thead><tr><th style="width:34%">问题</th><th>工具的解法</th></tr></thead>
+    <tbody>
+      <tr><td>文档与工具显示的数值不一致</td><td>写 <code>check_doc_vs_script.py</code> <b>对拍脚本</b>，逐项校验文档 Δ 表与脚本输出是否一致</td></tr>
+      <tr><td>改一个数值要重算一整片</td><td>主表为唯一数据源，脚本重放生成 + 一键重算回填</td></tr>
+      <tr><td>平衡结论无法复算、无法质疑</td><td>口径写死在脚本文件头，<b>可复算、可质疑</b></td></tr>
+    </tbody>
+  </table>
+  <div class="pfoot"><span>案例四 · 三件离线工具</span><span>P14</span></div>
+</section>
+
+<!-- ============ P15 案例四 主表 ============ -->
+<section class="page">
+  <div class="sechead"><span class="no">05</span><span class="ti">案例四 · 主表与工程化</span><span class="tag">P15</span></div>
+
+  <h3 style="margin-top:0">主表：唯一权威数据源</h3>
+  <table>
+    <thead><tr><th style="width:24%">工作表</th><th>内容</th></tr></thead>
+    <tbody>
+      <tr><td>总览</td><td>卡池统计、费用曲线目标对照（SUMPRODUCT 驱动）</td></tr>
+      <tr><td>统帅</td><td>12 位 × 3 级，含 Lv1/Lv2/Lv3 能力、升级条件、总 VP、Δ</td></tr>
+      <tr><td>常规卡</td><td>103 行（95 张可入构筑 + 8 张衍生），15 列（阵营 / ID / 卡名 / 费用 / 类型 / 法术速度 / 攻 / 血 / 关键词 / 效果文本 / 典故 / 状态 / 总 VP / 预算 / Δ）</td></tr>
+      <tr><td>军备值选项</td><td>4 城邦 × 3 张亏模选项牌，Δ = H − I</td></tr>
+      <tr><td>费用曲线</td><td>四阵营费用分布与目标对照</td></tr>
+      <tr><td>口径参考</td><td>全局定价口径、常数、阵营专属条款</td></tr>
+    </tbody>
+  </table>
+  <div class="grid g3" style="margin:3mm 0">
+    <div class="card" style="text-align:center"><div class="score" style="color:var(--blue)">339</div><div class="cd">公式条数</div></div>
+    <div class="card" style="text-align:center"><div class="score" style="color:var(--green)">0</div><div class="cd">公式错误</div></div>
+    <div class="card" style="text-align:center"><div class="score" style="color:var(--slate)">6</div><div class="cd">工作表</div></div>
+  </div>
+
+  <h3>工作流（改卡面 → 重算 → 回填）</h3>
+  <div class="flow">
+    <div class="step"><div class="m">改数据模块</div><div class="s">d_card / d_cmd / d_arm</div></div>
+    <div class="arrow">→</div>
+    <div class="step"><div class="m">跑构建脚本</div><div class="s">build.py</div></div>
+    <div class="arrow">→</div>
+    <div class="step"><div class="m">重算回填</div><div class="s">recalc</div></div>
+    <div class="arrow">→</div>
+    <div class="step"><div class="m">对拍校验</div><div class="s">check_doc_vs_script</div></div>
+  </div>
+
+  <h3>Δ 状态条（贴在每张卡上，一眼看出超模 / 亏模）</h3>
+  <table>
+    <thead><tr><th style="width:30%">Δ 值</th><th>判定</th></tr></thead>
+    <tbody>
+      <tr><td>Δ ≥ +2</td><td>红底 —— 超模，需说明理由或调整</td></tr>
+      <tr><td>−2.5 &lt; Δ &lt; +2</td><td>贴线 —— 正常</td></tr>
+      <tr><td>Δ ≤ −2.5</td><td>黄底 —— 亏模</td></tr>
+    </tbody>
+  </table>
+  <p class="muted">按此口径，沙河 24 张：贴线 19 / 偏离 5 / 离群 0。Δ 是静态算式，不受模拟数据源变化影响，因此始终可信。</p>
+  <div class="pfoot"><span>案例四 · 主表与工程化</span><span>P15</span></div>
+</section>
+
+<!-- ============ P16 附录 卡池 ============ -->
+<section class="page">
+  <div class="sechead"><span class="no">06</span><span class="ti">附录 A · 卡池总览</span><span class="tag">P16</span></div>
+
+  <h3 style="margin-top:0">规模</h3>
+  <div class="grid g4">
+    <div class="card" style="text-align:center"><div class="score" style="color:var(--slate)">95</div><div class="cd">常规卡</div></div>
+    <div class="card" style="text-align:center"><div class="score" style="color:var(--slate)">12</div><div class="cd">统帅（×3 级）</div></div>
+    <div class="card" style="text-align:center"><div class="score" style="color:var(--slate)">12</div><div class="cd">军备选项牌</div></div>
+    <div class="card" style="text-align:center"><div class="score" style="color:var(--slate)">3.55</div><div class="cd">平均费用</div></div>
+  </div>
+  <p class="muted">95 张常规卡 = 48 张单位 + 47 张法术；按阵营：沙河 24 / 苍穹 24 / 赤壁 23 / 镜庭 24。</p>
+  <p class="muted">口径说明：以上为「可入构筑」口径（主表「总览」页）。另有 8 张衍生牌（召唤物 / 生成物）——SD-25 神礼士兵、SD-26 法老战车、GD-25 跻身神列、CB-24 火计船、CB-25 连锁、CB-26 夜观天象、CB-27 天降陨星、MZ-25 镜花水月——不计入 95 张之内，主表常规卡页共 103 行。</p>
+
+  <h3>四城邦（阵营）</h3>
+  <table>
+    <thead><tr><th style="width:16%">城邦</th><th style="width:16%">原型</th><th style="width:16%">主题</th><th style="width:10%">城池 N</th><th>特色</th></tr></thead>
+    <tbody>
+      <tr><td><b>沙河王座</b></td><td>古埃及</td><td>高生命值</td><td>28</td><td>亡语体系、统帅供给链、最强城池保护</td></tr>
+      <tr><td><b>苍穹神域</b></td><td>希腊神话</td><td>高攻击力</td><td>22</td><td>「攻击力 ≥ 8」自成体系，解牌最强</td></tr>
+      <tr><td><b>赤壁</b></td><td>三国</td><td>高法术伤害</td><td>25</td><td>法术密度 65%，锁链 = 乘法伤害</td></tr>
+      <tr><td><b>镜庭</b></td><td>原创</td><td>高法术强化</td><td>25</td><td>全库唯一把「增益」当主菜的阵营</td></tr>
+    </tbody>
+  </table>
+
+  <h3>统帅（每阵营 3 位 · 历史 / 神话真名或原创称号）</h3>
+  <table>
+    <thead><tr><th style="width:16%">阵营</th><th>统帅</th></tr></thead>
+    <tbody>
+      <tr><td>沙河王座</td><td>图特摩斯三世·帝国的征服者 · 拉美西斯二世·不朽的建造者 · 克利奥帕特拉七世·埃及艳后</td></tr>
+      <tr><td>苍穹神域</td><td>阿喀琉斯·神怒 · 赫拉克勒斯·大力神 · 珀尔修斯·金雨之子</td></tr>
+      <tr><td>赤壁</td><td>周瑜·江东大都督 · 黄盖·江表虎臣 · 诸葛亮·卧龙</td></tr>
+      <tr><td>镜庭</td><td>千镜织华·增幅之主 · 映心照法·万法之瞳 · 镜外无名·不被映照者</td></tr>
+    </tbody>
+  </table>
+
+  <div class="box blue">
+    <div class="bt">世界观一句话</div>
+    <p>一颗超级星球上，坐落着来自不同时间 / 宇宙 / 神话的超级城邦。每个文明在最好的那几年被召来，以那一刻的样子立住——<b>它们不会衰败，但也再长不大了</b>，所以所有野心只能向外。</p>
+  </div>
+  <div class="pfoot"><span>附录 A · 卡池总览</span><span>P16</span></div>
+</section>
+
+<!-- ============ P17 附录 阵营强弱项 ============ -->
+<section class="page">
+  <div class="sechead"><span class="no">06</span><span class="ti">附录 B · 四阵营柱石与强弱项</span><span class="tag">P17</span></div>
+  <p class="muted">纪律：弱项必须写成「<b>不能做什么</b>」，不能写成「稍微弱一点」；每条强项 / 弱项都必须有卡池证据。</p>
+
+  <table>
+    <thead><tr><th style="width:15%">阵营</th><th style="width:30%">显式强项（靠什么赢）</th><th>显式弱项（靠什么输）</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><b>沙河王座</b><br><span class="muted">高生命</span></td>
+        <td>血线全阵营最高；全库唯一成型的「阵亡 → 收益」体系（4 张亡语）；全库唯一的统帅供给链；最强城池保护</td>
+        <td>不能快速推城池（全池仅 1 张 6 攻以上的牌）；前期不能有作为（平均费 3.375）；<b>没有任何反制手段</b>（无沉默 / 破盾 / 封锁）</td>
+      </tr>
+      <tr>
+        <td><b>苍穹神域</b><br><span class="muted">高攻击</span></td>
+        <td>攻击力全阵营最高（4 张 8 攻以上）；「攻击力 ≥ 8」体系最完整（9 张）；解牌强度最高</td>
+        <td>不能持久（高攻全部低血，被 AOE 系统性克制）；<b>不能离开「攻 ≥ 8」独立生存</b>（单点依赖赫拉克勒斯）；不能补牌（全池仅 1 张抽牌）</td>
+      </tr>
+      <tr>
+        <td><b>赤壁</b><br><span class="muted">高法术</span></td>
+        <td>法术密度全阵营第一（65%）；锁链 = 乘法伤害；全库唯一有「引擎牌」（军令连坐）</td>
+        <td>解不掉高血量单位（最高单体 5 点）；单位脆弱（做不了交换）；无续航（仅 2 张补牌）</td>
+      </tr>
+      <tr>
+        <td><b>镜庭</b><br><span class="muted">高法术强化</span></td>
+        <td>全库唯一把「增益」当主菜；增益利用率最高；可在军营中远程赋能（不占战场格）</td>
+        <td>不能无中生有（手中空无一物则一无是处）；投入分散、风险集中；怕沉默 / 破盾 / 移除</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>克制环</h3>
+  <div class="flow">
+    <div class="step"><div class="m">赤壁 AOE</div><div class="s">克铺场</div></div>
+    <div class="arrow">→</div>
+    <div class="step"><div class="m">沙河血厚</div><div class="s">克 AOE</div></div>
+    <div class="arrow">→</div>
+    <div class="step"><div class="m">苍穹高攻</div><div class="s">克高血量</div></div>
+    <div class="arrow">→</div>
+    <div class="step"><div class="m">铺场数量</div><div class="s">克苍穹</div></div>
+  </div>
+
+  <div class="box warn">
+    <div class="bt">跨阵营的三个共同缺口（已列为待办，不在作品集里藏）</div>
+    <p>① 关键词尚未按阵营分配 → 辨识度被稀释；② 全库没有反制类（沉默 / 破盾 / 封锁）；③ 全库没有破盾 → 沙河统帅的自生护盾目前无法反制。</p>
+  </div>
+  <div class="pfoot"><span>附录 B · 四阵营柱石与强弱项</span><span>P17</span></div>
+</section>
+
+<!-- ============ P18 附录 术语 ============ -->
+<section class="page">
+  <div class="sechead"><span class="no">06</span><span class="ti">附录 C · 术语表</span><span class="tag">P18</span></div>
+  <table>
+    <thead><tr><th style="width:22%">术语</th><th>定义</th></tr></thead>
+    <tbody>
+      <tr><td><b>C</b></td><td>费用的简称。白板公式写作 2C+1，即「总属性 = 2 × 费用 + 1」。</td></tr>
+      <tr><td><b>VP（Value Point）</b></td><td>价值点，卡牌价值的统一货币。用于跨费用、跨类型比较一张牌「值不值」。</td></tr>
+      <tr><td><b>Δ（Delta）</b></td><td>偏差 = 卡面实际价值 − 预算价值。正 = 超模，负 = 亏模。条件格式：≥+2 红 / ≤−2.5 黄。</td></tr>
+      <tr><td><b>Vanilla</b></td><td>无任何效果的白板单位。它是所有定价的基准尺。</td></tr>
+      <tr><td><b>城池血量 / 城池 HP</b></td><td>城池的血量。归零则落败。四城：28 / 22 / 25 / 25（2026-10-09 重定，原 17/13/15/15）。</td></tr>
+      <tr><td><b>未格挡伤害</b></td><td>进攻单位未被挡住时对城池造成的伤害。MUF 定稿 = 该单位的攻击力。</td></tr>
+      <tr><td><b>对位</b></td><td>MUF 的核心技巧：把哪个单位放在哪个位置、去撞哪一个。是本作区别于竞品的核心。</td></tr>
+      <tr><td><b>法术护盾</b></td><td>只针对法术的护盾，不免疫进攻伤害。可叠加，触发消耗 1 层。与「不屈」叠加时护盾先结算。</td></tr>
+      <tr><td><b>不屈</b></td><td>一次性免死，至少留 1 血。稀有词条，不铺低费牌。</td></tr>
+      <tr><td><b>疾步</b></td><td>若对方格挡单位无疾步，则先结算你的攻击伤害（可能不受反击）。</td></tr>
+      <tr><td><b>决斗</b></td><td>可指定对方一名单位进行格挡。</td></tr>
+      <tr><td><b>横扫</b></td><td>攻击时连带打击右侧相邻单位（m=1 / α=1.0）。</td></tr>
+      <tr><td><b>军备值</b></td><td>未用完的能量 1:1 转入，上限 3，只能买该城邦 3 张刻意亏模的选项牌。</td></tr>
+      <tr><td><b>极差</b></td><td>四阵营平均胜率的最大值与最小值之差。越小越平衡。是 MUF 的核心平衡指标。</td></tr>
+      <tr><td><b>对称性自检</b></td><td>让同一套卡组自我对战，理论胜率应为 50%。用于验证模拟器无实现偏差。</td></tr>
+    </tbody>
+  </table>
+  <div class="pfoot"><span>附录 C · 术语表</span><span>P18</span></div>
+</section>
+
+<!-- ============ P19 现状与规划 ============ -->
+<section class="page">
+  <div class="sechead"><span class="no">07</span><span class="ti">现状与规划</span><span class="tag">P19</span></div>
+  <h3 style="margin-top:0">诚实标注：这个项目现在做到哪一步</h3>
+  <p class="muted">我选择把未完成的部分也写出来——藏起来的缺口容易被一眼看穿，如实标注反而是加分项。</p>
+
+  <h3>完成度（按「是否卡住引擎化」排序）</h3>
+  <table>
+    <thead><tr><th style="width:34%">模块</th><th style="width:14%">完成度</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>世界观 / 设定</td><td><b>95%</b></td><td>四城邦 + 12 统帅设定完成</td></tr>
+      <tr><td>玩法规则骨架</td><td><b>85%</b></td><td>回合结构、资源、战斗、胜负全部定稿</td></tr>
+      <tr><td>数值口径</td><td><b>85%</b></td><td>定价模型已定（城池直伤 2 费/点，2026-10-08 定稿）</td></tr>
+      <tr><td>卡牌内容</td><td><b>90%</b></td><td>95 常规 + 36 统帅级 + 12 军备，全部有文本</td></tr>
+      <tr><td>规则细节闭合</td><td><b>95%</b></td><td>4 处判定全部闭合（回合时序 / 优先权叠栈 / 首回合先手 / 军备时点）</td></tr>
+      <tr><td>平衡验证</td><td><b>40%</b></td><td>已验证结构性结论；模拟数据源需与主表对齐后重跑</td></tr>
+      <tr><td>主表 / 工具链</td><td><b>完成</b></td><td>7 表 339 公式 0 错误，工具链可重放</td></tr>
+      <tr><td><b>可玩原型</b></td><td><b>开发中</b></td><td>规则内核 + 网页切片已跑通 —— 演示版 = <code>tools/muf-engine/demo/index.html</code>，<b>切片 3 · 界面 v3.0 · 自包含单文件 + 双列对位桌面 + 拖拽摆位</b>（四阵营全卡池 103 张卡，双击即玩、单独发出去也能跑）；配 <b>6 套无头测试</b> ＋ <b>30 案反证器</b>。完整原型仍在开发 —— 赤壁 / 镜庭未接、<b>统帅已到 Lv3（切片内 2/12 位）</b></td></tr>
+    </tbody>
+  </table>
+
+  <h3>待办（按优先级）</h3>
+  <table>
+    <thead><tr><th style="width:8%">#</th><th style="width:38%">事项</th><th>处理方式</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td><b>可玩原型</b>（切片 3：赤壁 + 镜庭）</td><td>继续开发完整原型；现已有可玩切片（四阵营全卡池 103 张卡，双击即玩）</td></tr>
+      <tr><td>2</td><td>四座城池固能力 —— <b>已决策不做</b></td><td>v1 明确边界：城池不做被动；四城差异由「城池血量 + 3 张军备选项」承担</td></tr>
+      <tr><td>3</td><td>规则 4 处未闭合</td><td>属正常开发状态，随引擎化一并收口</td></tr>
+      <tr><td>4</td><td>模拟数据源与主表对齐后重跑基线</td><td>届时所有胜率结论都可更新为「可验收」状态</td></tr>
+    </tbody>
+  </table>
+
+  <div class="box blue">
+    <div class="bt">一页说清我的设计方法论</div>
+    <p><b>定靶 → 玩法结构 → 数值建模 → 配表落地 → 模拟调参 → 叙事包装。</b>这套六步流程贯穿全部四个案例，也是我理解「数值策划日常」的方式。</p>
+  </div>
+  <div class="pfoot"><span>现状与规划</span><span>P19</span></div>
+</section>
+
+<!-- ============ P20 封底 ============ -->
+<section class="page">
+  <div class="cover">
+    <div class="motif"></div><div class="motif2"></div>
+    <div class="top"><span>M-UNIVERSE'S FIGHT</span><span>PORTFOLIO · v1</span></div>
+    <div class="mid">
+      <div class="rule"></div>
+      <h1 style="font-size:22pt;">谢谢阅读</h1>
+      <p style="font-size:11pt;margin-top:4mm;max-width:135mm;">我的作品集里的每一个数字都可以复算，每一个结论都可以质疑——因为我更希望你能在面试里挑战它们。</p>
+    </div>
+    <div class="block">
+      <div class="who">
+        <div class="n">林楚朋</div>
+        <div class="r">数值策划 / 系统策划（数值向）</div>
+      </div>
+      <div class="meta">
+        手机：【待填】<br>
+        邮箱：【待填】<br>
+        GitHub / 在线版：【待填】
+      </div>
+    </div>
+  </div>
+</section>
+
+</body>
+</html>

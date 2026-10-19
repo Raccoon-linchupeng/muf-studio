@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MUF 常规卡 · 新卡名清单 v2</title>
+<style>
+:root{--ink:#1d2430;--ink2:#5b6675;--ink3:#93a0b0;--line:#e4e8ef;--brand:#2f5597;--brand-bg:#eef3fb;
+--red:#b3261e;--red-bg:#fdeceb;--ok:#1a7f4b;--ok-bg:#e9f6ef;}
+*{box-sizing:border-box}
+body{margin:0;background:#f7f8fa;color:var(--ink);
+ font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+ font-size:14.5px;line-height:1.6;}
+.wrap{max-width:1000px;margin:0 auto;padding:34px 22px 60px;}
+h1{font-size:23px;margin:0 0 4px;}
+.sub{color:var(--ink2);font-size:13.5px;margin:0 0 6px;}
+.meta{color:var(--ink3);font-size:12.5px;margin-bottom:20px;}
+h2{font-size:16px;margin:26px 0 8px;padding-left:9px;border-left:3px solid var(--brand);}
+.card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin:0 0 14px;}
+.card ul{margin:6px 0 0 20px;padding:0;}
+.card li{margin:4px 0;color:var(--ink2);font-size:13.5px;}
+.card li b{color:var(--ink);}
+.src{color:var(--ink3);font-size:12.5px;margin-top:8px;}
+table{border-collapse:collapse;width:100%;background:#fff;margin:0 0 14px;}
+th{background:var(--brand);color:#fff;text-align:left;padding:7px 10px;font-size:13px;font-weight:600;}
+td{padding:6px 10px;border:1px solid var(--line);font-size:13.5px;vertical-align:top;}
+td.id{white-space:nowrap;font-family:Consolas,monospace;font-size:12.5px;color:var(--ink2);width:58px;}
+td.old{color:var(--ink3);width:140px;text-decoration:line-through;}
+td.new{font-weight:600;width:132px;}
+td.why{color:var(--ink2);font-size:13px;}
+td.n{width:70px;color:var(--ink3);font-size:12.5px;text-align:center;}
+tr.fac td{background:var(--brand-bg);font-weight:600;color:var(--brand);border-color:#cfdaf2;}
+tr.der td{background:#fcfcfd;}
+.chg{display:inline-block;font-size:11px;padding:0 6px;border-radius:99px;margin-left:4px;
+ background:var(--red-bg);color:var(--red);font-weight:600;}
+.warn{color:var(--red);font-size:12px;}
+.unchanged{background:#fff;border:1px solid var(--line);border-radius:8px;padding:12px 16px;
+ font-size:13px;color:var(--ink2);line-height:1.95;}
+.unchanged b{color:var(--ink);}
+.foot{margin-top:26px;padding-top:14px;border-top:1px solid var(--line);
+ color:var(--ink3);font-size:12.5px;}
+code{background:#f0f2f6;padding:1px 5px;border-radius:3px;font-size:12.5px;}
+</style></head><body><div class="wrap">
+<h1>MUF 常规卡 · 新卡名清单 v2</h1>
+<div class="sub">v1 的错误是<b>把典故注释写成了名字</b>。v2 只改硬伤，其余不动。</div>
+<div class="meta">2026-10-08 ｜ 提案，<b>未修改</b> <code>MUF-完整卡牌清单-v1.xlsx</code> ｜ 共 98 张，改名 36 张（镜庭 14 张），维持原名 62 张</div>
+
+<h2>一、学了什么</h2>
+<div class="card">
+<b>英雄联盟国服的取名律</b>（译者自述 + 案例反推）
+<ul>
+<li><b>名字里必须有动作。</b>Steel Tempest → 斩<b>钢闪</b>；Sweeping Blade → <b>踏前</b>斩。不是「钢之风暴」，是「斩」+「闪」两个动作。</li>
+<li><b>字数随强度递增。</b>译者原话：大招名字越长就越厉害。Last Breath → 狂风绝息斩（5 字），小技能 2–3 字。低费牌配长名一定掉价。</li>
+<li><b>能借现成词就不自己造。</b>Mirror Image → <b>镜花水月</b>（现成成语），不是「镜像分身」。</li>
+<li><b>一个阵营一个词场。</b>薇古丝整套围绕「愁」，烬整套围绕「演出」。玩家看到这个字就知道是谁家的牌——镜庭的词场就是「镜 / 映 / 重 / 照」。</li>
+<li><b>禁止把典故注释写成名字。</b>这是 v1 的致命错误：「六十六年之墙」「跑回雅典的人」「自备甲的公民」——解释得很好，但没有一个能喊出口。</li>
+</ul>
+<div class="src">旁证：MTG 用循环命名 + 现成词；LoR 分层命名（英雄真名 / 随从职能 / 技能功能名）+ 地区词根；炉石的法术用祈使句与口语（Fireball → 火球术，Flamestrike → 烈焰风暴）。</div>
+</div>
+
+<h2>二、字数约束（本轮新加，全表 98 张逐条自检）</h2>
+<div class="card">
+<ul>
+<li><b>镜庭 4–8 字</b>；<b>沙河 / 苍穹 / 赤壁 3–8 字</b>。</li>
+<li>原名违规 16 条：SD-12 亚历山大里亚的使节（9 字（需 ≤8））、SD-16 沙暴（2 字（沙河王座 需 ≥3））、SD-21 亚历山大里亚的赠礼（9 字（需 ≤8））、CB-25 连锁（2 字（赤壁 需 ≥3））、MZ-02 镜卫军（3 字（镜庭 需 ≥4））、MZ-03 执镜卒（3 字（镜庭 需 ≥4））、MZ-04 双镜卫（3 字（镜庭 需 ≥4））、MZ-05 观镜吏（3 字（镜庭 需 ≥4））、MZ-09 镜痕卫（3 字（镜庭 需 ≥4））、MZ-13 折光（2 字（镜庭 需 ≥4））、MZ-14 一重映（3 字（镜庭 需 ≥4））、MZ-17 二重映（3 字（镜庭 需 ≥4））、MZ-18 拭镜（2 字（镜庭 需 ≥4））、MZ-19 镜缚（2 字（镜庭 需 ≥4））、MZ-20 重光（2 字（镜庭 需 ≥4））、MZ-22 回响（2 字（镜庭 需 ≥4））　→　v2 全部清零（改名后违规 0 条）。</li>
+<li>镜庭 24 张改后<b>全部 4 字及以上</b>，其中 9 费旗舰 MZ-06 给到 5 字（一镜照万镜）。</li>
+</ul>
+</div>
+
+<h2>三、v1 被你否掉的 10 个，v2 怎么改</h2>
+<table>
+<thead><tr><th>ID</th><th>原名</th><th>v1（否）</th><th>v2</th><th>错在哪 / 怎么改</th></tr></thead>
+<tbody><tr><td class="id">SD-05</td><td class="old" style="text-decoration:none;color:var(--ink2)">永恒之墙</td><td style="color:var(--red);text-decoration:line-through">六十六年之墙</td><td class="new">凿名之墙</td><td class="why">不用数字。典故里的动作是「凿」，不是「六十六年」</td></tr><tr><td class="id">GD-03</td><td class="old" style="text-decoration:none;color:var(--ink2)">马拉松的信使</td><td style="color:var(--red);text-decoration:line-through">跑回雅典的人</td><td class="new">报捷者</td><td class="why">不写句子。压成动宾 3 字</td></tr><tr><td class="id">GD-07</td><td class="old" style="text-decoration:none;color:var(--ink2)">迈锡尼的持盾者</td><td style="color:var(--red);text-decoration:line-through">狮子门下的盾</td><td class="new">狮子门</td><td class="why">不写「X 下的 Y」。只留地标本身</td></tr><tr><td class="id">CB-07</td><td class="old" style="text-decoration:none;color:var(--ink2)">夜色掩护</td><td style="color:var(--red);text-decoration:line-through">趁夜出港</td><td class="new">衔枚夜袭</td><td class="why">不写口语。用一件有分量的典故实物</td></tr><tr><td class="id">MZ-06</td><td class="old" style="text-decoration:none;color:var(--ink2)">镜庭之主</td><td style="color:var(--red);text-decoration:line-through">照见自身之镜</td><td class="new">一镜照万镜</td><td class="why">换掉「镜庭」，也不写解释句</td></tr><tr><td class="id">MZ-18</td><td class="old" style="text-decoration:none;color:var(--ink2)">拭镜</td><td style="color:var(--red);text-decoration:line-through">一擦就没</td><td class="new">拭镜归无</td><td class="why">不写口语。补结果，不补俏皮</td></tr><tr><td class="id">MZ-22</td><td class="old" style="text-decoration:none;color:var(--ink2)">回响</td><td style="color:var(--red);text-decoration:line-through">千次回响</td><td class="new">往返之映</td><td class="why">不堆量词。换进镜庭自己的词场</td></tr><tr><td class="id">GD-16</td><td class="old" style="text-decoration:none;color:var(--ink2)">雅典的公民兵</td><td style="color:var(--red);text-decoration:line-through">自备甲的公民</td><td class="new">披甲出阵</td><td class="why">不写设定说明。只留一个动作</td></tr><tr><td class="id">CB-01</td><td class="old" style="text-decoration:none;color:var(--ink2)">江东水卒</td><td style="color:var(--red);text-decoration:line-through">建安十三年的水卒</td><td class="new">维持原名</td><td class="why">不加年份。原名 4 字本来就达标，不动</td></tr><tr><td class="id">CB-04</td><td class="old" style="text-decoration:none;color:var(--ink2)">壁垒之卒</td><td style="color:var(--red);text-decoration:line-through">江陵城下的壁垒</td><td class="new">江陵之垒</td><td class="why">不写「X 下的 Y」。去虚词</td></tr></tbody></table>
+<div class="card">
+<b>另：v1 提过、v2 撤回（原名够好，不动）</b>
+<ul><li><b>SD-02 青铜门闩</b>　撤回，原名是具体物件，够好</li><li><b>SD-25 神礼士兵</b>　撤回，衍生牌不必动</li><li><b>MZ-11 千面之主</b>　撤回，MZ-06 改名后不再撞「主」</li><li><b>CB-01 江东水卒</b>　撤回，原名 4 字达标，不加年份</li></ul></div><h2>四、v2 改名表</h2>
+<table>
+<thead><tr><th>ID</th><th>现卡名</th><th>新卡名</th><th>费</th><th>字</th><th>理由</th></tr></thead>
+<tbody><tr class="fac"><td colspan="6">沙河王座 · 古埃及 · 防御　（改名 8 张，字数下限 3）</td></tr><tr><td class="id">SD-01</td><td class="old">尼罗河的劳工</td><td class="new">负石者</td><td class="n">1</td><td class="n">3</td><td class="why">「劳工」是现代词。负=动作，石=阿布辛贝的石头</td></tr><tr><td class="id">SD-05</td><td class="old">永恒之墙</td><td class="new">凿名之墙</td><td class="n">5</td><td class="n">4</td><td class="why">「永恒」是空泛大词。他的典故动作是「凿名字」，凿进名字里</td></tr><tr><td class="id">SD-07</td><td class="old">年鉴抄写员</td><td class="new">纪年者</td><td class="n">3</td><td class="n">3</td><td class="why">去掉职务后缀「抄写员」，改用它的动作：纪年（annals）</td></tr><tr><td class="id">SD-08</td><td class="old">尼罗方阵</td><td class="new">尼罗列阵</td><td class="n">4</td><td class="n">4</td><td class="why">「方阵」是希腊 phalanx，埃及军队没这个词——跨阵营串味，只改一字</td></tr><tr><td class="id">SD-12</td><td class="old">亚历山大里亚的使节</td><td class="new">外邦使节</td><td class="n">2</td><td class="n">4</td><td class="why">2 费撑不住 8 字前缀，砍到 4 字</td></tr><tr><td class="id">SD-16</td><td class="old">沙暴</td><td class="new">坎新风</td><td class="n">4</td><td class="n">3</td><td class="why">「沙暴」是泛称；典故里这场风本来有专名 khamsin</td></tr><tr><td class="id">SD-21</td><td class="old">亚历山大里亚的赠礼</td><td class="new">女王遗命</td><td class="n">1</td><td class="n">4</td><td class="why">原名 9 字严重超长。效果正是「死后才生效」，且典故是克利奥帕特拉的领土遗命</td></tr><tr><td class="id">SD-23</td><td class="old">涅杰斯民兵</td><td class="new">涅杰斯</td><td class="n">2</td><td class="n">3</td><td class="why">去掉泛称「民兵」，只留埃及本名 njds。专名 &gt; 泛称</td></tr><tr class="fac"><td colspan="6">苍穹神域 · 希腊 · 攻击　（改名 7 张，字数下限 3）</td></tr><tr><td class="id">GD-01</td><td class="old">轻盾散兵</td><td class="new">轻盾手</td><td class="n">1</td><td class="n">3</td><td class="why">「轻盾散兵」两个词叠，1 费收到 3 字</td></tr><tr><td class="id">GD-02</td><td class="old">阿尔戈斯的持矛者</td><td class="new">持矛者</td><td class="n">2</td><td class="n">3</td><td class="why">2 费 8 字太长；典故是「这批人只有一根矛」，地名留给文本</td></tr><tr><td class="id">GD-03</td><td class="old">马拉松的信使</td><td class="new">报捷者</td><td class="n">3</td><td class="n">3</td><td class="why">「信使」是身份词没有动作。报+捷=动宾，且就是他做的事</td></tr><tr><td class="id">GD-05</td><td class="old">阿瑞斯的亲兵</td><td class="new">阿瑞斯的硬骨</td><td class="n">5</td><td class="n">6</td><td class="why">「亲兵」是泛称。典故重点在反差：最不体面的战神，亲兵却是硬骨头</td></tr><tr><td class="id">GD-07</td><td class="old">迈锡尼的持盾者</td><td class="new">狮子门</td><td class="n">2</td><td class="n">3</td><td class="why">「持盾者」是泛称。狮子门是迈锡尼最具体的实物，3 字够 2 费</td></tr><tr><td class="id">GD-16</td><td class="old">雅典的公民兵</td><td class="new">披甲出阵</td><td class="n">1</td><td class="n">4</td><td class="why">「公民兵」是概念词。0/2 攻击时变 3 攻 = 披上甲冲出去那一瞬</td></tr><tr><td class="id">GD-23</td><td class="old">青铜时代的盾墙</td><td class="new">青铜盾墙</td><td class="n">4</td><td class="n">4</td><td class="why">「青铜时代」是现代史学术语，希腊人自己说「世代」。砍掉这个词</td></tr><tr class="fac"><td colspan="6">赤壁 · 三国 · 法伤　（改名 7 张，字数下限 3）</td></tr><tr><td class="id">CB-04</td><td class="old">壁垒之卒</td><td class="new">江陵之垒</td><td class="n">3</td><td class="n">4</td><td class="why">「之卒」是虚词填充，去掉；江陵是周瑜中流矢仍巡营的那座城</td></tr><tr><td class="id">CB-07</td><td class="old">夜色掩护</td><td class="new">衔枚夜袭</td><td class="n">2</td><td class="n">4</td><td class="why">「夜色掩护」是抽象状态，无动作。衔枚是夜袭禁声的实物，夜袭=疾步</td></tr><tr><td class="id">CB-13</td><td class="old">屯田吏</td><td class="new">屯田者</td><td class="n">3</td><td class="n">3</td><td class="why">去掉官名后缀「吏」。屯田本身是动宾结构</td></tr><tr><td class="id">CB-17</td><td class="old">江夏守军</td><td class="new">江夏锁钥</td><td class="n">4</td><td class="n">4</td><td class="why">「守军」是兵种表感。锁钥是典故原话：江夏是江东与荆州之间的锁钥</td></tr><tr><td class="id">CB-18</td><td class="old">赤壁的火势</td><td class="new">沿索之火</td><td class="n">3</td><td class="n">4</td><td class="why">原名撞阵营名「赤壁」。索=锁链，火沿索蔓延，正是它的机制</td></tr><tr class="der"><td class="id">CB-24</td><td class="old">火计船</td><td class="new">灌油火船　<span class="chg">衍生</span><div class="warn">⚠ 改名需同步 CB-23「蒙冲斗舰」效果文本里的「火计船」</div></td><td class="n">3</td><td class="n">4</td><td class="why">衍生牌名要出自原文；「灌油」二字直接来自《周瑜传》</td></tr><tr class="der"><td class="id">CB-25</td><td class="old">连锁</td><td class="new">连环之索　<span class="chg">衍生</span><div class="warn">⚠ 改名需同步 CB-13「屯田者」亡语文本与周瑜统帅文本里的「连锁」</div></td><td class="n">1</td><td class="n">4</td><td class="why">原名 2 字不足下限。连环=首尾相接，索=锁链，与 CB-03/19 同源</td></tr><tr class="fac"><td colspan="6">镜庭 · 原创 · 法强　（改名 14 张，字数下限 4）</td></tr><tr><td class="id">MZ-01</td><td class="old">映镜学徒</td><td class="new">映镜之徒</td><td class="n">1</td><td class="n">4</td><td class="why">「学徒」是建制词。之徒更轻，且保住「映镜」这个动作</td></tr><tr><td class="id">MZ-02</td><td class="old">镜卫军</td><td class="new">未磨之镜</td><td class="n">2</td><td class="n">4</td><td class="why">「卫军」是兵种。典故本体就是一面没磨完的镜子</td></tr><tr><td class="id">MZ-03</td><td class="old">执镜卒</td><td class="new">执镜不映</td><td class="n">3</td><td class="n">4</td><td class="why">「卒」是兵种表感。典故给的反差更硬：他执镜，但他不映照</td></tr><tr><td class="id">MZ-04</td><td class="old">双镜卫</td><td class="new">双镜相照</td><td class="n">4</td><td class="n">4</td><td class="why">同上拆「卫」。相照=动作，直接写机制（两镜对置，中间的人被照两遍）</td></tr><tr><td class="id">MZ-05</td><td class="old">观镜吏</td><td class="new">数重之眼</td><td class="n">2</td><td class="n">4</td><td class="why">「吏」是官名。他做的事是数术式落在第几重——重是镜庭词场</td></tr><tr><td class="id">MZ-06</td><td class="old">镜庭之主</td><td class="new">一镜照万镜</td><td class="n">9</td><td class="n">5</td><td class="why">原名撞阵营名「镜庭」。9 费大牌给 5 字；一面镜照出所有镜=复制全部增益</td></tr><tr><td class="id">MZ-09</td><td class="old">镜痕卫</td><td class="new">镜痕之盾</td><td class="n">4</td><td class="n">4</td><td class="why">第三个「卫」。典故原话就是「镜痕越多，这面盾越厚」</td></tr><tr><td class="id">MZ-13</td><td class="old">折光</td><td class="new">折光入镜</td><td class="n">1</td><td class="n">4</td><td class="why">2 字不足下限。折+入是两个动作，正是「把术式折进镜里再给出去」</td></tr><tr><td class="id">MZ-14</td><td class="old">一重映</td><td class="new">一重之映</td><td class="n">2</td><td class="n">4</td><td class="why">体系名保留，补到 4 字</td></tr><tr><td class="id">MZ-17</td><td class="old">二重映</td><td class="new">二重之映</td><td class="n">3</td><td class="n">4</td><td class="why">体系名保留，补到 4 字；与 MZ-14 成对</td></tr><tr><td class="id">MZ-18</td><td class="old">拭镜</td><td class="new">拭镜归无</td><td class="n">3</td><td class="n">4</td><td class="why">2 字不足下限。补结果：归无（擦掉全部增益）</td></tr><tr><td class="id">MZ-19</td><td class="old">镜缚</td><td class="new">缚于镜中</td><td class="n">3</td><td class="n">4</td><td class="why">2 字不足下限。把倒影按在镜里，他在镜外就走不动——画面直接是效果</td></tr><tr><td class="id">MZ-20</td><td class="old">重光</td><td class="new">万镜重光</td><td class="n">5</td><td class="n">4</td><td class="why">2 字不足下限。加「万镜」点出它的规模（我方全体 +1/+1）</td></tr><tr><td class="id">MZ-22</td><td class="old">回响</td><td class="new">往返之映</td><td class="n">2</td><td class="n">4</td><td class="why">「回响」哪个游戏都有。典故原话是术法在两镜间往返千次</td></tr></tbody></table><h2>五、其余维持原名（均已满足字数下限）</h2><div class="unchanged"><b>沙河王座</b>（17 张）<br>SD-02 青铜门闩、SD-03 铭刻永生、SD-04 往生之渡、SD-06 隘道急行、SD-09 尼罗河泛滥、SD-10 米坦尼的战利品、SD-11 王室书吏、SD-13 冥府归返、SD-14 敕令四境、SD-15 最后的毒蛇、SD-17 唤名之仪、SD-18 索贝克的撕咬、SD-19 阿布辛贝的曙光、SD-20 围城七月、SD-22 开口仪式、SD-24 太阳船的夜行、SD-25 神礼士兵<br><br><b>苍穹神域</b>（17 张）<br>GD-04 阿尔忒弥斯的箭、GD-06 涅墨亚的桂冠、GD-08 温泉关的守兵、GD-09 宙斯的雷霆、GD-10 塔罗斯、GD-11 阿尔戈号的水手、GD-12 雅典娜的埃癸斯、GD-13 盗火的普罗米修斯、GD-14 百臂巨人、GD-15 尼刻的加冕、GD-17 涅墨亚的狮子、GD-18 卡德摩斯的龙牙兵、GD-19 阿喀琉斯的盔甲、GD-20 美杜莎的首级、GD-21 第十二项试炼、GD-22 橄榄与葡萄、GD-24 看不见的盔甲<br><br><b>赤壁</b>（18 张）<br>CB-01 江东水卒、CB-02 军令连坐、CB-03 系舟之索、CB-05 一炬连舟、CB-06 丹杨兵、CB-08 断后的老卒、CB-09 破阵而入、CB-10 烧而走之、CB-11 淡泊明志、CB-12 草庐的灯、CB-14 开诚布公、CB-15 北伐的锋矢、CB-16 锦帆贼、CB-19 首尾相接、CB-20 连坐之网、CB-21 同时发火、CB-22 出师表、CB-23 蒙冲斗舰<br><br><b>镜庭</b>（10 张）<br>MZ-07 镜廊行者、MZ-08 叠影术士、MZ-10 承镜重甲、MZ-11 千面之主、MZ-12 万镜之壁、MZ-15 破镜之刺、MZ-16 磨镜去尘、MZ-21 众镜齐明、MZ-23 累世之明、MZ-24 千重之限<br><br></div><h2>六、同一规则下，另外两处不达标</h2>
+<div class="card">
+<b>A. 军备值选项牌 12 张里有 7 条不足下限</b>（方案如下，等你点头再落）
+<table style="margin-top:8px">
+<thead><tr><th>阵营</th><th>费</th><th>现名</th><th>新名</th><th>字</th><th>理由</th></tr></thead>
+<tbody><tr><td>沙河王座</td><td class="n">1</td><td class="old" style="width:auto">垒石</td><td class="new">垒石为墙</td><td class="n">4</td><td class="why">0/1 墙，可合并——「为墙」写出它的终点</td></tr><tr><td>沙河王座</td><td class="n">2</td><td class="old" style="width:auto">夯土</td><td class="new">夯土成垒</td><td class="n">4</td><td class="why">与 1 费成对：夯土之后才成垒</td></tr><tr><td>沙河王座</td><td class="n">3</td><td class="old" style="width:auto">丰碑</td><td class="new">铭于丰碑</td><td class="n">4</td><td class="why">增益刻在一个单位上连 4 回合，动作用「铭」</td></tr><tr><td>赤壁</td><td class="n">2</td><td class="old" style="width:auto">流矢</td><td class="new">一发流矢</td><td class="n">4</td><td class="why">1 点伤害，别把名字写大</td></tr><tr><td>镜庭</td><td class="n">1</td><td class="old" style="width:auto">照锐</td><td class="new">照以成锐</td><td class="n">4</td><td class="why">照一下就把东西磨利——照是手段，锐是结果</td></tr><tr><td>镜庭</td><td class="n">2</td><td class="old" style="width:auto">惜墨</td><td class="new">惜墨如金</td><td class="n">4</td><td class="why">现成成语，直接借用（LoL 律③）</td></tr><tr><td>镜庭</td><td class="n">3</td><td class="old" style="width:auto">聚镜</td><td class="new">聚镜待发</td><td class="n">4</td><td class="why">打满 6 次法术才兑现，重点在「待」</td></tr></tbody></table>
+<b>B. 统帅 2 条：周瑜 / 黄盖 只有 2 字</b>
+<ul>
+<li>这是<b>历史真名</b>，LoR 的英雄真名也短（盖伦、艾希）。真名不受字数律约束是通行做法。</li>
+<li>若你要一律 ≥3 字，按「名称+称号」格式加后缀即可：<b>周瑜·江东都督</b> / <b>黄盖·苦肉老将</b>。要不要加，你定。</li>
+</ul>
+</div><div class="foot">
+改名 36 张（含 2 张衍生 CB-24 / CB-25）；其余 62 张不动。<br>
+全表字数自检：镜庭 4–8 字、其余 3–8 字，98 张全部通过。<br>
+你圈定编号后，我一次性落进 <code>MUF-完整卡牌清单-v1.xlsx</code>，并同步下游 4 份文档里的卡名引用。
+</div>
+</div></body></html>

@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MUF · 机制对照实验台（当前机制 vs 主流机制）</title>
+<style>
+  :root{
+    --bg:#f7f8fa; --panel:#fff; --line:#e3e6ea; --line2:#eef0f3;
+    --ink:#1f2328; --ink2:#5b6270; --ink3:#8b93a1;
+    --A:#2f6feb; --Asoft:#eaf1fe;
+    --B:#c2410c; --Bsoft:#fdeee6;
+    --ok:#1a7f45; --oksoft:#e6f4ec;
+    --warn:#a5650a; --warnsoft:#fdf3e2;
+    --bad:#b3261e; --badsoft:#fdeceb;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-size:14px;line-height:1.6;
+    font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
+  .wrap{max-width:1100px;margin:0 auto;padding:24px 20px 60px}
+  h1{font-size:21px;margin:0 0 6px}
+  .sub{color:var(--ink2);font-size:13px}
+  .tabs{display:flex;gap:6px;margin:20px 0 16px;flex-wrap:wrap}
+  .tabs button{border:1px solid var(--line);background:#fff;border-radius:7px;padding:7px 15px;
+    font-size:13px;cursor:pointer;font-family:inherit;color:var(--ink2)}
+  .tabs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .pane{display:none}
+  .pane.on{display:block}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:16px}
+  .panel h2{font-size:15px;margin:0 0 4px}
+  .panel .d{font-size:12.5px;color:var(--ink2);margin-bottom:12px}
+  .row{display:flex;align-items:center;gap:10px;margin-bottom:9px;flex-wrap:wrap}
+  .row label{min-width:120px;color:var(--ink2);font-size:13px}
+  input[type=number]{width:78px;border:1px solid var(--line);border-radius:6px;padding:5px 8px;
+    font-size:13px;font-family:inherit;color:var(--ink)}
+  input[type=range]{width:130px}
+  .v{display:inline-block;min-width:38px;text-align:right;font-variant-numeric:tabular-nums}
+  table{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+  th,td{padding:6px 8px;border-bottom:1px solid var(--line2);text-align:left}
+  th{font-size:12px;color:var(--ink2);font-weight:600}
+  td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:820px){.cols{grid-template-columns:1fr}}
+  .box{border-radius:9px;padding:13px 15px}
+  .box.a{background:var(--Asoft);border:1px solid #c3d8fb}
+  .box.b{background:var(--Bsoft);border:1px solid #f6cdb6}
+  .box .t{font-size:12px;font-weight:700;letter-spacing:.4px}
+  .box.a .t{color:var(--A)} .box.b .t{color:var(--B)}
+  .box .big{font-size:30px;font-weight:700;line-height:1.15;margin:3px 0}
+  .box .s{font-size:12px;color:var(--ink2)}
+  .note{border-left:3px solid var(--warn);background:var(--warnsoft);padding:9px 13px;
+    border-radius:0 6px 6px 0;font-size:12.5px;color:#7a4d08;margin-top:12px}
+  .note.bad{background:var(--badsoft);border-color:var(--bad);color:#8c1d18}
+  .note.ok{background:var(--oksoft);border-color:var(--ok);color:#125c31}
+  .note.info{background:var(--Asoft);border-color:var(--A);color:#1f4fa8}
+  svg{display:block;max-width:100%}
+  .legend{display:flex;gap:16px;font-size:12px;color:var(--ink2);margin-top:6px}
+  .sw{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+  .tagA{background:var(--A)} .tagB{background:var(--B)}
+  .mono{font-family:ui-monospace,Consolas,monospace}
+  .kv{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid var(--line2);font-size:13px}
+  .kv:last-child{border:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>MUF · 机制对照实验台</h1>
+<div class="sub">
+  回答一个问题：<b>把「攻击力不能兑换城池伤害」改成主流设计（攻击力直接打脸 + 水晶血量），到底会改掉什么、改多少？</b><br>
+  <b>模型 A</b> = 旧 MUF 机制（未格挡固定 1 点）｜ <b>模型 B</b> = 主流（HS / LoR / MTG / Shadowverse 那一套）
+</div>
+<div class="note" style="margin-top:12px;">
+  <b>⚠️ 2026-10-02 已拍板：MUF 采用模型 B。</b>
+  本工具现在的作用是<b>事后复盘</b>——记录这次切换付出了什么代价，以及万一要回退（例如改回 cap3，见调参日志 #003 / #005）时数字是多少。<br>
+  <b>它不再是「要不要换」的决策工具，而是「换了之后失去了什么」的账本。</b>
+  切换后的实测：极差 77.1% → 59.2%，对局 13.0 → 9.5 回合，沙河 85.5% 仍是主要问题。
+</div>
+
+<div class="tabs">
+  <button class="on" data-p="p1">① 单卡定价对照</button>
+  <button data-p="p2">② 攻血配比扫描 ★</button>
+  <button data-p="p3">③ 对局长度推演 ★</button>
+  <button data-p="p4">④ 结论与代价</button>
+</div>
+
+<!-- ============ ① 单卡 ============ -->
+<div class="pane on" id="p1">
+  <div class="panel">
+    <h2>同一张卡，在两套机制下分别值多少费</h2>
+    <div class="d">只改一处：<b>攻击力权重 w_a</b>。模型 A 里攻击力打 8 折（因为它不产生城池伤害），模型 B 里全额计价。</div>
+    <div class="row"><label>攻击力</label><input type="number" id="cAtk" value="7" min="0" max="20"></div>
+    <div class="row"><label>血量</label><input type="number" id="cHp" value="5" min="0" max="20"></div>
+    <div class="row"><label>关键词附加 VP</label><input type="number" id="cKw" value="0" min="0" max="20" step="0.5">
+      <span class="sub" style="font-size:12px">（疾步 2 / 不屈 2 / 击破 2.4 每层…）</span></div>
+    <div class="row"><label>模型 A 的 w_a</label><input type="range" id="waA" min="0.5" max="1.2" step="0.05" value="0.8"><span class="v" id="waAv">0.80</span></div>
+    <div class="row"><label>模型 B 的 w_a</label><input type="range" id="waB" min="0.5" max="1.2" step="0.05" value="1.0"><span class="v" id="waBv">1.00</span></div>
+  </div>
+  <div class="cols">
+    <div class="box a"><div class="t">模型 A（旧 MUF，已弃用）</div>
+      <div class="big" id="oAc">–</div><div class="s" id="oAs"></div></div>
+    <div class="box b"><div class="t">模型 B（主流）</div>
+      <div class="big" id="oBc">–</div><div class="s" id="oBs"></div></div>
+  </div>
+  <div id="p1note"></div>
+</div>
+
+<!-- ============ ② 扫描 ============ -->
+<div class="pane" id="p2">
+  <div class="panel">
+    <h2>固定总属性，扫描攻血配比</h2>
+    <div class="d">
+      保持「攻 + 血 = 2C + 1」不变，只改变配比。看点：<b>攻击力占比越高，两套模型的定价差越大</b> ——
+      这直接说明换机制会系统性地奖励谁。
+    </div>
+    <div class="row"><label>费用 C</label><input type="number" id="sC" value="5" min="1" max="9">
+      <span class="sub" style="font-size:12px">总属性 = 2C+1</span></div>
+    <div id="sChart"></div>
+    <div class="legend">
+      <span><span class="sw tagA"></span>模型 A 建议费用</span>
+      <span><span class="sw tagB"></span>模型 B 建议费用</span>
+    </div>
+    <table id="sTable"></table>
+  </div>
+  <div id="p2note"></div>
+</div>
+
+<!-- ============ ③ 对局 ============ -->
+<div class="pane" id="p3">
+  <div class="panel">
+    <h2>对局长度推演：换机制后，对局会不会崩？</h2>
+    <div class="d">
+      城池伤害公式<br>
+      <span class="mono">模型 A：D̄ = 未格挡单位数 × 1 + 击破层数 + 统帅加成</span><br>
+      <span class="mono">模型 B：D̄ = 未格挡单位数 × 平均攻击力 + 击破层数 + 统帅加成</span><br>
+      对局长度 <span class="mono">T = 2N / D̄</span>（基线 §2.1）
+      <div style="margin-top:8px;color:#8a6a00;background:#fff8e1;border-left:3px solid #e0b800;padding:8px 10px;border-radius:4px;">
+        ⚠️ 两式里的「击破层数」是 <b>2026-10-02 之前的旧模型</b>。
+        <b>击破现已移除</b>，那个滑块保留下来只为<b>复现当时的推演</b>（把击破触发次数拉到 0 就等于现状）。
+        MUF 现采用的是<b>模型 B 去掉击破项</b>：<span class="mono">D̄ = 未格挡单位数 × 平均攻击力 + 统帅加成</span>。<br>
+        <b>⛔ 2026-10-05 更新：统帅加成也已删除</b> → 现在是 <span class="mono">D̄ = 未格挡单位数 × 平均攻击力</span>（本页的"统帅加成"输入框已无效）。
+      </div>
+    </div>
+    <div class="row"><label>城池 N（坚固值/血量）</label><input type="number" id="gN" value="15" min="5" max="40"></div>
+    <div class="row"><label>我方进攻单位数</label><input type="number" id="gU" value="3" min="1" max="8"></div>
+    <div class="row"><label>对方能格挡数</label><input type="number" id="gB" value="2" min="0" max="8"></div>
+    <div class="row"><label>平均攻击力</label><input type="number" id="gA" value="4" min="1" max="12"></div>
+    <div class="row"><label>击破触发次数/回合</label><input type="number" id="gK" value="0.5" min="0" max="5" step="0.1"></div>
+    <div class="row"><label>统帅加成</label><input type="number" id="gS" value="2" min="0" max="3"></div>
+  </div>
+  <div class="cols">
+    <div class="box a"><div class="t">模型 A</div><div class="big" id="gAt">–</div><div class="s" id="gAs"></div></div>
+    <div class="box b"><div class="t">模型 B</div><div class="big" id="gBt">–</div><div class="s" id="gBs"></div></div>
+  </div>
+  <div class="panel">
+    <h2>如果要换到模型 B，N 该定多少？</h2>
+    <div class="d">目标对局长度 <b>T = 10–12 回合</b>（基线 §〇）。反解需要的城池数值。</div>
+    <div class="kv"><span>T = 10 时，模型 B 需要 N =</span><b id="n10">–</b></div>
+    <div class="kv"><span>T = 12 时，模型 B 需要 N =</span><b id="n12">–</b></div>
+    <div class="kv"><span>当前 N（你填的）=</span><b id="nNow">–</b></div>
+  </div>
+  <div id="p3note"></div>
+</div>
+
+<!-- ============ ④ 结论 ============ -->
+<div class="pane" id="p4">
+  <div class="panel">
+    <h2>换机制会得到什么</h2>
+    <div class="note ok">
+      <b>1. 直觉性</b>：不用再解释"为什么我 8/8 打过去对面城池不掉血"。这是当前机制最大的体验成本。<br><br>
+      <b>2. 攻击力不再溢出</b>：w_a 不用打 8 折，「攻击力软上限 7」这个补丁可以删掉，数值模型干净很多。<br><br>
+      <b>3. 「击破」的定位反而变清晰</b>：现在它是"补偿攻击力不能兑换城池伤害"的专用通道；改了之后它退化成普通的穿透/践踏异能 —— 更好懂，但也更平庸。<br><br>
+      <b>4. 对局长度更好建模</b>：D̄ 直接由场面攻击力决定，不用绕"未格挡单位数"一圈。
+    </div>
+  </div>
+  <div class="panel">
+    <h2>换机制会失去什么</h2>
+    <div class="note bad">
+      <b>1. 唯一的差异化资产。</b>基线原话：「四款竞品的攻击力都能兑换胜利进度 —— <b>只有 MUF 不能</b>」。
+      改掉之后 MUF 就是又一个炉石like，作品集里不再有能让人停下来问"这个机制有意思"的东西。<br><br>
+      <b>2. 已跑通的实验数据全部作废。</b><code>MUF-调参日志</code> 里的击破层数杠杆被证伪、攻血配比是真杠杆、
+      极差 68.1% → 51.5% —— 这些建立在当前机制上，换机制要从零再跑一遍。
+      <b>而"假设被证伪的记录"正是作品集里最值钱的部分。</b><br><br>
+      <b>3. 换到一套你还没踩过的坑：</b>
+      <ul style="margin:6px 0 0;padding-left:20px">
+        <li>快攻 vs 控制的经典难题（炉石调了十几年）。当前机制其实<b>回避</b>了它 —— 攻击力不能直接打脸，快攻没那么容易成立。</li>
+        <li>统帅加成在主流模型下变成纯粹的伤害放大器，很可能过强，定位要重做。<b>⛔ 2026-10-05 删除 → 2026-10-08 定案永久取消，不再回归 —— 本段的疑问已被现实回答（直接取消）。</b></li>
+        <li>「城池直伤」这个卡类失去独立身份（打脸 = 打单位），2.5 费/点 那条锚点要重做。</li>
+        <li>「坚固值 → 水晶血量」不只是改名：血量可被治疗反复填充，「不超过初始值」的限制消失 →
+          赫拉克勒斯 Lv3 的城池回血会显著变强。</li>
+      </ul>
+    </div>
+  </div>
+  <div class="panel">
+    <h2>我的推荐：保留差异，修体感</h2>
+    <div class="note info">
+      你提出这个问题，本身就说明当前机制有一个<b>真实的体验问题</b>：
+      <b>攻击力是"浪费"这件事，玩家能感觉到，而且感觉不好。</b><br><br>
+      但这是<b>反馈问题</b>，不是机制问题。所以我的建议是 ——<br><br>
+      <b>让「击破」更常见、更便宜。</b>兑现通道你已经有了（击破是攻击力兑换城池伤害的唯一通道），
+      问题只是它太贵（+1.2 费/层）、太少。让它更常见，大身材打过去至少能转化出<b>看得见的</b>城池伤害，
+      玩家就不会觉得"我的 8 攻白长了"。<br><br>
+      这样：保留了差异（攻击力仍不如主流值钱），修掉了挫败感，<b>且不用作废任何已有实验数据</b>。
+    </div>
+  </div>
+  <div class="panel">
+    <h2>怎么读这份实验台</h2>
+    <div class="d">
+      上面三个 Tab 的数字<b>全部可调</b>，因为它们依赖的系数（w_a、N、场面假设）<b>没有一个是实测值</b>。
+      这份东西的价值不在于给你一个"正确答案"，而在于：
+      <b>把"要不要换机制"从口味之争，变成几个可以摆在一起看的数字。</b>
+    </div>
+  </div>
+</div>
+
+</div>
+
+<script>
+(function(){
+"use strict";
+function el(i){return document.getElementById(i);}
+function num(v,d){v=parseFloat(v);return isNaN(v)?d:v;}
+function f(n,d){d=(d===undefined?1:d);return (Math.round(n*Math.pow(10,d))/Math.pow(10,d)).toFixed(d);}
+
+/* ---------- tab ---------- */
+document.querySelectorAll('.tabs button').forEach(function(b){
+  b.onclick=function(){
+    document.querySelectorAll('.tabs button').forEach(function(x){x.classList.remove('on');});
+    document.querySelectorAll('.pane').forEach(function(x){x.classList.remove('on');});
+    b.classList.add('on'); el(b.dataset.p).classList.add('on');
+  };
+});
+
+/* ---------- ① 单卡 ---------- */
+function costOf(vp){ return Math.max(0, Math.round(((vp-1)/2)*2)/2); }
+function p1(){
+  var a=num(el('cAtk').value,0), h=num(el('cHp').value,0), k=num(el('cKw').value,0);
+  var waA=num(el('waA').value,0.8), waB=num(el('waB').value,1.0);
+  el('waAv').textContent=f(waA,2); el('waBv').textContent=f(waB,2);
+  var vpA=a*waA+h*1.0+k, vpB=a*waB+h*1.0+k;
+  el('oAc').textContent=f(costOf(vpA))+' 费';
+  el('oBc').textContent=f(costOf(vpB))+' 费';
+  el('oAs').textContent='VP '+f(vpA)+'　（攻击贡献 '+f(a*waA)+'）';
+  el('oBs').textContent='VP '+f(vpB)+'　（攻击贡献 '+f(a*waB)+'）';
+  var d=costOf(vpB)-costOf(vpA);
+  var msg;
+  if(Math.abs(d)<0.25) msg='两套模型下价格<b>几乎一样</b>（差 '+f(d)+' 费）。这张卡不受机制选择影响。';
+  else if(d>0) msg='模型 B 下<b>更贵 '+f(d)+' 费</b> —— 也就是这张卡在主流机制下<b>更强</b>。'+
+    '攻击力占比越高，这个差距越大。';
+  else msg='模型 A 下更贵 '+f(Math.abs(d))+' 费（这张卡偏血厚，当前机制更看重它）。';
+  el('p1note').innerHTML='<div class="note info">'+msg+'</div>';
+}
+['cAtk','cHp','cKw','waA','waB'].forEach(function(i){ el(i).oninput=p1; });
+
+/* ---------- ② 扫描 ---------- */
+function p2(){
+  var C=num(el('sC').value,5), tot=2*C+1;
+  var waA=num(el('waA').value,0.8), waB=num(el('waB').value,1.0);
+  var rows=[], maxC=0;
+  for(var a=0;a<=tot;a++){
+    var h=tot-a;
+    var cA=costOf(a*waA+h*1.0), cB=costOf(a*waB+h*1.0);
+    maxC=Math.max(maxC,cA,cB);
+    rows.push({a:a,h:h,cA:cA,cB:cB,d:cB-cA});
+  }
+  // 图
+  var W=920,H=250,PL=42,PR=14,PT=14,PB=34;
+  var iw=W-PL-PR, ih=H-PT-PB;
+  var sx=function(i){return PL + (rows.length===1?0:iw*i/(rows.length-1));};
+  var sy=function(v){return PT + ih*(1 - v/(maxC||1));};
+  var g='';
+  for(var t=0;t<=maxC;t++){
+    g+='<line x1="'+PL+'" y1="'+sy(t)+'" x2="'+(W-PR)+'" y2="'+sy(t)+'" stroke="#eef0f3"/>'+
+       '<text x="'+(PL-8)+'" y="'+(sy(t)+4)+'" font-size="10" fill="#8b93a1" text-anchor="end">'+t+'</text>';
+  }
+  var pa='',pb='';
+  rows.forEach(function(r,i){
+    pa+=(i?' L':'M')+sx(i)+','+sy(r.cA);
+    pb+=(i?' L':'M')+sx(i)+','+sy(r.cB);
+  });
+  var dots='';
+  rows.forEach(function(r,i){
+    dots+='<circle cx="'+sx(i)+'" cy="'+sy(r.cA)+'" r="2.6" fill="#2f6feb"/>'+
+          '<circle cx="'+sx(i)+'" cy="'+sy(r.cB)+'" r="2.6" fill="#c2410c"/>';
+  });
+  var xl='';
+  rows.forEach(function(r,i){
+    if(i%2===0) xl+='<text x="'+sx(i)+'" y="'+(H-14)+'" font-size="10" fill="#8b93a1" text-anchor="middle">'+r.a+'/'+r.h+'</text>';
+  });
+  el('sChart').innerHTML='<svg viewBox="0 0 '+W+' '+H+'" width="100%">'+
+    g+'<path d="'+pa+'" fill="none" stroke="#2f6feb" stroke-width="2"/>'+
+    '<path d="'+pb+'" fill="none" stroke="#c2410c" stroke-width="2" stroke-dasharray="5 3"/>'+
+    dots+xl+'</svg>';
+
+  var tb='<thead><tr><th>配比 攻/血</th><th class="n">A 费用</th><th class="n">B 费用</th><th class="n">差</th></tr></thead><tbody>';
+  rows.forEach(function(r){
+    var hi = Math.abs(r.d)>=1 ? ' style="background:#fdf3e2"' : '';
+    tb+='<tr'+hi+'><td>'+r.a+'/'+r.h+'</td><td class="n">'+f(r.cA)+'</td><td class="n">'+f(r.cB)+
+        '</td><td class="n">'+(r.d>0?'+':'')+f(r.d)+'</td></tr>';
+  });
+  el('sTable').innerHTML=tb+'</tbody>';
+
+  var maxd=0,bestA=null;
+  rows.forEach(function(r){ if(r.d>maxd){maxd=r.d;bestA=r.a+'/'+r.h;} });
+  el('p2note').innerHTML='<div class="note info">C='+C+'（总属性 '+tot+'）时，最大价差出现在配比 <b>'+bestA+
+    '</b>，模型 B 下贵 <b>'+f(maxd)+' 费</b>。<br>'+
+    '<b>结论：换到主流机制会系统性奖励「高攻低血」。</b>你的四个阵营里，受益最大的是<b>苍穹神域</b>（高攻阵营），'+
+    '受损的是<b>沙河王座</b>（血厚阵营）。<br>'+
+    '这既可能是你想要的（修苍穹现在的偏弱），也可能是你不想要的（沙河的定位被架空）。</div>';
+}
+el('sC').oninput=p2; el('waA').oninput=function(){p1();p2();}; el('waB').oninput=function(){p1();p2();};
+
+/* ---------- ③ 对局 ---------- */
+function p3(){
+  var N=num(el('gN').value,15), U0=num(el('gU').value,3), B=num(el('gB').value,2),
+      A=num(el('gA').value,4), K=num(el('gK').value,0.5), S=num(el('gS').value,2);
+  var U=Math.max(0,U0-B);
+  var dA=U*1 + K + ((U+K>0)?S:0);
+  var dB=U*A + K + ((U+K>0)?S:0);
+  var tA=dA>0?2*N/dA:Infinity, tB=dB>0?2*N/dB:Infinity;
+  el('gAt').textContent=(tA===Infinity?'∞':f(tA))+' 回合';
+  el('gBt').textContent=(tB===Infinity?'∞':f(tB))+' 回合';
+  el('gAs').textContent='D̄ = '+f(dA)+'　（未格挡 '+U+' 个，每个固定 1 点）';
+  el('gBs').textContent='D̄ = '+f(dB)+'　（未格挡 '+U+' 个，每个 '+A+' 点）';
+  el('n10').textContent=f(dB*10/2);
+  el('n12').textContent=f(dB*12/2);
+  el('nNow').textContent=f(N);
+  var msg;
+  if(tB>=10&&tB<=12) msg='模型 B 在当前 N='+f(N)+' 下，对局长度 <b>'+f(tB)+
+    ' 回合</b>，正好落在目标区间 10–12。<b>这一组参数下直接换机制是可行的。</b>';
+  else if(tB<10) msg='模型 B 下对局只有 <b>'+f(tB)+' 回合</b>（目标 10–12），<b>太短</b>。'+
+    '要维持 T=12，城池数值必须从 '+f(N)+' 提到 <b>'+f(dB*12/2)+'</b>（约 '+f(dB*12/2/N)+' 倍）。'+
+    '<br><br>这就是换机制最容易被忽略的一件事：<b>攻击力一旦能直接打脸，城池数值必须同步放大，否则对局会崩。</b>';
+  else msg='模型 B 下对局 <b>'+f(tB)+' 回合</b>（目标 10–12），<b>偏长</b>。'+
+    '可以把城池数值降到约 '+f(dB*12/2)+'。';
+  el('p3note').innerHTML='<div class="note'+(tB<10?' bad':' info')+'">'+msg+'</div>';
+}
+['gN','gU','gB','gA','gK','gS'].forEach(function(i){ el(i).oninput=p3; });
+
+p1(); p2(); p3();
+})();
+</script>
+</body>
+</html>

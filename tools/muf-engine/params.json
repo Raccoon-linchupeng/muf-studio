@@ -1,0 +1,96 @@
+{
+  "_schema": "MUF 引擎参数 · 单一参数文件（第 0 步数据层）",
+  "_updated": "2026-10-09",
+  "_source_of_truth": "E:/Desktop/M-UNIVERSE'S FIGHT/MUF-完整卡牌清单-v1.xlsx",
+  "_arbiter": "冲突时以 README.md「二、定稿速查表」为准",
+  "_principle": "规则内核与表现层彻底分开：本文件 + muf_data.json 是内核对外的全部依赖，未来 Unity/Godot 可直接复用",
+
+  "schema_version": "1.0",
+
+  "factions": {
+    "SD": { "name": "沙河王座", "theme": "防御 · 垒壁丰碑", "city_hp": 28 },
+    "GD": { "name": "苍穹神域", "theme": "攻击 · 希腊英雄疾战", "city_hp": 22 },
+    "CB": { "name": "赤壁", "theme": "法伤 · 水战连环", "city_hp": 25 },
+    "MZ": { "name": "镜庭", "theme": "法强 · 镜照增幅", "city_hp": 25 }
+  },
+
+  "deck": {
+    "regular_size": 30,
+    "commander_slots": 3,
+    "max_same_name": 3,
+    "hand_limit": 10,
+    "max_factions": 2,
+    "opening_hand": 5,
+    "opening_random": 4,
+    "opening_tutor_commanders": 1
+  },
+
+  "board": { "bench": 7, "field": 5 },
+
+  "resource": {
+    "energy_cap": 10,
+    "energy_refill_each_turn": true,
+    "supply_cap": 3,
+    "supply_convert_ratio": 1.0,
+    "supply_convert_back": false,
+    "max_turn_spend": 13
+  },
+
+  "battle": {
+    "unblocked_damage": "attack_power",
+    "block_resolution": "simultaneous",
+    "blocker_removed_stops_attack": false,
+    "zero_atk_unit_can_attack": true,
+    "summoning_sickness": false,
+    "commander_bonus_enabled": false,
+    "break_enabled": false
+  },
+
+  "win": { "city_hp_zero": "lose", "deck_out": "lose", "draw_round": 30 },
+
+  "pricing": {
+    "vp_per_energy": 2,
+    "vanilla": "atk + hp = 2*C + 1",
+    "w_a": 1.0,
+    "w_h": 1.0,
+    "unit_budget": "2*C + 1",
+    "spell_budget": "2*C - 1",
+    "commander_budget_per_level": "1.5 * (2*C + 1)",
+    "city_damage_price_per_point": { "vp": 4, "energy": 2 },
+    "_city_damage_note": "2026-10-08 定稿：4 VP/点 = 2 费/点（= 单体法术伤害的 2.0×）；旧 2.5 费/点已作废。见 README §二「城池直伤」+ 主表口径参考。",
+    "_city_hp_recalc_20261009": "城池血量 2026-10-09 重定为 28/22/25/25（原 17/13/15/15，约 ×1.67）。原值是「未格挡=固定 1 点」旧模型下的产物，v1.2 改「未格挡=攻击力」后未同步。新锚：单回合满编突破（5 格 × 10 能量）理论上限 21 点，N 必须 > 21。",
+    "_city_damage_todo": "⚠️ N 上调约 1.67 倍后，同等点数的城池直伤在总进度中占比下降约 40%。当前全卡池仅 GD-04 用到城池直伤，实际影响为零；但未来新增城池直伤卡时必须重估单价（原锚 4 VP/点 = 2 费/点，推导与 N 无关，但「直伤占胜利进度 0–25%」这条设计意图是 N 相关的）。无双 4 VP 同理，暂不动（数值冻结）。"
+  },
+
+  "keywords": {
+    "疾步": { "cost_delta": 1, "note": "若对方格挡单位无疾步，先结算我方伤害（≈2 VP）" },
+    "不屈": { "cost_delta": 1, "note": "防致死、留 1 血、一次性；稀有（≈2 VP）" },
+    "法术护盾": { "cost_delta_self": 0.5, "vp_granted": 3, "note": "只挡法术；卡面自带按地板价，主动赋予=3 VP；层数暂 ≤2" },
+    "决斗": { "cost_delta": 0.5, "note": "可指定对方一名单位格挡（≈1 VP）" },
+    "横扫": { "cost_delta": 1, "note": "连带打击右邻（m=1, α=1.0；≈2 VP）" },
+    "无双": { "vp": 4, "note": "攻击时对敌方单位造成的溢出伤害作用于敌方城池" }
+  },
+
+  "removed": {
+    "击破": "2026-10-02 移除",
+    "统帅加成": "2026-10-05 删除 → 2026-10-08 定案永久取消",
+    "城池固有能力": "2026-10-08 取消（城池不做被动；城邦差异 = city_hp + 3 张军备选项）"
+  },
+
+  "switches": {
+    "supply_enabled": true,
+    "commander_bonus_enabled": false,
+    "break_enabled": false,
+    "city_ability_enabled": false
+  },
+
+  "unresolved": [],
+
+  "_unresolved_retired_20261012": [
+    "\u26d4 以下 4 项 2026-10-09 / 10-11 已全部闭合，原文保留（标记不重写）：",
+    "\u2460 回合完整时序 —— \u2705 已定稿：《玩法详解》\u00a75.2（四段分步 + 回合末顺序）+ \u00a77.1（进攻七拍）",
+    "\u2461 优先权 / 法术叠栈 —— \u2705 已定案：法术栈 LIFO；技能 = 单位牌携带的法术，同栈、可响应；同批技能左\u2192右入栈、右\u2192左结算",
+    "\u2462 首回合先手方 / 令牌归属 —— \u2705 已定案：开局掷骰定先手；先手方同时持优先权与攻击令牌；令牌回合结束无条件移交",
+    "\u2463 军备选项牌使用时点 —— \u2705 已定案：与常规卡完全一致（3 张不占手牌上限、可反复使用的手牌）"
+  ]
+}

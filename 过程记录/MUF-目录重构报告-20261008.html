@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MUF · 目录重构报告（方案 B）</title>
+<style>
+  :root{
+    --bg:#f5f6f8; --panel:#ffffff; --ink:#1f2328; --ink-2:#57606a; --ink-3:#8b949e;
+    --line:#e3e6ea; --line-2:#eef0f2;
+    --red:#c0392b; --red-bg:#fdecea; --amber:#b7791f; --amber-bg:#fdf6e3;
+    --green:#1e7a4d; --green-bg:#e8f5ee; --blue:#2b6cb0; --blue-bg:#eaf1fa;
+    --purple:#6b46c1; --purple-bg:#f1ecfb; --gray-bg:#eef0f2;
+    --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px; --sp-6:32px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
+    font-size:15px;line-height:1.75;-webkit-font-smoothing:antialiased}
+  .page{max-width:1120px;margin:0 auto;padding:var(--sp-6) var(--sp-5) 96px}
+  header.top{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:var(--sp-5)}
+  header.top h1{margin:0 0 var(--sp-2);font-size:26px}
+  header.top .sub{color:var(--ink-2);font-size:14px}
+  header.top .meta{margin-top:var(--sp-3);padding-top:var(--sp-3);border-top:1px dashed var(--line);
+    display:flex;gap:var(--sp-5);flex-wrap:wrap;font-size:13px;color:var(--ink-2)}
+  h2{font-size:20px;margin:var(--sp-6) 0 var(--sp-3);padding-left:10px;border-left:4px solid var(--blue)}
+  h3{font-size:16px;margin:var(--sp-5) 0 var(--sp-2);color:#1f3864}
+  p{margin:var(--sp-2) 0}
+  ul,ol{margin:var(--sp-2) 0;padding-left:22px} li{margin:var(--sp-1) 0}
+  code{background:var(--gray-bg);padding:1px 5px;border-radius:4px;font-size:13px;
+    font-family:ui-monospace,Consolas,"Courier New",monospace}
+  table{width:100%;border-collapse:collapse;background:var(--panel);font-size:13.5px;
+    border:1px solid var(--line);border-radius:8px;overflow:hidden;margin:var(--sp-3) 0}
+  thead th{background:#2f5597;color:#fff;text-align:left;font-weight:600;padding:var(--sp-2) var(--sp-3);font-size:13px;white-space:nowrap}
+  tbody td{padding:var(--sp-2) var(--sp-3);border-top:1px solid var(--line-2);vertical-align:top}
+  tbody tr:nth-child(even){background:#fafbfc}
+  .kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--sp-3);margin:var(--sp-4) 0}
+  .kpi .box{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:var(--sp-4);text-align:center}
+  .kpi .num{font-size:28px;font-weight:700;line-height:1.2}
+  .kpi .lbl{font-size:12.5px;color:var(--ink-2);margin-top:var(--sp-1)}
+  .n-green{color:var(--green)} .n-amber{color:var(--amber)} .n-red{color:var(--red)} .n-blue{color:var(--blue)}
+  .tag{display:inline-block;padding:1px 8px;border-radius:20px;font-size:12px;font-weight:600;line-height:1.6;white-space:nowrap}
+  .t-ok{background:var(--green-bg);color:var(--green);border:1px solid #bfe3d1}
+  .t-warn{background:var(--amber-bg);color:var(--amber);border:1px solid #eddfb8}
+  .t-new{background:var(--blue-bg);color:var(--blue);border:1px solid #c3daf0}
+  .t-move{background:var(--purple-bg);color:var(--purple);border:1px solid #d8cbf3}
+  .callout{border-left:4px solid var(--amber);background:var(--amber-bg);padding:var(--sp-3) var(--sp-4);
+    border-radius:0 8px 8px 0;margin:var(--sp-3) 0}
+  .callout.info{border-left-color:var(--blue);background:var(--blue-bg)}
+  .callout.good{border-left-color:var(--green);background:var(--green-bg)}
+  .callout.danger{border-left-color:var(--red);background:var(--red-bg)}
+  pre{background:#1f2328;color:#e6edf3;padding:var(--sp-4);border-radius:8px;overflow-x:auto;
+    font-size:12.5px;line-height:1.7;font-family:ui-monospace,Consolas,"Courier New",monospace}
+  .tree{font-family:ui-monospace,Consolas,"Courier New",monospace;font-size:12.5px;background:var(--panel);
+    border:1px solid var(--line);border-radius:10px;padding:var(--sp-4);line-height:1.9;white-space:pre;overflow-x:auto}
+  .dim{color:var(--ink-3)}
+  footer{margin-top:var(--sp-6);padding-top:var(--sp-4);border-top:1px solid var(--line);font-size:12.5px;color:var(--ink-3)}
+</style>
+</head>
+<body>
+<div class="page">
+
+<header class="top">
+  <h1>MUF · 目录重构报告（方案 B）</h1>
+  <div class="sub">按用途分 8 个目录 ｜ 全库跨文档引用同步重写 ｜ 零价值件单独归档不删 ｜ 全程可回滚</div>
+  <div class="meta">
+    <span>2026-10-08</span>
+    <span>移动 118 项 · 0 失败</span>
+    <span>引用替换 165 处 / 26 份文档</span>
+    <span>悬空引用 0 处</span>
+  </div>
+</header>
+
+<h2>〇 · 一句话结果</h2>
+<p>项目根从「36 份 md + 4 份 xlsx 平铺」变成「<b>README.md + 8 个编号目录 + 4 个支撑目录</b>」。
+所有跨文档引用已改写成「从项目根算起的相对路径」，<b>实测悬空引用 0 处</b>。
+四份分阵营清单 xlsx 按你的判断退役（它们与主表有 33 处卡名不一致），主表成为唯一权威源。</p>
+
+<div class="kpi">
+  <div class="box"><div class="num n-blue">118</div><div class="lbl">移动项 · 0 失败</div></div>
+  <div class="box"><div class="num n-green">165</div><div class="lbl">引用替换处数</div></div>
+  <div class="box"><div class="num n-green">0</div><div class="lbl">悬空引用</div></div>
+  <div class="box"><div class="num n-red">1</div><div class="lbl">删除项（编译缓存）</div></div>
+</div>
+
+<h2>一 · 新的目录形态</h2>
+<div class="tree">M-UNIVERSE'S FIGHT/
+├─ README.md                        <span class="dim">索引 + 定稿速查（§一 文档地图 / §六 迁移对照表）</span>
+├─ 00-作品集总纲/        1 份       <span class="dim">★ 新建，对外交付物的唯一出口（含 10 章骨架 + 素材映射）</span>
+├─ 01-规则与内核/        4 份       玩法详解 / 设计内核 / LoR规则参照 / 机制切换工作量评估
+├─ 02-数值与评估/        9 份       基线 / 锚提案 / 方法调研 / 竞品对标 / 数据来源 /
+│                                   调参日志 / 平衡建议 / 交互重评 / 完成度评估
+├─ 03-卡牌/              5 份       沙河评估v7 / 沙河分析v1 / 苍穹评估v2 / 赤壁评估v4 / 镜庭评估v1
+├─ 04-统帅/              3 份       定稿v2 / 填写表v3 / 曲线设计与构筑多样性
+├─ 05-阵营与决策/        4 份       柱石强弱项 / 城邦选项牌与军备值 / combo与反制 / LoR设计范式
+├─ 06-世界观/            3 份       城邦与统帅世界观v3 / 星球版图v2 / 世界观素材库
+├─ 07-史料与索引/        2 份       原始设计稿 / 下一个对话从这里开始（交接单）
+├─ tools/               27 份
+│   ├─ muf-sim/                    3 个 HTML 工具 + muf_sim.py + 校验脚本 + tune_*.py / ablation.py
+│   ├─ xlsx构建工具/                ★ 主表生成器：d_card.py / d_cmd.py / d_arm.py + build.py
+│   ├─ 卡名流水线/                  d_names / d_final / gen_picklist / gen_final / apply_names + 选名表
+│   └─ MUF-卡牌管理后台-功能与改进方案-v1.md
+├─ 过程记录/             2 份       卡名定稿清单 / 卡牌清单审阅与提案
+├─ 其他-零价值留档/       6 份       ★ 按你要求：不删，单独成目录
+└─ archive/             81 份
+    ├─ （历史旧版 28 份，含 2 份"错误现场"）
+    ├─ 2026-09快照/      16 份       09-30 冻结快照
+    └─ 2026-10退役/      36 份       世界观v1/v2、版图v1、四份分阵营 xlsx、卡表构建脚本、卡名中间稿</div>
+
+<h2>二 · 三件值得单独说的事</h2>
+
+<h3>① ⭐ 从「过程文件」里抢救出主表生成器</h3>
+<div class="callout danger">
+  <p><code>MUF-2026-10-过程文件/xlsx构建工具/build.py</code> 第 19 行写着
+  <code>OUT = r"E:\Desktop\WorkBuddy\MUF-完整卡牌清单-v1.xlsx"</code>
+  —— 它是<b>唯一能重建主表的工具链</b>。放在一个叫「过程文件」的目录里，下次清理必被当废料删掉。</p>
+  <p>已移到 <b><code>tools/xlsx构建工具/</code></b>，并在 README 与交接单里都标了 ⭐。同目录的
+  <code>d_card.py</code>（98 张常规卡）/ <code>d_cmd.py</code>（36 格统帅）/ <code>d_arm.py</code>（12 档军备值）
+  才是<b>真正的新数据源</b> —— <code>build.py</code> 原来的注释还写着「数据来源：四份分阵营 xlsx」，是错的，已修正。</p>
+</div>
+
+<h3>② 引用替换：实测 278 处，改了 165 处，其余是「不该改的」</h3>
+<table>
+  <thead><tr><th>类别</th><th style="width:90px">实测</th><th style="width:90px">已改</th><th>去向</th></tr></thead>
+  <tbody>
+    <tr><td>路径型引用（<code>muf-sim/xxx</code> 这类）</td><td>39 处</td><td><b>20 处</b></td><td>全部改成新路径</td></tr>
+    <tr><td>文件名引用（带扩展名）</td><td>239 处</td><td><b>145 处</b></td><td>补上目录前缀 → <code>02-数值与评估/MUF-调参日志.md</code></td></tr>
+    <tr><td>─ 落在 <code>archive/</code>、<code>2026-09快照/</code> 内的</td><td>≈ 94 处</td><td>0</td><td><span class="tag t-warn">冻结不动</span> 历史文档，改了反而破坏"当时的样子"</td></tr>
+    <tr><td>─ 落在 <code>.py</code> / <code>.js</code> 代码里的</td><td>≈ 20 处</td><td>手工 8 处</td><td><span class="tag t-warn">必须手工</span> 代码里的文件名是<b>语义</b>，批量替换会把 <code>os.path.join(HERE, "d_card.py")</code> 改坏</td></tr>
+  </tbody>
+</table>
+<p><b>踩到并修掉的两个坑：</b></p>
+<ol>
+  <li><b>重名挤占</b>：<code>archive/2026-09快照/</code> 里有 12 份核心文档的旧副本，
+      第一版映射把它们判成"重名"直接跳过 → 12 份核心文档的引用一条没改。
+      改成「优先取不在冻结区的那一份」后正常。</li>
+  <li><b>代码文件不能自动改</b>：<code>tools/卡名流水线/apply_names.py</code> 里
+      <code>os.path.join(HERE, "xlsx构建工具", "d_card.py")</code> 被批量替换成
+      <code>.../tools/xlsx构建工具/d_card.py</code>，会变成双重路径。
+      已排除全部 <code>.py</code>/<code>.js</code>，7 个脚本 8 处改为手工处理。</li>
+</ol>
+
+<h3>③ 零价值件：不删，单独成目录</h3>
+<p>按你的要求新建 <code>其他-零价值留档/</code>，放 6 份：</p>
+<ul>
+  <li><code>MUF-数值建模学习手册.html</code>（岗位学习资料，非项目交付物）</li>
+  <li><code>MUF-玩法简介.md</code>（未随规则更新）</li>
+  <li><code>MUF-卡牌管理后台-v1（布局无层级）.html</code></li>
+  <li><code>MUF-沙河王座卡牌清单-v2（docx只读视图）.docx</code></li>
+  <li><code>MUF-配表-v1（v1时代60张配表）.xlsx</code></li>
+  <li><code>MUF-数值配表-v1-20261002.xlsx</code>（从 <code>E:\Desktop\WorkBuddy\</code> 移入）</li>
+</ul>
+<p>与 <code>archive/</code> 的区别：<b>archive 是"曾经的正式产出"，这一份是"从一开始就没用上的"</b>。</p>
+
+<h2>三 · 验证结果（全部实跑，不是"应该没问题"）</h2>
+<table>
+  <thead><tr><th style="width:260px">检查项</th><th style="width:100px">结果</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>移动文件</td><td><span class="tag t-ok">118 / 118</span></td><td>0 失败、0 缺失</td></tr>
+    <tr><td>悬空引用</td><td><span class="tag t-ok">0 处</span></td><td>扫 39 份文档 / 163 处路径引用，全部能解析到真实文件</td></tr>
+    <tr><td>md 乱码 / HTML 实体</td><td><span class="tag t-ok">0 处</span></td><td>34 份 md 全扫</td></tr>
+    <tr><td>表格列数一致性</td><td><span class="tag t-ok">0 异常</span></td><td>大量文本替换最容易坏的就是表格</td></tr>
+    <tr><td>加粗标记配对</td><td><span class="tag t-ok">0 异常</span></td><td>按段落判定，先剥行内代码</td></tr>
+    <tr><td>主表数据模块 import</td><td><span class="tag t-ok">通过</span></td><td><code>d_cmd</code> 36 / <code>d_card</code> 98 / <code>d_arm</code> 12</td></tr>
+    <tr><td>卡名流水线 import</td><td><span class="tag t-ok">通过</span></td><td><code>d_final</code> / <code>d_names</code> 正常（跨目录引用已修）</td></tr>
+    <tr><td>Python 语法编译</td><td><span class="tag t-ok">21 / 21</span></td><td><code>tools/</code> 下全部 py</td></tr>
+    <tr><td>核心引擎实跑</td><td><span class="tag t-ok">通过</span></td><td><code>muf_sim.py</code> 输出完整胜率表</td></tr>
+    <tr><td>文件对账（有无丢失）</td><td><span class="tag t-ok">无丢失</span></td><td>项目内 147 → 148（−1 缓存 +1 总纲 README +1 移入配表）</td></tr>
+  </tbody>
+</table>
+
+<h2>四 · 脚本执行方式的变化</h2>
+<div class="callout info">
+  <p><b>以前</b>：<code>muf-sim/README.md</code> 写着「所有脚本都必须在项目根目录下执行，否则相对路径找不到文件」。</p>
+  <p><b>现在</b>：路径一律<b>从脚本自身位置推导到项目根</b>，可以在任意位置执行。</p>
+  <p><b>唯一例外</b>：<code>tools/muf-sim/</code> 下的 <code>tune_*.py</code> / <code>ablation.py</code> ——
+  它们 <code>import muf_sim</code>，Python 只把脚本所在目录加进 <code>sys.path</code>，所以仍须在该目录下跑。</p>
+</div>
+
+<h2>五 · 回滚方式</h2>
+<p>本次操作<b>全是 <code>mv</code>（移动）+ 文本替换</b>，没有删除你的任何产出（唯一删除项是 <code>__pycache__/</code> 编译缓存）。</p>
+<ul>
+  <li><b>被改写的 26 份文档</b>有原始副本：<code>.workbuddy/tmp/refbackup/</code>（按原相对路径存放）</li>
+  <li><b>重构脚本</b>可重放/复查：<code>.workbuddy/tmp/</code> 下的
+      <code>migrate.py</code>（建目录+移动）/ <code>ref_fix.py</code>（引用替换）/
+      <code>verify_refs.py</code>（悬空校验）/ <code>md_check.py</code>（md 自检）/
+      <code>scan_pydep.py</code>（脚本依赖侦察）</li>
+  <li>三份旧目录（<code>2026-09工作记录/</code>、<code>MUF-2026-10-过程文件/</code>、<code>muf-sim/</code>）
+      的<b>内容全部还在</b>，只是换了位置（见根 <code>README.md</code> §六 迁移对照表）</li>
+</ul>
+
+<h2>六 · 剩余 2 项待你拍板</h2>
+<table>
+  <thead><tr><th style="width:40px">#</th><th>事项</th><th style="width:300px">现状 / 选项</th></tr></thead>
+  <tbody>
+    <tr><td>1</td><td><code>MUF-卡牌管理后台-功能与改进方案-v1.md</code></td>
+        <td>我放在 <code>tools/</code>（与卡牌管理后台.html 同摊）。要不要改归档？</td></tr>
+    <tr><td>2</td><td><b>要不要现在起《求职作品集MUF游戏总纲》的骨架</b></td>
+        <td>我已在 <code>00-作品集总纲/README.md</code> 给出 10 章建议 + 每章引哪份素材，
+            先出目录让你砍，再填内容</td></tr>
+  </tbody>
+</table>
+
+<div class="callout">
+  <p><b>按你的第三条要求「口径不一致可以不用修改」</b>，本轮<b>没有</b>动任何设计内容：
+  没有并入口径参考、没有修那 4 处文本冲突、没有回写镜庭 v7。
+  上述问题都<b>记在</b> <code>07-史料与索引/下一个对话从这里开始.md</code> §9 与
+  <code>archive/README.md</code> §六，需要时再处理。</p>
+</div>
+
+<footer>
+  MUF · 目录重构报告 · 2026-10-08 ｜ 全部结论来自实跑脚本，可复算<br>
+  验证脚本：<code>.workbuddy/tmp/verify_refs.py</code>（悬空引用）、<code>md_check.py</code>（md 自检）、<code>final_check.py</code>（对账）
+</footer>
+
+</div>
+</body>
+</html>

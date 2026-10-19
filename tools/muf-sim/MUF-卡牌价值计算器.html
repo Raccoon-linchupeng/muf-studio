@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MUF · 卡牌价值计算器 v1</title>
+<style>
+  :root{
+    --bg:#f7f8fa; --panel:#ffffff; --line:#e3e6ea; --line2:#eef0f3;
+    --ink:#1f2328; --ink2:#5b6270; --ink3:#8b93a1;
+    --accent:#2f6feb; --accent-soft:#eaf1fe;
+    --ok:#1a7f45; --ok-soft:#e6f4ec;
+    --warn:#a5650a; --warn-soft:#fdf3e2;
+    --bad:#b3261e; --bad-soft:#fdeceb;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    font-size:14px;line-height:1.6;}
+  .wrap{max-width:1180px;margin:0 auto;padding:24px 20px 60px;}
+  header{margin-bottom:20px;}
+  h1{font-size:22px;margin:0 0 6px;}
+  .sub{color:var(--ink2);font-size:13px;}
+  .badge{display:inline-block;padding:1px 7px;border-radius:10px;font-size:11px;
+    font-weight:600;vertical-align:middle;}
+  .bA{background:var(--ok-soft);color:var(--ok);}
+  .bB{background:var(--accent-soft);color:var(--accent);}
+  .bC{background:var(--warn-soft);color:var(--warn);}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start;}
+  @media(max-width:900px){.grid{grid-template-columns:1fr;}}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;
+    padding:16px 18px;margin-bottom:16px;}
+  .panel h2{font-size:15px;margin:0 0 12px;display:flex;align-items:center;gap:8px;}
+  .row{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap;}
+  .row label{min-width:88px;color:var(--ink2);font-size:13px;}
+  input[type=number],input[type=text],select{
+    border:1px solid var(--line);border-radius:6px;padding:5px 8px;font-size:13px;
+    background:#fff;color:var(--ink);font-family:inherit;}
+  input[type=number]{width:76px;}
+  input:focus,select:focus{outline:2px solid var(--accent-soft);border-color:var(--accent);}
+  .kw{display:grid;grid-template-columns:repeat(2,1fr);gap:6px 12px;margin:4px 0 12px;}
+  .kw label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink);min-width:0;}
+  .kw input[type=number]{width:44px;padding:3px 5px;}
+  .eff{background:#fbfcfd;border:1px solid var(--line2);border-radius:8px;
+    padding:10px 12px;margin-bottom:8px;}
+  .eff .hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;}
+  .eff .hd .nm{font-size:12px;color:var(--ink3);}
+  .del{border:none;background:none;color:var(--bad);cursor:pointer;font-size:13px;padding:0 4px;}
+  button{font-family:inherit;font-size:13px;border-radius:6px;cursor:pointer;
+    border:1px solid var(--line);background:#fff;color:var(--ink);padding:5px 12px;}
+  button:hover{background:var(--line2);}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff;}
+  button.primary:hover{background:#2559c4;}
+  .big{display:flex;align-items:baseline;gap:14px;margin:6px 0 14px;}
+  .big .n{font-size:44px;font-weight:700;line-height:1;}
+  .big .u{font-size:15px;color:var(--ink2);}
+  .delta{font-size:14px;font-weight:600;padding:3px 10px;border-radius:6px;}
+  .d0{background:var(--ok-soft);color:var(--ok);}
+  .d1{background:var(--accent-soft);color:var(--accent);}
+  .d2{background:var(--warn-soft);color:var(--warn);}
+  .d3{background:var(--bad-soft);color:var(--bad);}
+  table{width:100%;border-collapse:collapse;font-size:13px;}
+  th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line2);}
+  th{color:var(--ink2);font-weight:600;font-size:12px;}
+  td.num{text-align:right;font-variant-numeric:tabular-nums;}
+  tr.total td{border-top:2px solid var(--line);border-bottom:none;font-weight:700;padding-top:9px;}
+  .note{background:var(--warn-soft);border-left:3px solid var(--warn);
+    padding:8px 12px;border-radius:0 6px 6px 0;font-size:12.5px;color:#7a4d08;margin-top:12px;}
+  .note.ok{background:var(--ok-soft);border-color:var(--ok);color:#125c31;}
+  .note.info{background:var(--accent-soft);border-color:var(--accent);color:#1f4fa8;}
+  details{margin-top:16px;}
+  summary{cursor:pointer;font-size:15px;font-weight:600;padding:12px 0;
+    border-top:1px solid var(--line);}
+  .pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px 20px;}
+  .pitem{display:flex;align-items:center;gap:8px;font-size:12.5px;}
+  .pitem .nm{flex:1;color:var(--ink2);}
+  .pitem input[type=range]{width:90px;}
+  .pitem .v{width:44px;text-align:right;font-variant-numeric:tabular-nums;color:var(--ink);}
+  .pitem input[type=number]{width:56px;padding:2px 5px;font-size:12px;}
+  .hint{font-size:11.5px;color:var(--ink3);}
+  .seg{display:flex;gap:0;border:1px solid var(--line);border-radius:6px;overflow:hidden;}
+  .seg button{border:none;border-radius:0;padding:5px 14px;background:#fff;}
+  .seg button.on{background:var(--accent);color:#fff;}
+  .mini{font-size:11.5px;color:var(--ink3);margin-top:3px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>MUF · 卡牌价值计算器 <span class="badge bC">v1.2 · 系数未经实测校准</span></h1>
+  <div class="sub">
+    输入卡面 → 得到建议费用与逐项分解。所有系数在底部「参数」里可调。
+    标 <span class="badge bC">C</span> 的是<b>占位假设</b>，不是结论 —— 改它就能看到结论怎么变。
+  </div>
+  <div class="note" style="margin-top:12px;">
+    <b>⚠️ v1.2（2026-10-02 已拍板，默认值已同步）：</b>
+    未格挡单位造成<b>等同于其攻击力</b>的城池伤害（原为固定 1 点）→
+    <b>w_a 由 0.8 上调为 1.0</b>、<b>攻击力软上限 7 已删除</b>、<b>击破暂时移除</b>。
+    击破一项仍保留在下面，是为了让你能算出「如果击破重做，它值多少钱」，<b>不代表它当前存在于规则中</b>。
+  </div>
+</header>
+
+<div class="grid">
+  <!-- 左：输入 -->
+  <div>
+    <div class="panel">
+      <h2>① 卡面</h2>
+      <div class="row">
+        <label>卡类型</label>
+        <div class="seg" id="segType">
+          <button data-t="unit" class="on">常规单位</button>
+          <button data-t="champ">统帅（每级）</button>
+          <button data-t="spell">法术</button>
+        </div>
+      </div>
+      <div class="row"><label>卡名（可选）</label><input type="text" id="inName" placeholder="例如：尼罗河的劳工"></div>
+      <div class="row"><label>当前费用</label><input type="number" id="inCost" min="0" max="12" step="1" value="3">
+        <span class="mini">填了才算 Δ；留空则只看建议费用</span></div>
+      <div id="statsRow">
+        <div class="row"><label>攻击力</label><input type="number" id="inAtk" min="0" max="30" value="2"></div>
+        <div class="row"><label>血量</label><input type="number" id="inHp" min="0" max="30" value="3"></div>
+      </div>
+    </div>
+
+    <div class="panel" id="kwPanel">
+      <h2>② 关键词</h2>
+      <div class="kw">
+        <label><input type="checkbox" id="kwRush"> 疾步 <span class="badge bB">+2 VP</span></label>
+        <label><input type="checkbox" id="kwTough"> 不屈 <span class="badge bB">+2 VP</span></label>
+        <label><input type="checkbox" id="kwDuel"> 决斗 <span class="badge bB">+1 VP</span></label>
+        <label><input type="checkbox" id="kwSweep"> 横扫 <span class="badge bC">+2 VP</span></label>
+        <label><input type="checkbox" id="kwShield"> 法术护盾
+          <input type="number" id="kwShieldN" min="1" max="5" value="1"> 层 <span class="badge bB">+1/层</span></label>
+        <label><input type="checkbox" id="kwBreak"> <s>击破</s>（v1.2 已移除，仅供重做测算）
+          <input type="number" id="kwBreakN" min="1" max="9" value="1"> 层 <span class="badge bC">+2.4/层</span></label>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>③ 技能 / 效果 <button id="btnAdd" style="margin-left:auto;">+ 添加</button></h2>
+      <div id="effList"></div>
+      <div class="mini">效果是最难估价的部分：它的价值取决于触发率与场面，
+        所以这里给的是<b>带折扣的估算</b>，不是确定值。参数面板里的「触发折扣」可调。</div>
+    </div>
+  </div>
+
+  <!-- 右：结果 -->
+  <div>
+    <div class="panel">
+      <h2>结果</h2>
+      <div class="big">
+        <span class="n" id="outCost">–</span><span class="u">建议费用</span>
+        <span class="delta d0" id="outDelta"></span>
+      </div>
+      <table>
+        <thead><tr><th>项目</th><th style="text-align:right">VP</th><th style="text-align:right">折合费</th></tr></thead>
+        <tbody id="outRows"></tbody>
+      </table>
+      <div id="outNotes"></div>
+    </div>
+
+    <div class="panel">
+      <h2>与 Vanilla 标准对比</h2>
+      <table>
+        <thead><tr><th>费用</th><th>预算 (2C+1)</th><th>标准身材</th><th>你的卡</th></tr></thead>
+        <tbody id="cmpRows"></tbody>
+      </table>
+      <div class="mini">「标准身材」按当前 w_a / w_h 反解；攻击力超过 7 时按参数面板的封顶值提示溢出。</div>
+    </div>
+  </div>
+</div>
+
+<!-- 参数 -->
+<details>
+  <summary>⚙️ 参数（全部可调，改完立即重算）</summary>
+  <div class="panel">
+    <h2>基础公式</h2>
+    <div class="pgrid" id="pBase"></div>
+  </div>
+  <div class="panel">
+    <h2>关键词单价（VP）</h2>
+    <div class="pgrid" id="pKw"></div>
+  </div>
+  <div class="panel">
+    <h2>效果计价</h2>
+    <div class="pgrid" id="pEff"></div>
+  </div>
+  <div class="panel">
+    <h2>预设</h2>
+    <div class="row">
+      <button id="btnReset">恢复默认（v1.2：w_a = 1.0）</button>
+      <button id="btnWa10">回到旧口径：w_a = 0.8</button>
+      <button id="btnExp">导出参数 JSON</button>
+      <button id="btnImp">导入参数 JSON</button>
+    </div>
+    <div class="mini">「w_a = 0.8」这个预设的意义：回到 v1.2 之前的旧口径，看到底哪些卡的价格是由「攻击力该不该打折」这一个假设决定的。</div>
+  </div>
+</details>
+
+<div class="note" style="margin-top:20px;">
+  <b>⚠️ 用这个工具时要记住两件事：</b><br>
+  1. 标 <span class="badge bC">C</span> 的系数全是<b>未经实测的占位假设</b>。界面上算出来的费用看起来很精确，
+     但小数点后一位是假精度 —— 真正的系数要等 <code>muf-sim</code> 跑出实测数据才能定。<br>
+  2. <b>MUF 里攻击力不能兑换城池伤害</b>（这是它与所有竞品唯一的根本差异），
+     所以「攻击力值多少钱」高度依赖<b>对手场面的血量分布</b> —— 这是任何公式都表达不了的。
+     工具在<b>攻击力极端值</b>时最容易出错。
+</div>
+
+<textarea id="ioBox" style="display:none;width:100%;height:90px;margin-top:10px;font-family:monospace;font-size:12px;"></textarea>
+</div>
+
+<script>
+(function(){
+"use strict";
+
+/* ============ 参数 ============ */
+// s = 来源：A 你的原文 / B 推导 / C 占位假设
+var DEFAULTS = {
+  vA:2, vB:1, wa:1.0, wh:1.0, vpPerCost:2,
+  atkCapOn:0, atkCap:7, champMult:1.5,
+  kwRush:2, kwTough:2, kwDuel:1, kwSweep:2, kwShield:1, kwBreak:2.4,
+  dmgPerVP:0.5,           // 1 VP = 0.5 点伤害 → 1 点伤害 = 2 VP（2费=2伤）
+  killVP:14,              // 无条件击杀 = 7 费
+  aoeDecay:0.3,
+  cityVP:5,               // 城池直伤 1 点 = 2.5 费 = 5 VP
+  drawVP:3,               // 抽 1 张
+  trigDisc:0.6,           // 触发型折扣
+  turns:3,                // 存活回合 T
+  repeatDisc:0.5          // 每回合重复型：单次 × T × 此折扣
+};
+var P = Object.assign({}, DEFAULTS);
+
+var EFF_TYPES = [
+  {k:'',        nm:'— 选择类型 —'},
+  {k:'dmg',     nm:'单体伤害（点数）', f:1},
+  {k:'aoe',     nm:'AOE：每目标伤害 / 目标数', f:2},
+  {k:'kill',    nm:'无条件击杀', f:0},
+  {k:'killX',   nm:'条件击杀（≤X 血）', f:1},
+  {k:'buff',    nm:'增益 +攻/+血（永久）', f:2},
+  {k:'buffT',   nm:'增益 +攻/+血（本回合）', f:2},
+  {k:'city',    nm:'城池直伤（点）', f:1},
+  {k:'draw',    nm:'抽牌（张）', f:1},
+  {k:'raw',     nm:'自定义 VP（我自己估）', f:1}
+];
+
+/* ============ 工具 ============ */
+function el(id){return document.getElementById(id);}
+function num(v,d){v=parseFloat(v);return isNaN(v)?d:v;}
+function fmt(n){return (Math.round(n*10)/10).toString();}
+function badge(s){return '<span class="badge b'+s+'">'+s+'</span>';}
+
+/* ============ 计算 ============ */
+function calc(){
+  var type = window.__type || 'unit';
+  var atk = num(el('inAtk').value,0);
+  var hp  = num(el('inHp').value,0);
+  var rows = [], notes = [];
+
+  // —— 身材 ——
+  if(type !== 'spell'){
+    var vpAtk = atk * P.wa, vpHp = hp * P.wh;
+    rows.push({n:'攻击力 '+atk+' × w_a '+P.wa.toFixed(2), vp:vpAtk, s:'C'});
+    rows.push({n:'血量 '+hp+' × w_h '+P.wh.toFixed(2), vp:vpHp, s:'B'});
+    if(P.atkCapOn && atk > P.atkCap)
+      notes.push({t:'warn', x:'攻击力 '+atk+' 超过封顶 '+P.atkCap+'。超出部分的边际收益急剧递减 —— '+
+        '对手场上单位血量上限约 12–14，再高的攻击力多数是溢出。这里已按 w_a 打折，但仍建议把溢出部分换成血量或关键词。'});
+  }
+
+  // —— 关键词 ——
+  if(type !== 'spell'){
+    var K = [
+      ['kwRush','疾步',1,P.kwRush,'B'], ['kwTough','不屈',1,P.kwTough,'B'],
+      ['kwDuel','决斗',1,P.kwDuel,'B'], ['kwSweep','横扫',1,P.kwSweep,'C'],
+      ['kwShield','法术护盾',num(el('kwShieldN').value,1),P.kwShield,'B'],
+      ['kwBreak','击破',num(el('kwBreakN').value,1),P.kwBreak,'C']
+    ];
+    for(var i=0;i<K.length;i++){
+      var k=K[i];
+      if(el(k[0]).checked){
+        var v = k[2]*k[3];
+        rows.push({n:k[1]+(k[2]>1?' ×'+k[2]:''), vp:v, s:k[4]});
+        if(k[0]==='kwBreak')
+          notes.push({t:'info', x:'击破是 MUF 中<b>唯一能把攻击力兑换成城池伤害的通道</b>，'+
+            '单价 '+P.kwBreak+' VP/层 是基线上标 🔴「定价最不确定」的一项。'});
+      }
+    }
+  }
+
+  // —— 效果 ——
+  var effs = document.querySelectorAll('.eff');
+  for(var j=0;j<effs.length;j++){
+    var sel = effs[j].querySelector('select');
+    var t = sel.value;
+    if(!t) continue;
+    var i1 = num(effs[j].querySelector('.i1').value,0);
+    var i2 = num(effs[j].querySelector('.i2') ? effs[j].querySelector('.i2').value : 0,0);
+    var rep = effs[j].querySelector('.rep').checked;
+    var vp=0, name='';
+    if(t==='dmg'){ vp = i1 / P.dmgPerVP; name='单体伤害 '+i1+' 点'; }
+    else if(t==='aoe'){ var fee = i1 * (1 + P.aoeDecay*(i2-1)); vp = fee * P.vpPerCost;
+      name='AOE '+i1+' 点 × '+i2+' 个目标'; }
+    else if(t==='kill'){ vp = P.killVP; name='无条件击杀'; }
+    else if(t==='killX'){ vp = i1 / P.dmgPerVP * 1.0; name='条件击杀 ≤'+i1+' 血'; }
+    else if(t==='buff'){ vp = i1*P.wa + i2*P.wh; name='增益 +'+i1+'/'+i2+'（永久）'; }
+    else if(t==='buffT'){ vp = (i1*P.wa + i2*P.wh) * P.trigDisc; name='增益 +'+i1+'/'+i2+'（本回合）'; }
+    else if(t==='city'){ vp = i1 * P.cityVP; name='城池直伤 '+i1+' 点'; }
+    else if(t==='draw'){ vp = i1 * P.drawVP; name='抽牌 '+i1+' 张'; }
+    else if(t==='raw'){ vp = i1; name='自定义估算'; }
+    if(rep){ vp = vp * P.turns * P.repeatDisc; name += '（每回合，×T'+P.turns+'×'+P.repeatDisc+'）'; }
+    rows.push({n:name, vp:vp, s:'C'});
+  }
+
+  // —— 汇总 ——
+  var total = rows.reduce(function(a,r){return a+r.vp;},0);
+  var mult = (type==='champ') ? P.champMult : 1;
+  var effBudget = total / mult;               // 换算回"常规单位当量"
+  var cost = (effBudget - P.vB) / P.vA;
+  cost = Math.max(0, cost);
+  var costR = Math.round(cost*2)/2;
+
+  // —— 输出 ——
+  el('outCost').textContent = fmt(costR);
+  var dEl = el('outDelta');
+  var costIn = el('inCost').value.trim();
+  if(costIn !== ''){
+    var ci = num(costIn,0);
+    var budget = P.vA*ci + P.vB;
+    if(type==='champ') budget = budget * P.champMult;
+    var d = total - budget;
+    var cls = Math.abs(d)<=2?'d0':(Math.abs(d)<=5?'d1':(Math.abs(d)<=9?'d2':'d3'));
+    dEl.className = 'delta '+cls;
+    dEl.textContent = 'Δ ' + (d>=0?'+':'') + fmt(d) + ' VP  (预算 '+fmt(budget)+')';
+  } else {
+    dEl.className='delta d1'; dEl.textContent='填「当前费用」可算 Δ';
+  }
+
+  var tb = el('outRows');
+  tb.innerHTML = rows.map(function(r){
+    return '<tr><td>'+r.n+' '+badge(r.s)+'</td><td class="num">'+fmt(r.vp)+
+           '</td><td class="num">'+fmt(r.vp/P.vpPerCost)+'</td></tr>';
+  }).join('') +
+  '<tr class="total"><td>合计'+(type==='champ'?'（统帅 ÷'+P.champMult+' 后）':'')+
+  '</td><td class="num">'+fmt(total)+'</td><td class="num">'+fmt(total/P.vpPerCost)+'</td></tr>';
+
+  el('outNotes').innerHTML = notes.map(function(n){
+    return '<div class="note '+(n.t==='ok'?'ok':(n.t==='info'?'info':''))+'">'+n.x+'</div>';
+  }).join('');
+
+  // —— Vanilla 对比 ——
+  var base = Math.round(costR);
+  var cr = el('cmpRows'); cr.innerHTML='';
+  [-1,0,1].forEach(function(o){
+    var c = base + o; if(c<0) return;
+    var bud = P.vA*c + P.vB;
+    // 反解标准身材：a*wa + h*wh = bud，取 a:h = 4:5 的常见配比
+    var a = bud / (4*P.wa + 5*P.wh) * 4;
+    var h = bud / (4*P.wa + 5*P.wh) * 5;
+    var mine = (type==='spell') ? '—' : (fmt(atk*P.wa+hp*P.wh)+' VP');
+    cr.innerHTML += '<tr'+(o===0?' style="background:#f2f6ff"':'')+'><td>'+c+' 费</td><td class="num">'+
+      fmt(bud)+'</td><td class="num">'+Math.round(a)+'/'+Math.round(h)+'</td><td class="num">'+mine+'</td></tr>';
+  });
+}
+
+/* ============ 效果行 ============ */
+function addEff(){
+  var d = document.createElement('div');
+  d.className='eff';
+  d.innerHTML =
+    '<div class="hd"><span class="nm">效果</span><button class="del">删除</button></div>'+
+    '<div class="row" style="margin-bottom:6px"><select style="flex:1;min-width:180px">'+
+      EFF_TYPES.map(function(t){return '<option value="'+t.k+'">'+t.nm+'</option>';}).join('')+
+    '</select></div>'+
+    '<div class="row" style="margin-bottom:4px">'+
+      '<span class="hint">参数1</span><input type="number" class="i1" value="2">'+
+      '<span class="hint">参数2</span><input type="number" class="i2" value="3">'+
+    '</div>'+
+    '<div class="row" style="margin-bottom:0"><label style="min-width:auto">'+
+      '<input type="checkbox" class="rep"> 每回合重复</label></div>';
+  d.querySelector('.del').onclick = function(){ d.remove(); calc(); };
+  d.querySelector('select').onchange = calc;
+  d.querySelectorAll('input').forEach(function(i){ i.oninput = calc; });
+  el('effList').appendChild(d);
+  calc();
+}
+
+/* ============ 参数面板 ============ */
+function slider(host, key, label, src, min, max, step, hint){
+  var w = document.createElement('div');
+  w.className='pitem';
+  w.innerHTML = '<span class="nm">'+label+' '+badge(src)+
+    (hint?'<br><span class="hint">'+hint+'</span>':'')+'</span>'+
+    '<input type="range" min="'+min+'" max="'+max+'" step="'+step+'" value="'+P[key]+'">'+
+    '<input type="number" class="v" step="'+step+'" value="'+P[key]+'">';
+  var r = w.querySelector('input[type=range]'), n = w.querySelector('input[type=number]');
+  r.oninput = function(){ P[key]=parseFloat(r.value); n.value=r.value; calc(); };
+  n.oninput = function(){ P[key]=parseFloat(n.value); r.value=n.value; calc(); };
+  host.appendChild(w);
+}
+function buildParams(){
+  [[el('pBase'),[
+    ['vA','Vanilla 系数 a（属性=aC+b）','A',1,3,0.1,''],
+    ['vB','Vanilla 系数 b','A',0,4,0.5,''],
+    ['wa','攻击权重 w_a','C',0.5,1.2,0.05,'0.8=MUF 攻击不兑换城池伤害'],
+    ['wh','血量权重 w_h','B',0.5,1.2,0.05,''],
+    ['vpPerCost','1 费 = ? VP','A',1,4,0.5,''],
+    ['atkCap','攻击力封顶','B',4,12,1,''],
+    ['champMult','统帅溢价倍数','A',1,2,0.1,'你的规则=1.5']
+  ]],
+  [el('pKw'),[
+    ['kwRush','疾步','B',0,4,0.5,''],
+    ['kwTough','不屈','B',0,4,0.5,''],
+    ['kwDuel','决斗','B',0,4,0.5,''],
+    ['kwSweep','横扫','C',0,4,0.5,''],
+    ['kwShield','法术护盾 / 层','B',0,4,0.5,''],
+    ['kwBreak','击破 / 层','C',0,5,0.2,'基线标 🔴 最不确定']
+  ]],
+  [el('pEff'),[
+    ['dmgPerVP','1 VP = ? 点伤害','A',0.2,1,0.05,'0.5 → 1点伤害=2VP'],
+    ['killVP','无条件击杀','A',6,24,1,'7费=14VP'],
+    ['aoeDecay','AOE 目标衰减','B',0,1,0.05,'0.3 → X×[1+0.3(N-1)]'],
+    ['cityVP','城池直伤 1 点','A',2,10,0.5,'2.5费/点=5VP'],
+    ['drawVP','抽 1 张牌','C',1,6,0.5,''],
+    ['trigDisc','触发型折扣','C',0.2,1,0.05,'本回合/条件性'],
+    ['turns','存活回合 T','C',1,6,1,''],
+    ['repeatDisc','每回合重复折扣','C',0.2,1,0.05,'']
+  ]]].forEach(function(g){
+    g[0].innerHTML='';
+    g[1].forEach(function(s){ slider(g[0], s[0], s[1], s[2], s[3], s[4], s[5], s[6]); });
+  });
+}
+
+/* ============ 绑定 ============ */
+function bind(){
+  ['inAtk','inHp','inCost','kwShieldN','kwBreakN'].forEach(function(id){
+    el(id).oninput = calc;
+  });
+  ['kwRush','kwTough','kwDuel','kwSweep','kwShield','kwBreak'].forEach(function(id){
+    el(id).onchange = calc;
+  });
+  el('btnAdd').onclick = addEff;
+  document.querySelectorAll('#segType button').forEach(function(b){
+    b.onclick = function(){
+      document.querySelectorAll('#segType button').forEach(function(x){x.classList.remove('on');});
+      b.classList.add('on');
+      window.__type = b.dataset.t;
+      el('statsRow').style.display = (b.dataset.t==='spell') ? 'none' : '';
+      el('kwPanel').style.display  = (b.dataset.t==='spell') ? 'none' : '';
+      calc();
+    };
+  });
+  el('btnReset').onclick = function(){ P=Object.assign({},DEFAULTS); buildParams(); calc(); };
+  el('btnWa10').onclick  = function(){ P.wa=0.8; P.atkCapOn=1; buildParams(); calc(); };
+  el('btnExp').onclick = function(){
+    var b=el('ioBox'); b.style.display='block'; b.value=JSON.stringify(P,null,2); b.select();
+  };
+  el('btnImp').onclick = function(){
+    var b=el('ioBox'); b.style.display='block'; b.value='';
+    b.placeholder='把参数 JSON 粘贴到这里，然后点「导入」';
+    b.onblur = null;
+    var ok=document.createElement('button'); ok.textContent='导入'; ok.className='primary';
+    ok.style.marginLeft='8px';
+    b.parentNode.insertBefore(ok, b.nextSibling);
+    ok.onclick=function(){ try{ Object.assign(P, JSON.parse(b.value)); buildParams(); calc();
+      b.style.display='none'; ok.remove(); }catch(e){ alert('JSON 解析失败'); } };
+  };
+}
+
+window.__type='unit';
+buildParams();
+bind();
+addEff();
+})();
+</script>
+</body>
+</html>

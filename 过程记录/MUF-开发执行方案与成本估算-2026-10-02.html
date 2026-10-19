@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MUF · 开发执行方案与成本估算（双渠道发布版）· 2026-10-02</title>
+<style>
+  :root{
+    --bg:#f5f6f8; --card:#ffffff; --ink:#1a1f26; --ink2:#5c6673;
+    --line:#e2e6eb; --hi:#0a5fbf; --hi-bg:#e9f1fb; --ok:#0f7350; --ok-bg:#e6f4ee;
+    --warn:#9a5600; --warn-bg:#fdf2e3; --bad:#a52327; --bad-bg:#fbeceb;
+    --purple:#5b3fa8; --purple-bg:#f0ecfa;
+    --chip:#eef1f5;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:15px/1.72 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    -webkit-text-size-adjust:100%}
+  .wrap{max-width:1100px;margin:0 auto;padding:22px 16px 80px}
+  h1{font-size:25px;margin:0 0 6px;letter-spacing:.4px}
+  .sub{color:var(--ink2);font-size:13px;margin-bottom:20px;line-height:1.65}
+  h2{font-size:19px;margin:40px 0 8px;padding-left:11px;border-left:4px solid var(--hi)}
+  h2 .cnt{font-size:13px;color:var(--ink2);font-weight:400;margin-left:8px}
+  h3{font-size:15.5px;margin:24px 0 8px;color:#26313d}
+  h4{font-size:14.5px;margin:18px 0 6px;color:#26313d}
+  p{margin:8px 0}
+  .lead{color:var(--ink2);font-size:13.5px;margin:6px 0 14px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:15px 17px;margin-bottom:12px}
+  .note{background:var(--hi-bg);border-color:#c9dff7}
+  .warnbox{background:var(--warn-bg);border-color:#f0d9b5}
+  .badbox{background:var(--bad-bg);border-color:#f0c8c6}
+  .okbox{background:var(--ok-bg);border-color:#c3e4d4}
+  .purplebox{background:var(--purple-bg);border-color:#d8cff2}
+  .quotebox{background:#fbfbfc;border-left:4px solid #c7ced7;border-radius:0 8px 8px 0;padding:12px 15px;margin:12px 0;
+    font-size:14px;color:#2c3540}
+  .quotebox .who{display:block;font-size:12.5px;color:var(--ink2);margin-top:7px}
+  ul{margin:8px 0 0;padding-left:20px}
+  li{margin-bottom:5px}
+  ol{margin:8px 0 0;padding-left:20px}
+  .small{font-size:12.5px;color:var(--ink2)}
+  a{color:var(--hi);text-decoration:none;border-bottom:1px solid #bcd6f2}
+  a:hover{border-bottom-color:var(--hi)}
+  table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.5px;background:var(--card);
+    border:1px solid var(--line);border-radius:10px;overflow:hidden}
+  thead th{background:#f0f3f7;text-align:left;padding:9px 11px;font-size:12.5px;font-weight:700;
+    color:#3a4552;border-bottom:1px solid var(--line)}
+  tbody td{padding:9px 11px;border-bottom:1px solid #edf0f4;vertical-align:top}
+  tbody tr:last-child td{border-bottom:none}
+  tbody tr:nth-child(even){background:#fafbfc}
+  .tag{display:inline-block;font-size:11.5px;font-weight:700;padding:1px 8px;border-radius:10px;white-space:nowrap}
+  .t-yes{background:var(--ok-bg);color:var(--ok);border:1px solid #bfe2d1}
+  .t-no{background:var(--bad-bg);color:var(--bad);border:1px solid #f0c8c6}
+  .t-part{background:var(--warn-bg);color:var(--warn);border:1px solid #efd9b6}
+  .t-info{background:var(--hi-bg);color:var(--hi);border:1px solid #c9dff7}
+  .t-gray{background:var(--chip);color:#5c6673;border:1px solid #dde2e8}
+  .t-pur{background:var(--purple-bg);color:var(--purple);border:1px solid #d8cff2}
+  /* 进度时间线 */
+  .tl{display:flex;flex-wrap:wrap;gap:0;margin:14px 0 6px}
+  .st{flex:1;min-width:112px;border-top:4px solid var(--line);padding:10px 10px 10px 0;position:relative}
+  .st .k{font-size:12px;font-weight:700;color:var(--ink2)}
+  .st .n{font-size:13.5px;font-weight:700;margin:2px 0 3px}
+  .st .d{font-size:11.5px;color:var(--ink2);line-height:1.55}
+  .st.done{border-top-color:#1d8a5c}
+  .st.done .k{color:#1d8a5c}
+  .st.now{border-top-color:#c98a12}
+  .st.now .k{color:#c98a12}
+  .st.now .n::after{content:" ← 你在这";font-size:11.5px;color:#c98a12;font-weight:700}
+  .st .bar2{height:5px;background:#eceff3;border-radius:3px;margin-top:6px;overflow:hidden}
+  .st .bar2 span{display:block;height:100%;background:#c98a12;border-radius:3px}
+  /* 阶段卡 */
+  .ph{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:0;margin-bottom:14px;overflow:hidden}
+  .ph>.hd{padding:12px 17px;background:#f8fafc;border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+  .ph>.hd .id{font-size:13px;font-weight:700;color:#fff;background:var(--hi);border-radius:6px;padding:2px 9px}
+  .ph>.hd .tt{font-size:15.5px;font-weight:700}
+  .ph>.hd .stt{margin-left:auto}
+  .ph>.bd{padding:13px 17px}
+  .ph.cur{border-color:#e8c98a;box-shadow:0 0 0 1px #f0d9b5 inset}
+  .ph.cur>.hd{background:var(--warn-bg)}
+  .ph.cur>.hd .id{background:#c98a12}
+  .ph.todo>.hd .id{background:#8d99a8}
+  .kv2{display:grid;grid-template-columns:96px 1fr;gap:5px 12px;font-size:13.5px;margin-top:8px}
+  .kv2 .k{color:var(--ink2)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+  @media(max-width:800px){
+    .grid2,.grid3{grid-template-columns:1fr}
+    .kv2{grid-template-columns:84px 1fr}
+    table{font-size:12.5px}
+    thead th,tbody td{padding:7px 8px}
+  }
+  .toc{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 18px;margin-bottom:8px}
+  .toc ol{margin:0;padding-left:20px;font-size:13.5px;columns:2;column-gap:26px}
+  @media(max-width:800px){.toc ol{columns:1}}
+  .toc li{margin-bottom:4px}
+  .hr{height:1px;background:var(--line);margin:34px 0 0}
+  .src{font-size:12px;color:var(--ink2);margin-top:6px;line-height:1.7}
+  .big{font-size:27px;font-weight:700;letter-spacing:.5px}
+  .big small{font-size:13px;font-weight:400;color:var(--ink2);letter-spacing:0}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:11px;padding:13px 15px;text-align:left}
+  .stat .lb{font-size:12.5px;color:var(--ink2);margin-bottom:3px}
+  .stat .vl{font-size:21px;font-weight:700;line-height:1.25}
+  .stat .ex{font-size:11.5px;color:var(--ink2);margin-top:3px;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>MUF · 开发执行方案与成本估算</h1>
+<div class="sub">
+路线：<strong>网页版 + 微信小游戏体验版</strong>双渠道发布（上一轮评估的 A 方案）<br>
+评估日期 2026-10-02　|　项目根目录 <code>E:\Desktop\M-UNIVERSE'S FIGHT</code>　|　目标场景：求职作品集
+</div>
+
+<div class="toc">
+<strong style="font-size:13.5px">目录</strong>
+<ol>
+<li>结论速览：你在哪、还要花多少</li>
+<li>你的资产盘点（文件级事实）</li>
+<li>完整开发步骤 S0 → S7</li>
+<li>成本估算：现金</li>
+<li>成本估算：时间</li>
+<li>技术选型建议（一条有主见的话）</li>
+<li>最短可投递路径</li>
+<li>现在就该动的三件事</li>
+</ol>
+</div>
+
+<h2>一、结论速览：你在哪、还要花多少</h2>
+
+<div class="grid3" style="margin-bottom:14px">
+  <div class="stat">
+    <div class="lb">当前所处阶段</div>
+    <div class="vl" style="color:#c98a12">S1 / 共 8 段</div>
+    <div class="ex">卡池闭环进行中，约完成 25%。设计侧已是全程最扎实的一段</div>
+  </div>
+  <div class="stat">
+    <div class="lb">剩余现金投入</div>
+    <div class="vl">¥0 – 900</div>
+    <div class="ex">最短路径可压到 ¥0（全用免费额度）；舒适版约 ¥300–900</div>
+  </div>
+  <div class="stat">
+    <div class="lb">剩余时间投入</div>
+    <div class="vl">95 – 160 h</div>
+    <div class="ex">投递版 ≈ 60–90 h；完整版 ≈ 95–160 h</div>
+  </div>
+</div>
+
+<div class="card okbox">
+<p style="margin-top:0"><strong>一句话结论</strong></p>
+<p style="margin-bottom:0">你已经把最难的、也是最难被外包的那部分做完了——<strong>规则、数值、验证链路</strong>。剩下的活里，AI 能替你扛掉大约四分之三，现金成本可以压到千元以内，<strong>真正花钱的地方为零</strong>。你现在缺的不是设计，是<strong>三件「翻译」工作</strong>：把已有的资产翻译成招聘方能消费的形态。这跟上一轮评估的结论一致，只是现在有了具体的工时和账单。</p>
+</div>
+
+<h3>进度时间线</h3>
+<div class="tl">
+  <div class="st done"><div class="k">S0</div><div class="n">现状</div><div class="d">文档 + 离线模拟器<br><span class="tag t-yes">已完成</span></div></div>
+  <div class="st now"><div class="k">S1</div><div class="n">卡池闭环</div><div class="d">60 张牌全部有内容<br><span class="tag t-part">约 25%</span></div><div class="bar2"><span style="width:25%"></span></div></div>
+  <div class="st"><div class="k">S2</div><div class="n">可玩原型</div><div class="d">浏览器里能打完一局<br><span class="tag t-gray">未开始</span></div></div>
+  <div class="st"><div class="k">S3</div><div class="n">平衡收敛</div><div class="d">极差压到 &lt;30%<br><span class="tag t-gray">未开始</span></div></div>
+  <div class="st"><div class="k">S4</div><div class="n">真人测试</div><div class="d">拿到真实体感<br><span class="tag t-gray">未开始</span></div></div>
+  <div class="st"><div class="k">S5</div><div class="n">表现层</div><div class="d">卡面 / UI / 音效<br><span class="tag t-gray">未开始</span></div></div>
+  <div class="st"><div class="k">S6</div><div class="n">双渠道发布</div><div class="d">网页 + 微信体验版<br><span class="tag t-gray">未开始</span></div></div>
+  <div class="st"><div class="k">S7</div><div class="n">作品集包装</div><div class="d">3 页精华 + Excel + Q&amp;A<br><span class="tag t-gray">未开始</span></div></div>
+</div>
+<p class="small">这条路线沿用 2026-09-29 那份评估里的 S0–S6 六阶段，我做了两处调整：把「发布」拆成<strong>双渠道发布</strong>（对齐上一轮的 A 方案），并把「作品集包装」从周排期里提出来独立成 S7——它是决定投递成败的一段，不该埋在别的阶段里。</p>
+
+<h2>二、你的资产盘点（文件级事实）</h2>
+<p class="lead">下面每一条都对应磁盘上一个真实文件。我逐个看过，不是凭印象。</p>
+
+<table>
+<thead><tr><th style="width:17%">模块</th><th style="width:11%">完成度</th><th style="width:38%">证据</th><th>还差什么</th></tr></thead>
+<tbody>
+<tr><td><strong>规则全书</strong></td><td><span class="tag t-yes">95%</span></td><td><code>MUF-玩法详解.md</code>（27.6 KB）</td><td>18 项待确认已收敛到 0</td></tr>
+<tr><td><strong>设计内核</strong></td><td><span class="tag t-yes">90%</span></td><td><code>MUF-设计内核.md</code>（11.1 KB）</td><td>—</td></tr>
+<tr><td><strong>定稿速查</strong></td><td><span class="tag t-yes">95%</span></td><td><code>README.md</code>（11.5 KB，2026-09-30 更新）— 把所有定稿集中在「二、定稿速查表」，冲突时以此为准</td><td>结构很好，但<strong>是给自己看的</strong>，不是门面</td></tr>
+<tr><td><strong>数值建模</strong></td><td><span class="tag t-part">80%</span></td><td><code>MUF-数值建模基线-v1.md</code>（31 KB）</td><td>🔴 Vanilla 系数 <code>w_a=0.8</code> 被实验 #004 证明过度偏袒血量，需上调</td></tr>
+<tr><td><strong>竞品对标</strong></td><td><span class="tag t-yes">85%</span></td><td><code>MUF-费用身材锚点·竞品对标.md</code>— HS / LoR / MTG / Shadowverse 四维基准</td><td>—</td></tr>
+<tr><td><strong>统帅技能（12 人 × 3 级）</strong></td><td><span class="tag t-yes">95%</span></td><td><code>MUF-统帅技能定稿-v2.md</code>（26.9 KB，2026-09-30 定稿）— README 定位为「<strong>可交给配表 / 程序的版本</strong>」，含附录 A 已固化规则 / B 待确认 9 项 / C 加成触发边界</td><td>附录 B 的 9 项待裁决</td></tr>
+<tr><td><strong>combo 与反制评估</strong></td><td><span class="tag t-yes">85%</span></td><td><code>MUF-combo与反制设计评估-v1.md</code>— 10 条 combo 评级、7 条危险设计、必测项</td><td>反制位还是空的（硬缺口）</td></tr>
+<tr><td><strong>常规卡池</strong></td><td><span class="tag t-part">25%</span></td><td><code>MUF-常规卡组·沙河王座-v1.md</code>（2026-09-30 23:36，全项目最新文件）— 3 统帅 × 5 张 = 15 张先行版</td><td>其余 3 阵营未铺开；21 张法术 + 12 张特色单位未开始</td></tr>
+<tr><td><strong>模拟引擎</strong></td><td><span class="tag t-part">70%</span></td><td><code>muf-sim/</code>6 个脚本共 <strong>1,244 行 Python</strong>；核心 <code>muf_sim.py</code> 574 行（贪心 AI、占位统帅、白板特色位）+ 5 个调参脚本</td><td>引擎 v0.2 未做（军备值 / 法术速度 / 优先权）；统帅尚未代入</td></tr>
+<tr><td><strong>调参日志</strong></td><td><span class="tag t-yes">95%</span></td><td><code>MUF-调参日志.md</code>— 实验 #001–#004、假设被证伪的记录、结构性修正</td><td><strong>全项目最值钱的资产</strong>，已就位</td></tr>
+<tr><td><strong>世界观素材</strong></td><td><span class="tag t-part">75%</span></td><td><code>MUF-世界观素材库.md</code>— 20 座城池设定；12 统帅事迹 / 内核 / 画面</td><td>尚未转化为卡面文本</td></tr>
+<tr><td><strong>Excel 配表</strong></td><td><span class="tag t-no">0%</span></td><td>全项目<strong>零</strong> csv / xlsx / json 文件，全是 Markdown 表格</td><td>全部</td></tr>
+<tr><td><strong>可玩原型</strong></td><td><span class="tag t-no">5%</span></td><td>只有命令行；<strong>零</strong> html / js 文件</td><td>全部</td></tr>
+<tr><td><strong>美术 / UI / 音效</strong></td><td><span class="tag t-no">0%</span></td><td>全项目 0 张图片资源</td><td>全部</td></tr>
+<tr><td><strong>真人测试</strong></td><td><span class="tag t-no">0%</span></td><td>只有 AI vs AI</td><td>这块 AI 填不了</td></tr>
+<tr><td><strong>作品集包装</strong></td><td><span class="tag t-part">15%</span></td><td>README 面向自己人</td><td>无入口页、无精华版</td></tr>
+</tbody>
+</table>
+
+<div class="card note">
+<p style="margin-top:0"><strong>盘点之后最该看见的一件事</strong></p>
+<p>如果把「设计资产」和「可交付物」分开打分，你的分差大到不寻常：</p>
+<table style="margin:8px 0 0">
+<thead><tr><th style="width:44%">口径</th><th>分数</th><th>卡在哪</th></tr></thead>
+<tbody>
+<tr><td>作为设计资产（内部评审视角）</td><td><strong>7.0 / 10</strong></td><td>规则 + 数值 + 验证链路完整，调参日志单项 9.5</td></tr>
+<tr><td>作为可投递的作品集</td><td><strong>3.0 / 10</strong></td><td>没有入口、没有可玩物、没有视觉</td></tr>
+<tr><td>作为一款产品</td><td><strong>1.5 / 10</strong></td><td>无 UI / 无美术 / 无真人测试 / 平衡未收敛</td></tr>
+</tbody>
+</table>
+<p style="margin-bottom:0;margin-top:10px"><strong>7.0 → 3.0 这 4 分的落差，全部来自「翻译」缺失，不来自设计缺失。</strong>好消息是：从 3.0 拉到 7.5，不需要再写一份新设计文档。这也意味着——你后面的每一小时，应该优先投在「让人看得见、摸得到」，而不是「再想深一点」。</p>
+</div>
+
+<h2>三、完整开发步骤 S0 → S7</h2>
+<p class="lead">每个阶段给出：做什么、交付物、谁做、现金成本、工时、验收标准。工时按「你实际投入的净时间」计，不含 AI 跑批的等待。</p>
+
+<div class="ph">
+<div class="hd"><span class="id">S0</span><span class="tt">现状</span><span class="stt"><span class="tag t-yes">已完成</span></span></div>
+<div class="bd">
+<p style="margin:0">文档体系 + 离线模拟器。<strong>交付物</strong>：17 份有效 md + archive 11 份 + muf-sim 1,244 行。这一段不需要再做任何事。</p>
+</div>
+</div>
+
+<div class="ph cur">
+<div class="hd"><span class="id">S1</span><span class="tt">卡池闭环 —— 你在这里</span><span class="stt"><span class="tag t-part">约 25% · 15–25 h</span></span></div>
+<div class="bd">
+<p style="margin:0 0 6px"><strong>目标</strong>：60 张牌全部有内容，无阻塞性 Bug。</p>
+<p style="margin:0 0 4px"><strong>做到哪了</strong>：</p>
+<ul style="margin-top:2px">
+<li><span class="tag t-yes">完成</span> 12 位统帅技能 / 升级条件 / 升级效果（09-29）</li>
+<li><span class="tag t-yes">完成</span> 按复评调整 12 位数值（09-30）：珀尔修斯 8→7 费 + Lv2 −3 攻、映心照法重做、黄盖微调</li>
+<li><span class="tag t-yes">完成</span> 口径冲突裁决：黄盖火攻的统帅加成边界（只有进攻阶段城池直伤与击破伤害触发，法术/技能不触发）</li>
+<li><span class="tag t-yes">完成</span> 沙河王座先行版 15 张（3 统帅 × 5 张，其中 12 张 AI 设计 + 3 张留给你）← <strong>全项目最新产出</strong></li>
+</ul>
+<p style="margin:10px 0 4px"><strong>还剩</strong>：</p>
+<ol style="margin-top:2px">
+<li><strong>裁决附录 B 的 9 项待确认</strong>（pure 设计判断，AI 替代不了，必须你拍板）</li>
+<li><strong>21 张法术牌</strong>——其中<strong>必须留 2–3 个位置给反制类</strong>（沉默 / 破盾 / 封锁），这是硬缺口，评估里点过</li>
+<li><strong>12 张特色单位牌</strong></li>
+<li><strong>其余 3 阵营按沙河王座格式铺开</strong>（此步是纯执行，AI 可扛 80%）</li>
+<li>珀尔修斯是否再增强（待你定；有现成推荐方案：把击破层数提前到 Lv2）</li>
+</ol>
+<p class="small" style="margin-bottom:6px">⚠️ 两条硬约束别忘：镜庭法术<strong>不要放低费 AOE</strong>（会让映心照法失控）；21 张法术里<strong>反制位不是可选项</strong>。</p>
+<div class="kv2">
+<span class="k">谁做</span><span>你定裁决与关键卡，AI 铺量剩余卡牌文本</span>
+<span class="k">工具</span><span>Claude / GPT 作为设计陪练与批量生成器；产出仍是 md 表</span>
+<span class="k">现金</span><span>¥0</span>
+<span class="k">验收</span><span>60 张牌名 / 费用 / 身材 / 效果 / 关键词齐全，无「待填」；关键词表与《玩法详解》措辞逐字一致</span>
+</div>
+</div>
+</div>
+
+<div class="ph todo">
+<div class="hd"><span class="id">S2</span><span class="tt">可玩原型 —— 作品集的核心</span><span class="stt"><span class="tag t-gray">未开始 · 20–35 h</span></span></div>
+<div class="bd">
+<p style="margin:0 0 6px"><strong>目标</strong>：浏览器里能完整打完一局，纯 CSS 卡面，1 人 vs 简单 AI。<strong>不做美术</strong>。</p>
+<p style="margin:0 0 4px"><strong>关键认知：这不是从零写。</strong>你已经有 <code>muf_sim.py</code> 574 行的规则逻辑——那是一次「规则已跑通」的证明。S2 的工作量里，<strong>大约 60% 是把已有规则 1:1 翻译成前端，不是发明新规则。</strong>这是本项目最大的一处杠杆。</p>
+<p style="margin:0 0 4px"><strong>具体拆分</strong>：</p>
+<ol style="margin-top:2px">
+<li>数据层：把 Markdown 配表转成 JSON（约 60 张牌 + 12 统帅 × 3 级），AI 全包</li>
+<li>规则引擎移植：抽牌 / 出牌 / 召唤失调 / 进攻令牌交替 / 格挡同时结算 / 击破 / 法术护盾 / 不屈兜底 / 军备值——逐条对齐《玩法详解》</li>
+<li>对战 AI：先做贪心（复用现有逻辑），后接 MCTS</li>
+<li>界面：手牌区 / 军营 7 格 / 战场 5 格 / 双方城池坚固值 / 能量 / 军备值 / 操作日志面板</li>
+<li>纯 CSS 卡面：费用、攻/血、效果区、关键词图标——不画图，用色块和字体</li>
+<li>自测：能完整打完 10 局不崩</li>
+</ol>
+<div class="kv2">
+<span class="k">谁做</span><span>AI 写代码主体，你审规则 + 测 + 定架构</span>
+<span class="k">工具</span><span>Claude Code / Cursor。建议一个关注点一个新会话，避免上下文污染</span>
+<span class="k">现金</span><span>¥145 / 月（编程智能体订阅）</span>
+<span class="k">验收</span><span>发给一个不懂这游戏的人，他能在 30 秒内自己打出一手牌</span>
+</div>
+<p class="small" style="margin-bottom:0">⚠️ 这一段的坑不在写代码，在<strong>架构决策</strong>：数据怎么组织、状态怎么流转、AI 生成的模块怎么拼起来。这部分 AI 替不了你。</p>
+</div>
+</div>
+
+<div class="ph todo">
+<div class="hd"><span class="id">S3</span><span class="tt">平衡收敛</span><span class="stt"><span class="tag t-gray">未开始 · 15–25 h</span></span></div>
+<div class="bd">
+<p style="margin:0 0 6px"><strong>目标</strong>：极差压到 &lt;30%。</p>
+<p style="margin:0 0 4px"><strong>具体拆分</strong>：</p>
+<ol style="margin-top:2px">
+<li>上调 Vanilla 系数 <code>w_a</code>（现 0.8 被实验 #004 证明过度偏袒血量），重做四阵营攻血配比并重跑</li>
+<li><strong>引擎 v0.2</strong>：军备值、法术速度、优先权——补上「在对手回合做出反应」这一整层博弈（目前完全没有被模拟）</li>
+<li>12 统帅代入引擎（现在跑的是占位统帅）</li>
+<li>实测升级条件达成率 p（决定 Lv3 超模额度分档）</li>
+<li>跑完《combo 与反制》里列出的必测项</li>
+<li>城池直伤占比校准（赤壁内战 26.5% → ≤25%）</li>
+<li><strong>把「手动扫描」升级成「自动调参」</strong>：网格 / 遗传算法搜索，目标函数 = 极差最小化。你现在 4 个实验全是手动扫的</li>
+</ol>
+<div class="kv2">
+<span class="k">谁做</span><span>AI 跑模拟与搜索，你定目标函数与取舍</span>
+<span class="k">现金</span><span>¥0（本地跑）</span>
+<span class="k">验收</span><span>调参日志新增 ≥3 条实验记录，每条形如「假设 → 方法 → 结果 → 我错在哪」</span>
+</div>
+<p class="small" style="margin-bottom:0">⚠️ 目标函数必须由你定。AI 会默认优化「胜率均衡」，但你要的是「胜率均衡 <em>且</em> 成本中立」——这正是你 v0.2 那次 +2攻 −2血 的做法，也是 AI 想不到的约束。</p>
+</div>
+</div>
+
+<div class="ph todo">
+<div class="hd"><span class="id">S4</span><span class="tt">真人测试</span><span class="stt"><span class="tag t-gray">未开始 · 6–10 h · 可与 S3 并行</span></span></div>
+<div class="bd">
+<p style="margin:0 0 6px"><strong>目标</strong>：拿到真实体感。这是全项目唯一 AI 完全填不了的一环。</p>
+<p style="margin:0 0 4px"><strong>做法</strong>：找 5–10 人玩，每人结束后只问三个问题——</p>
+<ul style="margin-top:2px">
+<li>哪一手最爽？</li>
+<li>哪一手最憋屈？</li>
+<li>什么时候你想关掉？</li>
+</ul>
+<p style="margin:8px 0 0"><strong>记录格式</strong>：直接进《调参日志》，作为实验 #005+。这份日志是你作品集的王牌，别浪费真人数据。</p>
+<div class="kv2">
+<span class="k">对象</span><span>游戏群、朋友、贴吧/小红书发个测试招募——不需要是硬核卡牌玩家，<strong>新手反馈往往更有价值</strong></span>
+<span class="k">现金</span><span>¥0（可给每人发个小红包，¥50 以内）</span>
+</div>
+</div>
+</div>
+
+<div class="ph todo">
+<div class="hd"><span class="id">S5</span><span class="tt">表现层</span><span class="stt"><span class="tag t-gray">未开始 · 25–40 h（最不可压缩）</span></span></div>
+<div class="bd">
+<p style="margin:0 0 6px"><strong>目标</strong>：像一款游戏。</p>
+<p style="margin:0 0 4px"><strong>具体拆分</strong>：</p>
+<ol style="margin-top:2px">
+<li><strong>卡面美术</strong>：约 60 张卡 + 12 位统帅立绘。流程必须严格：定风格锚（每阵营 1 张）→ 写死提示词模板 → 参考图 + 固定随机种子 → 角色描述逐字复用 → 人工筛选 → 统一色阶</li>
+<li>UI：战场、手牌、按钮、数值、关键词图标</li>
+<li>音效与 BGM：出牌 / 进攻 / 击破 / 结算 / 胜利 / 失败，加 2–3 段氛围乐</li>
+<li>基础动效：出牌位移、伤害数字、击破反馈</li>
+</ol>
+<div class="kv2">
+<span class="k">谁做</span><span>人定风格锚与筛选；AI 批量生成</span>
+<span class="k">工具</span><span>图像：即梦 / 腾讯元宝（免费额度）或 Adobe Firefly（唯一提供侵权赔偿承诺）；音频：ElevenLabs 或 ACE-Step（开源可自托管）</span>
+<span class="k">现金</span><span>¥0–250 / 月</span>
+<span class="k">验收</span><span>同阵营 12 张卡并排看不出风格漂移；同一角色多张图是同一张脸</span>
+</div>
+<div class="card warnbox" style="margin:10px 0 0">
+<p style="margin:0"><strong>为什么给这段估 25–40 小时、且注了「最不可压缩」</strong>：难点不在生成，在<strong>一致性</strong>和<strong>筛选返工</strong>。心理预期要按 20–30% 的返工率定。卡面是静止的，玩家会盯着看很久——3D 游戏里一闪而过的瑕疵，在卡面上会被反复审视。这是全项目唯一一个「AI 帮得上但帮不透」的环节。</p>
+</div>
+</div>
+</div>
+
+<div class="ph todo">
+<div class="hd"><span class="id">S6</span><span class="tt">双渠道发布</span><span class="stt"><span class="tag t-gray">未开始 · 4–8 h</span></span></div>
+<div class="bd">
+
+<h4 style="margin-top:0">6A · 网页版（主渠道，零成本）</h4>
+<ol style="margin-top:2px">
+<li>把 S2 的 H5 打成静态站点</li>
+<li>部署到 GitHub Pages / Vercel / 腾讯云静态托管（均有免费层）</li>
+<li>拿一个短链，写进简历和作品集 PDF</li>
+<li>可选：绑自定义域名（约 ¥30–60 / 年，非必需）</li>
+</ol>
+<p class="small">优点：零成本、零审核、零资质、全球可访问、链接即点即玩。这是你作品集的主入口。</p>
+
+<h4>6B · 微信小游戏体验版（加分项，零成本，但有边界）</h4>
+<ol style="margin-top:2px">
+<li>微信公众平台注册小程序账号，主体选<strong>个人</strong>，服务类目选「游戏」，拿到小游戏专属 AppID</li>
+<li>用微信开发者工具创建小游戏项目，填入 AppID</li>
+<li>上传代码 → 生成<strong>体验版</strong>（不是提交审核、不是发布）</li>
+<li>在小游戏后台添加体验成员（微信号），把体验版二维码发给面试官</li>
+</ol>
+<div class="kv2">
+<span class="k">现金</span><span>¥0（个人主体注册免费；体验版不涉及版号与认证费）</span>
+<span class="k">验收</span><span>面试官扫码后 30 秒内能摸到牌</span>
+</div>
+
+<div class="card badbox" style="margin:10px 0 0">
+<p style="margin:0 0 6px"><strong>必须记住的边界（否则会白忙）</strong></p>
+<ul style="margin:0">
+<li><strong>体验版 ≠ 上线。</strong>它不能公开搜到、不能商业化、不能接虚拟支付。这三个限制<strong>恰好不构成问题</strong>，因为你的用途是「给人扫码玩」，不是「运营」。</li>
+<li><strong>不要试图走正式上线。</strong>MUF 是卡牌对战（属需版号品类），而版号申请主体必须是<strong>内资企业法人</strong>（注册资本 ≥100 万 + 网文证 + ICP 证）；且 2025 年 4 月起，<strong>个人主体开发的「角色类」小游戏已不接受新增发布和线上更新</strong>。这跟 AI 无关，是资质硬墙。你这个阶段完全不需要碰它。</li>
+<li><strong>主包体积 4MB 限制。</strong>微信小游戏主包有 4MB 上限，超出的资源要分包或走远程加载。卡面素材多的话要注意——这也是为什么建议<strong>卡面在微信版里适当降规格</strong>，网页版走高清。</li>
+<li>若游戏需要请求后端接口，域名必须已完成 ICP 备案。<strong>纯前端单机对战则完全不需要后端</strong>——MUF 的 v1 不需要联网，这是你省掉一整块复杂度的原因。</li>
+</ul>
+</div>
+
+<p class="small" style="margin-bottom:0">⚠️ 可信度提示：「卡牌对战属需版号品类」这一条在多份第三方服务商整理中一致出现，但微信官方文档未以品类清单形式明文列举。体验版这条路（个人主体可注册、可上传、可生成体验版、可扫码真机玩）有明确流程说明支撑。<strong>建议以你在微信公众平台实际注册时的类目提示为准。</strong></p>
+</div>
+</div>
+
+<div class="ph todo">
+<div class="hd"><span class="id">S7</span><span class="tt">作品集包装 —— 决定投递成败</span><span class="stt"><span class="tag t-gray">未开始 · 10–15 h</span></span></div>
+<div class="bd">
+<p style="margin:0 0 6px"><strong>目标</strong>：把 17 份文档翻译成招聘方能消费的形态。</p>
+<ol style="margin-top:2px">
+<li><strong>一份 3 页精华版</strong>（网页或 PDF）——一页纸说清：这是什么、我做了什么、我证明了什么。这是给「只有 60 秒」的人看的</li>
+<li><strong>一份 Excel 配表</strong>（.xlsx，带公式 + 数据透视 + 图表）——「精通 Excel」是几乎所有数值策划 JD 的第一条，而你目前一份 Excel 都没交付过。<strong>这件事成本约 2 小时，收益极高，是全项目性价比最高的一项</strong></li>
+<li><strong>可玩链接</strong>放最显眼处</li>
+<li><strong>面试 Q&amp;A 预演</strong>——含「你怎么和程序协作」这类刁钻题。哪怕答「我在模拟器和前端原型里定义了配表 JSON 格式，这是我为程序预留的接口」也比答不上来强</li>
+<li><strong>一份「我错在哪」的单独摘要</strong>——从《调参日志》里抽出 7 条「我错了」。这是你区别于其他求职者的地方，把它前置，别埋在附录里</li>
+</ol>
+<div class="kv2">
+<span class="k">现金</span><span>¥0</span>
+<span class="k">验收</span><span>给一个不懂这游戏的人看 60 秒，他能说出「这是一款什么游戏、这个人做了什么」</span>
+</div>
+</div>
+</div>
+
+<h2>四、成本估算：现金</h2>
+<p class="lead">结论前置：<strong>这件事的现金成本几近于零。</strong>全链路都可以用免费额度跑通；订阅只是为了让过程舒服一点。</p>
+
+<h3>4.1 逐项账单</h3>
+<table>
+<thead><tr><th style="width:19%">项目</th><th style="width:16%">最低成本</th><th style="width:18%">舒适档</th><th>说明</th></tr></thead>
+<tbody>
+<tr>
+  <td><strong>编程智能体</strong></td>
+  <td>¥0 <span class="small">（免费额度）</span></td>
+  <td>¥145 / 月</td>
+  <td>Claude / Cursor 订阅约 $20/月。仅 S2–S3 需要，按 1–2 个月计。<span class="small">参考：Vibe Jam 冠军全程算力只花了 $100</span></td>
+</tr>
+<tr>
+  <td><strong>图像生成</strong></td>
+  <td>¥0 <span class="small">（即梦 / 腾讯元宝免费额度）</span></td>
+  <td>¥70 / 月</td>
+  <td>仅 S5 需要。腾讯元宝条款最干净（权利归用户、不主动训练）。若预算允许，Adobe Firefly 是唯一提供侵权赔偿承诺的选项</td>
+</tr>
+<tr>
+  <td><strong>音频生成</strong></td>
+  <td>¥0 <span class="small">（ACE-Step 开源自托管 / ElevenLabs 免费档）</span></td>
+  <td>¥73 / 月</td>
+  <td>Suno Pro 约 $10/月。ACE-Step 1.5 为 MIT 许可，本地无限生成、零按曲成本</td>
+</tr>
+<tr>
+  <td><strong>3D 建模</strong></td>
+  <td colspan="2" style="text-align:center"><strong>¥0 —— 不需要</strong></td>
+  <td>回合制卡牌无 3D。这是相比参考案例省掉的最大一块</td>
+</tr>
+<tr>
+  <td><strong>网页托管</strong></td>
+  <td colspan="2" style="text-align:center"><strong>¥0</strong>（免费层）</td>
+  <td>GitHub Pages / Vercel / 腾讯云静态托管</td>
+</tr>
+<tr>
+  <td><strong>自定义域名</strong></td>
+  <td>¥0 <span class="small">（用免费子域名）</span></td>
+  <td>¥30–60 / 年</td>
+  <td>非必需，但有个自己的域名看起来更正式</td>
+</tr>
+<tr>
+  <td><strong>微信小游戏</strong></td>
+  <td colspan="2" style="text-align:center"><strong>¥0</strong></td>
+  <td>个人主体注册免费；体验版不涉及版号与认证费用</td>
+</tr>
+<tr>
+  <td><strong>真人测试</strong></td>
+  <td>¥0</td>
+  <td>≤¥50</td>
+  <td>给测试者发小红包（可选）</td>
+</tr>
+<tr>
+  <td><strong>后端 / 服务器</strong></td>
+  <td colspan="2" style="text-align:center"><strong>¥0 —— 不需要</strong></td>
+  <td>v1 为单机对战，无联机、无账号、无存档，完全不需要后端</td>
+</tr>
+</tbody>
+</table>
+
+<div class="grid2">
+<div class="card okbox">
+<p style="margin:0 0 4px"><strong>最短路径合计</strong></p>
+<div class="big">¥0 – 300 <small>／整个项目</small></div>
+<p class="small" style="margin:4px 0 0">全程使用免费额度，只在真人测试时花点小红包</p>
+</div>
+<div class="card note">
+<p style="margin:0 0 4px"><strong>舒适档合计（按 3 个月）</strong></p>
+<div class="big">¥300 – 900 <small>／整个项目</small></div>
+<p class="small" style="margin:4px 0 0">编程智能体 + 图像会员 + 音频订阅，各订阅 1–2 个月即可</p>
+</div>
+</div>
+
+<h3>4.2 一个必要的对比：AI 到底帮你省了什么</h3>
+<table>
+<thead><tr><th style="width:34%">如果按传统方式做</th><th style="width:22%">市场价量级</th><th>AI 方案</th></tr></thead>
+<tbody>
+<tr><td>60 张卡面插画 + 12 位统帅立绘（外包画师）</td><td>¥1.4 万 – 3.6 万<br><span class="small">按 ¥200–500 / 张估</span></td><td rowspan="3" style="vertical-align:middle"><div class="big" style="font-size:20px">≈ ¥0 – 900</div><p class="small" style="margin:4px 0 0">省下 ¥1.4 万 – 3.6 万</p></td></tr>
+<tr><td>程序实现（外包，卡牌对战的规则引擎 + UI）</td><td>¥2 万 – 8 万<br><span class="small">按人月估</span></td></tr>
+<tr><td>音乐与音效（外包）</td><td>¥2,000 – 8,000</td></tr>
+</tbody>
+</table>
+<p class="small">这是「100% 借助 AI」这个命题真正兑现价值的地方——<strong>不是省时间，是把一个本来需要 ¥4 万起的项目，压到了千元以内的现金门槛。</strong></p>
+
+<h2>五、成本估算：时间</h2>
+<p class="lead">时间才是真正的成本，而且它的分布极不均匀——<strong>越靠近「判断」，越省不下来。</strong></p>
+
+<h3>5.1 各阶段工时与 AI 可替代度</h3>
+<table>
+<thead><tr><th style="width:24%">阶段</th><th style="width:13%">你的净工时</th><th style="width:13%">AI 可替代</th><th>时间花在哪</th></tr></thead>
+<tbody>
+<tr><td>S1 卡池闭环 <span class="tag t-part">当前</span></td><td>15–25 h</td><td>约 55%</td><td>9 项裁决 + 反制位设计 + 关键卡把关（判断占 70%）；其余 3 阵营铺开 AI 可扛</td></tr>
+<tr><td>S2 可玩原型</td><td>20–35 h</td><td>约 80%</td><td>审规则、测、定架构；代码主体由 AI 写</td></tr>
+<tr><td>S3 平衡收敛</td><td>15–25 h</td><td>约 70%</td><td>定目标函数、解读数据、决定改什么；跑批由机器做</td></tr>
+<tr><td>S4 真人测试</td><td>6–10 h</td><td><span class="tag t-no">0%</span></td><td>找人、观察、记录。AI 完全无法替代</td></tr>
+<tr><td>S5 表现层</td><td>25–40 h</td><td>约 65%</td><td><strong>筛选与返工占一半以上</strong>，这是最不可压缩的一段</td></tr>
+<tr><td>S6 双渠道发布</td><td>4–8 h</td><td>约 60%</td><td>跑通流程、踩坑；一次性工作</td></tr>
+<tr><td>S7 作品集包装</td><td>10–15 h</td><td>约 60%</td><td>3 页精华 + Excel + Q&amp;A 预演</td></tr>
+<tr style="background:#f0f4f9"><td><strong>合计</strong></td><td><strong>95–160 h</strong></td><td><strong>约 70%</strong></td><td></td></tr>
+</tbody>
+</table>
+
+<h3>5.2 按投入强度折算日历时间</h3>
+<table>
+<thead><tr><th style="width:20%">每天投入</th><th style="width:26%">投递版（S1+S2+S7）</th><th style="width:26%">完整版（S1–S7）</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td><strong>2 小时</strong><br><span class="small">业余</span></td><td>8 – 12 周</td><td>20 – 26 周</td><td>需要重新评估「1–2 个月投递」这个目标是否现实</td></tr>
+<tr><td><strong>4 小时</strong><br><span class="small">半职</span></td><td><strong>4 – 6 周</strong></td><td>10 – 13 周</td><td><span class="tag t-yes">与你说的 1–2 个月最匹配</span></td></tr>
+<tr><td><strong>8 小时</strong><br><span class="small">全职</span></td><td>2 – 3 周</td><td>5 – 7 周</td><td>S4 找人有 latency，压不到更快</td></tr>
+</tbody>
+</table>
+<p class="small">注：投递版 = S1 卡池闭环 + S2 可玩原型 + S7 包装，不含美术、不含平衡收敛、不含真人测试。这是能拿出去投的最小集合。</p>
+
+<h3>5.3 三类隐性成本（低估它们会翻车）</h3>
+<div class="card warnbox">
+<ol style="margin:0">
+<li><strong>返工率。</strong>美术环节的筛选重生成，实际返工率 20–30%。S5 的 25–40 h 里已经含了这部分，但心理预期要够。</li>
+<li><strong>AI 的「看起来合理的假验证」。</strong>你已经踩过一次——实验 #002 给单位免费加属性不加费，结论「攻击力是主杠杆」，被你一句「你不能只考虑身材不考虑费用」推翻。<strong>规则：任何 AI 给出的平衡结论，先问两个问题——「费用中立吗？」「对照组在哪？」</strong>这两问会替你省掉大量返工。</li>
+<li><strong>真人测试的调度延迟。</strong>找 5–10 个人，从发出邀请到收齐反馈通常要 1–2 周，且不完全可控。S4 的 6–10 h 是净工时，不含等待。</li>
+</ol>
+</div>
+
+<h2>六、技术选型建议（一条有主见的话）</h2>
+<div class="card purplebox">
+<p style="margin-top:0"><strong>建议：原生 HTML5 + Canvas 2D（JavaScript / TypeScript），不要上游戏引擎。</strong></p>
+<p>理由是三条具体的：</p>
+<ol>
+<li><strong>AI 生成质量最高。</strong>原生 JS/TS 是训练语料最密集的领域，AI 写出来的代码可直接跑；Cocos / Unity 的 API 面窄，AI 出错率明显更高，而你要在 S2 靠 AI 扛 80% 的代码。</li>
+<li><strong>宿主环境最轻。</strong>你不需要物理、不需要寻路、不需要 3D 数学——引擎 90% 的能力你用不上，剩下 10% 要付出学习成本和一个更笨重的调试链路。</li>
+<li><strong>双端适配成本最低。</strong>卡牌游戏 UI 是典型的 2D 渲染 + 状态机，用 Canvas 画能同时满足网页版直接运行和微信小游戏（微信小游戏本身就是 Canvas 渲染环境）。<strong>用 DOM 做游戏本体会在微信端遇到适配麻烦，用 Canvas 画则基本平移。</strong></li>
+</ol>
+<p style="margin-bottom:0"><strong>什么时候才该回头考虑 Cocos Creator</strong>：如果你发现要做大量粒子特效、骨骼动画、或者需要 Cocos 那种可视化编辑器的关卡编排——但那是 v2 的事，不是现在。卡牌游戏做到「能玩、能讲清楚」的完成度，原生 Canvas 足够，而且更快。Cocos 的优势（约七成小游戏在用、一键导出微信端）在你这个体量下抵不过它的学习与调试成本。</p>
+</div>
+
+<h2>七、最短可投递路径</h2>
+<p class="lead">如果你只想尽快拿出去投，正确切法是：<strong>S1 + S2 + S7</strong>，跳过 S3–S6。</p>
+
+<table>
+<thead><tr><th style="width:26%">包含</th><th style="width:14%">工时</th><th>为什么可以砍掉别的</th></tr></thead>
+<tbody>
+<tr><td><strong>S1</strong> 卡池闭环</td><td>15–25 h</td><td>60 张牌没填完，作品集就不完整，无法砍</td></tr>
+<tr><td><strong>S2</strong> 可玩原型</td><td>20–35 h</td><td>「有原型 vs 没原型」差别是 0 和 1，不能砍</td></tr>
+<tr><td><strong>S7</strong> 作品集包装</td><td>10–15 h</td><td>没有它，前面所有资产在 60 秒内会被关掉</td></tr>
+<tr style="background:#f0f4f9"><td><strong>合计</strong></td><td><strong>45–75 h</strong></td><td><strong>按每天 4 h ≈ 2–3 周</strong></td></tr>
+</tbody>
+</table>
+
+<div class="card note">
+<p style="margin-top:0"><strong>为什么 S3–S6 可以留到面试之后</strong></p>
+<p style="margin-bottom:0">做完 4 个阵营 vs 做透 2 个阵营，在面试官眼里差别不大；有原型 vs 没原型，差别是 0 和 1。而「我拿到面试后还在持续迭代」是一个<strong>加分的故事</strong>，不是缺陷。<strong>S3–S6 不必做完，但必须在面试时能展示进度</strong>——这恰好是最省力也最有效的策略。</p>
+</div>
+
+<h2>八、现在就该动的三件事</h2>
+
+<div class="card okbox">
+<p style="margin-top:0"><strong>按性价比排序，今天/本周就能开始</strong></p>
+<ol style="margin-bottom:0">
+<li><strong>把「S1 剩下的裁决」和你自己定不了的部分一起清掉。</strong>9 项待确认 + 21 张法术里的 2–3 个反制位。这是纯设计判断，AI 只能给候选，拍板必须是你。这件事不做，S2 就没有完整的牌库可跑。</li>
+<li><strong>立刻做 Excel 配表，哪怕只是一部分。</strong>成本约 2 小时，直接命中几乎所有数值策划 JD 的第一条「精通 Excel」。你现在 17 份文档里一份 xlsx 都没有——这是投入产出比最高的一件小事，比继续深化设计划算得多。</li>
+<li><strong>让 AI 把 <code>muf_sim.py</code> 的 574 行规则逻辑翻译成一个最小可运行的网页 Demo。</strong>不要等卡池填完——用现有沙河王座 15 张牌先跑通「出牌 → 进攻 → 格挡 → 结算」这一条主循环，拿到一个能点开的链接。有了它，你后面每一周的进度都有一个可见的载体。</li>
+</ol>
+</div>
+
+<div class="quotebox" style="margin-top:22px">
+你现在最大的风险不是「做不出来」。是<strong>把接下来两个月继续投进「再想深一点」，然后带着 17 份别人打不开的文档去投递。</strong>设计侧的边际收益已经很低了，翻译侧的边际收益是满的。
+<span class="who">— 本方案的总结</span>
+</div>
+
+<div class="hr"></div>
+<p class="small" style="margin-top:14px">
+本方案基于对 <code>E:\Desktop\M-UNIVERSE'S FIGHT</code> 的实际盘点（21 个根目录文件 + archive 11 份 + muf-sim 6 个脚本 1,244 行，逐项核对状态与修改时间），以及 2026-09-29《MUF 岗位匹配 · 作品集完成度评估》中已确立的 S0–S6 路线。工时为净投入估算，非日历时间；现金价格为 2026 年 10 月的公开订阅价量级。涉及微信小游戏资质与版号的口径均标注了可信度，请以平台实际要求为准。
+</p>
+
+</div>
+</body>
+</html>

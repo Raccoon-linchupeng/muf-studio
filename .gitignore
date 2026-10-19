@@ -1,0 +1,22 @@
+# ---- 临时 / 缓存（不进仓，单独备份） ----
+.workbuddy/tmp/
+.workbuddy/binaries/
+**/node_modules/
+**/__pycache__/
+*.pyc
+*.log
+*.tmp
+Thumbs.db
+.DS_Store
+
+# ---- 构建产物（由源码生成，CI/本地重建） ----
+dist/
+site/
+
+# ---- 美术原图 / 大体积源文件（另存移动硬盘） ----
+art-src/
+*.psd
+*.bak
+
+# ---- 按约定保留但不进仓的零价值留档（85MB） ----
+其他-零价值留档/

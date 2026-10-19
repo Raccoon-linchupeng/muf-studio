@@ -1,0 +1,2311 @@
+/* ============================================================================
+ * core/engine.js —— MUF 引擎 v3.0（**切片 3：四阵营全卡池**）
+ * ----------------------------------------------------------------------------
+ * 纯逻辑 · 零依赖 · 零 DOM。界面只调用 MUF 的命令、读 MUF 的状态。
+ *
+ * v3.0（2026-10-12）切片 3 —— 补上赤壁 / 镜庭，4 阵营可玩：
+ *   ① **锁链**（赤壁）：标记 + 单体法术伤害的等额扩散（附 10b：只有第 1 次触发）。
+ *   ② **火攻**（命名技能，黄盖 / 火计船）：打格挡者 1 点；无格挡者 → 打城池 1 点。
+ *      ⚠️ 它必须**知道格挡者**才能求值 → 见下方「延迟技能（defer）」。
+ *   ③ **织镜 / 增幅**（镜庭）：织镜 = 把我方最强单位加上千镜织华此刻身材；增幅 = 受到的增益数值 ×1.5 / ×2。
+ *   ④ **反制**（MZ-24 千重之限）：把栈上那一张（它响应的那张）整张抹掉，不进结算。
+ *   ⑤ 复制体（MZ-25 / MZ-06）、驱散（MZ-16 破盾 / MZ-18 去增益 / MZ-20 连坐之网）、
+ *      SET_STAT、法术伤害光环（MC-02 Lv1，持续检查）、军备值获取（CC-01 Lv2）。
+ *   ⑥ 赤壁 / 镜庭各 3 张军备选项牌；统帅 12 位全上（Lv1–Lv3）。
+ *
+ * ⭐ 「延迟技能（defer）」——本版新增的一个小机制，只为一件事：
+ *   「攻击时」技能里，**需要知道格挡者才能求值**的那条「火攻」（黄盖 / 火计船）
+ *   不能像 GD-11 / GD-16 那样在拍 4 立刻结算（那时还没分配格挡）。
+ *   处理：它照常**在拍 4 入栈**（所以看得见、可被响应、计数也在），但打上 `defer` 标记；
+ *   ⚠️ 另一条同样"要先知道格挡者"的 **MZ-09 镜痕之盾** 没走 defer —— 它没有入栈语义
+ *      （不是"施放技能"），而是在拍 7 结算前由 `combatPrestrike()` 静态求值（见该函数）。
+ *   在被推迟的这段时间里（拍 4–6）整个栈**不推进**，`resolveStack` 也**跳过**它们；
+ *   直到**拍 7 的栈结算**时才真正求值 —— 那时 `cb.pairs` 已确定。战斗若提前终止，defer 项被丢弃。
+ *
+ * v2.11（2026-10-12）：
+ * v2.11（2026-10-12）：
+ *   ① **统帅 Lv3 开放** —— `CMD_MAX_LV = 3`（旧版 `canPlay` 写死 `level >= 2` → Lv2→Lv3 永远升不了）
+ *   ② **升级条件改为数据驱动** —— 阈值/进度串从 `levels[N-1].upgrade_cond` 文本解析，
+ *      并修掉 `upgradeInfo` 的**偏一级**（Lv1 时显示的是"升 Lv3 条件"）
+ *   ③ **城池伤害收成唯一入口 `damageCity()`** —— 供拉美西斯 Lv3「城池伤害转移给此牌」拦截
+ *   ④ 补两张 Lv3 技能：拉美西斯 Lv3（转移城池伤害）· 阿喀琉斯 Lv3（回合结束击杀敌方 atk≤3）
+ *   ⑤ 补 SD-24 麦斯凯泰特（我方 Lv3 统帅在场 → 召唤神礼士兵）——Lv3 开放后该触发变为可达
+ *
+ * v2（切片 2 起）：
+ *   ① 法术栈 + 响应窗口（瞬时/同步/行动 三档真正生效）
+ *   ② 军备值（回合末 E4：未用能量 1:1 转入；每城邦 3 张选项牌，当"额外手牌"用）
+ *   ③ 进攻七拍（拍 1 宣布 / 拍 2 防守方行动 / 拍 3 摆人 / 拍 4 攻击时入栈 / 拍 5 格挡 / 拍 6 格挡时入栈 / 拍 7 进攻方行动 → 过牌结算）
+ *   ④ 沙河 / 苍穹 全卡池（51 张）+ 6 张军备选项牌
+ * ==========================================================================*/
+(function (g) {
+  'use strict';
+  var D = g.MUF_DATA;
+  if (!D) throw new Error('[engine] 缺少数据：请先加载 data/slice_v1.js');
+  var ROOT = g;
+
+  var R = { HAND: 10, BENCH: 7, FIELD: 5, ECAP: 10, MAXR: 30, OPEN: 4, SUPPLY_CAP: 3 };
+
+  // ---------------- 基础工具 ----------------
+  var seq = 1; function nid() { return seq++; }
+  function mulberry32(a) { return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; var t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  function shuf(a, r) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(r() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function log(g, s) { g.log.push(s); if (g.log.length > 800) g.log.shift(); }
+
+  var CARD = {}, CMDR = {}, ARM = {};
+  D.cards.forEach(function (c) { CARD[c.id] = c; });
+  D.commanders.forEach(function (c) { CMDR[c.id] = c; });
+  (D.armaments || []).forEach(function (a) { ARM[a.faction_code + '-' + a.tier] = a; });
+  var CITY = { SD: 28, GD: 22, CB: 25, MZ: 25 };
+  var FNAME = { SD: '沙河王座', GD: '苍穹神域', CB: '赤壁', MZ: '镜庭' };
+
+  // ---------------- 单位 ----------------
+  function parseStats(s) { var m = /(\d+)\s*\/\s*(\d+)/.exec(s || ''); return m ? [+m[1], +m[2]] : [0, 1]; }
+  // ⚠️ `×1` 不是关键词，是"层数"标记 —— 以前会被当成关键词塞进 keywords，而真正的「法术护盾」又被 sync 删掉（见下）
+  function kwsOf(s) { var S = new Set(); (s || '').split(/[、,，/\s]+/).forEach(function (k) { if (k && !/^\d+$/.test(k) && k.charAt(0) !== '×') S.add(k); }); return S; }
+  // 卡面「法术护盾 ×N」→ N 层；只写「法术护盾」没写 ×N → 1 层
+  function faceShield(def) {
+    var s = (def && def.keywords) || '';
+    if (s.indexOf('法术护盾') < 0) return 0;
+    var m = /×\s*(\d+)/.exec(s);
+    return m ? +m[1] : 1;
+  }
+  // ⚠️ 统帅的护盾写在 **stats 行**里（`1/2 · 法术护盾 ×1`），统帅的 `keywords` 字段是空的 ——
+  //    旧的 `faceShield(def)` 读 keywords → 统帅护盾恒为 0，再被 sync() 把关键词也删掉
+  //    ⇒ CC-01 / MC-02 / MC-03 / GC-03 的护盾被**静默抹掉**（2026-10-12 切片 3 修）。
+  function cmdFaceShield(def, level) {
+    var s = (((def || {}).levels || [])[level - 1] || {}).stats || '';
+    if (s.indexOf('法术护盾') < 0) return 0;
+    var m = /×\s*(\d+)/.exec(s);
+    return m ? +m[1] : 1;
+  }
+  function mkUnit(def, owner, opt) {
+    opt = opt || {};
+    var st = opt.isCmd ? parseStats(def.levels[opt.level - 1].stats) : [def.atk || 0, def.hp || 1];
+    var u = {
+      uid: nid(), cardId: def.id, name: def.name, owner: owner,
+      baseAtk: st[0], baseMaxHp: st[1], atk: 0, maxHp: 0, hp: 0,
+      perm: [], temp: [], aura: [],
+      keywords: opt.isCmd
+        ? kwsOf((def.levels[opt.level - 1].stats || '').split('·').slice(1).join('·'))
+        : kwsOf(def.keywords),
+      tempKw: null, zone: 'bench', isCommander: !!opt.isCmd, level: opt.level || 0,
+      // ⚠️ 必须从卡面读层数：否则下面 sync() 的 `shield<=0 → 删掉「法术护盾」` 会把卡面关键词当场抹掉
+      //    （统帅走 cmdFaceShield —— 它的护盾在 stats 行里，不在 keywords 字段）
+      shield: opt.isCmd ? cmdFaceShield(def, opt.level) : faceShield(def),
+      usedIndomitable: false, killCount: 0, bornTurn: 0,
+      benchSlot: null,   // 军营「家格」（定长 7 槽，见 pushBench）；离开再回来优先回原位
+      token: !!opt.token,
+      // ---------------- v3.0（切片 3）新增 ----------------
+      chain: false,        // 锁链标记（赤壁）：不带归属 —— 谁身上有标记谁参与扩散
+      amp: 0,              // 增幅（镜庭 MC-03）：受到的增益数值提高的比例（0.5 / 1.0）
+      cb09: false,         // 穿阵而过（CB-09）：攻击力不大于 3 的单位无法格挡此牌
+      noDebuff: def.id === 'MZ-10',   // 承镜重甲（MZ-10）：不会受到来自敌方的减益效果
+      buffFirst: false,    // 「首次受到增益」（MZ-01 / MZ-07）用的一次性开关
+      copied: null         // MZ-06 用：标记这份增益是复制来的（避免重复复制）
+    };
+    sync(u, true);
+    return u;
+  }
+  function sync(u, init) {
+    var pa = 0, ph = 0, ta = 0, th = 0, aa = 0, ah = 0;
+    u.perm.forEach(function (b) { pa += b.atk; ph += b.hp; });
+    u.temp.forEach(function (b) { ta += b.atk; th += b.hp; });
+    u.aura.forEach(function (b) { aa += b.atk; ah += b.hp; });
+    var oldMax = u.maxHp;
+    var newMax = u.baseMaxHp + ph + th + ah;
+    if (init) u.hp = newMax;
+    else if (newMax > oldMax) u.hp += (newMax - oldMax);
+    else if (newMax < oldMax) u.hp = Math.min(u.hp, newMax);
+    u.maxHp = newMax;
+    u.atk = u.baseAtk + pa + ta + aa;
+    if (u.shield > 0 && !hasKw(u, '法术护盾')) u.keywords.add('法术护盾');
+    if (u.shield <= 0) u.keywords.delete('法术护盾');
+    if (u.hp > u.maxHp) u.hp = u.maxHp;
+  }
+  // ⭐ 增幅（镜庭 · 术语表 §七）：此牌受到的**增益数值**按比例提高；**向下取整**；
+  //    「增益中最低为 +1 的项不提高」→ |v| === 1 原样返回。
+  //    推论：**「赋予 1 层法术护盾」这类 +1 项不会被放大** —— 与「不可叠加的特性不会被放大」自洽。
+  function ampVal(v, amp) {
+    if (!v || !amp) return v || 0;
+    if (Math.abs(v) === 1) return v;
+    var r = Math.floor(Math.abs(v) * (1 + amp));
+    return v < 0 ? -r : r;
+  }
+  function buff(g, u, a, h, dur, silent) {
+    if (!u) return;
+    if (u.amp > 0) { a = ampVal(a, u.amp); h = ampVal(h, u.amp); }
+    var b = { atk: a || 0, hp: h || 0 };
+    if (dur === 'temp') u.temp.push(b); else u.perm.push(b);
+    // 加血同时加上限与当前
+    var d = (h || 0);
+    if (d) { u.maxHp += d; u.hp += d; }
+    sync(u);
+    if (!silent && (a || h)) log(g, '  └ ' + u.name + ' ' + (a ? (a > 0 ? '+' : '') + a : '') + '/' + (h ? (h > 0 ? '+' : '') + h : '') + (dur === 'temp' ? '（本回合）' : '') + (u.amp > 0 ? '（增幅 ×' + (1 + u.amp) + '）' : ''));
+    // ⭐ 「此牌**首次**受到增益时，……」（MZ-01 映镜学徒 / MZ-07 镜廊行者）
+    //    只认**正增益**（a>0 或 h>0）且**只触发一次**；先置位再回调 → 回调里再 buff 不会递归。
+    if (!u.buffFirst && ((a || 0) > 0 || (h || 0) > 0)) {
+      u.buffFirst = true;
+      var t = TRIG[u.cardId];
+      if (t && t.firstBuff) t.firstBuff(g, u);
+    }
+  }
+  function debuff(g, u, a, h, opts) {
+    if (!u) return;
+    opts = opts || {};
+    // ⭐ MZ-10 承镜重甲：不会受到**来自敌方**的减益效果（本库所有 debuff 都来自敌方；opts.self 留作自我减益的出口）
+    if (u.noDebuff && !opts.self) { log(g, '  └ ' + u.name + '【承镜重甲】不受来自敌方的减益'); return; }
+    if (shieldBlocks(g, u, opts)) return;
+    var b = { atk: a || 0, hp: h || 0 };
+    u.perm.push(b);
+    var oldMax = u.maxHp;
+    var newMax = u.maxHp + (h || 0);      // 只改上限
+    if (newMax < 0) newMax = 0;
+    u.maxHp = newMax;
+    if (u.hp > u.maxHp) u.hp = u.maxHp;   // 封顶（不扣减）
+    sync(u);
+    log(g, '  └ ' + u.name + ' 受到减益 ' + (a || 0) + '/' + (h || 0));
+  }
+  function grantKw(g, u, k, dur) {
+    if (!u) return;
+    if (k === '法术护盾') { u.shield = (u.shield || 0) + 1; u.keywords.add(k); log(g, '  └ ' + u.name + ' 获得法术护盾（' + u.shield + ' 层）'); return; }
+    if (dur === 'temp') { u.tempKw = u.tempKw || new Set(); u.tempKw.add(k); }
+    else u.keywords.add(k);
+  }
+  // ⚠️ 必须返回**严格布尔**：`false || undefined` 会得到 `undefined`，
+  //    任何 `hasKw(...) === false` 的比较都会恒为假（2026-10-10 疾步两段打击踩到过）。
+  function hasKw(u, k) { return !!(u && (u.keywords.has(k) || (u.tempKw && u.tempKw.has(k)))); }
+  function alive(u) { return u && u.hp > 0; }
+  function facOf(u) { var d = u && (CARD[u.cardId] || CMDR[u.cardId]); return d ? d.faction_code : null; }
+  // 「拥有增益或特性」（MZ-09 镜痕之盾 / MZ-11 千面映者）—— 唯一出处，别复制第二份
+  function hasGain(u) {
+    return (u.perm || []).some(function (b) { return b.atk > 0 || b.hp > 0; })
+        || (u.temp || []).some(function (b) { return b.atk > 0 || b.hp > 0; })
+        || (u.keywords && u.keywords.size > 0) || (u.shield > 0) || (u.tempKw && u.tempKw.size > 0);
+  }
+
+  // ---------------- 伤害 / 死亡 ----------------
+  // 法术护盾：挡 法术伤害 + 亡语伤害 + 技能伤害 + 减益效果（2026-10-09 口径）
+  function shieldBlocks(g, u, opts) {
+    if (opts && opts.ignoreShield) return false;
+    if (!u || !hasKw(u, '法术护盾') || u.shield <= 0) return false;
+    u.shield--;
+    if (u.shield <= 0) u.keywords.delete('法术护盾');
+    log(g, '  └ ' + u.name + ' 的法术护盾挡下了这次效果（剩 ' + u.shield + ' 层）');
+    return true;
+  }
+  // ---------------- 法术伤害光环（MC-02 映心照法 Lv1 · 切片 3）----------------
+  // 卡面：「此牌在场时，若此牌拥有法术护盾，则我方所有法术伤害 +1」——**持续检查型**：
+  //   ① 护盾被消耗至 0 → 增益立即失效；② 重新获得护盾 → 增益重新生效；
+  //   ③ 检查时点 = 每次结算法术伤害的**那一刻**动态判定（不是打出时锁定）。见术语表 §七。
+  var CAST_BY = -1;                 // 正在结算的法术 / 技能 的施放者（由 resolveSpell / 技能闭包设置）
+  function spellAmp(g, kind) {
+    if (kind === 'combat' || CAST_BY < 0) return 0;
+    var p = g.players[CAST_BY]; if (!p) return 0;
+    return allUnits(p).some(function (x) {
+      return alive(x) && x.cardId === 'MC-02' && hasKw(x, '法术护盾') && x.shield > 0;
+    }) ? 1 : 0;
+  }
+
+  // ---------------- 锁链（赤壁 · 切片 3）----------------
+  // 定义（术语表 §五）：「**被施加锁链的单位**，下一次受到**单体法术伤害**时，
+  //   会令**所有其他被施加锁链的单位**受到**等额伤害**；此后解除**所有**锁链。」
+  // ⚠️ 锁链是**标记**，不带归属 —— 镜像赛里我方单位也会被对面挂上，所以扩散是"全体带标记者"。
+  // ⚠️ 附 10b：**多次伤害只有第 1 次触发**（第 1 次之后标记已全部解除，后续按普通单体算）——
+  //    这一点靠"扩散后立刻清空所有标记"自然满足，不需要额外计数。
+  // ⭐⭐ 2026-10-13 **二次用户裁决**：**多目标（AOE）也触发扩散** —— 多目标法术按结算顺序逐目标打，
+  //    **第一个被成功造成伤害的带链单位**触发扩散（与附 10b「只有第 1 次」同构）。
+  //    · 权威条文（《锚提案》附 10 / 《玩法详解》§7.3·补）里「单体法术伤害」**只排除「打城池」**；
+  //      打城池走 `damageCity()`、根本不进本函数，所以本函数**没有**"多目标不扩散"的开关。
+  //    · ⚠️ 2026-10-13 上午我误加过 `opts.area`（"多目标不扩散"），**无任何用户裁决支持，已撤回并删除该开关**。
+  //    · ✅ 2026-10-13 **用户裁决定稿（维持现状）**：**被【法术护盾】完全挡下 ⇒ 不触发扩散、也不清链** ——
+  //      定义字面是「**受到**法术伤害时」（全挡 ⇒ 没受到伤害），且与「施加端被挡 ⇒ 链不挂」**对称**（护盾 = 让这件事没发生）。
+  //      ⇒ `shieldBlocks()` 命中时**必须直接早退**（见 `damage()`），**别**把它挪到锁链分支之后。
+  //    · 推论：**护盾挂给谁**会改变整条链走向 —— 被护盾全挡的那一次不触发扩散、锁链保留，
+  //      于是"第一个被成功造成伤害的带链者"可能换成别人。这正是结算顺序必须显式固化的原因（见 `dmgOrder`）。
+  //      ⚠️ **已知后果（登记为特性，不是 bug）**：护盾在"直接那一击"就被消耗，而扩散随后又会打到它一次（此时已无盾）
+  //      ⇒ 护盾的 2 点保护实际落到**下一位带链者**身上（"盾挂给第 1 个" ≡ "挂给第 2 个"）；两读法**总伤害相同**、只差分配。
+  function chainedUnits(g) {
+    var out = [];
+    g.players.forEach(function (p) { allUnits(p).forEach(function (u) { if (alive(u) && u.chain) out.push(u); }); });
+    return out;
+  }
+  // `by` = 施加方玩家下标（可省）：只统计**对敌方**的施加，供 CC-01 的升级条件（我方为 N 个敌方单位施加锁链）
+  function applyChain(g, u, by) {
+    if (!u || !alive(u)) return false;
+    if (u.chain) return false;
+    // ⭐⭐ 2026-10-13 用户裁决：**锁链是「减益效果」** ⇒ 两道免疫都要挡（与 `debuff()` 同序、同语义）：
+    //   ① MZ-10 承镜重甲「不受来自敌方的减益效果」—— **免疫**（不消耗层数）；
+    //   ② 法术护盾 —— **挡下并消耗 1 层**（§8.3「减益效果（含…指定效果）」）。
+    //   ⇒ 这一条也让"一张牌有多段效果就吃多层护盾"成立：CB-10（锁链 + 2 点伤害）= **2 层**。
+    //   ⚠️ 放在 `u.chain` 早退**之后** —— 已带锁链的目标上再"施加"是无事发生，不该白吃一层护盾。
+    var fromFoe = (by == null) || (u.owner !== by);
+    if (u.noDebuff && fromFoe) { log(g, '  └ ' + u.name + '【承镜重甲】不受来自敌方的减益（锁链被免疫）'); return false; }
+    if (shieldBlocks(g, u)) return false;
+    u.chain = true; log(g, '  └ ' + u.name + ' 被施加锁链');
+    if (by != null && u.owner !== by && g.players[by]) g.players[by].chainApplied = (g.players[by].chainApplied || 0) + 1;
+    return true;
+  }
+  function removeChain(g, u) {
+    if (!u || !u.chain) return false;
+    u.chain = false; log(g, '  └ ' + u.name + ' 的锁链被解除');
+    return true;
+  }
+  function clearAllChains(g) {
+    g.players.forEach(function (p) { allUnits(p).forEach(function (u) { u.chain = false; }); });
+  }
+
+  function applyHit(g, u, n) {
+    u.hp -= n;
+    if (u.hp <= 0) {
+      if (hasKw(u, '不屈') && !u.usedIndomitable) {
+        u.hp = 1; u.usedIndomitable = true;
+        u.keywords.delete('不屈'); if (u.tempKw) u.tempKw.delete('不屈');
+        log(g, '  └ ' + u.name + ' 触发【不屈】，留 1 血');
+        var t = TRIG[u.cardId];
+        if (t && t.indomitable) t.indomitable(g, u);     // ⭐ MZ-03 执镜卒：触发不屈时 +2/+2
+        return;
+      }
+      killUnit(g, u);
+    }
+  }
+  // MC-02 升级条件「本牌局我方造成 N 点法术伤害」：只统计**打向敌方**的伤害，按**实际有效伤害**封顶
+  function trackSpellDmg(g, u, n) {
+    if (CAST_BY < 0) return;
+    var by = g.players[CAST_BY]; if (!by || u.owner === CAST_BY) return;
+    by.spellDmgDealt = (by.spellDmgDealt || 0) + Math.max(0, Math.min(n, u.hp));
+  }
+  function damage(g, u, n, kind, opts) {
+    // ⚠️ `!alive(u)` 也必须早退：多目标法术按**快照**逐个结算，前一个目标触发的锁链扩散可能已经把
+    //    后面某个目标打死 → 再对它调 `applyHit` 会**二次 `killUnit`**（阵亡日志重复、亡语重复触发）。
+    //    （2026-10-13 AOE 恢复扩散后暴露；单体时代的旧实现同样有此隐患 —— 顺手补上。）
+    if (!u || n <= 0 || !alive(u)) return;
+    opts = opts || {};
+    if (kind !== 'combat') {
+      if (!opts.ampDone) n += spellAmp(g, kind);         // MC-02 Lv1：我方法术伤害 +1（持续检查）
+      if (n <= 0) return;
+      if (shieldBlocks(g, u, opts)) return;
+      trackSpellDmg(g, u, n);
+    }
+    // ⭐ 锁链扩散：**所有**对单位的法术伤害都认（含多目标 AOE）；唯一不认的是"打城池"（走 `damageCity()`，不进本函数）。
+    if (kind !== 'combat' && !opts.noChain && u.chain && !g._chainSpread) {
+      var others = chainedUnits(g).filter(function (x) { return x.uid !== u.uid; });
+      applyHit(g, u, n);
+      if (others.length) {
+        g._chainSpread = true;
+        log(g, '  └ 【锁链】' + u.name + ' 受到 ' + n + ' 点单体法术伤害 → 其余 ' + others.length + ' 个被施加锁链的单位各受 ' + n + ' 点等额伤害');
+        // ⚠️ ampDone：扩散是「**等额**伤害」，n 里已经含过 +1；再叠一次就变成"等额 +1"，与卡面不符
+        others.forEach(function (o) { if (alive(o)) damage(g, o, n, kind, { noChain: true, ampDone: true }); });
+        g._chainSpread = false;
+      }
+      clearAllChains(g);                                  // 「此后解除**所有**锁链」
+      return;
+    }
+    applyHit(g, u, n);
+  }
+  function killUnit(g, u) {
+    var p = g.players[u.owner];
+    ['bench', 'field'].forEach(function (z) { var i = p[z].indexOf(u); if (i >= 0) p[z].splice(i, 1); });
+    u.hp = 0;
+    log(g, '  └ ' + u.name + ' 阵亡');
+    g.players[1 - u.owner].onDeathCount = (g.players[1 - u.owner].onDeathCount || 0); // 预留
+    // 敌方指挥官"在场时敌方阵亡数"
+    allUnits(g.players[1 - u.owner]).forEach(function (x) { if (x.isCommander) x.killCount++; });
+    // 本回合是否有人阵亡（SD-04 / SD-21）
+    g.players[u.owner].diedThisTurn = true;
+    if (u.isCommander) { syncCmdView(p); log(g, '  └ ' + u.name + ' 阵亡 → 手中同名牌变回普通统帅牌（可再次打出）'); }
+    // ⭐ 击杀计数（GC-03 升级条件「本牌局我方累计击杀 N 个敌方单位 / 1 个敌方统帅」）
+    var killer = g.players[1 - u.owner];
+    killer.killUnits = (killer.killUnits || 0) + 1;
+    if (u.isCommander) killer.killCmdrs = (killer.killCmdrs || 0) + 1;
+    // ⭐ CH-03 克利奥帕特拉 Lv1：我方其他统帅阵亡时，在牌库中复制 1 张该统帅牌
+    if (u.isCommander) {
+      g.players.forEach(function (q) {
+        allUnits(q).forEach(function (x) {
+          if (alive(x) && x.isCommander && x.cardId === 'CH-03' && x.uid !== u.uid && x.owner === u.owner) {
+            // ⚠️ 2026-10-18 修：统帅在 CMDR 表不在 CARD 表 —— 旧写法 CARD[u.cardId] = undefined ⇒ inst() 抛异常
+            q.deck.push(inst(CARD[u.cardId] || CMDR[u.cardId], q.idx, 'commander'));
+            log(g, '  └ 【克利奥帕特拉】我方统帅【' + u.name + '】阵亡 → 牌库复制 1 张');
+          }
+        });
+      });
+    }
+    // ⭐ GC-03 珀尔修斯 Lv3：击杀敌方统帅 → +4/+0、不屈（简化：不限定"攻击中"，见交接说明）
+    if (u.isCommander) {
+      g.players[1 - u.owner].field.concat(g.players[1 - u.owner].bench).forEach(function (x) {
+        if (alive(x) && x.cardId === 'GC-03' && x.level >= 3) {
+          buff(g, x, 4, 0, 'perm', true); grantKw(g, x, '不屈', 'perm');
+          log(g, '  └ 【珀尔修斯 Lv3】敌方统帅【' + u.name + '】阵亡 → +4/+0 并获得不屈');
+        }
+      });
+    }
+    // ⭐ CH-03 升级条件「存活时，N 个其他统帅阵亡」→ 给所有**其他在场上**的统帅各记一笔
+    if (u.isCommander) {
+      g.players.forEach(function (q) { allUnits(q).forEach(function (x) { if (x.isCommander && x.uid !== u.uid) x.otherCmdDeaths = (x.otherCmdDeaths || 0) + 1; }); });
+    }
+    // 亡语：直接触发这个刚死的单位（它已不在场地）
+    var t = TRIG[u.cardId];
+    if (t && t.death) t.death(g, u);
+    // 全局：任一单位阵亡（拉美西斯 Lv1）
+    g.players.forEach(function (q) {
+      allUnits(q).forEach(function (x) {
+        if (x.isCommander && x.cardId === 'CH-01') { buff(g, x, 0, 1, 'perm', true); log(g, '  └ 拉美西斯获得 +0/+1'); }
+      });
+    });
+    notifyDeath(g, u);
+    // ⭐ 我方单位阵亡时的持续钩子（CB-17 江夏守军「每有 1 个我方赤壁单位阵亡 → +1/+1」）
+    //   ⚠️ 必须在 removeFromZone 之后：自己阵亡不触发自己（它已不在 allUnits 里）
+    allUnits(g.players[u.owner]).forEach(function (x) {
+      var t = TRIG[x.cardId];
+      if (t && t.allyDeath) t.allyDeath(g, x, u);
+    });
+    applyAuras(g);
+  }
+
+  // ---------------- 城池伤害（唯一入口）----------------
+  // ⭐ 2026-10-12 v2.11：全库「对（敌方）城池造成 N 点伤害」**必须走这里**。
+  //   理由：拉美西斯二世 Lv3「存活时，我方城池所受伤害转移给此牌」需要拦截**每一处**城池伤害。
+  //   （旧版城池伤害散在 2 处：GD-04 与战斗结算——第 2 处漏掉就会静默产生"转移不生效"的假象。）
+  // kind 照传：战斗伤害传 'combat'（不吃法术护盾）；法术来源传 'spell'（先吃护盾）。
+  function damageCity(g, d, n, kind) {
+    if (!d || n <= 0) return 0;
+    // MC-02 升级条件：法术 / 技能造成的城池伤害也算「我方造成的法术伤害」
+    if (kind !== 'combat' && CAST_BY >= 0 && g.players[CAST_BY] && d.idx !== CAST_BY) {
+      g.players[CAST_BY].spellDmgDealt = (g.players[CAST_BY].spellDmgDealt || 0) + n;
+    }
+    var ch = cmdUnit(d, 'CH-01');
+    if (ch && (ch.level || 1) < 3) ch = null;          // ⭐ 多统帅：找**拉美西斯本人**（不再看"第一个统帅"）
+    if (ch) {
+      log(g, '  └ 【拉美西斯 Lv3】城池所受 ' + n + ' 点转移给此牌');
+      damage(g, ch, n, kind || 'spell');
+      return 0;
+    }
+    d.cityHp -= n;
+    log(g, '  └ 城池共掉 ' + n + ' 点（剩 ' + Math.max(0, d.cityHp) + '）');
+    return n;
+  }
+
+  // ---------------- 光环 ----------------
+  function applyAuras(g) {
+    g.players.forEach(function (p) {
+      allUnits(p).forEach(function (u) { if (u.aura.length) { u.aura = []; sync(u); } });
+    });
+    g.players.forEach(function (p) {
+      var hasSD12 = allUnits(p).some(function (u) { return alive(u) && u.cardId === 'SD-12'; });
+      if (hasSD12) allUnits(p).forEach(function (u) { if (u.hp >= 5) { u.aura.push({ atk: 1, hp: 0 }); } });
+      // GC-03 珀尔修斯 Lv2：在场时，敌方所有非统帅单位攻击力 −2
+      var hasGC03 = allUnits(p).some(function (u) { return alive(u) && u.cardId === 'GC-03' && u.level >= 2; });
+      if (hasGC03) allUnits(g.players[1 - p.idx]).forEach(function (u) { if (alive(u) && !u.isCommander) u.aura.push({ atk: -2, hp: 0 }); });
+    });
+    g.players.forEach(function (p) { allUnits(p).forEach(function (u) { sync(u); }); });
+  }
+
+  // ---------------- 玩家 / 牌库 ----------------
+  function mkPlayer(i, fac) {
+    return {
+      idx: i, faction: fac, name: FNAME[fac],
+      cityHp: CITY[fac], maxCityHp: CITY[fac],
+      energy: 0, energyCap: 0, supply: 0,
+      hand: [], deck: [], discard: [], bench: benchSlots(), field: fieldSlots(),
+      cmd: null, pendingBuff: null, diedThisTurn: false, firstDeathDone: false,
+      _achillesTurn: -1, grantedTriggers: false,
+      // ---------------- v3.0（切片 3）新增 ----------------
+      chainEngine: false,        // CB-02 军令连坐：此后每个回合结束时给未锁链的敌人挂锁链
+      chainApplied: 0,           // CC-01 升级条件：我方为**敌方**单位施加锁链的累计个数
+      fireCount: 0,              // 本牌局「火攻」成功施放次数（CB-21 / CC-02 升级条件）
+      meteorCount: 0,            // 本牌局「天降陨星」打出次数（CB-22 / CC-03 升级条件）
+      weaveCount: 0,             // 本牌局我方施放「织镜」的次数（MC-01 升级条件）
+      spellDmgDealt: 0,          // 本牌局我方造成的法术伤害合计（MC-02 升级条件）
+      bigAtkAttacks: 0,          // 本牌局我方攻击力≥8 的单位累计攻击次数（GC-02 升级条件）
+      killUnits: 0,              // 本牌局我方击杀的敌方单位数（GC-03 升级条件）
+      killCmdrs: 0,              // 本牌局我方击杀的敌方统帅数（GC-03 升级条件）
+      delayedFx: [],             // 「下个回合开始时」的延迟效果（CB-05 / CB-12）
+      spellPlayedTurn: 0,        // 本回合我方打出的法术数（MZ-08）
+      spellsPlayedGame: 0,       // 本牌局我方打出的法术数（军备 MZ-3）
+      spellIdsThisTurn: []       // 本回合我方打出过的法术 cardId（MZ-22）
+    };
+  }
+  function inst(def, owner, kind, extra) {
+    var c = { uid: nid(), def: def, cardId: def.id, owner: owner, kind: kind };
+    if (extra) for (var k in extra) c[k] = extra[k];
+    return c;
+  }
+  // 该阵营可选的统帅（**数据驱动** —— 以前把 'CH-01' / 'GC-01' 写死，加新统帅会静默失效）
+  function commandersOf(faction) {
+    return (D.commanders || []).filter(function (c) { return c.faction_code === faction; });
+  }
+  // ⭐ 2026-10-18 裁决 7：**支持多名统帅同时在场**（统帅 = 单位牌，唯一区别是"同名统帅只能有一个"）
+  //    ⇒ 不再有"单统帅槽"；统帅就是带 isCommander 的单位，等级记在单位身上（u.level）。
+  //    以下 4 个 helper 是唯一判据来源，别再写 p.cmd.xxx 的新代码。
+  function cmdUnits(p) { return allUnits(p).filter(function (u) { return u.isCommander && alive(u); }); }
+  function cmdUnit(p, id) { return cmdUnits(p).filter(function (u) { return u.cardId === id; })[0] || null; }
+  function cmdLv(p, id) { var u = cmdUnit(p, id); return u ? (u.level || 1) : 0; }
+  function hasCmdLv(p, id, n) { return cmdLv(p, id) >= n; }
+  function anyCmdLv(p, n) { return cmdUnits(p).some(function (u) { return (u.level || 1) >= n; }); }
+  // 兼容视图：界面仍读 p.cmd（取"第一个在场统帅"）；引擎内部一律用上面的 helper。
+  function syncCmdView(p) {
+    var u = cmdUnits(p)[0] || null;
+    p.cmd = u ? { cardId: u.cardId, def: CMDR[u.cardId] || CARD[u.cardId], level: u.level || 1, unit: u } : null;
+  }
+  // ⭐ 2026-10-13：**显式指定卡组**（样例卡组 / 测试）的合法性校验。
+  //   规则出处：`params.json` 的 `deck` 段（`regular_size` 30 / `max_same_name` 3 / `max_factions` 2）。
+  //   ⚠️ `data/slice_v1.json` 的 `deck_rule` 只带 `regular_cards` / `commander_copies`，
+  //      所以同名上限与阵营上限在这里用**与 params.json 一致的字面默认值**兜底。
+  //   返回 `null` = 合法；返回字符串 = 不合格原因（调用方回落固定预组并写 `buildNote`）。
+  function validateDeck(faction, ids) {
+    var need = D.deck_rule.regular_cards, maxF = D.deck_rule.max_factions || 2, maxSame = D.deck_rule.max_same_name || 3;
+    if (!ids || !ids.length) return '空卡组';
+    if (ids.length !== need) return '常规牌张数不对：' + ids.length + ' ≠ ' + need;
+    var byName = {}, facs = {};
+    for (var i = 0; i < ids.length; i++) {
+      var c = CARD[ids[i]];
+      if (!c) return '未知卡牌 ' + ids[i];
+      if (c.status === '衍生') return ids[i] + '（' + c.name + '）是衍生牌，不可入构筑';
+      byName[c.name] = (byName[c.name] || 0) + 1;
+      facs[c.faction_code] = 1;
+    }
+    for (var n in byName) if (byName[n] > maxSame) return '同名超过 ' + maxSame + ' 张：' + n + ' ×' + byName[n];
+    var fk = Object.keys(facs);
+    if (fk.length > maxF) return '阵营数超过 ' + maxF + '：' + fk.join(' / ');
+    // ⭐ 2026-10-18 用户改判：**常规牌不要求含主城邦**（≤2 阵营即可）。
+    //    只有"统帅"才要求至少 1 张主城邦（见 validateCommanders）。
+    return null;
+  }
+
+  // ⭐ 2026-10-18 用户改判：**允许跨城邦招募统帅**（最多 2 个城邦），但**至少 1 张必须属于主城邦**。
+  //    （旧版要求全部同阵营 —— 过严；示例：赤壁主城邦可以带「周瑜 + 拉美西斯」。）
+  function validateCommanders(faction, ids) {
+    if (!ids || !ids.length) return '空统帅';
+    var maxF = D.deck_rule.max_factions || 2, facs = {}, main = 0;
+    for (var i = 0; i < ids.length; i++) {
+      var c = CMDR[ids[i]];
+      if (!c) return '未知统帅 ' + ids[i];
+      facs[c.faction_code] = 1;
+      if (c.faction_code === faction) main++;
+    }
+    var fk = Object.keys(facs);
+    if (fk.length > maxF) return '统帅阵营数超过 ' + maxF + '：' + fk.join(' / ');
+    if (!main) return '统帅里至少要有 1 张属于主城邦 ' + faction;
+    return null;
+  }
+
+  // mode：'precon'（固定预组，默认）| 'random'（随机合法构筑）| 'custom'（`explicit` 指定常规牌）
+  // cmdIds（可选）= 3 张统帅牌，可跨城邦（≤2 阵营、至少 1 张主城邦，见 validateCommanders）
+  function buildDeck(p, rng, mode, cmdId, explicit, cmdIds) {
+    var cmds = commandersOf(p.faction);
+    var want = D.deck_rule.commander_copies || 3;
+    var ids = (cmdIds && cmdIds.length) ? cmdIds.slice(0, want) : null;
+    if (ids) {
+      var badC = validateCommanders(p.faction, ids);
+      if (badC) { p.buildNote = '⚠ 指定统帅不合法（' + badC + '）→ 已回落本阵营首位统帅 ×' + want; ids = null; }
+    }
+    var cmId = cmdId || (cmds[0] && cmds[0].id);
+    if (!ids) {
+      // 只有单个 id 时：默认本阵营首位；显式传了别阵营 → 回落（单独一张异阵营 = 0 张主城邦，不合法）
+      if (cmdId && CMDR[cmdId] && CMDR[cmdId].faction_code !== p.faction) {
+        p.buildNote = '⚠ 指定统帅【' + CMDR[cmdId].name + '】不属于本阵营（' + p.faction + '），且没有主城邦统帅 → 已回落本阵营首位';
+        cmId = cmds[0] && cmds[0].id;
+      }
+      ids = [];
+      for (var k0 = 0; k0 < want; k0++) ids.push(cmId);
+    }
+    p.commanderCandidates = cmds.map(function (c) { return c.id; });
+    if (!ids.length || ids.some(function (x) { return !CMDR[x]; })) {   // 数据缺失时不能让整局崩掉
+      p.cmd = null; p.buildMode = mode === 'random' ? 'random' : 'precon';
+      p.buildNote = '⚠ 该阵营（' + p.faction + '）没有统帅数据';
+      return;
+    }
+    p.commanderIds = [];
+    for (var i = 0; i < ids.length; i++) { p.commanderIds.push(ids[i]); p.deck.push(inst(CMDR[ids[i]], p.idx, 'commander')); }
+    p.cmd = null;                                     // 场上还没有统帅（p.cmd 只是兼容视图，打出时再同步）
+    var pool = D.cards.filter(function (c) { return c.faction_code === p.faction && c.status !== '衍生'; });
+    pool.sort(function (a, b) { return a.cost - b.cost; });
+    var need = D.deck_rule.regular_cards, picks = [];
+    // ⭐ ① 显式指定（样例卡组 / 测试）—— 先逐条校验，不合法就回落固定预组（**不静默接受非法卡组**）
+    if (explicit && explicit.length) {
+      var bad = validateDeck(p.faction, explicit);
+      if (!bad) { p.buildMode = 'custom'; picks = explicit.map(function (id) { return CARD[id]; }); }
+      else p.buildNote = '⚠ 指定卡组不合法（' + bad + '）→ 已回落固定预组';
+    }
+    if (!picks.length && mode === 'random') {
+      // 随机合法构筑：从全池随机取，同名 ≤3
+      while (picks.length < need) {
+        var avail = pool.filter(function (c) {
+          return picks.filter(function (x) { return x.id === c.id; }).length < 3;
+        });
+        if (!avail.length) break;
+        picks.push(avail[Math.floor(rng() * avail.length)]);
+      }
+      p.buildMode = 'random';
+    } else if (!picks.length) {
+      // 固定预组：按费用序把所有牌面各铺 1 张，再从头补到 30（同名 ≤3）
+      var k = 0;
+      while (picks.length < need) {
+        var c = pool[k % pool.length];
+        var n = picks.filter(function (x) { return x.id === c.id; }).length;
+        if (n < 3) { picks.push(c); k++; } else k++;
+      }
+      p.buildMode = 'precon';
+    }
+    picks.forEach(function (c) { p.deck.push(inst(c, p.idx, 'regular')); });
+    shuf(p.deck, rng);
+  }
+
+  // ---------------- 新游戏 ----------------
+  function newGame(opt) {
+    opt = opt || {};
+    var seed = opt.seed || Math.floor(Math.random() * 1e9), rng = mulberry32(seed);
+    var g = {
+      seed: seed, rng: rng, turn: 1, human: opt.human === undefined ? 0 : opt.human,
+      token: rng() < 0.5 ? 0 : 1, active: 0, phase: 'turn_start',
+      passCount: 0, attacksLeft: 0, stack: [], stackPass: 0,
+      log: [], winner: null, pending: null, combat: null, players: []
+    };
+    g.players.push(mkPlayer(0, opt.p0 || 'SD'));
+    g.players.push(mkPlayer(1, opt.p1 || 'GD'));
+    g.players.forEach(function (p) {
+      buildDeck(p, rng, opt.build, p.idx === 0 ? opt.p0cmd : opt.p1cmd,
+        p.idx === 0 ? opt.p0deck : opt.p1deck,
+        p.idx === 0 ? opt.p0cmds : opt.p1cmds);   // ⭐ 3 张统帅牌（可跨城邦）
+      log(g, '【构筑·P' + (p.idx + 1) + '】' + (p.buildMode === 'random' ? '随机合法构筑' : (p.buildMode === 'custom' ? '指定卡组（样例）' : '固定预组'))
+        + '：统帅 ' + (p.commanderIds && p.commanderIds.length ? CMDR[p.commanderIds[0]].name : '（无）') + ' ×' + (D.deck_rule.commander_copies || 3)
+        + ' + 常规 ' + D.deck_rule.regular_cards + ' 张（该阵营共 ' + (p.commanderCandidates || []).length + ' 位统帅可选）');
+    });
+    // ⭐ AI 难度档（2026-10-13）：引擎只存"档位名"，**不认识 AI 实现**（分层纪律）。
+    //   档位表与回落逻辑在 `core/ai.js` 的 `AI.strategies` / `AI.current`。
+    if (opt.ai0) g.players[0].aiName = opt.ai0;
+    if (opt.ai1) g.players[1].aiName = opt.ai1;
+    log(g, '【开局】掷骰定先手 → P' + (g.token + 1) + '（' + g.players[g.token].name + '）同时持有行动优先权与攻击令牌');
+    g.players.forEach(function (p) {
+      for (var i = 0; i < R.OPEN; i++) draw(p, g, true);
+      log(g, '【起手·P' + (p.idx + 1) + '】抽 4 张 → 手牌 ' + p.hand.length + '，牌库 ' + p.deck.length);
+    });
+    g.opening = { stage: 'mulligan', humanPicked: false, humanChoice: null };   // 两阶段：换牌 → 检索统帅
+    g.active = g.token; g.attacksLeft = 1;
+    return g;
+  }
+  // ==================== 军营 = 定长 7 槽（2026-10-15 用户裁决：**真格位**） ====================
+  //   口径（用户裁决）：① 军营位序**交给玩家控制**；② 用**真格位**（可留空）；③
+  //   规则原文「军营**行**从左→右」在横版竖列布局下改写为「军营**列**从上到下」。
+  //   实现：槽 0..6 = 界面从上到下；**空槽 = null** ⇒ `p.bench.length` 恒 = R.BENCH，
+  //   **容量判据一律用 `benchCount(p)`，不要用 `.length`**。
+  //   `benchNorm()` 自愈：老代码/测试里常见的 `p.bench = []` 会被就地纠正（不必改测试文件）。
+  //   `u.benchSlot` = 家格：离开军营（上战场格挡/出击）再回来时**优先回原位**（与已验收原型一致）。
+  function benchSlots() { var a = []; for (var i = 0; i < R.BENCH; i++) a.push(null); return a; }
+  function benchNorm(p) {
+    if (!p.bench) { p.bench = benchSlots(); return p.bench; }
+    if (p.bench.length !== R.BENCH) {
+      var a = benchSlots();
+      for (var i = 0; i < R.BENCH; i++) a[i] = p.bench[i] || null;
+      p.bench = a;
+    }
+    // ⭐ 2026-10-16（ui_stress 批量随机局抓到）：数组位置与 `u.benchSlot`（家格）**脱钩** ——
+    //    两个单位自称同一格 ⇒ 界面按家格渲染时后者覆盖前者（**单位凭空消失**），
+    //    「离开再回来优先回原位」也会落错格。**数组位置才是唯一真源** ⇒ 就地校正家格。
+    var bb = p.bench;
+    for (var j = 0; j < R.BENCH; j++) if (bb[j] && bb[j].benchSlot !== j) bb[j].benchSlot = j;
+    return bb;
+  }
+  function benchCount(p) { var b = benchNorm(p), n = 0; for (var i = 0; i < R.BENCH; i++) if (b[i]) n++; return n; }
+  function benchUnits(p) { var b = benchNorm(p), o = []; for (var i = 0; i < R.BENCH; i++) if (b[i]) o.push(b[i]); return o; }
+  function benchSlotOf(p, u) { var b = benchNorm(p); for (var i = 0; i < R.BENCH; i++) if (b[i] === u) return i; return -1; }
+  function benchFree(p, prefer) {
+    var b = benchNorm(p);
+    if (prefer != null && prefer >= 0 && prefer < R.BENCH && !b[prefer]) return prefer;
+    for (var i = 0; i < R.BENCH; i++) if (!b[i]) return i;
+    return -1;
+  }
+  // ==================== 战场 = 定长 5 槽（2026-10-15 用户裁决：与军营**对称**） ====================
+  //   槽 0..4 = 界面**左→右**的 5 条轨道；空槽 = null ⇒ 判据一律用 `fieldCount(p)`。
+  //   ⚠️ 战场顺序**同时就是**打击顺序（§7.3 左→右，见 `fieldIdx`）—— 轨位与序位是同一件事。
+  //   `fieldNorm()` 自愈：老代码/测试写 `p.field = []` 会被就地纠正。
+  function fieldSlots() { var a = []; for (var i = 0; i < R.FIELD; i++) a.push(null); return a; }
+  function fieldNorm(p) {
+    if (!p.field) { p.field = fieldSlots(); return p.field; }
+    if (p.field.length !== R.FIELD) {
+      var a = fieldSlots();
+      for (var i = 0; i < R.FIELD; i++) a[i] = p.field[i] || null;
+      p.field = a;
+    }
+    return p.field;
+  }
+  function fieldCount(p) { var f = fieldNorm(p), n = 0; for (var i = 0; i < R.FIELD; i++) if (f[i]) n++; return n; }
+  function fieldUnits(p) { var f = fieldNorm(p), o = []; for (var i = 0; i < R.FIELD; i++) if (f[i]) o.push(f[i]); return o; }
+  function fieldSlotOf(p, u) { var f = fieldNorm(p); for (var i = 0; i < R.FIELD; i++) if (f[i] === u) return i; return -1; }
+  function fieldFree(p, prefer) {
+    var f = fieldNorm(p);
+    if (prefer != null && prefer >= 0 && prefer < R.FIELD && !f[prefer]) return prefer;
+    for (var i = 0; i < R.FIELD; i++) if (!f[i]) return i;
+    return -1;
+  }
+  function pushBench(g, p, u, slot, opts) {         // 上场统一走这里
+    opts = opts || {};
+    var b = benchNorm(p);
+    if (benchCount(p) >= R.BENCH) {
+      // ⭐ 裁决 1（2026-10-18）：召唤/衍生溢出 → **消失**，不替换
+      if (opts.summon) {
+        log(g, '  └ 军营已满 → 召唤的【' + u.name + '】直接消失');
+        return null;
+      }
+      // 玩家主动打出 → 由界面指定替换谁（opts.replaceUid）；没指定时回落"最弱"
+      var gone = null;
+      if (opts.replaceUid != null) {
+        gone = benchUnits(p).filter(function (x) { return x.uid === opts.replaceUid; })[0] || null;
+      }
+      if (!gone) {
+        var cs = benchUnits(p).filter(function (x) { return !x.isCommander; });
+        if (!cs.length) cs = benchUnits(p);
+        cs.sort(function (a, b2) { return (a.atk + a.hp) - (b2.atk + b2.hp); });
+        gone = cs[0];
+      }
+      if (gone) {
+        var gi = benchSlotOf(p, gone);
+        if (gi >= 0) b[gi] = null;
+        slot = gi;                                  // 直接占用被替换者的格位
+        log(g, '  └ 军营已满 → 替换掉【' + gone.name + '】（玩家指定=' + (opts.replaceUid != null) + '）');
+      }
+    }
+    var i = benchFree(p, slot);
+    if (i < 0) i = benchFree(p, null);
+    if (i < 0) { log(g, '  └ ⚠️ 军营没有任何空位，【' + u.name + '】未能上场'); return null; }
+    b[i] = u; u.benchSlot = i;
+    return u;
+  }
+  function pushHand(g, p, c) {                      // 入手上限统一在这里
+    p.hand.push(c);
+    if (p.hand.length > R.HAND) { p.hand.pop(); log(g, 'P' + (p.idx + 1) + ' 手牌溢出，烧毁 1 张'); }
+    return c;
+  }
+  // ⭐ 2026-10-12 v2.11：召唤 1 个「衍生单位」（不占手牌、不进牌库；军营满则按既定规则替换）
+  //   出处：SD-24 麦斯凯泰特 Lv3 条件达成后召唤【神礼士兵】。
+  function summon(g, p, id) {
+    var def = CARD[id];
+    if (!def) { log(g, '  └ ⚠️ 召唤失败：卡表里没有 ' + id); return null; }
+    var u = mkUnit(def, p.idx, { token: true });
+    var placed = pushBench(g, p, u, null, { summon: true });
+    if (!placed) return null;                     // 军营满：召唤物消失（裁决 1）
+    log(g, '  └ 召唤【' + def.name + '】' + u.atk + '/' + u.hp);
+    return u;
+  }
+  function summonN(g, p, id, n) { var out = []; for (var i = 0; i < n; i++) out.push(summon(g, p, id)); return out; }
+  // 抽 1 张**法术牌**（MZ-02 镜卫军亡语）；牌库无法术 → 退化为普通抽 1
+  function tutorSpell(g, p) {
+    var i = p.deck.findIndex(function (c) { return c.def && c.def.type === '法术'; });
+    if (i >= 0) { pushHand(g, p, p.deck.splice(i, 1)[0]); return true; }
+    draw(p, g); return false;
+  }
+  // ---------------- 切片 3 新增：命名技能 / 复制 / 结算前求值 ----------------
+  // 「火攻」（术语表 §五）：对格挡者造成 1 点伤害；若没有格挡者，则对敌方城池造成 1 点伤害。
+  //   ⚠️ 因果方向（§7.5）：是「先决定有没有格挡者，再据此结算」，不是「火攻由格挡产生」。
+  //   ⚠️ 必须知道格挡者 → 拍 4 入栈时打 `defer` 标记，拍 7 栈结算时才执行（见文件头）。
+  //   ⚠️ 打城池那一支**不触发锁链**（锁链只对"单位的单体法术伤害"生效）。
+  // 需要等到拍 7 才能求值的「攻击时」技能（火攻）：照常入栈（**看得见 / 可被【千重之限】反制 / 计数正常**），
+  // 但打 `defer` 标记 —— 拍 4–6 期间 resolveStack 会跳过它，直到拍 7 的栈结算（见 stepCombat case 7）。
+  var DEFER_ATTACK = { 'CB-24': 1 };              // CB-24 火计船（CC-02 黄盖在 commitAttack 里单独处理）
+  function pushFireSkill(g, p, u) {
+    g.stack.push({ caster: p, defer: true, skillName: u.name + '·火攻', fn: function (gg) { fireAttack(gg, u); } });
+  }
+  function fireAttack(g, src) {
+    var p = g.players[src.owner], d = g.players[1 - src.owner], bk = null;
+    var cb = g.combat;
+    if (cb && cb.def === d) {
+      (cb.pairs || []).forEach(function (pr) {
+        if (pr.attackerUid === src.uid && pr.blockerUid) {
+          var b = findUnit(d, pr.blockerUid); if (b && alive(b)) bk = b;
+        }
+      });
+    }
+    p.fireCount = (p.fireCount || 0) + 1;                 // CB-21 / CC-02 升级条件 的计数器
+    if (bk) {
+      log(g, '  └ 【火攻】' + src.name + ' → 格挡者 ' + bk.name + ' 受 1 点伤害');
+      damage(g, bk, 1, 'skill');
+    } else {
+      log(g, '  └ 【火攻】' + src.name + ' → 无格挡者 → 对敌方城池造成 1 点伤害');
+      damageCity(g, d, 1, 'spell');
+    }
+  }
+  // 「织镜」（术语表 §七）：使我方**非千镜织华**的最强单位获得**等同于此牌（千镜织华）此刻身材的加成**。
+  //   MC-01 Lv3 强化：额外赋予**同一个目标**千镜织华的特性（不可叠加的不重复赋予）。
+  //   触发条件（MC-01 Lv1/Lv2）：**我方攻击时**、且此牌**不在战场**（军营里即可）→ 见 commitAttack。
+  //   ⭐⭐ 2026-10-13 用户裁决：目标 = 我方**非千镜织华**的最强单位 —— **排除自己**。
+  //      旧实现用 `strongest(p)` 会把 MC-01 自己算进去 ⇒ MC-01 若是我方最强，每次攻击都**自我翻倍**
+  //      （1/2 → 2/4 → 4/8，**指数级滚雪球**）。裁决依据：织镜是"把镜子里的身材**投给别的单位**"。
+  function weaveMirror(g, mc) {
+    var p = g.players[mc.owner], t = strongest(p, { filter: function (x) { return x !== mc; } });
+    if (!t) { log(g, '  └ 【织镜】我方场上没有（千镜织华以外的）单位，无事发生'); return; }
+    buff(g, t, mc.atk, mc.hp, 'perm');
+    log(g, '  └ 【织镜】' + t.name + ' 获得千镜织华此刻身材的加成 +' + mc.atk + '/+' + mc.hp);
+    if ((mc.level || 1) >= 3) {
+      var add = [];
+      (mc.keywords || new Set()).forEach(function (k) {
+        if (k === '法术护盾') { if (!hasKw(t, '法术护盾')) add.push(k); return; }
+        if (!hasKw(t, k)) add.push(k);
+      });
+      if (add.length) { add.forEach(function (k) { grantKw(g, t, k, 'perm'); }); log(g, '  └ 【织镜·强化】额外赋予 ' + add.join('、')); }
+      else log(g, '  └ 【织镜·强化】目标已具备全部特性，不重复赋予');
+    }
+  }
+  // MZ-06 镜庭之主：为此牌复制 1 个**任意单位**的全部增益与特性。
+  //   「任意单位」= 不限定归属 → 引擎自动取**双方场上身材最大者**（不需要选目标）。
+  function copyAll(g, u) {
+    var cands = [];
+    g.players.forEach(function (p) { allUnits(p).forEach(function (x) { if (alive(x) && x.uid !== u.uid) cands.push(x); }); });
+    if (!cands.length) { log(g, '  └ 场上没有其他单位，无从复制'); return; }
+    cands.sort(function (a, b) { return (b.atk + b.hp) - (a.atk + a.hp); });
+    var src = cands[0];
+    // ⚠️ 「全部增益与特性」——**含「本回合」增益**（temp），别只复制 perm（术语表 §一「复制体」/ §七）。
+    ['perm', 'temp'].forEach(function (k) { (src[k] || []).forEach(function (b) { if (b.atk > 0 || b.hp > 0) buff(g, u, b.atk, b.hp, k, true); }); });
+    (src.keywords || new Set()).forEach(function (k) { if (k === '法术护盾') return; if (!hasKw(u, k)) grantKw(g, u, k, 'perm'); });
+    for (var i = 0; i < (src.shield || 0); i++) grantKw(g, u, '法术护盾', 'perm');
+    log(g, '  └ 【镜庭之主】复制了 ' + src.name + ' 的全部增益与特性（现 ' + u.atk + '/' + u.hp + '）');
+  }
+  // ⭐ 结算前一刻才求值的「攻击时」效果（都收在这一个函数里，避免散成两处）：
+  //   MZ-09 镜痕之盾：攻击时，若格挡的敌方单位拥有增益或特性，则此牌获得 +3/+0。
+  function combatPrestrike(g, cb) {
+    (cb.pairs || []).forEach(function (pr) {
+      var a = findUnit(cb.att, pr.attackerUid);
+      if (!a || !alive(a) || a.cardId !== 'MZ-09') return;
+      var b = pr.blockerUid ? findUnit(cb.def, pr.blockerUid) : null;
+      if (!b || !alive(b)) return;
+      if (hasGain(b)) { buff(g, a, 3, 0, 'perm'); log(g, '  └ 【镜痕之盾】格挡者 ' + b.name + ' 拥有增益或特性 → 此牌 +3/+0'); }
+    });
+  }
+  function draw(p, g, silent) {
+    if (!p.deck.length) { if (!silent && g.winner === null) { g.winner = 1 - p.idx; log(g, 'P' + (p.idx + 1) + ' 牌库抽空 → 判负'); } return null; }
+    var c = p.deck.shift(); p.hand.push(c);
+    if (p.hand.length > R.HAND) { p.hand.pop(); log(g, 'P' + (p.idx + 1) + ' 手牌溢出，烧毁 1 张'); }
+    return c;
+  }
+
+  // ---------------- 查询 ----------------
+  function allUnits(p) { return benchUnits(p).concat(fieldUnits(p)); }
+  function aliveUnits(p) { return allUnits(p).filter(alive); }
+  function strongest(p, opts) {
+    opts = opts || {};
+    var us = aliveUnits(p).filter(function (u) { return opts.onlyCmd ? u.isCommander : (opts.nonCmd ? !u.isCommander : true); });
+    if (opts.filter) us = us.filter(opts.filter);          // ⭐ 额外筛选（如织镜要**排除千镜织华自己**，见 `weaveMirror`）
+    if (!us.length) return null;
+    return us.slice().sort(function (a, b) { return (b.atk - a.atk) || (b.hp - a.hp); })[0];
+  }
+  function foeUnits(g, p, f) { return aliveUnits(g.players[1 - p.idx]).filter(f || function () { return true; }); }
+
+  // ⭐⭐ 多目标法术的**逐次结算顺序**（2026-10-13 用户裁决显式固化，= 附 10b 那条「第 1 次」的"第 1 个是谁"）
+  //   口径 = **目标阵营的排列顺序**：军营行（从左→右）→ 战场行（从左→右）。
+  //   ① 为什么必须写出来：这个顺序决定「**第一个被成功造成伤害的带链单位**」是谁。
+  //      若部分目标带【法术护盾】，**被挡掉的那一次不触发扩散、锁链保留** ⇒ 首个成功命中者换人 ⇒ 整条链走向改变。
+  //   ② ⚠️ 不要和**战斗**的排序混：战斗打击用 `fieldIdx(p, uid)`（进攻方**战场下标**，见 `resolveCombat`）。
+  //      非战斗时单位都在军营（战场行是空的），所以法术的"从左到右"取的是**军营行**。
+  function unitRank(p, u) {
+    var i = benchSlotOf(p, u); if (i >= 0) return i;   // 槽位序 = 从上到下（2026-10-15 裁决）
+    var j = fieldSlotOf(p, u); return j >= 0 ? 1000 + j : 99999;   // 战场按轨位（= 打击序）
+  }
+  function dmgOrder(p, units) { return units.slice().sort(function (a, b) { return unitRank(p, a) - unitRank(p, b); }); }
+  // 取"敌方单位的结算顺序"（等价于 `dmgOrder` 后的 `foeUnits`；写成一句以免各处各写一遍）
+  function foeOrder(g, p, f) { return dmgOrder(g.players[1 - p.idx], foeUnits(g, p, f)); }
+
+  // ---------------- 效果表 ----------------
+  // ★★★ 单位触发（只对"触发它的那个单位"生效）
+  var TRIG = {
+    'SD-01': { death: function (g, u) { pendBuff(g, u.owner, { atk: 0, hp: 1 }, 'unit'); log(g, '  └ 亡语：下一个打出的单位 +0/+1'); } },
+    'SD-02': { play: function (g, u) { buff(g, u, 0, 1, 'perm'); }, turnEnd: function (g, u) { buff(g, u, 0, 1, 'perm'); } },
+    'SD-05': { death: function (g, u) { var t = strongest(g.players[u.owner], { onlyCmd: true }); if (t) { buff(g, t, 0, 3, 'perm'); log(g, '  └ 亡语：最强统帅 +0/+3'); } } },
+    'SD-07': { play: function (g, u) { var t = strongest(g.players[u.owner], { nonCmd: true }); if (t) buff(g, t, 0, 1, 'perm'); }, turnEnd: function (g, u) { var t = strongest(g.players[u.owner], { nonCmd: true }); if (t) buff(g, t, 0, 1, 'perm'); } },
+    'SD-08': { play: function (g, u) { var n = aliveUnits(g.players[u.owner]).filter(function (x) { return x.hp >= 6; }).length; if (n) { buff(g, u, 0, 2 * n, 'perm'); log(g, '  └ 每有 1 个生命值≥6 的单位 → +0/+2（共 ' + n + ' 个）'); } } },
+    'SD-10': { block: function (g, u) { buff(g, u, 3, 3, 'perm'); } },
+    'SD-11': { death: function (g, u) { draw(g.players[u.owner], g); log(g, '  └ 亡语：抽 1 张'); } },
+    // ⭐ 多目标（对敌方 hp≤3 的**所有**单位）—— 2026-10-13 二次裁决：**AOE 也触发锁链扩散**，不传任何豁免开关。
+    'SD-15': { death: function (g, u) { var p = g.players[u.owner]; foeOrder(g, p, function (e) { return e.hp <= 3; }).forEach(function (e) { damage(g, e, 3, 'skill'); }); log(g, '  └ 亡语：对敌方生命值≤3 的单位各 3 点'); } },
+    'SD-24': { turnStart: function (g, u) { var p = g.players[u.owner]; if (anyCmdLv(p, 3)) { log(g, '  └ 【麦斯凯泰特】我方 Lv3 统帅在场 → 召唤神礼士兵'); summon(g, p, 'SD-25'); } } },
+    'SD-25': { death: function (g, u) { var t = strongest(g.players[u.owner], { onlyCmd: true }); if (t) { buff(g, t, 4, 4, 'perm'); grantKw(g, t, '法术护盾', 'perm'); log(g, '  └ 亡语：最强统帅 +4/+4 与 1 层护盾'); } } },
+    'GD-07': { play: function (g, u) { buff(g, u, 3, 0, 'temp'); } },
+    'GD-08': { play: function (g, u) { grantKw(g, u, '不屈', 'temp'); log(g, '  └ ' + u.name + ' 本回合获得不屈'); } },
+    'GD-10': { death: function (g, u) { allUnits(g.players[u.owner]).forEach(function (x) { if (x.atk >= 5) buff(g, x, 0, 2, 'perm', true); }); log(g, '  └ 亡语：我方攻击力≥5 的单位各 +0/+2'); } },
+    'GD-11': { attack: function (g, u) { if (!hasKw(u, '疾步')) { grantKw(g, u, '疾步', 'perm'); log(g, '  └ ' + u.name + ' 攻击时获得疾步'); } } },
+    'GD-13': { play: function (g, u) { skillCallName(g, g.players[u.owner]); } },
+    'GD-14': { play: function (g, u) { gainToken(g, g.players[u.owner], u); }, turnStart: function (g, u) { gainToken(g, g.players[u.owner], u); } },
+    'GD-16': { attack: function (g, u) { buff(g, u, 3, 0, 'temp'); } },
+    'GD-18': { turnEnd: function (g, u) { buff(g, u, -2, 0, 'perm', true); log(g, '  └ ' + u.name + ' 回合结束 −2/−0'); } },
+    'GD-19': { turnStart: function (g, u) { var p = g.players[u.owner]; var ak = allUnits(p).filter(function (x) { return x.cardId === 'GC-01' && alive(x); })[0]; if (ak) { buff(g, ak, u.atk, u.maxHp, 'perm'); killUnit(g, u); log(g, '  └ 阿喀琉斯吞并了 ' + u.name + ' 的身材'); } } },
+    'GD-22': { death: function (g, u) { var p = g.players[u.owner]; p.hand.forEach(function (c) { if (c.def.type === '单位' && c.def.atk >= 8) c.costMod = (c.costMod || 0) - 1; }); log(g, '  └ 亡语：手牌中攻击力≥8 的单位牌费用 −1'); } },
+    'GD-23': { anyDeath: function (g, u) { if (g.players[u.owner].firstDeathDone) return; var p = g.players[u.owner]; /* 由 notifyDeath 处理 */ } },
+
+    // ==================== 切片 3 · 赤壁 ====================
+    // CB-13 屯田吏：亡语 → 在手牌中生成 2 张「连锁」
+    'CB-13': { death: function (g, u) { for (var i = 0; i < 2; i++) pushHand(g, g.players[u.owner], inst(CARD['CB-25'], u.owner, 'regular')); log(g, '  └ 亡语：在手牌中生成 2 张「连锁」'); } },
+    // CB-06 丹杨兵：本牌局我方下一张打出的**赤壁单位牌**获得 +1/+1（保留至生效）
+    'CB-06': { play: function (g, u) { pendBuff(g, u.owner, { atk: 1, hp: 1 }, 'cbunit'); log(g, '  └ 【丹杨兵】预置：下一张打出的赤壁单位牌 +1/+1'); } },
+    // CB-17 江夏守军：每有 1 个我方**赤壁**单位阵亡 → +1/+1（持续钩子）
+    'CB-17': { allyDeath: function (g, u, dead) { if (dead.owner !== u.owner || facOf(dead) !== 'CB') return; buff(g, u, 1, 1, 'perm', true); log(g, '  └ 【江夏守军】我方第 ' + (++u.warDead || 1) + ' 个赤壁单位阵亡 → +1/+1（现 ' + u.atk + '/' + u.hp + '）'); } },
+    // CB-23 蒙冲斗舰：打出此牌时以及亡语 → 召唤 2 个「火计船」
+    'CB-23': { play: function (g, u) { summonN(g, g.players[u.owner], 'CB-24', 2); },
+               death: function (g, u) { log(g, '  └ 亡语：'); summonN(g, g.players[u.owner], 'CB-24', 2); } },
+    // CB-24 火计船：攻击时，施放技能「火攻」（→ 见 commitAttack 的 defer 入栈）
+    'CB-24': { attack: function (g, u) { fireAttack(g, u); } },
+
+    // ==================== 切片 3 · 镜庭 ====================
+    'MZ-01': { firstBuff: function (g, u) { buff(g, u, 1, 1, 'perm', true); log(g, '  └ 【映镜学徒】首次受到增益 → +1/+1'); } },
+    'MZ-02': { death: function (g, u) { var ok = tutorSpell(g, g.players[u.owner]); log(g, '  └ 亡语：' + (ok ? '抽 1 张法术牌' : '牌库无法术牌 → 改为抽 1 张')); } },
+    'MZ-03': { indomitable: function (g, u) { buff(g, u, 2, 2, 'perm', true); log(g, '  └ 【执镜卒】触发不屈 → +2/+2'); } },
+    // ⚠️ MZ-04 双镜相照「打出此牌时，赋予 1 个**我方单位** 1 层法术护盾」**必须选目标** →
+    //    TRIG.play 拿不到目标列表，改在 play() 的单位分支里按 TARGET['MZ-04'] 解析（别在这里自我赋予）。
+    'MZ-05': { spellPlayed: function (g, u) { buff(g, u, 1, 0, 'perm', true); log(g, '  └ 【数重之眼】我方打出法术 → +1/+0'); } },
+    'MZ-06': { play: function (g, u) { copyAll(g, u); } },
+    'MZ-07': { firstBuff: function (g, u) { grantKw(g, u, '疾步', 'perm'); log(g, '  └ 【镜廊行者】首次受到增益 → 获得疾步'); } },
+    'MZ-08': { turnEnd: function (g, u) { if (g.players[u.owner].spellPlayedTurn > 0) { buff(g, u, 1, 1, 'perm', true); log(g, '  └ 【叠影术士】本回合打出过法术 → +1/+1'); } } },
+    // MZ-11 千面映者：打出此牌时，我方每有 1 个「拥有增益的单位」→ 此牌 +1/+0
+    'MZ-11': { play: function (g, u) {
+      var n = allUnits(g.players[u.owner]).filter(function (x) { return alive(x) && hasGain(x); }).length;
+      if (n) { buff(g, u, n, 0, 'perm'); log(g, '  └ 【千面映者】我方有 ' + n + ' 个拥有增益的单位 → +' + n + '/+0'); }
+      else log(g, '  └ 【千面映者】我方没有拥有增益的单位 → 不触发');
+    } },
+
+    // ==================== 切片 3 · 统帅的「回合开始时」====================
+    // ⚠️ 口径：本引擎的「回合」是**全局回合**（双方在同一回合内轮流行动），
+    //    doTurnStart 会对**双方**的「回合开始」效果各触发一次 —— 与 SD-02 / GD-14 等既有写法一致。
+    // CC-01 周瑜：Lv1 回合开始 → 手牌生成 1 张「连锁」；Lv2 新增 最弱未锁链敌人 / 全锁链则 +3 军备值
+    'CC-01': { turnStart: function (g, u) {
+      var p = g.players[u.owner];
+      grantChainCard(g, p);
+      if (u.level >= 2) {
+        var cand = foeUnits(g, p, function (e) { return !e.chain; });
+        if (cand.length) {
+          cand.sort(function (a, b) { return (a.atk + a.hp) - (b.atk + b.hp); });   // 「最弱」= atk+hp 最小
+          if (applyChain(g, cand[0], p.idx)) log(g, '  └ 【周瑜 Lv2】回合开始：为最弱且未被施加锁链的敌方单位施加锁链');
+        } else {
+          p.supply = Math.min(R.SUPPLY_CAP, p.supply + 3);
+          log(g, '  └ 【周瑜 Lv2】敌方全部已被施加锁链 → 我方 +3 军备值（现 ' + p.supply + '/' + R.SUPPLY_CAP + '）');
+        }
+      }
+    } },
+    // CC-03 诸葛亮：Lv1 回合开始 → 二选一进手牌；Lv3 回合开始 → 此牌 +1 层法术护盾
+    'CC-03': { turnStart: function (g, u) {
+      var p = g.players[u.owner];
+      queueChoice(g, { type: 'csPick', owner: p.idx });
+      log(g, '  └ 【诸葛亮 Lv1】回合开始：请从『夜观天象』或『天降陨星』中选择 1 张加入手牌');
+      if (u.level >= 3) grantKw(g, u, '法术护盾', 'perm');
+    } },
+    // CH-02 图特摩斯三世：Lv1/Lv2 回合结束 → 此牌与最强非统帅各 +1/+1；Lv3 回合开始 → 各 +2/+2；
+    //   Lv2 回合开始时场上无法老战车 → 召唤 1 个（升级时那次在 cmdOnUpgrade）
+    'CH-02': {
+      turnEnd: function (g, u) {
+        var p = g.players[u.owner];
+        var mates = allUnits(p).filter(function (x) { return alive(x) && !x.isCommander; });
+        mates.sort(function (a, b) { return (b.atk + b.hp) - (a.atk + a.hp); });
+        buff(g, u, 1, 1, 'perm', true);
+        if (mates[0]) buff(g, mates[0], 1, 1, 'perm', true);
+        log(g, '  └ 【图特摩斯 Lv' + u.level + '】回合结束：此牌与最强非统帅「' + (mates[0] ? mates[0].name : '—') + '」各 +1/+1');
+      },
+      turnStart: function (g, u) {
+        var p = g.players[u.owner];
+        if (u.level >= 2 && allUnits(p).filter(function (x) { return alive(x) && x.cardId === 'SD-26'; }).length === 0) {
+          summon(g, p, 'SD-26'); log(g, '  └ 【图特摩斯 Lv2】回合开始：场上无法老战车 → 召唤 1 个');
+        }
+        if (u.level >= 3) {
+          var mates = allUnits(p).filter(function (x) { return alive(x) && !x.isCommander; });
+          mates.sort(function (a, b) { return (b.atk + b.hp) - (a.atk + a.hp); });
+          buff(g, u, 2, 2, 'perm', true);
+          if (mates[0]) buff(g, mates[0], 2, 2, 'perm', true);
+          log(g, '  └ 【图特摩斯 Lv3】回合开始：此牌与最强非统帅各 +2/+2');
+        }
+      }
+    },
+    // CH-03 克利奥帕特拉：Lv3 回合开始 → 对敌方城池造成「我方所有统帅等级之和」的伤害
+    'CH-03': { turnStart: function (g, u) {
+      if (u.level >= 3) {
+        var p = g.players[u.owner];
+        var lv = 0; allUnits(p).forEach(function (x) { if (alive(x) && x.isCommander) lv += (x.level || 1); });
+        damageCity(g, g.players[1 - p.idx], lv, 'effect');
+        log(g, '  └ 【克利奥帕特拉 Lv3】回合开始：对敌方城池造成 ' + lv + ' 点伤害（我方统帅等级之和）');
+      }
+    } },
+    // GC-02 赫拉克勒斯：Lv1 回合开始 → 手牌生成 1 张「跻身神列」；Lv2/Lv3 攻击时（见下 attack）
+    'GC-02': { turnStart: function (g, u) {
+      var p = g.players[u.owner];
+      pushHand(g, p, inst(CARD['GD-25'], p.idx, 'regular'));
+      log(g, '  └ 【赫拉克勒斯 Lv' + u.level + '】回合开始：手牌生成 1 张「跻身神列」');
+    },
+    // ⭐ 2026-10-18 补实现（原注释写"见 TRIG.attack"，但 attack 根本不存在 ⇒ Lv2/Lv3 静默空转）
+    attack: function (g, u) {
+      // Lv2：攻击时，**战场上**我方每有 1 个攻击力≥8 的单位 → 此牌 +2/+0（永久；按卡面字面含自身）
+      if (u.level >= 2) {
+        var n = 0;
+        (g.players[u.owner].field || []).forEach(function (x) { if (x && alive(x) && x.atk >= 8) n++; });
+        if (n) {
+          buff(g, u, 2 * n, 0, 'perm', true);
+          log(g, '  └ 【赫拉克勒斯 Lv' + u.level + '】攻击时：战场我方 ' + n + ' 个攻≥8 → +' + (2 * n) + '/+0（现 ' + u.atk + '）');
+        }
+      }
+      // Lv3：施放「天赐神力」—— 每 10 点攻击力对敌方城池造成 2 点（整除；定义见《术语表》§六）
+      //   ⚠️ 顺序：先结算 Lv2 的 +2n（永久），再按**加强后**的攻击力算天赐神力（同级触发按等级升序）
+      if (u.level >= 3) {
+        var dmg = Math.floor(u.atk / 10) * 2;
+        if (dmg > 0) {
+          damageCity(g, g.players[1 - u.owner], dmg, 'effect');
+          log(g, '  └ 【天赐神力】攻击力 ' + u.atk + ' → 敌方城池 ' + dmg + ' 点（每 10 点 2 点，整除）');
+        } else {
+          log(g, '  └ 【天赐神力】攻击力 ' + u.atk + ' 不足 10 → 0 点');
+        }
+      }
+    } },
+    // GC-03 珀尔修斯：Lv1 攻击时 → +2/+2（打出时那份在 cmdOnPlay；Lv3 击杀统帅在死亡处理）
+    'GC-03': { attack: function (g, u) {
+      buff(g, u, 2, 2, 'perm', true);
+      log(g, '  └ 【珀尔修斯 Lv' + u.level + '】攻击时：+2/+2');
+    } },
+    // ⚠️ MZ-09 镜痕之盾 的「攻击时，若格挡的敌方单位拥有增益或特性 → +3/+0」**不在这里** ——
+    //    它和火攻一样需要先知道格挡者，走 resolveCombat 的 combatPrestrike()。
+  };
+  function pendBuff(g, owner, b, kind) { g.players[owner].pendingBuff = { atk: b.atk, hp: b.hp, kind: kind || 'unit' }; }
+  function skillCallName(g, p) {  // 「呼唤你的名字」：随机使手牌中 1 张攻击力≥8 的单位牌费用 −7
+    var cands = p.hand.filter(function (c) { return c.def.type === '单位' && c.def.atk >= 8; });
+    if (!cands.length) { log(g, '  → 「呼唤你的名字」：手牌中没有攻击力≥8 的单位牌'); return; }
+    var c = cands[Math.floor(g.rng() * cands.length)];
+    c.costMod = (c.costMod || 0) - 7;
+    log(g, '  → 「呼唤你的名字」：【' + c.def.name + '】费用 −7');
+  }
+  // 百臂巨人（GD-14）：卡面是「**我方场上有 1 个**攻击力≥20 的单位」——**是"是否存在"**，
+  // 不是看百臂巨人自己（它只有 5/5）。旧实现写成 `u.atk >= 20` → 这张牌几乎永远不触发。
+  function gainToken(g, p, u) {
+    var hasBig = allUnits(p).some(function (x) { return alive(x) && x.atk >= 20; });
+    if (hasBig && g.attacksLeft <= 0) { g.attacksLeft = 1; log(g, '  └ 【' + u.name + '】我方场上有攻≥20 的单位 → 立即获得进攻权'); }
+    else if (hasBig) { log(g, '  └ 【' + u.name + '】条件达成，但本回合进攻权已用过'); }
+  }
+  function notifyDeath(g, dead) {
+    // GD-23：每回合首次有我方攻击力≥8 的单位阵亡 → 生成 1 张相同的牌
+    g.players.forEach(function (p) {
+      if (p.firstDeathDone) return;
+      var has23 = allUnits(p).some(function (x) { return alive(x) && x.cardId === 'GD-23'; });
+      if (has23 && dead.owner === p.idx && dead.atk >= 8) {
+        p.firstDeathDone = true;
+        var def = CARD[dead.cardId] || CMDR[dead.cardId];
+        if (def) { pushHand(g, p, inst(def, p.idx, dead.isCommander ? 'commander' : 'regular')); log(g, '  └ GD-23：本回合首次我方攻击力≥8 的单位阵亡 → 在手牌中生成 1 张【' + dead.name + '】'); }
+      }
+    });
+  }
+
+  // ★★★ 法术
+  var SPELL = {
+    'SD-03': function (g, p, t) { var u = t[0]; if (!u) return; buff(g, u, u.isCommander ? 2 : 0, 3, 'perm'); },
+    'SD-04': function (g, p, t) {
+      if (!p.diedThisTurn) { log(g, '  → 本回合我方无单位阵亡，效果不生效'); return; }
+      if (t[0]) damage(g, t[0], 2, 'spell'); if (t[1]) buff(g, t[1], 0, 2, 'perm');
+    },
+    'SD-06': function (g, p) { var s = strongest(p); if (s) { grantKw(g, s, '疾步', 'temp'); log(g, '  → ' + s.name + ' 本回合获得疾步'); } },
+    'SD-09': function (g, p, t) { if (!t[0]) return; damage(g, t[0], 5, 'spell'); log(g, '  → 对 ' + t[0].name + ' 造成 5 点法术伤害'); },
+    'SD-13': function (g, p) { var i = p.discard.findIndex(function (c) { return c.kind === 'commander'; }); if (i < 0) { log(g, '  → 弃牌堆没有统帅牌'); return; } var c = p.discard.splice(i, 1)[0]; p.deck.push(c); shuf(p.deck, g.rng); log(g, '  → 将 1 张统帅牌移回牌库'); },
+    'SD-14': function (g, p) { allUnits(p).forEach(function (u) { if (u.isCommander) buff(g, u, 0, 2, 'perm', true); }); log(g, '  → 我方各处统帅 +0/+2'); draw(p, g); },
+    // ⭐ 2026-10-13 用户裁决定稿：卡面 =「对所有敌方单位造成 1 点伤害；若其处于战场，则**改为**造成 2 点伤害」
+    //   ⇒ 每单位**只有 1 段伤害** ⇒ **只消耗 1 层法术护盾**（不是"1 点 + 额外 1 点"两段）。
+    //   同型先例：SD-03「若该单位是统帅，则改为 +2/+3」。
+    //   ⚠️ 同日早先曾按「额外造成 1 点」实现成**两次** `damage`（= 吃 2 层护盾）；卡面改成「改为」后**作废**。
+    //   ⚠️ 多目标**不传任何豁免开关**（同日二次裁决：AOE 也触发锁链扩散）。
+    'SD-16': function (g, p) {
+      foeOrder(g, p).forEach(function (e) { damage(g, e, e.zone === 'field' ? 2 : 1, 'spell'); });
+      log(g, '  → 对所有敌方单位造成 1 点法术伤害；处于战场者改为 2 点');
+    },
+    'SD-17': function (g, p) { var i = p.deck.findIndex(function (c) { return c.kind === 'commander'; }); if (i >= 0) { pushHand(g, p, p.deck.splice(i, 1)[0]); log(g, '  → 从牌库抽出 1 张统帅牌'); } else { draw(p, g); log(g, '  → 牌库无统帅牌，改为抽 1 张'); } },
+    'SD-19': function (g, p) { pendBuff(g, p.idx, { atk: 0, hp: 3 }, 'commander'); log(g, '  → 本牌局下一张打出的统帅 +0/+3'); },
+    'SD-20': function (g, p, t, c) { var u = t[0]; if (!u) return; var before = alive(u); damage(g, u, 2, 'spell'); log(g, '  → 对 ' + u.name + ' 造成 2 点法术伤害'); if (before && !alive(u)) { pushHand(g, p, inst(c.def, p.idx, 'regular')); log(g, '  → 造成击杀 → 在手牌中复制 1 张此牌'); } },
+    'SD-21': function (g, p, t) { if (!p.diedThisTurn) { log(g, '  → 本回合我方无单位阵亡，效果不生效'); return; } if (t[0]) grantKw(g, t[0], '法术护盾', 'perm'); },
+    'SD-22': function (g, p, t) { if (t[0]) buff(g, t[0], 0, 2, 'temp'); },
+    'GD-04': function (g, p, t) { var e = foeUnits(g, p, function (x) { return !x.isCommander; })[0]; if (e) { damage(g, e, 3, 'spell'); log(g, '  → 对 ' + e.name + ' 造成 3 点法术伤害'); } else { log(g, '  → 对敌方城池造成 1 点伤害'); damageCity(g, g.players[1 - p.idx], 1, 'spell'); } },
+    'GD-06': function (g, p, t) { if (t[0]) buff(g, t[0], 2, 0, 'perm'); draw(p, g); },
+    // ⚠️ 结算顺序 = 目标阵营排列序（`dmgOrder`），**不按玩家点选先后** —— 与 AOE 统一口径（见 `dmgOrder` 注释）。
+    'GD-09': function (g, p, t) { var l = dmgOrder(g.players[1 - p.idx], (t && t.length) ? t : foeOrder(g, p).slice(0, 2)); l.forEach(function (e) { damage(g, e, 2, 'spell'); }); log(g, '  → 对 ' + l.length + ' 个敌方单位各 2 点法术伤害'); },
+    'GD-12': function (g, p, t) { if (t[0]) { grantKw(g, t[0], '法术护盾', 'perm'); buff(g, t[0], 2, 0, 'perm'); } },
+    'GD-15': function (g, p, t) { if (t[0]) { grantKw(g, t[0], '无双', 'perm'); log(g, '  → ' + t[0].name + ' 获得【无双】'); } },
+    'GD-20': function (g, p, t) { if (!t[0]) return; var u = t[0]; var d = u.atk - 3; if (d > 0) debuff(g, u, -d, 0); log(g, '  → 将 ' + u.name + ' 的攻击力降低为 3'); pushHand(g, p, inst(CARD['GD-20'], p.idx, 'regular')); log(g, '  → 在手牌中生成 1 张「美杜莎的凝视」'); },
+    'GD-21': function (g, p) {
+      allUnits(p).forEach(function (u) { u.grantedFx = true; });
+      p.hand.forEach(function (c) { if (c.def.type === '单位') c.grantedFx = true; });
+      p.grantedTriggers = true;
+      log(g, '  → 我方各处单位获得「打出此牌时以及回合开始时 +1/+0」');
+    },
+    'GD-24': function (g, p, t) { var u = t[0]; if (!u) return; var has = hasKw(u, '法术护盾') && u.shield > 0; for (var i = 0; i < (has ? 3 : 1); i++) damage(g, u, 2, 'spell'); log(g, '  → 对 ' + u.name + ' 造成 ' + (has ? '3 次 2 点' : '2 点') + '法术伤害'); },
+    'GD-25': function (g, p, t) { var u = t[0]; if (!u) return; var d = 8 - u.atk; if (d > 0) buff(g, u, d, 0, 'perm'); log(g, '  → 将 ' + u.name + ' 的攻击力提升至 8'); },
+
+    // ==================== 切片 3 · 赤壁 ====================
+    // CB-02 军令连坐（5 费 · 行动）：「回合结束时，对所有未被施加锁链的敌方单位施加锁链」。
+    //   ⚠️ 这是**持续型引擎牌**（《锚提案》附 10 明写"持续维持全场锁链的引擎牌"）：打出后
+    //      **每个回合结束时**都生效；未写持续期 = 永久（《文本规范》§一）→ 登记 p.chainEngine。
+    'CB-02': function (g, p) { p.chainEngine = true; log(g, '  → 已登记【军令连坐】：此后每个回合结束时，对所有未被施加锁链的敌方单位施加锁链'); },
+    'CB-03': function (g, p, t) { chainOne(g, t[0], p.idx); },
+    'CB-05': function (g, p, t) {                                  // 一炬连舟：立即 + 下个回合开始（同 1 个目标）各 2 点
+      var u = t[0]; if (!u) return;
+      damage(g, u, 2, 'spell');
+      (p.delayedFx = p.delayedFx || []).push({ kind: 'damage', uid: u.uid, n: 2, label: '一炬连舟' });
+      log(g, '  → 登记：「一炬连舟」下个回合开始时，对同 1 个敌方单位再造成 2 点伤害');
+    },
+    'CB-07': function (g, p, t) { var u = t[0]; if (!u) return; grantKw(g, u, '疾步', 'temp'); buff(g, u, 1, 0, 'temp'); log(g, '  → ' + u.name + ' 本回合获得疾步与 +1/+0'); },
+    'CB-09': function (g, p, t) { var u = t[0]; if (!u) return; u.cb09 = true; log(g, '  → ' + u.name + ' 获得效果：攻击力不大于 3 的单位无法格挡此牌'); },
+    'CB-10': function (g, p, t) {                                   // 锁而后焚：先施加锁链，再造成 2 点（这一刀会立刻触发扩散）
+      var u = t[0]; if (!u) return;
+      chainOne(g, u, p.idx);
+      if (alive(u)) damage(g, u, 2, 'spell');
+    },
+    'CB-11': function (g, p, t) { if (t[0]) grantKw(g, t[0], '法术护盾', 'perm'); },
+    'CB-12': function (g, p) {                                      // 隆中之对：立即 + 下个回合开始各抽 1
+      draw(p, g);
+      (p.delayedFx = p.delayedFx || []).push({ kind: 'draw', n: 1, label: '隆中之对' });
+      log(g, '  → 立刻抽 1 张；并登记下个回合开始时再抽 1 张');
+    },
+    'CB-14': function (g, p) { var n = 0; p.hand.forEach(function (c) { if (c.def.type === '法术') { c.costMod = (c.costMod || 0) - 1; n++; } }); log(g, '  → 手牌中 ' + n + ' 张法术牌费用 −1'); },
+    'CB-15': function (g, p, t) {                                   // 连弩齐射：1 点 ×5（附 10b：只有第 1 次吃锁链）
+      var u = t[0]; if (!u) return;
+      for (var i = 0; i < 5 && alive(u); i++) damage(g, u, 1, 'spell');
+      log(g, '  → 对 ' + u.name + ' 造成 1 点伤害，共 5 次');
+    },
+    'CB-18': function (g, p) { var n = 0; foeUnits(g, p, function (e) { return e.chain; }).forEach(function (e) { buff(g, e, -2, 0, 'temp'); n++; }); log(g, '  → 本回合，' + n + ' 个被施加锁链的敌方单位各 −2/−0'); },
+    'CB-19': function (g, p, t) {                                   // 首尾相接：2 个敌方单位各施加锁链 + 抽 2 张
+      var n = 0; (t || []).forEach(function (u) { if (chainOne(g, u, p.idx)) n++; });
+      draw(p, g); draw(p, g);
+      log(g, '  → 对 ' + (t || []).length + ' 个敌方单位施加锁链（新挂上 ' + n + ' 个）并抽 2 张牌');
+    },
+    'CB-20': function (g, p) {                                      // 连坐之网：解我方全部锁链 + 给所有未锁链的敌方挂上
+      var off = 0; allUnits(p).forEach(function (u) { if (removeChain(g, u)) off++; });
+      var on = 0; foeUnits(g, p, function (e) { return !e.chain; }).forEach(function (e) { if (applyChain(g, e, p.idx)) on++; });
+      log(g, '  → 解除我方 ' + off + ' 个锁链；对 ' + on + ' 个未被施加锁链的敌方单位施加锁链');
+    },
+    'CB-21': function (g, p, t) {                                   // 同时发火：无双 + 每成功施放 1 次火攻额外 +1/+0
+      var u = t[0]; if (!u) return;
+      grantKw(g, u, '无双', 'perm');
+      var n = p.fireCount || 0;
+      if (n) buff(g, u, n, 0, 'perm');
+      log(g, '  → ' + u.name + ' 获得无双；本牌局已施放 ' + n + ' 次「火攻」→ 额外 +' + n + '/+0');
+    },
+    'CB-22': function (g, p, t) {                                   // 出师表：1 层护盾 + 每打出 1 次天降陨星额外 +0/+1
+      var u = t[0]; if (!u) return;
+      grantKw(g, u, '法术护盾', 'perm');
+      var n = p.meteorCount || 0;
+      if (n) buff(g, u, 0, n, 'perm');
+      log(g, '  → ' + u.name + ' 获得 1 层法术护盾；本牌局已打出 ' + n + ' 次「天降陨星」→ 额外 +0/+' + n);
+    },
+    'CB-25': function (g, p, t) { var u = t[0]; if (!u) return; if (u.chain) removeChain(g, u); else applyChain(g, u, p.idx); },
+    'CB-26': function (g, p) { var z = allySpecific(g, p, 'CC-03'); if (z) grantKw(g, z, '法术护盾', 'perm'); else log(g, '  → 诸葛亮不在场上 → 无事发生'); },
+    // ⭐ 天降陨星：3 × 诸葛亮全部护盾层数。
+    //   ⭐ 2026-10-13 用户裁决（**先甲后乙**，定稿）：Lv3 的「额外指定 1 个受等额伤害」是**两次独立的单体伤害**、
+    //      且**先完整结算 t[0]（含锁链扩散 + `clearAllChains`）、再打 t[1]** —— 于是"两个目标都带链"时：
+    //      t[0] 挨 3×层数 → 触发扩散 → t[1] 吃等额 → 锁链全清 → t[1] 再吃自己那份 ⇒ **t[1] 共计 2 份**。
+    //      这不是 bug，是裁决；两处 `damage` 都**不传任何豁免**（单体伤害天然触发扩散）。
+    'CB-27': function (g, p, t) {                                   // 天降陨星：3 × 诸葛亮全部护盾层数
+      var u = t[0]; if (!u) return;
+      p.meteorCount = (p.meteorCount || 0) + 1;
+      var z = allySpecific(g, p, 'CC-03');
+      if (!z) { log(g, '  → 诸葛亮不在场上 → 层数为 0，不造成伤害'); return; }
+      var lv = z.shield || 0;
+      z.shield = 0; z.keywords.delete('法术护盾');
+      var dmg = 3 * lv;
+      log(g, '  → 消耗诸葛亮全部法术护盾（' + lv + ' 层）→ 对 ' + u.name + ' 造成 ' + dmg + ' 点伤害');
+      if (dmg > 0) damage(g, u, dmg, 'spell');
+      if (dmg > 0 && t[1] && alive(t[1]) && hasCmdLv(p, 'CC-03', 3)) {
+        log(g, '  → 【诸葛亮 Lv3】额外指定 ' + t[1].name + ' 受等额伤害');
+        damage(g, t[1], dmg, 'spell');
+      }
+    },
+
+    // ==================== 切片 3 · 镜庭 ====================
+    'MZ-13': function (g, p, t) { if (t[0]) buff(g, t[0], 1, 1, 'temp'); },
+    // MZ-14 一重映「+0/+2 **或** +2/+0」：真正的"二选一" → 交给 g.pendingChoice（人类弹窗 / AI 自选）
+    'MZ-14': function (g, p, t) { var u = t[0]; if (!u) return; g.pendingChoice = { type: 'mz14', owner: p.idx, uid: u.uid, name: u.name }; },
+    'MZ-15': function (g, p, t) { var u = t[0]; if (!u) return; damage(g, u, 2, 'spell'); log(g, '  → 对 ' + u.name + ' 造成 2 点伤害'); if (!alive(u)) { draw(p, g); log(g, '  → 造成击杀 → 抽 1 张牌'); } },
+    'MZ-16': function (g, p, t) {
+      var u = t[0]; if (!u) return;
+      if ((u.shield || 0) > 0 || hasKw(u, '法术护盾')) { u.shield = 0; u.keywords.delete('法术护盾'); log(g, '  → 使 ' + u.name + ' 的全部法术护盾失效'); }
+      else log(g, '  → ' + u.name + ' 本来就没有法术护盾');
+    },
+    'MZ-17': function (g, p, t) { if (t[0]) buff(g, t[0], 2, 2, 'temp'); },
+    'MZ-18': function (g, p, t) { if (t[0]) dispelBuffs(g, t[0]); },
+    'MZ-19': function (g, p, t) { var u = t[0]; if (!u) return; grantKw(g, u, '无法行动', 'temp'); log(g, '  → ' + u.name + ' 本回合无法进攻或格挡'); },
+    'MZ-20': function (g, p) { var n = 0; allUnits(p).forEach(function (u) { buff(g, u, 1, 1, 'perm', true); n++; }); log(g, '  → 我方 ' + n + ' 个单位各 +1/+1'); },
+    'MZ-21': function (g, p, t) { var u = t[0]; if (!u) return; buff(g, u, 2, 2, 'perm'); grantKw(g, u, '法术护盾', 'perm'); draw(p, g); log(g, '  → ' + u.name + ' +2/+2、1 层法术护盾，并抽 1 张牌'); },
+    'MZ-22': function (g, p) {                                      // 往返之映：随机生成 1 张本回合已打出过的法术
+      var list = p.spellIdsThisTurn || [];
+      if (!list.length) { log(g, '  → 本回合还没打出过法术 → 无事发生'); return; }
+      var def = CARD[list[Math.floor(g.rng() * list.length)]];
+      if (!def) return;
+      pushHand(g, p, inst(def, p.idx, 'regular'));
+      log(g, '  → 在手牌中随机生成 1 张【' + def.name + '】');
+    },
+    'MZ-23': function (g, p, t) {                                   // 照留其形：生成 1 张指定场上统帅的牌
+      var u = t[0]; if (!u) return;
+      var def = CMDR[u.cardId]; if (!def) return;
+      pushHand(g, p, inst(def, p.idx, 'commander'));
+      log(g, '  → 在手牌中生成 1 张【' + def.name + '】');
+    },
+    'MZ-24': function (g, p) { counterTop(g, p); },                 // 千重之限：格挡 1 个技能或法术
+    'MZ-25': function (g, p, t) { if (t[0]) copyUnit(g, p, t[0]); }
+  };
+  // ---------------- 切片 3 的零碎算子 ----------------
+  function allySpecific(g, p, cardId) { return allUnits(p).filter(function (u) { return alive(u) && u.cardId === cardId; })[0] || null; }
+  function chainOne(g, u, by) { return u ? applyChain(g, u, by) : false; }
+  // 驱散（MZ-18 拭镜归无）：移除目标身上**所有增益效果**（= 正的属性增益条目；减益条目保留）
+  function dispelBuffs(g, u) {
+    var n = 0;
+    ['perm', 'temp'].forEach(function (k) {
+      var keep = [];
+      (u[k] || []).forEach(function (b) { if (b.atk > 0 || b.hp > 0) n++; else keep.push(b); });
+      u[k] = keep;
+    });
+    sync(u);
+    log(g, '  └ ' + u.name + ' 的 ' + n + ' 条增益被移除' + (n ? '' : '（原本就没有增益）'));
+  }
+  // 复制体（MZ-25 镜花水月 / 术语表 §一）：复制某个指定单位**当前状态**（含全部增益与特性）
+  function copyUnit(g, p, u) {
+    var def = CARD[u.cardId];
+    if (!def) { log(g, '  └ ⚠️ 复制失败：卡表里没有 ' + u.cardId); return null; }
+    var c = mkUnit(def, p.idx, { token: true });
+    // ⚠️ 「当前状态（含其**全部**增益与特性）」—— temp（本回合）也要一起复制，且维持同样的时长档
+    ['perm', 'temp'].forEach(function (k) { (u[k] || []).forEach(function (b) { buff(g, c, b.atk, b.hp, k, true); }); });
+    (u.keywords || new Set()).forEach(function (k) { if (k === '法术护盾') return; if (!hasKw(c, k)) grantKw(g, c, k, 'perm'); });
+    for (var i = 0; i < (u.shield || 0); i++) grantKw(g, c, '法术护盾', 'perm');
+    if (u.hp < c.hp) c.hp = u.hp;                     // 受伤状态一并复制（"当前状态"）
+    pushBench(g, p, c);
+    log(g, '  └ 召唤【' + def.name + '】的复制体（' + c.atk + '/' + c.hp + '）');
+    return c;
+  }
+  // 反制（MZ-24 千重之限）：把**它此刻响应的那一张**（栈顶，即它下面那张）整张抹掉、不进结算。
+  //   ⚠️ 不设"选目标"：玩家用"什么时候打"来表达它要挡谁 —— 与 LoR 的 Deny 一致。
+  //   ⚠️ 【瞬时】法术不进栈，因此**不可被反制**（与《锚提案》"瞬时不可被反制"一致）。
+  function counterTop(g, p) {
+    if (!g.stack.length) { log(g, '  → 栈上没有可反制的技能 / 法术'); return; }
+    var top = g.stack[g.stack.length - 1];
+    g.stack.pop();
+    var nm = top.card ? top.card.def.name : (top.skillName || '技能');
+    log(g, '  → 【千重之限】格挡了【' + nm + '】—— 它被整张抹掉，不进入结算');
+    if (top.card && top.caster) g.players[top.caster.idx].discard.push(top.card);
+  }
+  // 待决选择：人类弹窗 / AI 自选（CC-03 Lv1 的二选一、MZ-14 的 +0/+2 或 +2/+0）
+  // AI / 无人类玩家时的自动选择（人类走 api.humanChoice）
+  function autoChoose(g, pc) {
+    if (pc.type === 'csPick') {
+      var z = allySpecific(g, g.players[pc.owner], 'CC-03');
+      return (z && (z.shield || 0) > 0) ? 1 : 0;       // 有护盾 → 『天降陨星』（这一张才打得出来），否则『夜观天象』
+    }
+    if (pc.type === 'mz14') return 1;                   // 默认 +2/+0
+    return 0;
+  }
+  function resolveChoice(g, pc, idx) {
+    g.pendingChoice = null;
+    if (pc.type === 'csPick') {                       // CC-03 Lv1：从「夜观天象」或「天降陨星」中选 1 张加入手牌
+      var def = CARD[idx === 1 ? 'CB-27' : 'CB-26'];
+      if (def) { pushHand(g, g.players[pc.owner], inst(def, pc.owner, 'regular')); log(g, '  → 【诸葛亮】选择『' + def.name + '』加入手牌'); }
+      nextChoice(g);
+      return;
+    }
+    if (pc.type === 'mz14') {                         // MZ-14：+0/+2 或 +2/+0
+      var u = null;
+      g.players.forEach(function (p) { allUnits(p).forEach(function (x) { if (x.uid === pc.uid) u = x; }); });
+      if (u && alive(u)) {
+        if (idx === 1) { buff(g, u, 2, 0, 'perm'); log(g, '  → 【一重映】' + u.name + ' 获得 +2/+0'); }
+        else { buff(g, u, 0, 2, 'perm'); log(g, '  → 【一重映】' + u.name + ' 获得 +0/+2'); }
+      }
+      nextChoice(g);
+      return;
+    }
+  }
+
+  // ★★★ 军备值选项牌（当作"不占手牌上限、可反复使用的手牌"，与常规卡时序一致）
+  var ARM_FX = {
+    // ⚠️ 键必须与 c.cardId 一致（带 'ARM ' 前缀），否则永远查不到
+    'ARM SD-2': function (g, p) { p.turnEndBuff = { atk: 0, hp: 2 }; log(g, '  → 已登记：回合结束时，我方最强的 1 个非统帅单位 +0/+2'); },
+    'ARM SD-3': function (g, p, t) { var u = t[0]; if (!u) return; buff(g, u, 0, 1, 'perm'); u.recur = { turns: 3, atk: 0, hp: 1 }; log(g, '  → ' + u.name + ' 立即 +0/+1，并将在之后 3 个回合开始各 +0/+1'); },
+    'ARM GD-2': function (g, p, t) { if (t[0]) buff(g, t[0], 1, 0, 'temp'); },
+    'ARM GD-3': function (g, p, t) { var u = t[0]; if (!u) return; u.delayed = { atk: 2, hp: 1 }; log(g, '  → ' + u.name + ' 将在下个回合开始时 +2/+1'); },
+    // ==================== 切片 3 · 赤壁 / 镜庭 军备 ====================
+    'ARM CB-2': function (g, p, t) { if (t[0]) { damage(g, t[0], 1, 'spell'); log(g, '  → 【流矢】对 ' + t[0].name + ' 造成 1 点法术伤害'); } },
+    'ARM CB-3': function (g, p, t) { var u = t[0]; if (!u) return; chainOne(g, u, p.idx); if (alive(u)) debuff(g, u, -1, 0); log(g, '  → 【连环计】施加锁链并 −1/−0'); },
+    'ARM MZ-1': function (g, p, t) {
+      var u = t[0]; if (!u) return;
+      var d = 3 - u.atk;
+      if (d > 0) { buff(g, u, d, 0, 'temp'); log(g, '  → 【照以成锐】' + u.name + ' 本回合攻击力提升至 3'); }
+      else log(g, '  → 【照以成锐】攻击力已不小于 3 → 无效果');
+    },
+    'ARM MZ-2': function (g, p) {
+      var cands = p.hand.filter(function (c) { return c.def.type === '法术'; });
+      if (!cands.length) { log(g, '  → 【惜墨如金】手牌没有法术牌 → 无效果'); return; }
+      var c = cands[Math.floor(g.rng() * cands.length)];
+      c.costMod = (c.costMod || 0) - 1;
+      log(g, '  → 【惜墨如金】随机使【' + c.def.name + '】费用 −1');
+    }
+  };
+
+  // 单位类军备的"落地效果"（奠基之石的合并等）
+  var ARM_UNIT_FX = {
+    'ARM SD-1': function (g, p, u) {
+      var base = allUnits(p).filter(function (x) { return x.cardId === 'ARM SD-1' && x !== u; })[0];
+      if (!base) { log(g, '  → 场上无基石，作为 0/1 基石留下'); return; }
+      base.baseAtk += u.baseAtk; base.baseMaxHp += u.baseMaxHp; sync(base);
+      var i = benchSlotOf(p, u); if (i >= 0) p.bench[i] = null;
+      log(g, '  → 与场上基石合并，身材相加（现 ' + base.atk + '/' + base.hp + '）');
+    },
+    // MZ-3 远见之镜（0/1 单位）：打出此牌时，若**本牌局我方已打出 6 次法术**，则此牌获得 +2/+2
+    'ARM MZ-3': function (g, p, u) {
+      var n = p.spellsPlayedGame || 0;
+      if (n >= 6) { buff(g, u, 2, 2, 'perm'); log(g, '  → 【远见之镜】本牌局已打出 ' + n + ' 次法术（≥6）→ 此牌 +2/+2'); }
+      else log(g, '  → 【远见之镜】本牌局只打出过 ' + n + ' 次法术（<6）→ 不触发');
+    }
+  };
+
+  // ---------------- 目标规格 ----------------
+  // 数组形式：[{side,n,filter,label}]，按顺序选
+  var TARGET = {
+    'SD-03': [{ side: 'ally', n: 1 }],
+    'SD-04': [{ side: 'enemy', n: 1 }, { side: 'ally', n: 1 }],
+    'SD-09': [{ side: 'enemy', n: 1, filter: function (e) { return e.hp >= 8; } }],
+    'SD-20': [{ side: 'enemy', n: 1 }],
+    'SD-21': [{ side: 'ally', n: 1, onlyCmd: true }],
+    'SD-22': [{ side: 'ally', n: 1 }],
+    'GD-04': [{ side: 'enemy', n: 1, filter: function (e) { return !e.isCommander; } }],
+    'GD-06': [{ side: 'ally', n: 1 }],
+    'GD-09': [{ side: 'enemy', n: 2 }],
+    'GD-12': [{ side: 'ally', n: 1, filter: function (e) { return e.atk >= 5; } }],
+    'GD-15': [{ side: 'ally', n: 1, filter: function (e) { return e.atk >= 8; } }],
+    'GD-20': [{ side: 'enemy', n: 1, filter: function (e) { return !e.isCommander; } }],
+    'GD-24': [{ side: 'enemy', n: 1 }],
+    'GD-25': [{ side: 'ally', n: 1 }],
+    'ARM SD-3': [{ side: 'ally', n: 1 }],
+    'ARM GD-2': [{ side: 'ally', n: 1 }],
+    'ARM GD-3': [{ side: 'ally', n: 1 }],
+    // ==================== 切片 3 ====================
+    'CB-03': [{ side: 'enemy', n: 1 }],
+    'CB-05': [{ side: 'enemy', n: 1 }],
+    'CB-07': [{ side: 'ally', n: 1, nonCmd: true }],
+    'CB-09': [{ side: 'ally', n: 1 }],
+    'CB-10': [{ side: 'enemy', n: 1 }],
+    'CB-11': [{ side: 'ally', n: 1 }],
+    'CB-15': [{ side: 'enemy', n: 1 }],
+    'CB-19': [{ side: 'enemy', n: 2 }],
+    'CB-21': [{ side: 'ally', n: 1 }],
+    'CB-22': [{ side: 'ally', n: 1 }],
+    'CB-25': [{ side: 'enemy', n: 1 }],
+    // CB-27 天降陨星：Lv1/Lv2 只 1 个目标；**CC-03 Lv3** 时额外可指定 1 个（等额伤害）
+    'CB-27': [{ side: 'enemy', n: 1 }, { side: 'enemy', n: 1, cond: function (g, p) { return hasCmdLv(p, 'CC-03', 3); } }],
+    // ⚠️ MZ-04 是**单位牌但要选目标**（赋予 1 个我方单位 1 层法术护盾）—— 表里必须有它，否则界面不会进"选目标"
+    'MZ-04': [{ side: 'ally', n: 1 }],
+    'MZ-13': [{ side: 'ally', n: 1 }],
+    'MZ-14': [{ side: 'ally', n: 1 }],
+    'MZ-15': [{ side: 'enemy', n: 1 }],
+    'MZ-16': [{ side: 'enemy', n: 1, nonCmd: true }],
+    'MZ-17': [{ side: 'ally', n: 1 }],
+    'MZ-18': [{ side: 'enemy', n: 1 }],
+    'MZ-19': [{ side: 'enemy', n: 1 }],
+    'MZ-21': [{ side: 'ally', n: 1 }],
+    'MZ-23': [{ side: 'ally', n: 1, onlyCmd: true }],
+    'MZ-25': [{ side: 'ally', n: 1, nonCmd: true }],
+    'ARM CB-2': [{ side: 'enemy', n: 1 }],
+    'ARM CB-3': [{ side: 'enemy', n: 1 }],
+    'ARM MZ-1': [{ side: 'ally', n: 1, nonCmd: true }]
+  };
+  function specOf(id) { return TARGET[id] || null; }
+  function groups(g, p, id) {
+    var sp = specOf(id); if (!sp) return null;
+    var out = [];
+    sp.forEach(function (grp) {
+      if (grp.cond && !grp.cond(g, p)) return;               // ⭐ 条件目标组（如 CB-27 的第二个目标只在 CC-03 Lv3 时出现）
+      if (grp.side === 'enemyCity') { out.push({ grp: grp, pool: [], city: true }); return; }
+      var pool = grp.side === 'ally' ? aliveUnits(p) : foeUnits(g, p);
+      if (grp.onlyCmd) pool = pool.filter(function (u) { return u.isCommander; });
+      if (grp.nonCmd) pool = pool.filter(function (u) { return !u.isCommander; });
+      if (grp.filter) pool = pool.filter(grp.filter);
+      out.push({ grp: grp, pool: pool });
+    });
+    return out;
+  }
+  function needTargets(id) { return !!specOf(id); }
+
+  // ---------------- 费用 ----------------
+  // 锁链类法术（CC-01 Lv3 的减费范围）：术语表 §五「锁链法术」= 会施加或操作锁链的牌
+  var CHAIN_SPELLS = { 'CB-02': 1, 'CB-03': 1, 'CB-10': 1, 'CB-18': 1, 'CB-19': 1, 'CB-20': 1, 'CB-25': 1, 'ARM CB-3': 1 };
+  // 增益型法术（MZ-12 万镜之壁的减费范围）：《镜庭卡牌评估》§"增益型（5 张）"
+  var BUFF_SPELLS = { 'MZ-13': 1, 'MZ-14': 1, 'MZ-17': 1, 'MZ-20': 1, 'MZ-21': 1 };
+  function cmdIs(p, id, minLv) { return hasCmdLv(p, id, minLv); }
+  function costOf(c, p) {
+    var id = c.cardId || c.id;
+    var base = c.def.cost + (c.costMod || 0);
+    var red = 0;
+    // CC-01 周瑜 Lv3（此牌存活时）：我方所有**锁链类**法术牌费用 −1
+    if (cmdIs(p, 'CC-01', 3) && CHAIN_SPELLS[id]) red += 1;
+    // CC-03 诸葛亮 Lv2（此牌在场时）：我方**各处**的「天降陨星」费用 −2
+    if (cmdIs(p, 'CC-03', 2) && id === 'CB-27') red += 2;
+    // MZ-12 万镜之壁（此牌在场时）：我方**增益型**法术费用 −1
+    if (BUFF_SPELLS[id] && allUnits(p).some(function (u) { return alive(u) && u.cardId === 'MZ-12'; })) red += 1;
+    return Math.max(0, base - red);
+  }
+  function payFrom(p, c) {
+    var cost = costOf(c, p);
+    if (cost <= p.energy) { p.energy -= cost; return { src: 'energy', amount: cost }; }
+    return null;
+  }
+  function canPlay(g, p, c) {
+    var cost = costOf(c, p);
+    if (c.kind === 'arm') { if (cost > p.supply) return false; }
+    else if (cost > p.energy) return false;
+    if (c.kind === 'commander') {
+      var liveCmd = cmdUnit(p, c.cardId);
+      if (!liveCmd) return true;                       // 场上没有**同名**统帅 → 作为新统帅单位打出
+      if ((liveCmd.level || 1) >= CMD_MAX_LV) return false;
+      return upgradeReady(g, p, liveCmd);              // 同名才能升（异名不会走到这里）
+    }
+    // ⚠️ 与阶段无关的合法性检查 —— **放在"阶段限制"之前**，两个理由：
+    //   ① 战斗中同样要过（否则会出现"能点、但没有合法目标、点了没反应"的假卡死）；
+    //   ② **单位牌也要过** —— MZ-04 双镜相照「打出此牌时，赋予 1 个我方单位 1 层法术护盾」是必须选目标的单位。
+    var gs = groups(g, p, c.id || c.cardId);
+    if (gs) {
+      var need = 0, have = 0;
+      gs.forEach(function (x) { need += x.grp.n || 1; if (x.city) have++; else have += Math.min(x.pool.length, x.grp.n || 1); });
+      if (have < need) return false;
+    }
+    var isUnit = (c.def.type === '单位');
+    if (isUnit) {
+      if (g.combat) return g.combat.beat === 2 && g.active === p.idx && (g.stack.length === 0);  // 只有拍 2 能打单位
+      return g.stack.length === 0;                                                                // 行动环节：栈空才能打单位
+    }
+    // 法术：先过"阶段限制"
+    if (g.combat) {
+      var spd = c.def.spell_speed;
+      if (!(spd === '瞬时' || spd === '同步')) return false;   // 战斗段只能打瞬时/同步
+    } else if (g.stack.length) {
+      // ⭐ 2026-10-12（切片 3）：行动环节**栈非空 = 响应窗口**。
+      // ⭐ 2026-10-18 用户裁决 2：**瞬时「任意时刻」可打**（立即结算、不入栈）——
+      //    旧版这里只放行【同步】，等于把 Burst 降级成 Fast。现在只挡【行动】。
+      if (c.def.spell_speed === '行动') return false;
+    }
+    // MZ-24 千重之限：必须有可挡的东西（栈非空才谈得上"反制"）
+    if ((c.id || c.cardId) === 'MZ-24' && !g.stack.length) return false;
+    if (c.id === 'SD-04' && !p.diedThisTurn) return false;
+    if (c.id === 'SD-21' && !p.diedThisTurn) return false;
+    if (c.id === 'SD-13' && !p.discard.some(function (x) { return x.kind === 'commander'; })) return false;
+    if (c.id === 'SD-16' && !foeUnits(g, p).length) return false;
+    if (c.id === 'SD-06' && !aliveUnits(p).length) return false;
+    return true;
+  }
+  // 军备选项牌转成"卡实例"
+  function armInst(p, tier) {
+    var a = ARM[p.faction + '-' + tier]; if (!a) return null;
+    // ⚠️ 单位类军备的兵身材必须从卡面解析（"1/1" / "0/1 基石（…）"），不能写死
+    var st = [0, 1], m = /(\d+)\s*\/\s*(\d+)/.exec(a.effect || '');
+    if (a.type === '单位' && m) st = [+m[1], +m[2]];
+    return { uid: nid(), def: { id: 'ARM ' + p.faction + '-' + tier, name: a.name, cost: a.supply_cost, type: a.type === '单位' ? '单位' : '法术', spell_speed: a.spell_speed || null, atk: st[0], hp: st[1], effect: a.effect, keywords: '' }, cardId: 'ARM ' + p.faction + '-' + tier, owner: p.idx, kind: 'arm', tier: tier, arm: a };
+  }
+
+  // ---------------- 统帅升级条件（⭐ 数据驱动 · 2026-10-12 v2.11）----------------
+  // 口径：`levels[N-1].upgrade_cond` = **从 LvN 升到 Lv(N+1)** 的条件（最后一级写「—」= 无）。
+  //   ⇒ 要升到 Lv3，读的是 **Lv2 行**的 upgrade_cond。
+  // ⚠️ 旧版两个坑（2026-10-12 修）：
+  //   ① 阈值与进度串**写死在引擎里**（CH-01 hp≥10 / GC-01 击杀≥2）→ 加新统帅会静默失效；
+  //   ② `upgradeInfo` 取 `levels[p.cmd.level]` —— **多偏一级**（Lv1 时显示的是"升 Lv3 的条件"）。
+  var CMD_MAX_LV = 3;
+  // ⭐ 2026-10-12 v3.0：扩到**全部 12 位统帅**。`read(u, p)` —— u = 该统帅场上的单位实例，p = 其拥有者。
+  //    ⚠️ 表内**顺序即优先**：更具体的写法放前面（如"累计击杀 6 个敌方单位" vs "击杀 1 个敌方统帅"）。
+  var COND_PAT = [
+    { re: /生命值不小于\s*(\d+)/,                    read: function (u) { return u.hp; } },
+    { re: /完成\s*(\d+)\s*次击杀/,                   read: function (u) { return u.killCount || 0; } },
+    { re: /敌方阵亡\s*(\d+)\s*个单位/,               read: function (u) { return u.killCount || 0; } },
+    { re: /我方为\s*(\d+)\s*个敌方单位施加锁链/,     read: function (u, p) { return p.chainApplied || 0; } },
+    { re: /「火攻」成功施放\s*(\d+)\s*次/,           read: function (u, p) { return p.fireCount || 0; } },
+    { re: /我方打出\s*(\d+)\s*次天降陨星/,           read: function (u, p) { return p.meteorCount || 0; } },
+    { re: /我方施放\s*(\d+)\s*次「织镜」/,           read: function (u, p) { return p.weaveCount || 0; } },
+    { re: /本牌局我方造成\s*(\d+)\s*点法术伤害/,     read: function (u, p) { return p.spellDmgDealt || 0; } },
+    { re: /攻击力不小于\s*8\s*的单位累计攻击\s*(\d+)\s*次/, read: function (u, p) { return p.bigAtkAttacks || 0; } },
+    { re: /本牌局我方累计击杀\s*(\d+)\s*个敌方单位/, read: function (u, p) { return p.killUnits || 0; } },
+    { re: /本牌局我方击杀\s*(\d+)\s*个敌方统帅/,     read: function (u, p) { return p.killCmdrs || 0; } },
+    { re: /此牌存活\s*(\d+)\s*个回合/,               read: function (u) { return u.survivedTurns || 0; } }
+  ];
+  // 无法用"文本里的单个数字"表达的条件（「又有 1 个其他统帅阵亡」= 累计 2）单独兜底
+  var COND_SPECIAL = [
+    { re: /其他统帅阵亡/, need: function (toLevel) { return toLevel >= 3 ? 2 : 1; }, read: function (u) { return u.otherCmdDeaths || 0; } }
+  ];
+  // 解析「升到 toLevel」的条件；解析不出（含「—」/空）→ **无条件**（恒可升级）
+  function condAt(id, toLevel) {
+    var lvls = (CMDR[id] || {}).levels || [];
+    var text = (((lvls[toLevel - 2]) || {}).upgrade_cond) || '';
+    for (var i = 0; i < COND_PAT.length; i++) {
+      var m = COND_PAT[i].re.exec(text);
+      if (m) return { text: text, need: +m[1], get: COND_PAT[i].read };
+    }
+    for (var j = 0; j < COND_SPECIAL.length; j++) {
+      if (COND_SPECIAL[j].re.test(text)) return { text: text, need: COND_SPECIAL[j].need(toLevel), get: COND_SPECIAL[j].read };
+    }
+    return { text: text || '—', need: null, get: null };
+  }
+  function upgradeReady(g, p, u) {                    // u = 场上那个统帅单位（多统帅：按单位判，不看全局槽）
+    if (!u) return true;
+    if ((u.level || 1) >= CMD_MAX_LV) return false;
+    var k = condAt(u.cardId, (u.level || 1) + 1);
+    return (k.need === null) ? true : (k.get(u, p) >= k.need);
+  }
+  function upgradeInfo(g, p, c) {
+    var u = (c && c.uid && c.isCommander) ? c : (c && c.cardId ? cmdUnit(p, c.cardId) : null);
+    if (!u) return null;                              // 场上没有同名统帅 → 这张牌是"新上场"，不谈升级
+    if ((u.level || 1) >= CMD_MAX_LV) return null;    // 已满级 → 界面不再提示"升级条件"
+    var k = condAt(u.cardId, (u.level || 1) + 1);
+    var prog = (k.need === null) ? '—' : (k.get(u, p) + ' / ' + k.need);
+    return { text: k.text, prog: prog, ok: upgradeReady(g, p, u), next: (u.level || 1) + 1 };
+  }
+
+  // ---------------- 出牌 ----------------
+  function play(g, p, c, tgtList, opts) {
+    opts = opts || {};
+    if (!canPlay(g, p, c)) return false;
+    var cost = costOf(c, p);
+    if (c.kind === 'arm') p.supply -= cost; else p.energy -= cost;
+    g.passCount = 0;
+
+    // 指挥官
+    if (c.kind === 'commander') {
+      var liveCmd = cmdUnit(p, c.cardId);
+      if (!liveCmd) {
+        var u = mkUnit(c.def, p.idx, { isCmd: true, level: 1 }); pushBench(g, p, u, opts.slot, opts);
+        log(g, 'P' + (p.idx + 1) + ' 打出统帅【' + c.def.name + '】Lv1（' + u.atk + '/' + u.hp + '）');
+        if (p.pendingBuff && p.pendingBuff.kind === 'unit') { buff(g, u, p.pendingBuff.atk, p.pendingBuff.hp, 'perm'); p.pendingBuff = null; }
+        if (p.pendingBuff && p.pendingBuff.kind === 'commander') { buff(g, u, p.pendingBuff.atk, p.pendingBuff.hp, 'perm'); p.pendingBuff = null; }
+        cmdTraits(g, p, u); cmdStatic(g, p, u); cmdOnPlay(g, p, u); applyAuras(g);
+        syncCmdView(p);
+        p.discard.push(c);                          // ⭐ 裁决（2026-10-19 A）：统帅牌打出后进弃牌堆
+        log(g, '  └ 统帅牌进入弃牌堆（SD-13 等以此判定）');
+      } else {
+        var lv = CMDR[c.cardId].levels[liveCmd.level || 1];   // 当前等级（1-based）→ 下一级那一行（0-based）
+        buff(g, liveCmd, lv.atk_gain, lv.hp_gain, 'perm');
+        liveCmd.level = (liveCmd.level || 1) + 1;
+        cmdTraits(g, p, liveCmd);        // MC-03 的增幅随等级提高
+        syncCmdLevel(g, p, liveCmd);     // 该等级 stats 行里的新关键词
+        log(g, 'P' + (p.idx + 1) + ' 升级【' + c.def.name + '】→ Lv' + liveCmd.level + '（' + liveCmd.atk + '/' + liveCmd.hp + '）');
+        if (c.cardId === 'GC-01' && liveCmd.level === 2) { foeOrder(g, p, function (e) { return e.hp >= 5; }).forEach(function (e) { damage(g, e, 2, 'spell'); }); log(g, '  └ 阿喀琉斯 Lv2：对敌方生命值≥5 的单位各 2 点'); }
+        cmdOnUpgrade(g, p, liveCmd); applyAuras(g);
+        syncCmdView(p);
+        p.discard.push(c);                          // ⭐ 升级消耗的同名统帅牌也进弃牌堆
+        log(g, '  └ 升级消耗的统帅牌进入弃牌堆');
+      }
+      return 'commander';
+    }
+
+    // 单位
+    if (c.def.type === '单位') {
+      // ⚠️ 军营满 → 替换最弱的逻辑**只在 pushBench 里**（这里曾重复一份，改动时容易分叉）
+      var nu = mkUnit(c.def, p.idx, { token: c.kind === 'arm' });
+      pushBench(g, p, nu, opts.slot, opts);      // opts.slot = 指定格位；opts.replaceUid = 满军营时替换谁
+      log(g, 'P' + (p.idx + 1) + ' 打出单位【' + c.def.name + '】（' + nu.atk + '/' + nu.hp + '）');
+      if (p.pendingBuff && p.pendingBuff.kind === 'unit') { buff(g, nu, p.pendingBuff.atk, p.pendingBuff.hp, 'perm'); p.pendingBuff = null; }
+      // CB-06 丹杨兵：「本牌局我方下一张打出的**赤壁单位牌**获得 +1/+1（保留至生效）」
+      if (p.pendingBuff && p.pendingBuff.kind === 'cbunit' && c.def.faction_code === 'CB') {
+        buff(g, nu, p.pendingBuff.atk, p.pendingBuff.hp, 'perm');
+        log(g, '  └ 【丹杨兵】预置的 +1/+1 生效');
+        p.pendingBuff = null;
+      }
+      if (p.grantedTriggers) { nu.grantedFx = true; }
+      fireUnit(g, nu, 'play');
+      // ⭐ 需要**选目标**的单位牌（MZ-04 双镜相照）：目标走 tgtList
+      //   （人类来自棋盘点选 / AI 来自 pickTargets；合法性已在 canPlay 的 groups() 里校验过）
+      if (c.cardId === 'MZ-04') {
+        var tg = (tgtList || [])[0];
+        if (tg && alive(tg)) grantKw(g, tg, '法术护盾', 'perm');
+        else log(g, '  └ 【双镜相照】没有合法目标 → 未赋予护盾');
+      }
+      if (p.grantedTriggers) { buff(g, nu, 1, 0, 'perm', true); }
+      if (c.kind === 'arm' && ARM_UNIT_FX[c.cardId]) ARM_UNIT_FX[c.cardId](g, p, nu);
+      applyAuras(g);
+      return 'unit';
+    }
+
+    // 法术 / 军备法术
+    log(g, 'P' + (p.idx + 1) + ' 打出' + (c.kind === 'arm' ? '军备选项' : '法术') + '【' + c.def.name + '】（' + (c.def.spell_speed || '—') + '）');
+    // ⭐ 切片 3：法术打出的计数与钩子
+    //   MZ-05 数重之眼（我方打出法术 → +1/+0）· MZ-08 叠影术士（回合结束检查本回合有无打法）
+    //   MZ-22 往返之映（本回合已打出过的法术）· 军备 MZ-3 远见之镜（本牌局第 6 次）· MC-02 Lv3
+    p.spellPlayedTurn = (p.spellPlayedTurn || 0) + 1;
+    p.spellsPlayedGame = (p.spellsPlayedGame || 0) + 1;
+    (p.spellIdsThisTurn = p.spellIdsThisTurn || []).push(c.cardId);
+    if (hasCmdLv(p, 'MC-02', 3)) {
+      var s2 = strongest(p);
+      if (s2) { buff(g, s2, 1, 1, 'perm', true); log(g, '  └ 【映心照法 Lv3】我方打出法术 → 最强单位 ' + s2.name + ' +1/+1'); }
+    }
+    fireAll(g, p, 'spellPlayed');
+    if (g.combat && g.combat.beat === 5 && p.idx === g.combat.def.idx) g.combat.defActed = true;   // 拍 5 防守方有动作
+    var speed = c.def.spell_speed;
+    if (speed === '瞬时') {                       // 瞬时：即结算，不占行动、不交优先权
+      // ⭐ 拍 7：打出「瞬时」也算**追加** → 过牌计数归零（打断连续过牌）
+      if (g.combat && g.combat.beat === 7) g.combat.pass7 = 0;
+      resolveSpell(g, p, c, tgtList); p.discard.push(c); applyAuras(g); return 'instant';
+    }
+    if (speed === '行动' && (g.stack.length || g.combat)) { log(g, '  → 栈非空或战斗中，行动法术打不出'); return false; }
+    g.stack.push({ caster: p, card: c, targets: tgtList });
+    if (g.combat) g.combat.afterStack = g.combat.beat;      // 战斗段：结算后回到当前这一拍
+    // ⭐ 拍 7：只要有人还愿意追加，过牌计数就归零 → 打断"连续过牌"，战斗不结算
+    if (g.combat && g.combat.beat === 7) g.combat.pass7 = 0;
+    g.stackPass = 0; g.stackCaster = p.idx; g.active = 1 - p.idx;
+    log(g, '  → 进入法术栈（栈深 ' + g.stack.length + '）');
+    return 'stack';
+  }
+  function resolveSpell(g, p, c, t) {
+    var prev = CAST_BY; CAST_BY = p.idx;                  // ⭐ MC-02 的"法术伤害 +1"要知道施放者
+    if (c.kind === 'arm') { var f = ARM_FX[c.cardId]; if (f) f(g, p, t || []); }
+    else { var s = SPELL[c.cardId]; if (s) s(g, p, t || [], c); else log(g, '  → ⚠️ ' + c.cardId + ' 的效果尚未实现'); }
+    CAST_BY = prev;
+    applyAuras(g);
+  }
+  // ⭐ 栈里"是否还有**活的**项" —— `defer` 项（拍 4–6 的「火攻」）不算，
+  //    否则拍 4 / 拍 6 的过渡会被永远卡住（step 会一直以为"栈还没走完"）。
+  function liveStack(g) { return g.stack.some(function (it) { return !it.defer; }); }
+  // `force` = 拍 7：连 `defer` 项一起求值（那一刻 cb.pairs 已经确定）。
+  function resolveStack(g, force) {
+    var held = [];
+    while (g.stack.length) {
+      var top = g.stack.pop();
+      if (top.defer && !force) { held.unshift(top); continue; }     // 拍 4–6：推迟，原序保留在栈上
+      var prev = CAST_BY; CAST_BY = top.caster ? top.caster.idx : -1;   // 技能也算「法术伤害」的施放者（供 MC-02）
+      if (top.fn) { log(g, '  ⟵ 结算技能【' + top.skillName + '】'); top.fn(g); CAST_BY = prev; continue; }
+      log(g, '  ⟵ 结算法术【' + top.card.def.name + '】');
+      resolveSpell(g, top.caster, top.card, top.targets);
+      g.players[top.caster.idx].discard.push(top.card);
+      CAST_BY = prev;
+    }
+    if (held.length) g.stack = held.concat(g.stack);
+    g.stackPass = 0;
+  }
+
+  function fireUnit(g, u, evt) { var t = TRIG[u.cardId]; if (t && t[evt]) t[evt](g, u); }
+  function fireAll(g, p, evt) { allUnits(p).forEach(function (u) { fireUnit(g, u, evt); }); }
+
+  function cmdStatic(g, p, u) {  // 阿喀琉斯 Lv1
+    if (u.cardId === 'GC-01' && p.idx === g.token && p._achillesTurn !== g.turn) {
+      p._achillesTurn = g.turn; buff(g, u, 0, 2, 'temp'); log(g, '  └ 阿喀琉斯：本回合持进攻权 → +0/+2');
+    }
+  }
+  // ⭐ 切片 3：统帅的「静态特性」（随等级变化，打出 / 升级时都要重算）
+  function cmdTraits(g, p, u) {
+    // MC-03 镜外无名：此牌受到的增益提高 50%（Lv1）/ 100%（Lv2+）
+    if (u.cardId === 'MC-03') u.amp = (u.level >= 2) ? 1.0 : 0.5;
+  }
+  // 统帅**升级时**：把该等级 stats 行里的新关键词补上；护盾按该等级的「×N」补齐
+  //   ⚠️ 统帅的 atk/hp 走增量（+X/+Y），但**关键词与护盾层数是"该等级的身材"**（绝对值）。
+  //      如 CC-01：Lv1 `2/3 · 法术护盾 ×1` → Lv3 `+2/+2 · 法术护盾 ×2`。
+  function syncCmdLevel(g, p, cu) {
+    var def = CMDR[cu.cardId]; if (!def) return;
+    var line = ((def.levels[cu.level - 1] || {}).stats) || '';
+    kwsOf(line.split('·').slice(1).join('·')).forEach(function (k) {
+      if (k === '法术护盾') return;                     // 护盾按层数单独处理（下面）
+      if (!hasKw(cu, k)) { cu.keywords.add(k); log(g, '  └ ' + cu.name + ' 获得【' + k + '】'); }
+    });
+    var fs = cmdFaceShield(def, cu.level);
+    if (fs > (cu.shield || 0)) { cu.shield = fs; cu.keywords.add('法术护盾'); log(g, '  └ ' + cu.name + ' 的法术护盾补至 ' + fs + ' 层'); }
+  }
+  // ⭐ 切片 3：统帅的「打出此牌时」触发
+  function cmdOnPlay(g, p, u) {
+    // CC-01 周瑜 Lv1：打出此牌时（以及回合开始时）在手牌中生成 1 张「连锁」
+    if (u.cardId === 'CC-01') { grantChainCard(g, p); }
+    // CC-03 诸葛亮 Lv1：打出此牌时（以及回合开始时）从「夜观天象」/「天降陨星」中二选一进手牌
+    if (u.cardId === 'CC-03') { queueChoice(g, { type: 'csPick', owner: p.idx }); log(g, '  └ 【诸葛亮 Lv1】请从『夜观天象』或『天降陨星』中选择 1 张加入手牌'); }
+    // CH-03 克利奥帕特拉 Lv1：打出此牌时，赋予我方各处统帅 +0/+2
+    if (u.cardId === 'CH-03') {
+      var nCh = 0; allUnits(p).forEach(function (x) { if (alive(x) && x.isCommander) { buff(g, x, 0, 2, 'perm', true); nCh++; } });
+      log(g, '  └ 【克利奥帕特拉 Lv1】打出时：我方 ' + nCh + ' 处统帅各 +0/+2');
+    }
+    // GC-03 珀尔修斯 Lv1：打出此牌时，此牌 +2/+2（攻击时那份在 TRIG.attack）
+    if (u.cardId === 'GC-03') { buff(g, u, 2, 2, 'perm', true); log(g, '  └ 【珀尔修斯 Lv1】打出时：+2/+2'); }
+  }
+  // ⭐ 切片 3：统帅的「升级时」触发
+  function cmdOnUpgrade(g, p, u) {
+    var lv = u.level;
+    // CC-02 黄盖 Lv3：升级时，赋予我方所有单位决斗和 +2/+2
+    if (u.cardId === 'CC-02' && lv >= 3) {
+      var n = 0; allUnits(p).forEach(function (x) { grantKw(g, x, '决斗', 'perm'); buff(g, x, 2, 2, 'perm', true); n++; });
+      log(g, '  └ 【黄盖 Lv3】升级时：我方 ' + n + ' 个单位获得决斗与 +2/+2');
+    }
+    // MC-03 镜外无名 Lv3：升级时，在手牌中生成 2 张「镜花水月」
+    if (u.cardId === 'MC-03' && lv >= 3) {
+      for (var i = 0; i < 2; i++) pushHand(g, p, inst(CARD['MZ-25'], p.idx, 'regular'));
+      log(g, '  └ 【镜外无名 Lv3】升级时：在手牌中生成 2 张「镜花水月」');
+    }
+    // CH-02 图特摩斯 Lv2：升级时，立即召唤 1 个法老战车
+    if (u.cardId === 'CH-02' && lv >= 2) { summon(g, p, 'SD-26'); log(g, '  └ 【图特摩斯 Lv2】升级时：召唤 1 个法老战车'); }
+    // CH-03 克利奥帕特拉 Lv2：升级时，手牌生成 1 张「克利奥帕特拉七世」并赋予我方各处统帅 +0/+3
+    if (u.cardId === 'CH-03' && lv >= 2) {
+      // ⚠️ 2026-10-18 修：统帅在 CMDR 表 —— 旧写法 CARD['CH-03'] = undefined ⇒ inst() 抛 "Cannot read properties of undefined (reading 'id')"
+      pushHand(g, p, inst(CMDR['CH-03'], p.idx, 'commander'));
+      var nCh2 = 0; allUnits(p).forEach(function (x) { if (alive(x) && x.isCommander) { buff(g, x, 0, 3, 'perm', true); nCh2++; } });
+      log(g, '  └ 【克利奥帕特拉 Lv2】升级时：手牌 +1 张自身；我方 ' + nCh2 + ' 处统帅各 +0/+3');
+    }
+    // MC-02 映心照法 Lv2：升级时，在手牌中各复制 1 张我方场上所有统帅牌
+    if (u.cardId === 'MC-02' && lv >= 2) {
+      var cmds = allUnits(p).filter(function (x) { return x.isCommander; });
+      cmds.forEach(function (x) { var d = CMDR[x.cardId]; if (d) pushHand(g, p, inst(d, p.idx, 'commander')); });
+      log(g, '  └ 【映心照法 Lv2】升级时：复制了 ' + cmds.length + ' 张我方场上统帅牌进手牌');
+    }
+  }
+  function grantChainCard(g, p) { pushHand(g, p, inst(CARD['CB-25'], p.idx, 'regular')); log(g, '  └ 【周瑜】在手牌中生成 1 张「连锁」'); }
+  // 待决选择用**队列**（可能同时存在两个：如 MZ-14 还没选完，CC-03 的回合开始触发又来了）
+  function queueChoice(g, pc) { (g.choiceQueue = g.choiceQueue || []).push(pc); nextChoice(g); }
+  function nextChoice(g) { if (!g.pendingChoice && g.choiceQueue && g.choiceQueue.length) g.pendingChoice = g.choiceQueue.shift(); }
+
+  // ---------------- 进攻 ----------------
+  // 拍 1：宣布进攻（还不摆人）
+  // ⭐ 2026-10-16（C+，用户拍板）：可出击候选 —— 与 commitAttack 的自动补齐**同源**（唯一判据源）。
+  //    「宣布」不看单位（**预留召唤流**：宣布→瞬时召唤→摆上→确认）；有没有兵只在**确认时**判定。
+  function attackCandidates(p) {
+    return aliveUnits(p).filter(function (u) { return !hasKw(u, '无法行动') && (u.atk > 0 || hasAtkTrig(u)); });
+  }
+  function declareAttack(g, p) {
+    // ⚠️ 2026-10-13 修：**响应窗口（栈非空）里不能宣布进攻**（§5.2 / §7.3·补响应窗口；用户 2026-10-13 报过）。
+    //    ⛔ 这行守卫是**唯一**的资格挡门（2026-10-16 C+：宣布不看单位，"有没有兵"由提交时的取消路径处理）。
+    if (g.token !== p.idx || g.attacksLeft <= 0 || g.combat || liveStack(g)) return false;
+    var d = g.players[1 - p.idx];
+    g.combat = { att: p, def: d, attackers: [], pairs: [], challenges: [], beat: 2, defPassed: false, afterStack: 5, pass7: 0 };
+    g.attacksLeft--; g.passCount = 0;
+    log(g, 'P' + (p.idx + 1) + ' 按下「宣布进攻」（拍 1）—— 还没摆人');
+    g.active = d.idx; g.phase = 'combat';
+    return true;
+  }
+
+  // 拍 3：摆人上战场；拍 4：攻击时技能入栈
+  function commitAttack(g, p, uids, challenges, slots) {
+    var cb = g.combat; if (!cb || cb.beat !== 3) return false;
+    var us = (uids || []).map(function (id) { return allUnits(p).filter(function (u) { return u.uid === id; })[0]; })
+      .filter(function (u) { return u && alive(u); });
+    if (!us.length) us = attackCandidates(p);
+    us = us.slice(0, R.FIELD);
+    var banned = us.filter(function (u) { return hasKw(u, '无法行动'); });
+    if (banned.length) { log(g, '  → 【无法行动】的单位不能出击，已剔除：' + banned.map(function (u) { return u.name; }).join('、')); us = us.filter(function (u) { return !hasKw(u, '无法行动'); }); }
+    if (!us.length) { log(g, '  → 没有可出击的单位，进攻取消'); finishCombat(g); return false; }
+    // ⭐ 走玩家指定的轨位（`slots` = {uid: 轨位}）；没给就按顺序落第一条空轨（= 旧行为，AI 不受影响）
+    us.forEach(function (u) { moveZone(p, u, 'field', (slots && slots[u.uid] != null) ? slots[u.uid] : null); });
+    cb.attackers = us; cb.challenges = challenges || [];
+    log(g, 'P' + (p.idx + 1) + ' 摆人上战场（拍 3）：' + us.map(function (u) { return u.name; }).join('、'));
+
+    // ⭐ GC-02 升级条件：我方攻击力≥8 的单位累计攻击次数
+    var big = us.filter(function (u) { return u.atk >= 8; }).length;
+    if (big) p.bigAtkAttacks = (p.bigAtkAttacks || 0) + big;
+
+    // 拍 4：攻击时技能入栈
+    //   ⚠️ 需要**先知道格挡者才能求值**的（火攻）打 `defer` 标记 —— 拍 4–6 不推进、拍 7 才求值（见文件头）。
+    var n = 0;
+    us.forEach(function (u) {
+      // CC-02 黄盖（统帅）：攻击时施放技能「火攻」×1（Lv1）/ ×2（Lv2+）
+      if (u.cardId === 'CC-02') {
+        var t = (u.level >= 2) ? 2 : 1;
+        for (var i = 0; i < t; i++) { pushFireSkill(g, p, u); n++; }
+        return;
+      }
+      var tr = TRIG[u.cardId];
+      if (!tr || !tr.attack) return;
+      if (DEFER_ATTACK[u.cardId]) { pushFireSkill(g, p, u); n++; return; }   // CB-24 火计船
+      (function (uu, tt) { g.stack.push({ caster: p, skillName: uu.name + '·攻击时', fn: function (gg) { tt.attack(gg, uu); } }); })(u, tr);
+      n++;
+    });
+    // ⭐ 2026-10-19 裁决：**有名字的技能一律进法术栈** —— 织镜之前在这里被"直接执行"，绕过了拍 4。
+    //    它不需要格挡者信息 → 不打 defer；「成功施放」计数（weaveCount）在**结算时** +1（与火攻口径一致）。
+    (function () {
+      var mc = allUnits(p).filter(function (x) { return alive(x) && x.cardId === 'MC-01'; })[0];
+      if (!mc || mc.zone === 'field') return;
+      var t = (mc.level >= 2) ? 2 : 1;
+      for (var i = 0; i < t; i++) {
+        (function (mmc) {
+          g.stack.push({ caster: p, skillName: mmc.name + '·织镜', fn: function (gg) {
+            weaveMirror(gg, mmc);
+            g.players[mmc.owner].weaveCount = (g.players[mmc.owner].weaveCount || 0) + 1;
+          } });
+        })(mc);
+      }
+      n += t;
+      log(g, '  └ 【千镜织华】我方攻击时此牌不在战场 → 「织镜」×' + t + ' 入法术栈');
+    })();
+    log(g, '  → 确认进攻（拍 4）' + (n ? '：' + n + ' 个「攻击时」技能进入法术栈' : ''));
+    g.stackPass = 0; g.active = 1 - p.idx; cb.afterStack = 5; cb.beat = n ? 4 : 5;
+    if (!n) g.active = cb.def.idx;
+    return true;
+  }
+  function hasAtkTrig(u) { return !!(TRIG[u.cardId] && TRIG[u.cardId].attack); }
+  // 拍 5-6：分配格挡 + 确认防守 → 格挡时技能入栈
+  function commitBlock(g, pairs) {
+    var cb = g.combat; if (!cb || cb.beat !== 5) return false;
+    assignBlockers(g, cb, pairs);
+    if (cb.pairs.some(function (pr) { return !!pr.blockerUid; })) cb.defActed = true;   // 摆了格挡 = 有动作
+    // ⚠️ 格挡者也要**摆上战场**（§7.1 拍 5「把单位摆上战场进行格挡」）。
+    //    修前它一直留在军营 → 吃不到光环、坎新风这类「战场中额外 +1」只算 1 点、界面上也看不到它上阵。
+    cb.pairs.forEach(function (pr) {
+      if (!pr.blockerUid) return;
+      var bk = findUnit(cb.def, pr.blockerUid); if (!bk || !alive(bk)) return;
+      // ⭐ **格挡者站在它所挡的那个来袭者所在轨**（= 对位）—— 这样界面按轨渲染天然对齐
+      //    （修前：格挡者按"配对顺序"依次落轨 ⇒ 部分格挡时对位线会错位）
+      var lane = fieldSlotOf(cb.att, pr.attackerUid);
+      moveZone(cb.def, bk, 'field', lane >= 0 ? lane : null);
+    });
+    var n = 0;
+    cb.pairs.forEach(function (pr) {
+      var b = pr.blockerUid ? findUnit(cb.def, pr.blockerUid) : null;
+      if (!b) return;
+      var t = TRIG[b.cardId];
+      if (t && t.block) { (function (bb, tt) { g.stack.push({ caster: cb.def, skillName: bb.name + '·格挡时', fn: function (gg) { tt.block(gg, bb); } }); })(b, t); n++; }
+    });
+    log(g, '  → 确认防守（拍 6）' + (n ? '：' + n + ' 个「格挡时」技能进入法术栈' : ''));
+    // ⭐ 2026-10-12 定案：「确认防守（拍 6）」= **防守方的一次过牌**（它结束了防守方这一段、把机会交给进攻方）。
+    //    ⇒ 进入拍 7 时过牌计数**已经是 1**；进攻方再过一次牌 = 2 → **直接结算战斗**，
+    //      不再把机会递回防守方（旧代码在这里写 pass7 = 0，等于白送防守方一段窗口）。
+    g.stackPass = 0; cb.afterStack = 7; cb.beat = n ? 6 : 7; cb.pass7 = 1;
+    g.active = cb.att.idx;
+    // ⭐ 2026-10-19 裁决：拍 6 确认防守 = 过牌①；若防守方在拍 5 **无任何动作**
+    //    （未分配格挡且未打出法术）⇒ 视为过牌② → **直接结算战斗，跳过拍 7**。
+    if (!cb.defActed) {
+      log(g, '  └ 防守方无任何动作（过牌②）→ 直接结算战斗');
+      combatPrestrike(g, cb);
+      resolveStack(g, true);
+      checkWin(g);
+      if (g.winner === null) { resolveCombat(g, cb); if (g.winner === null) finishCombat(g); }
+      else g.combat = null;
+      return true;
+    }
+    return true;
+  }
+  // ⭐ 2026-10-12 裁决：**战后行动优先权归防守方**
+  //   依据 ① 我们自己的 §5.1「一方执行一个行动（打出 1 张牌 / 宣布进攻 / 过牌）后，优先权立刻移交对手」；
+  //        ② LoR 官方措辞 "After the striking is finished, it is the Blocking player's turn."
+  function finishCombat(g) {
+    // ⭐ 战斗提前终止（没有可出击的单位 / 城池已被打爆）→ 栈上还没求值的 `defer` 技能**丢弃**
+    g.stack = g.stack.filter(function (it) { return !it.defer; });
+    g.combat = null; g.phase = 'action'; g.active = 1 - g.token; g.passCount = 0;
+  }
+  // 兼容入口（AI 用）：一次做完 宣布+摆人
+  function attack(g, p, uids, challenges) {
+    if (!declareAttack(g, p)) return false;
+    g.combat.beat = 3;
+    commitAttack(g, p, uids, challenges);
+    return true;
+  }
+  // 军营是**定长槽** ⇒ 离开/进入都要按槽处理（`u.benchSlot` = 家格，回来优先回原位）
+  function moveZone(p, u, z, slot) {
+    var bi = benchSlotOf(p, u); if (bi >= 0) p.bench[bi] = null;
+    var fi = fieldSlotOf(p, u); if (fi >= 0) p.field[fi] = null;
+    u.zone = z;
+    if (z === 'bench') {
+      var k = benchFree(p, slot != null ? slot : u.benchSlot);
+      if (k < 0) k = benchFree(p, null);
+      p.bench[k] = u; u.benchSlot = k;
+    } else {
+      var k2 = fieldFree(p, slot);
+      if (k2 < 0) k2 = fieldFree(p, null);
+      if (k2 >= 0) p.field[k2] = u;
+    }
+    return u;
+  }
+  function findUnit(p, uid) { return allUnits(p).filter(function (u) { return u.uid === uid; })[0]; }
+  function assignBlockers(g, cb, pairs) {
+    // 格挡者同样受战场 5 格限制：超出的一律改判"放行"
+    var used = {}, cnt = 0;
+    pairs = pairs.map(function (pr) {
+      if (!pr.blockerUid) return pr;
+      if (used[pr.blockerUid] || cnt >= R.FIELD) return { attackerUid: pr.attackerUid, blockerUid: null };
+      used[pr.blockerUid] = 1; cnt++; return pr;
+    });
+    cb.pairs = pairs;
+    (cb.challenges || []).forEach(function (ch) {
+      var a = findUnit(cb.att, ch.attackerUid), b = findUnit(cb.def, ch.blockerUid);
+      if (!a || !b || !alive(a) || !alive(b)) return;
+      cb.pairs.forEach(function (pr) { if (pr.blockerUid === b.uid) pr.blockerUid = null; if (pr.attackerUid === a.uid) pr.blockerUid = b.uid; });
+      log(g, '  · 【决斗】' + a.name + ' 指定 ' + b.name + ' 来挡');
+    });
+  }
+  // 单位在**进攻方战场**上的位置（0 = 最左）。用于「打击 从左到右」排序。
+  function fieldIdx(p, uid) {
+    var f = fieldNorm(p);
+    for (var i = 0; i < f.length; i++) if (f[i] && f[i].uid === uid) return i;
+    return 9999;                                   // 不在战场（异常）→ 排到最后，不打断顺序
+  }
+  function resolveCombat(g, cb) {
+    var p = cb.att, d = cb.def;
+    log(g, '  结算：');
+
+    // ① 先"定格"谁被挡住了 —— **必须在战斗伤害之前判定**（§7.7 定稿："在结算前被法术击杀"）。
+    //    在互相伤害那一步被打死的格挡者**不触发格挡失效**（攻击已被它消耗掉；想穿城要靠【无双】）。
+    var blocked = {};                        // attackerUid -> {u, hp} | null
+    cb.pairs.forEach(function (pr) {
+      var b = pr.blockerUid ? findUnit(d, pr.blockerUid) : null;
+      blocked[pr.attackerUid] = (b && alive(b)) ? { u: b, hp: b.hp } : null;
+      if (!blocked[pr.attackerUid] && pr.blockerUid) log(g, '  · 格挡者在结算前已被移除 → 该攻击不被阻止（格挡失效）');
+    });
+
+    // ② 打击分两段（= LoR 的 **先制攻击段 Quick Attack → 普通段**，§7.3 第 2/3 步 + §8.1）
+    //    · 带【疾步】的单位在**先制段**打；其余单位在**普通段**打 —— **每个单位每场战斗只打一次**。
+    //    · ⭐ 2026-10-11 用户定案：**段内按进攻方战场「从左到右」逐个对位结算**（= LoR，不再是"同段同时"）。
+    //      左边那一对先打完，才轮到右边那一对 —— 所以左边触发的亡语 / 阵亡效果**会影响右边**的对位
+    //      （例：左侧格挡者阵亡，其亡语打死右侧进攻方 → 右边这一刀就不打了）。
+    //    · **同一个对位内部**仍是「互相伤害（同时）」：一方被打死，它自己那一击**照样生效**。
+    //    · 先制段打死格挡者 → 它不再参与普通段 → **进攻方不吃反击**（§8.1 推断条）。
+    //    ⚠️ 2026-10-10 修：旧实现让带【疾步】的进攻方"先制段打一次 + 同时段又打一次" → **双倍伤害**（用户实测抓到）。
+    //    对照：**技能入栈**也是「从左到右」——但那说的是**入栈顺序**，出栈按 LIFO 自然是右→左（§7.3·补）。
+    var ordered = cb.pairs.slice().sort(function (x, y) {
+      return fieldIdx(p, x.attackerUid) - fieldIdx(p, y.attackerUid);
+    });
+    var strike = function (quick, label) {
+      var began = false;
+      ordered.forEach(function (pr) {
+        var a = findUnit(p, pr.attackerUid), bk = blocked[pr.attackerUid];
+        if (!a || !bk || !alive(a) || !alive(bk.u)) return;
+        var aHits = (!!hasKw(a, '疾步') === !!quick);
+        var bHits = (!!hasKw(bk.u, '疾步') === !!quick);
+        if (!aHits && !bHits) return;
+        if (!began) { log(g, '  ─ ' + label + '（按战场 从左到右）'); began = true; }
+        // 同一对位＝互相伤害：两边额度先收好，再一起施加 —— 谁被打死，它那一击仍然生效
+        var toB = aHits ? a.atk : 0, toA = bHits ? bk.u.atk : 0;
+        if (toB && alive(bk.u)) { log(g, '  ├ ' + a.name + ' 打 ' + bk.u.name + ' ' + toB); damage(g, bk.u, toB, 'combat'); }
+        if (toA && alive(a)) { log(g, '  ├ ' + bk.u.name + ' 反击 ' + a.name + ' ' + toA); damage(g, a, toA, 'combat'); }
+      });
+    };
+    strike(true, '先制攻击段（疾步）');
+    strike(false, '普通段');
+
+    // ④ 城池伤害：未被格挡（含格挡者结算前被移除）→ 整份；被挡住 → 只有【无双】溢出
+    var city = 0;
+    ordered.forEach(function (pr) {
+      var a = findUnit(p, pr.attackerUid); if (!a || !alive(a)) return;
+      var bk = blocked[pr.attackerUid];
+      if (!bk) {
+        city += a.atk;
+        log(g, '  ├ ' + a.name + ' 未被格挡 → 对城池造成 ' + a.atk + ' 点');
+        return;
+      }
+      if (hasKw(a, '无双')) {
+        var over = a.atk - bk.hp;            // 按格挡者"受伤前"的血量算溢出
+        if (over > 0) { city += over; log(g, '  ├ ' + a.name + '【无双】溢出 ' + over + ' 点转打城池'); }
+      }
+    });
+    if (city > 0) damageCity(g, d, city, 'combat');
+    else log(g, '  └ 完美格挡：城池不掉血');
+
+    // ⑤ 存活单位返回军营
+    fieldUnits(p).forEach(function (u) { if (alive(u)) moveZone(p, u, 'bench'); });
+    fieldUnits(d).forEach(function (u) { if (alive(u)) moveZone(d, u, 'bench'); });
+    cb.attackers.forEach(function (u) { if (benchSlotOf(p, u) >= 0) u.zone = 'bench'; });   // 槽位化后：只在真的在槽里才改 zone
+    g.combat = null; applyAuras(g); checkWin(g);
+  }
+  function orderPlayers(g) { return g.token === 0 ? [g.players[0], g.players[1]] : [g.players[1], g.players[0]]; }
+  function doTurnStart(g) {
+    // ⭐ 「本回合」计数归零（MZ-08 叠影术士 / MZ-22 往返之映 都按"本回合"读）
+    g.players.forEach(function (p) { p.spellPlayedTurn = 0; p.spellIdsThisTurn = []; });
+    log(g, '【B1】结算所有「回合开始时」效果（先手方先）');
+    orderPlayers(g).forEach(function (p) {
+      // ⭐ 「下个回合开始时」的延迟效果（CB-05 一炬连舟 / CB-12 隆中之对）：**本回合登记的，此刻才求值**
+      if (p.delayedFx && p.delayedFx.length) {
+        var fx = p.delayedFx; p.delayedFx = [];
+        fx.forEach(function (e) {
+          if (e.kind === 'damage') {
+            var t = null;
+            g.players.forEach(function (q) { allUnits(q).forEach(function (x) { if (x.uid === e.uid) t = x; }); });
+            if (t && alive(t)) {
+              var prev = CAST_BY; CAST_BY = p.idx;            // 让 MC-02 的法术伤害光环照常生效
+              log(g, '  └ 【' + e.label + '】延迟效果：对 ' + t.name + ' 再造成 ' + e.n + ' 点伤害');
+              damage(g, t, e.n, 'spell');
+              CAST_BY = prev;
+            } else log(g, '  └ 【' + e.label + '】延迟目标已不在场 → 效果失效');
+          } else if (e.kind === 'draw') {
+            draw(p, g); log(g, '  └ 【' + e.label + '】延迟效果：抽 ' + e.n + ' 张');
+          }
+        });
+      }
+      allUnits(p).forEach(function (u) {
+        if (u.isCommander && u.cardId === 'CH-01' && (u.level || 1) >= 2 && !(hasKw(u, '法术护盾') && u.shield > 0)) { grantKw(g, u, '法术护盾', 'perm'); }
+        if (u.recur && u.recur.turns > 0) { buff(g, u, u.recur.atk, u.recur.hp, 'perm', true); u.recur.turns--; log(g, '  └ 【铭于丰碑】' + u.name + ' +' + u.recur.atk + '/+' + u.recur.hp); }
+        if (u.delayed) { buff(g, u, u.delayed.atk, u.delayed.hp, 'perm', true); log(g, '  └ 【功业加身】' + u.name + ' +' + u.delayed.atk + '/+' + u.delayed.hp); u.delayed = null; }
+        fireUnit(g, u, 'turnStart');
+        if (u.grantedFx) buff(g, u, 1, 0, 'perm', true);
+      });
+    });
+    // 手牌里被 GD-21 赋予触发的单位牌：打出时已经处理
+    g.players.forEach(function (p) { p.diedThisTurn = false; p.firstDeathDone = false; });
+    if (g.turn === 1) log(g, '【B2】第 1 回合不抽牌 —— 起手阶段的「定向检索 1 张统帅」已替代当回合抽牌');
+    else { g.players.forEach(function (p) { draw(p, g); }); log(g, '【B2】双方各抽 1 张（手牌 ' + g.players[0].hand.length + ' / ' + g.players[1].hand.length + '）'); }
+    g.players.forEach(function (p) { p.energyCap = Math.min(R.ECAP, g.turn); p.energy = p.energyCap; });
+    log(g, '【B3】双方能量上限 → ' + Math.min(R.ECAP, g.turn) + ' 并回满');
+    var tp = g.players[g.token];
+    allUnits(tp).forEach(function (u) { if (u.isCommander) cmdStatic(g, tp, u); });
+    applyAuras(g);
+  }
+  function doTurnEnd(g) {
+    log(g, '【E1】结算「回合结束时」效果（先手方先）');
+    orderPlayers(g).forEach(function (p) {
+      if (p.turnEndBuff) {                       // 【夯土成垒】类：回合结束时才结算
+        var tb = strongest(p, { nonCmd: true });
+        if (tb) { buff(g, tb, p.turnEndBuff.atk, p.turnEndBuff.hp, 'perm', true);
+                  log(g, '  └ 【夯土成垒】' + tb.name + ' +' + p.turnEndBuff.atk + '/+' + p.turnEndBuff.hp); }
+        p.turnEndBuff = null;
+      }
+      allUnits(p).forEach(function (u) {
+        fireUnit(g, u, 'turnEnd');
+        if (u.grantedFx) { /* 回合开始那一下已在 turnStart 处理 */ }
+      });
+      // ⭐ 阿喀琉斯 Lv3「回合结束时，击杀敌方所有攻击力不大于 3 的单位」（2026-10-12 v2.11 开放 Lv3 时补）
+      if (hasCmdLv(p, 'GC-01', 3)) {
+        var prey = foeUnits(g, p, function (x) { return x.atk <= 3; });
+        if (prey.length) log(g, '  └ 【阿喀琉斯 Lv3】回合结束 → 击杀敌方攻击力≤3 的单位 ' + prey.length + ' 个');
+        prey.forEach(function (e) { killUnit(g, e); });
+      }
+      // ⭐ 切片 3 的回合末持续效果
+      //  ① CB-02 军令连坐（持续型引擎牌）：回合结束时对所有未被施加锁链的敌方单位施加锁链
+      if (p.chainEngine) {
+        var unchained = foeUnits(g, p, function (e) { return !e.chain; });
+        if (unchained.length) { unchained.forEach(function (e) { applyChain(g, e, p.idx); }); log(g, '  └ 【军令连坐】回合结束：对 ' + unchained.length + ' 个未被施加锁链的敌方单位施加锁链'); }
+      }
+      //  ② MC-03 镜外无名：存活回合数 +1（升级条件「此牌存活 N 个回合」）
+      allUnits(p).forEach(function (u) { if (u.isCommander) u.survivedTurns = (u.survivedTurns || 0) + 1; });
+      //  ③ MC-02 映心照法 Lv2：回合结束时，在手牌中复制 1 张本回合最后打出的法术牌
+      if (hasCmdLv(p, 'MC-02', 2)) {
+        var ids = p.spellIdsThisTurn || [], lastId = ids[ids.length - 1];
+        if (lastId && CARD[lastId]) { pushHand(g, p, inst(CARD[lastId], p.idx, 'regular')); log(g, '  └ 【映心照法 Lv2】回合结束：复制本回合最后打出的法术【' + CARD[lastId].name + '】'); }
+      }
+    });
+    log(g, '【E2/E3】结算其他回合末效果 → 最后让「本回合」增益过期（只封顶、不扣减）');
+    g.players.forEach(function (p) {
+      allUnits(p).forEach(function (u) {
+        if (!u.temp.length) { if (u.tempKw) u.tempKw.clear(); return; }
+        // ⭐ 2026-10-15 用户裁决（方案 B）：「本回合」过期 → **扣回未花掉的那部分血**（下限 1）
+        //    与《术语表》§三「本回合 +0/+N = N 点临时护甲」自洽 —— 护甲用完就该消失。
+        //    修前（只封顶不扣减）：受伤的 1/2 吃 +0/+2 → 3/4 → 过期 → **2/2（白赚 1 点）**。
+        //    ⚠️ 顺序不能反：**先扣、后 sync**。先 sync 会按新上限把多出的部分封掉，再扣就扣多了
+        //       （满血 2/2→4/4 会变成 1/2）。
+        var gain = 0;
+        u.temp.forEach(function (b) { if (b.hp > 0) gain += b.hp; });
+        u.temp = [];
+        if (gain && u.hp > 0) u.hp = Math.max(1, u.hp - gain);
+        sync(u);
+        if (u.tempKw) u.tempKw.clear();
+      });
+      p.supply = Math.min(R.SUPPLY_CAP, p.supply + p.energy);   // E4：未用能量 1:1 → 军备值
+      if (p.energy > 0) log(g, '  └ P' + (p.idx + 1) + ' 未用能量 ' + p.energy + ' → 军备值（现 ' + p.supply + '/' + R.SUPPLY_CAP + '）');
+    });
+    applyAuras(g);
+    log(g, '【E5】攻击令牌无条件移交给对方（严格交替，与是否进攻无关）');
+    g.token = 1 - g.token;                     // E5：无条件移交
+  }
+  function nextTurn(g) {
+    g.turn++;
+    if (g.turn > R.MAXR) { g.winner = -1; log(g, '第 ' + R.MAXR + ' 回合 → 平局'); return; }
+    g.passCount = 0; g.attacksLeft = 1; g.active = g.token; g.phase = 'turn_start';
+  }
+  function checkWin(g) { g.players.forEach(function (p) { if (p.cityHp <= 0 && g.winner === null) { g.winner = 1 - p.idx; log(g, '★ P' + (p.idx + 1) + ' 城池归零 → P' + (1 - p.idx) + ' 获胜'); } }); }
+
+  // ---------------- 主动推进 ----------------
+  function run(g, ai) {
+    if (g.opening) { var n0 = 0; while (g.opening && !g.pending && n0++ < 20) step(g, ai); if (g.pending) return g; }
+    // ⭐ 自愈不变量：pending={action} 只可能在"轮到人类"时成立。
+    //   若不自洽（行动权已交回 AI），先清掉 —— 否则调用方按什么键都没反应（表现为"卡住"）。
+    if (g.pending && g.winner === null && g.pending.type === 'action' && g.active !== g.human) {
+      log(g, '（自愈）清理不自洽的等待状态');
+      g.pending = null;
+    }
+    var n = 0;
+    while (g.winner === null && !g.pending && n++ < 4000) step(g, ai);
+    return g;
+  }
+  // 开局两阶段：① 全部换牌（规则：不可自选） ② 定向检索 1 张统帅
+  // 起手换牌是「全有或全无」：要么**保留起手**，要么**全部重抽**；不能只挑几张换（§5.3）。
+  function mulliganKeep(p) {
+    // 简单启发：手上已有 ≥1 张统帅，且至少有 1 张 ≤2 费的牌可早打 → 值得留；否则重抽
+    var hasCmd = p.hand.some(function (c) { return c.kind === 'commander'; });
+    var cheap = p.hand.some(function (c) { return (c.def.cost || 0) <= 2; });
+    return hasCmd && cheap;
+  }
+  function stepOpening(g, ai) {
+    var op = g.opening;
+    if (op.stage === 'mulligan') {
+      if (g.human >= 0 && !op.humanPicked) { g.pending = { type: 'opening', stage: 'mulligan' }; return; }
+      g.players.forEach(function (p) {
+        var keep = (p.idx === g.human) ? (op.humanChoice === 'keep') : mulliganKeep(p);
+        if (keep) {
+          log(g, '【起手·P' + (p.idx + 1) + '】**保留起手（不换牌）**→ 手牌 ' + p.hand.length + '，牌库 ' + p.deck.length);
+          return;
+        }
+        for (var j = 0; j < R.OPEN; j++) p.deck.push(p.hand.pop());
+        shuf(p.deck, g.rng);
+        for (var k = 0; k < R.OPEN; k++) draw(p, g, true);
+        log(g, '【起手·P' + (p.idx + 1) + '】全部重抽（4 张洗回、不可只挑几张）→ 手牌 ' + p.hand.length + '，牌库 ' + p.deck.length);
+      });
+      op.stage = 'tutor'; op.humanPicked = false; op.humanChoice = null;
+      return;
+    }
+    if (op.stage === 'tutor') {
+      if (g.human >= 0 && !op.humanPicked) { g.pending = { type: 'opening', stage: 'tutor' }; return; }
+      g.players.forEach(function (p) {
+        var idx = p.deck.findIndex(function (c) { return c.kind === 'commander'; });
+        if (idx >= 0) { var cc = p.deck.splice(idx, 1)[0]; shuf(p.deck, g.rng); pushHand(g, p, cc); log(g, '【起手·P' + (p.idx + 1) + '】第 1 回合开始时定向检索统帅【' + cc.def.name + '】（替代当回合抽牌）→ 起手 ' + p.hand.length + ' 张，牌库 ' + p.deck.length); }
+        else { draw(p, g, true); log(g, '【起手·P' + (p.idx + 1) + '】牌库无统帅可检索 → 改为普通抽 1 张'); }
+      });
+      g.opening = null;
+      return;
+    }
+  }
+  function step(g, ai) {
+    if (g.opening) { stepOpening(g, ai); return; }
+    // ⭐ 待决选择（CC-03 Lv1 的『夜观天象 / 天降陨星』二选一、MZ-14 的 +0/+2 或 +2/+0）—— 优先于一切
+    if (g.pendingChoice) {
+      var pc = g.pendingChoice;
+      if (g.human >= 0 && pc.owner === g.human) { g.pending = { type: 'choice', choice: pc }; return; }
+      resolveChoice(g, pc, autoChoose(g, pc));
+      return;
+    }
+    // 法术栈 / 响应窗口优先（行动环节与战斗段共用）
+    if (liveStack(g)) {
+      // ⭐ 2026-10-10 用户定稿：**一次过牌即结算**（不再是"双方连续过牌"）。
+      //    ⇒ 打出一张同步后，对手一过牌就结算；你不能再跟第二张（除非对手也追加了）。
+      if (g.stackPass >= 1) {
+        // ⭐ 2026-10-11 修：栈的结算**只管栈**。战斗是否结算由「该拍的结算条件」决定
+        //    （拍 7 = 连续两次过牌，见 stepCombat case 7）—— 不再在这里"顺手"把战斗也结算掉。
+        //    修前：`settleCombat = (beat===7 && atkPassed)` → 拍 7 只要有人在栈上过牌，
+        //    栈与战斗**一次性**结算，剩下的那一方**再也拿不到自己的拍 7 窗口**
+        //    （用户实测原话："这里法术栈结算后，就直接结算攻击与格挡，哪里还可以再行动一次？"）。
+        var curBeat = g.combat ? g.combat.beat : -1;
+        resolveStack(g);
+        if (g.winner !== null) return;
+        if (g.combat) {
+          g.combat.beat = g.combat.afterStack;
+          // 回到该去的拍，把行动权交回该拍的行动方；
+          // 唯独「本来就在拍 7」= 留在拍 7，行动权沿用 endAction 的结果（攻守交替，**不重置**）。
+          if (curBeat !== 7) g.active = (g.combat.beat === 2 || g.combat.beat === 5) ? g.combat.def.idx : g.combat.att.idx;
+        } else { g.active = 1 - g.stackCaster; g.passCount = 0; }
+        return;
+      }
+      if (g.active === g.human) { g.pending = { type: 'action', responding: true }; return; }
+      if (!ai) { g.pending = { type: 'action', responding: true }; return; }
+      ai.takeAction(g, g.players[g.active]); return;
+    }
+    switch (g.phase) {
+      case 'turn_start':
+        doTurnStart(g); g.phase = 'action'; g.active = g.token; g.passCount = 0;
+        log(g, '—— 第 ' + g.turn + ' 回合（P' + (g.token + 1) + ' 持令牌）——'); return;
+      case 'combat': return stepCombat(g, ai);
+      case 'action':
+        if (g.passCount >= 2) { g.phase = 'turn_end'; return; }
+        if (g.active === g.human) { g.pending = { type: 'action' }; return; }
+        if (!ai) { g.pending = { type: 'action' }; return; }
+        ai.takeAction(g, g.players[g.active]); return;
+      case 'turn_end':
+        doTurnEnd(g); checkWin(g);
+        if (g.winner === null) nextTurn(g);
+        return;
+      default: return;
+    }
+  }
+  function stepCombat(g, ai) {
+    var cb = g.combat;
+    if (!cb) { g.phase = 'action'; g.active = g.token; return; }
+    switch (cb.beat) {
+      case 2:                                                   // 拍 2：防守方行动环节
+        if (cb.defPassed) { cb.beat = 3; g.active = cb.att.idx; log(g, '【拍 3】轮到进攻方摆人上战场'); return; }
+        if (g.active === g.human) { g.pending = { type: 'action', combat: 2 }; return; }
+        if (!ai) { g.pending = { type: 'action', combat: 2 }; return; }
+        ai.combatWindow(g, g.players[g.active], 2); return;
+      case 3:                                                   // 拍 3：进攻方摆人
+        if (g.active === g.human) { g.pending = { type: 'attack' }; return; }
+        if (!ai) { g.pending = { type: 'attack' }; return; }
+        ai.commitAttack(g); return;
+      case 4:                                                   // 拍 4 过渡：攻击时技能栈已结算 → 进入格挡
+        cb.beat = 5; g.active = cb.def.idx; return;
+      case 6:                                                   // 拍 6 过渡：格挡时技能栈已结算 → 进入拍 7
+        // ⭐ 同上：确认防守已算一次过牌 → 进拍 7 时计数 = 1，进攻方过一次牌就结算。
+        cb.beat = 7; cb.pass7 = 1; g.active = cb.att.idx; return;
+      case 5:                                                   // 拍 5：防守方分配格挡
+        if (!cb._logged5) { cb._logged5 = true; log(g, '【拍 5】轮到防守方分配格挡者（可用已在军营的单位；也可放弃格挡）'); }
+        if (g.active === g.human) { g.pending = { type: 'block', combat: cb }; return; }
+        if (!ai) { g.pending = { type: 'block', combat: cb }; return; }
+        ai.commitBlock(g); return;
+      case 7:                                                   // 拍 7：攻守交替（**进攻方先**）
+        if (!cb._logged7) { cb._logged7 = true; log(g, '【拍 7】回到进攻方行动 —— 可打瞬时/同步法术解掉格挡者，或过牌结算'); }
+        // ⭐ 结算条件 = **连续两次过牌**（§7.1 拍 7 窗口层）。
+        //    ⚠️ 栈上的那次过牌**也算一次**（见 pass 的栈分支）—— 所以"打同步 → 对手过牌"
+        //    之后只会回到拍 7，**不会**顺手把战斗也结算掉。
+        if ((cb.pass7 || 0) >= 2) {
+          // ⭐ 拍 7 结算战斗前必须先做两件事：
+          //   ① combatPrestrike：那些"攻击时、但要看格挡者"的静态判定（MZ-09 镜痕之盾）
+          //   ② resolveStack(g, true)：把拍 4 起被 defer 的「火攻」此刻真正求值（cb.pairs 已定）
+          combatPrestrike(g, cb);
+          resolveStack(g, true);
+          checkWin(g);
+          if (g.winner !== null) { g.combat = null; return; }
+          resolveCombat(g, cb);
+          if (g.winner === null) finishCombat(g);
+          return;
+        }
+        if (g.active === g.human) { g.pending = { type: 'action', combat: 7 }; return; }
+        if (!ai) { g.pending = { type: 'action', combat: 7 }; return; }
+        ai.combatWindow(g, g.players[g.active], 7); return;
+      default: return;
+    }
+  }
+  function afterPlay(g, p, r) {                 // 出牌后的收尾（含战斗段）
+    g.pending = null;
+    if (g.combat) {
+      var cb = g.combat;
+      if (cb.beat === 2 && p.idx === cb.def.idx) { cb.defPassed = true; g.active = cb.att.idx; }   // 用掉拍 2 的那次行动
+      return;
+    }
+    if (r === 'unit' || r === 'commander') endAction(g);
+  }
+  function endAction(g) { g.active = 1 - g.active; }
+  function pass(g, p) {
+    // ⚠️⚠️ 判据必须是 **liveStack**（= 栈里还有"活的"项），不是 `g.stack.length`。
+    //    切片 3 起栈上可能只躺着 `defer` 技能（拍 4 入栈、拍 7 才求值）：那时栈**非空但没活项**，
+    //    而"过牌"在这一刻的语义是**该拍的过牌**（拍 5 = 放弃格挡 / 拍 7 = 交机会 + 计 pass7），
+    //    不是"响应栈"。用 `g.stack.length` 会让拍 5 的「放弃格挡」被吞掉（人类点了没反应），
+    //    拍 7 的日志也会误报成「过牌（响应）」。—— 2026-10-12 对抗性自检抓到的真 BUG。
+    if (liveStack(g)) {
+      g.stackPass++;
+      // ⭐ 拍 7 的「栈上过牌」有两重含义：① 让整个栈结算（§7.3 末「一次过牌即结算」）；
+      //    ② 结束自己这一段、把机会交给对方（§7.1 拍 7 窗口）—— 所以它**要计入** pass7。
+      //    ⚠️ 但它**不等于结算战斗**：战斗只在「连续两次过牌」时结算。
+      //    2026-10-11 修：旧代码在这里写 `atkPassed = true`，于是"拍 7 一打同步 → 对手一过牌"
+      //    就把栈和战斗一起结算，另一方**再也拿不到拍 7 窗口**（用户报的就是这个）。
+      if (g.combat && g.combat.beat === 7) g.combat.pass7 = (g.combat.pass7 || 0) + 1;
+      log(g, 'P' + (p.idx + 1) + ' 过牌（响应）'); endAction(g); return;
+    }
+    var cb = g.combat;
+    if (cb) {
+      // ⚠️ 战斗段每一拍都必须有明确后果 —— 绝不能"什么都不做"（否则调用方一按就死循环）
+      // ⚠️ 每一拍都必须有后果。**不再要求"过牌者 = 该拍的行动方"** ——
+      //   否则一旦对上不号就会变成"按了没反应"的死循环（2026-10-10 用户实测抓到的正是这个）。
+      if (cb.beat === 2) { cb.defPassed = true; log(g, 'P' + (p.idx + 1) + ' 过牌（拍 2）→ 进入摆人'); g.active = cb.att.idx; return; }
+      if (cb.beat === 3) { log(g, 'P' + (p.idx + 1) + ' 过牌（拍 3）→ 不摆人，改为全派'); commitAttack(g, cb.att, [], cb.challenges); return; }
+      if (cb.beat === 5) { log(g, 'P' + (p.idx + 1) + ' 过牌（拍 5）→ 放弃格挡（全部放行）'); commitBlock(g, cb.attackers.map(function (a) { return { attackerUid: a.uid, blockerUid: null }; })); return; }
+      if (cb.beat === 7) {
+        // ⭐ 2026-10-10 用户澄清：拍 7 的窗口里**可以打 0…N 张**；一次过牌 = 结束自己这一段、**把机会交给对方**，
+        //    **不是**结算；要**连续两次过牌**才结算战斗。（栈的结算另走 A：一次过牌即结算，见 step 的栈分支。）
+        cb.pass7 = (cb.pass7 || 0) + 1;
+        // ⚠️ 文案别串味：第 2 次过牌就是**结算**，不该再说"把机会交给对方"（用户照着日志核对时序时会被误导）。
+        log(g, 'P' + (p.idx + 1) + ' 过牌（拍 7）→ '
+          + ((cb.pass7 >= 2) ? ('双方连续过牌 ' + cb.pass7 + ' 次 → **结算战斗**')
+                             : ('把机会交给对方（连续过牌 ' + cb.pass7 + ' 次）')));
+        endAction(g); return;
+      }
+      // 拍 4 / 拍 6 是"技能入栈"的过渡拍；任何其他情况一律推进，绝不空转
+      cb.beat += 1;
+      return;
+    }
+    g.passCount++; log(g, 'P' + (p.idx + 1) + ' 过牌');
+    endAction(g);
+  }
+
+  // ---------------- 人类 API ----------------
+  var api = {
+    humanPlay: function (g, uidOrCard, targets, slot, opts) {
+      var p = g.players[g.human];
+      var c = (typeof uidOrCard === 'object') ? uidOrCard : p.hand.filter(function (x) { return x.uid === uidOrCard; })[0];
+      if (!c) return false;
+      if (c.kind !== 'arm' && p.hand.indexOf(c) < 0) return false;
+      if (!canPlay(g, p, c)) return false;
+      if (c.kind !== 'arm') p.hand.splice(p.hand.indexOf(c), 1);   // ⚠️ 先离手
+      opts = opts || {}; opts.slot = slot;
+      var r = play(g, p, c, targets || [], opts);
+      if (!r) { if (c.kind !== 'arm') p.hand.push(c); return false; }
+      afterPlay(g, p, r);
+      checkWin(g);
+      return true;
+    },
+    humanOpening: function (g, choice) {               // 确认开局的当前阶段
+      if (!g.opening) return false;
+      // 换牌阶段：choice = 'keep'（保留起手）| 'redraw'（全部重抽）；默认 redraw
+      if (g.opening.stage === 'mulligan') g.opening.humanChoice = (choice === 'keep') ? 'keep' : 'redraw';
+      g.opening.humanPicked = true; g.pending = null;
+      return true;
+    },
+    humanDeclare: function (g) { var p = g.players[g.human]; if (!declareAttack(g, p)) return false; g.pending = null; return true; },
+    // ⭐ 2026-10-16（C+）：拍 3 取消进攻 = **本回合放弃攻击机会**（attacksLeft 不返还，用户拍板；
+    //    宣布已把拍 2 送给对手，返还会让对手循环白赚战前回合）。确认出击之后不可撤。
+    humanCancelAttack: function (g) {
+      var cb = g.combat; if (!cb || cb.beat !== 3) return false;
+      var p = cb.att;                                       // ⭐ 用战斗里的进攻方（测试场景没有 g.human）
+      g.combat = null; g.pending = null; g.phase = 'action'; g.active = p.idx; g.passCount = 0;
+      log(g, 'P' + (p.idx + 1) + ' 取消进攻（本回合放弃攻击机会）');
+      return true;
+    },
+    humanCommitAttack: function (g, uids, ch, slots) { var p = g.players[g.human]; var ok = commitAttack(g, p, uids, ch, slots); g.pending = null; if (!ok) return false; if (!g.stack.length) g.active = g.combat.def.idx; return true; },
+    humanCommitBlock: function (g, pairs) { if (!commitBlock(g, pairs)) return false; g.pending = null; return true; },
+    humanSupply: function (g, tier, targets) {
+      var p = g.players[g.human];
+      var c = armInst(p, tier); if (!c || !canPlay(g, p, c)) return false;
+      var r = play(g, p, c, targets || []); if (!r) return false;
+      g.pending = null;
+      if (r === 'unit' || r === 'commander') endAction(g);
+      checkWin(g); return true;
+    },
+    humanAttack: function (g, uids, ch) {          // 兼容：一次做完 宣布+摆人
+      var p = g.players[g.human];
+      if (!declareAttack(g, p)) return false;
+      g.combat.beat = 3;
+      var ok = commitAttack(g, p, uids, ch);
+      g.pending = null;
+      return ok;
+    },
+    aiCommitAttack: function (g, p, uids, ch) { var ok = commitAttack(g, p, uids, ch); g.pending = null; if (!ok) return false; if (!g.stack.length) g.active = g.combat.def.idx; return true; },
+    aiCommitBlock: function (g, pairs) { if (!commitBlock(g, pairs)) return false; g.pending = null; return true; },
+    declareAttack: declareAttack, commitAttack: commitAttack, commitBlock: commitBlock,
+    // ⚠️ 2026-10-11 删掉 `humanBlock(g, pairs)`：它直接 `assignBlockers + resolveCombat`，
+    //    **完全绕过** commitBlock（不进「格挡时」技能栈）、拍 6 过渡与拍 7 窗口 → 正是用户报的
+    //    "还没到拍 7 就结算了"。它当时已无任何调用方（死代码），留着就是把同一个坑埋回去。
+    humanPass: function (g) {
+      var p = g.players[g.human];
+      pass(g, p); g.pending = null;
+      return true;   // ⚠️ 结算一律交给 run()/step() 处理 —— 这里再手动 resolveStack 会和 step 的口径分叉（旧代码就是 `>=2` 写死在这里）
+    },
+    // ⭐ 军营内换格（2026-10-15 裁决「位序交给玩家」）：**免费、不占行动**
+    //   目标格空 → 移过去；目标格有单位 → **交换**（两边 benchSlot 都要对上）
+    humanReorderBench: function (g, uid, slot) {
+      var p = g.players[g.human];
+      var u = findUnit(p, uid);
+      if (!u || benchSlotOf(p, u) < 0) return false;
+      if (slot == null || slot < 0 || slot >= R.BENCH) return false;
+      var b = benchNorm(p), cur = benchSlotOf(p, u), occ = b[slot];
+      if (cur === slot) return false;
+      b[cur] = occ || null; if (occ) occ.benchSlot = cur;
+      b[slot] = u; u.benchSlot = slot;
+      return true;
+    },
+    // ⭐ 待决选择的人类入口（CC-03 Lv1 二选一 / MZ-14 +0/+2 或 +2/+0）：idx 由界面按钮给出
+    humanChoice: function (g, idx) {
+      if (!g.pendingChoice) return false;
+      resolveChoice(g, g.pendingChoice, idx); g.pending = null;
+      return true;
+    },
+    // 查询/工具
+    run: run, step: step, play: play, attack: attack, canPlay: canPlay, costOf: costOf,
+    endAction: endAction, pass: pass,
+    // AI 专用入口（与人类入口同逻辑，只是不需要 pending 检查）
+    humanPlayAI: function (g, p, c, targets) {
+      if (p.hand.indexOf(c) < 0) return false;
+      if (!canPlay(g, p, c)) return false;
+      p.hand.splice(p.hand.indexOf(c), 1);           // ⚠️ 先离手，再结算"打出时"效果
+      var r = play(g, p, c, targets || []);
+      if (!r) { p.hand.push(c); return false; }      // 失败回滚
+      afterPlay(g, p, r);
+      checkWin(g); return true;
+    },
+    aiSupply: function (g, p, tier, targets) {
+      var c = armInst(p, tier); if (!c || !canPlay(g, p, c)) return false;
+      var r = play(g, p, c, targets || []); if (!r) return false;
+      afterPlay(g, p, r);
+      checkWin(g); return true;
+    },
+    specOf: specOf, groups: groups, needTargets: needTargets, armInst: armInst, liveStack: liveStack,
+    allUnits: allUnits, aliveUnits: aliveUnits, foeUnits: foeUnits, strongest: strongest,
+    hasKw: hasKw, hasAttackTrigger: function (u) { return !!(TRIG[u.cardId] && TRIG[u.cardId].attack); },
+    // ⭐ 军营定长 7 槽（2026-10-15）：界面/测试请用这几个，别直接读 p.bench.length
+    benchCount: benchCount, benchUnits: benchUnits, benchSlotOf: benchSlotOf,
+    // ⭐ 统帅查询（界面的「同名=升级」判断用）
+    cmdUnits: cmdUnits, cmdUnit: cmdUnit, cmdLv: cmdLv,
+    // ⭐ 战场定长 5 槽（2026-10-15）：界面/测试请用这几个，别直接读 p.field.length
+    fieldCount: fieldCount, fieldUnits: fieldUnits, fieldSlotOf: fieldSlotOf,
+    upgradeInfo: upgradeInfo, applyAuras: applyAuras, sync: sync, attackCandidates: attackCandidates,
+    // ⭐ 界面用：统帅「升级条件 + 进度」（直接用场上单位，不需要手牌实例）—— 2026-10-16
+    // ⭐ 2026-10-18 裁决 7：多统帅 ⇒ 返回**数组**（每个在场且未满级的统帅一条），无可升级者返回 null
+    cmdUpgrade: function (g, p) {
+      var out = cmdUnits(p).map(function (u) {
+        var lv = u.level || 1;
+        if (lv >= CMD_MAX_LV) return null;
+        var k = condAt(u.cardId, lv + 1);
+        var prog = (k.need === null) ? '—' : (k.get(u, p) + ' / ' + k.need);
+        return { uid: u.uid, cardId: u.cardId, level: lv, next: lv + 1, text: k.text, prog: prog, ok: upgradeReady(g, p, u) };
+      }).filter(Boolean);
+      return out.length ? out : null;
+    },
+    damage: damage, damageCity: damageCity, summon: summon, debuff: debuff, buff: buff, grantKw: grantKw,
+    ARM: ARM, CARD: CARD, CMDR: CMDR, RULE: R, CITY: CITY, FNAME: FNAME,
+    newGame: newGame, log: log, checkWin: checkWin,
+    validateDeck: function (faction, ids) { return validateDeck(faction, ids); },   // ⭐ 卡组合法性校验（样例卡组/测试用）
+    validateCommanders: function (faction, ids) { return validateCommanders(faction, ids); },   // ⭐ 统帅合法性（跨城邦 ≤2、≥1 主城邦）
+  };
+  g.MUF = api; g.MUF_ENGINE = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MUF 规则缺口裁决表 · v1</title>
+<style>
+  :root{
+    --bg:#f6f5f2; --card:#fff; --ink:#211f1c; --sub:#5f5b54; --line:#e2ded5;
+    --acc:#8a5a1e; --acc-bg:#fdf6e8; --ok:#1d6f4a; --ok-bg:#e8f5ee;
+    --warn:#a33a2a; --warn-bg:#fdecea; --shadow:0 1px 2px rgba(0,0,0,.05);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font:15px/1.7 "PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;}
+  .wrap{max-width:1040px;margin:0 auto;padding:28px 20px 120px}
+  header{position:sticky;top:0;z-index:10;background:rgba(246,245,242,.94);
+         backdrop-filter:blur(6px);border-bottom:1px solid var(--line);padding:14px 20px}
+  header .inner{max-width:1040px;margin:0 auto;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+  h1{font-size:19px;margin:0;font-weight:600;letter-spacing:.02em}
+  .meta{font-size:12.5px;color:var(--sub)}
+  .grow{flex:1}
+  button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--line);
+         background:#fff;color:var(--ink);padding:7px 14px;transition:.15s}
+  button:hover{border-color:#c9c2b4;background:#fbfaf7}
+  .btn-main{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .btn-main:hover{background:#3a3630;border-color:#3a3630}
+  .btn-ghost{background:transparent}
+  .bar{height:4px;background:#e8e4db;border-radius:2px;overflow:hidden;margin-top:8px}
+  .bar>i{display:block;height:100%;width:0;background:var(--ok);transition:width .3s}
+  .lead{background:var(--card);border:1px solid var(--line);border-radius:12px;
+        padding:16px 18px;margin:18px 0 22px;font-size:13.5px;color:var(--sub);box-shadow:var(--shadow)}
+  .lead b{color:var(--ink)}
+  .item{background:var(--card);border:1px solid var(--line);border-radius:12px;
+        padding:18px;margin-bottom:14px;box-shadow:var(--shadow)}
+  .item.done{border-color:#bcd9c9}
+  .head{display:flex;align-items:flex-start;gap:10px;margin-bottom:12px}
+  .no{flex:none;width:26px;height:26px;border-radius:50%;background:var(--acc-bg);color:var(--acc);
+      font-size:13px;font-weight:600;display:grid;place-items:center;border:1px solid #ecd9b6}
+  .item.done .no{background:var(--ok-bg);color:var(--ok);border-color:#bfe0cd}
+  .t{font-size:16px;font-weight:600;margin:0}
+  .chips{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}
+  .chip{font-size:11.5px;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--sub);background:#faf9f6}
+  .chip.hot{color:var(--warn);background:var(--warn-bg);border-color:#f2cfc8}
+  .cmp{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+  @media(max-width:760px){.cmp{grid-template-columns:1fr}}
+  .box{border:1px solid var(--line);border-radius:9px;padding:11px 13px;font-size:13.5px;background:#fcfbf9}
+  .box h4{margin:0 0 6px;font-size:12px;font-weight:600;letter-spacing:.06em;color:var(--sub)}
+  .box.doc{border-left:3px solid #b9a888}
+  .box.eng{border-left:3px solid #8fa6bd;background:#f8fbfd}
+  code{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;background:#f0ede6;
+       padding:1px 5px;border-radius:4px;color:#4a453c}
+  .opts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+  .opt{flex:1 1 240px;text-align:left;padding:10px 12px;line-height:1.5;font-size:13.5px;position:relative}
+  .opt.on{border-color:var(--ok);background:var(--ok-bg)}
+  .opt .k{font-weight:600;margin-right:4px}
+  .rec{display:inline-block;font-size:11px;color:var(--ok);border:1px solid #bfe0cd;
+       background:#f0faf4;border-radius:99px;padding:0 6px;margin-left:6px;vertical-align:1px}
+  .note{margin-top:10px}
+  .note input{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;
+              font:inherit;font-size:13px;background:#fff}
+  .note input:focus{outline:none;border-color:#b9a888}
+  .out{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);
+       padding:12px 20px;box-shadow:0 -2px 10px rgba(0,0,0,.06);z-index:20}
+  .out .inner{max-width:1040px;margin:0 auto;display:flex;gap:12px;align-items:center}
+  textarea{flex:1;height:46px;resize:vertical;border:1px solid var(--line);border-radius:9px;
+           padding:9px 11px;font:12.5px/1.5 ui-monospace,Consolas,monospace;color:#3f3a33;background:#fcfbf9}
+  .toast{position:fixed;left:50%;bottom:88px;transform:translateX(-50%) translateY(8px);
+         background:#2c2a26;color:#fff;padding:8px 16px;border-radius:99px;font-size:13px;
+         opacity:0;pointer-events:none;transition:.25s;z-index:30}
+  .toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+  .legend{font-size:12.5px;color:var(--sub);margin-top:10px}
+</style>
+</head>
+<body>
+<header>
+  <div class="inner">
+    <div>
+      <h1>MUF 规则缺口裁决表</h1>
+      <div class="meta">2026-10-18 · 8 条（6 主 + 2 结构性）· 点选后底部自动生成可粘贴文本</div>
+    </div>
+    <div class="grow"></div>
+    <span class="meta" id="prog">已裁决 0 / 8</span>
+    <button onclick="applyAll()">一键采用建议</button>
+    <button class="btn-ghost" onclick="resetAll()">清空</button>
+  </div>
+  <div class="bar"><i id="barI"></i></div>
+</header>
+
+<div class="wrap">
+  <div class="lead">
+    <b>怎么用</b>：每条都有「文档怎么写 / 引擎怎么跑 / 我的建议」。点选 A/B/C（选中的会变绿），
+    需要补充就填备注。底部长条会实时生成结果，点「复制结果」后直接粘回对话即可。
+    你的选择只存在本机浏览器里，刷新不丢。<br>
+    <b>注意</b>：A = 改引擎（以文档为准）；B = 改文档（以现状为准）；C = 折中/限定。
+    「建议」只是我的判断，不是既定结论。
+  </div>
+  <div id="list"></div>
+  <div class="legend">—— 共 8 条。裁决完成后，这份表会作为《规则缺口裁决记录》存档，并据此写 rule_test.js。</div>
+</div>
+
+<div class="out">
+  <div class="inner">
+    <textarea id="result" readonly placeholder="裁决后将在这里生成可复制的文本"></textarea>
+    <button class="btn-main" onclick="copyResult()">复制结果</button>
+  </div>
+</div>
+<div class="toast" id="toast">已复制</div>
+
+<script>
+const DATA = [
+  {
+    id: 1, title: "军营满时的「替换」与「召唤溢出」", hot: true,
+    chips: ["召唤流", "玩家可见"],
+    doc: "《玩法详解》L51：军营已满时，<b>主动打出</b>可<b>指定</b>替换掉一个已有单位；<b>召唤</b>造成的溢出，则新召唤的那个<b>直接消失</b>。",
+    eng: "<code>pushBench()</code> 只有一条路径：一律挑 <code>atk+hp</code> 最小者替换，打出与召唤共用。实测满营召唤第 8 个 → 新召唤物留下、最弱的 SD-01 消失。",
+    opts: {
+      A: "全按文档：召唤溢出→消失；主动打出→新增「选择被替换者」交互",
+      B: "全按现状：一律自动替换最弱者（文档改写）",
+      C: "折中：召唤溢出→消失（防白嫖铺场）；主动打出→保持自动替换最弱者（文档同步改）"
+    },
+    rec: "C",
+    why: "召唤物消失能挡住无限铺场；「可指定替换」要加一整套选目标交互，收益低。改 1 处引擎 + 1 处文档，不动 UI。"
+  },
+  {
+    id: 2, title: "栈非空时能否打【瞬时】法术", hot: true,
+    chips: ["响应窗口", "玩家可见"],
+    doc: "《玩法详解》L222：瞬时 = Burst，<b>任意时刻</b>可打，不占行动、不交优先权、可连打。",
+    eng: "<code>canPlay()</code>：栈非空时只放行【同步】。实测栈空时瞬时 true / 同步 true；栈非空时瞬时 <b>false</b>、同步 true。",
+    opts: {
+      A: "按文档：任意时刻可打瞬时（立即结算、不入栈）",
+      B: "按现状：栈非空只能打同步（文档改为「瞬时也要等栈空」）",
+      C: "限定：响应窗口内可打瞬时，但同一窗口最多 1 张"
+    },
+    rec: "A",
+    why: "三档速度是核心差异化；禁掉瞬时等于把 Burst 降级成 Fast。改动只是 canPlay 的一个分支。"
+  },
+  {
+    id: 3, title: "统帅阵营校验（主阵营至少 1 张统帅）", hot: false,
+    chips: ["构筑", "仅 API 可达"],
+    doc: "《玩法详解》L801：城池 = 阵营，<b>主阵营至少 1 张统帅</b>；构筑规则表同义。",
+    eng: "<code>validateDeck()</code> 只校验 30 张常规牌，完全不看统帅。实测 <code>newGame({p0:'SD',p0cmd:'GC-01'})</code> 被静默接受，无 buildNote。",
+    opts: {
+      A: "校验并回落：不符则改用本阵营首位统帅 + buildNote 说明",
+      B: "不校验，从文档删掉这条",
+      C: "只在显式自定义卡组时校验，预组不管"
+    },
+    rec: "A",
+    why: "十行以内堵住规则穿透；回落是现成的机制（buildNote 已有）。"
+  },
+  {
+    id: 4, title: "「最多 2 阵营」到底做不做", hot: false,
+    chips: ["构筑", "纸面条款"],
+    doc: "《玩法详解》L801：允许最多 2 阵营；主阵营至少 1 张统帅。",
+    eng: "<code>buildDeck()</code> 的池子只取单一 <code>faction_code</code>，永远单阵营；<code>validateDeck()</code> 只在显式卡组时校验 ≤2。",
+    opts: {
+      A: "实现自动 2 阵营构筑（需要配比规则 + 阵营归属处理）",
+      B: "明确 v1 只做单阵营，文档把 2 阵营标为延后（与构筑器一起做）",
+      C: "保持代码现状，但文档写清「仅显式卡组可 2 阵营」"
+    },
+    rec: "B",
+    why: "2 阵营牵扯统帅归属、阵营加成、构筑器 UI，属 T10 一起做；现在写清「v1 单阵营」最诚实，也避免纸面承诺。"
+  },
+  {
+    id: 5, title: "完美格挡：判定还是标签", hot: false,
+    chips: ["无卡依赖", "日志口径"],
+    doc: "《玩法详解》§7.8（L686）：<b>结果导向</b>——本轮城池只要掉血就不算，含法术/技能造成的城池伤害。但 L561 还留着旧定义「所有进攻单位都被挡下」。",
+    eng: "<code>resolveCombat()</code> 只有一行 <code>log()</code>，无状态位、不参与任何结算；且只统计战斗伤害，不含技能/法术的城池伤害。",
+    opts: {
+      A: "实现完整判定（含技能/法术城池伤害）并暴露状态位",
+      B: "降级为展示标签：按「本场战斗结算后城池是否掉血（含技能）」写日志，不设状态位",
+      C: "从文档彻底删除「完美格挡」概念"
+    },
+    rec: "B",
+    why: "卡池里没有任何效果依赖它，做状态位=死代码；但日志口径必须改成含技能，否则会自相矛盾（3 行改动）。"
+  },
+  {
+    id: 6, title: "城池回血（法术加血、上限初始 N）", hot: false,
+    chips: ["悬空条款", "无卡使用"],
+    doc: "《玩法详解》L40：法术可增加己方城池血量，<b>上限不超过初始 N</b>。",
+    eng: "<code>heal</code> 在 engine.js 命中 0；<code>damageCity()</code> 只减不加；103 张卡里没有一张回血卡。",
+    opts: {
+      A: "实现 heal + 上限 clamp（约 10 行，但目前没有卡会用到）",
+      B: "标记为 v2 预留：文档写明「v1 无城池回血效果」",
+      C: "实现并补 1 张回血卡（动内容，不碰数值平衡）"
+    },
+    rec: "B",
+    why: "没有卡用它，现在实现就是死代码；等真的设计出回血卡再一起做，改动更集中。"
+  },
+  {
+    id: 7, title: "【结构】每人一个统帅槽，还是多个统帅同时在场", hot: true,
+    chips: ["结构", "影响 CH-03"],
+    doc: "文档自相矛盾：《构筑规则表》L14 说「同一位统帅 ×3 张」；《玩法详解》L73 说「可带相同的也可带不同的」，并给了 A,A,B / A,B,C 三种构筑。",
+    eng: "每人<b>只有一个统帅槽</b>（<code>p.cmd</code> 单值，<code>mkUnit(isCmd)</code> 只在出牌时用一次）。第二张统帅牌只会走「升级」分支。⇒ CH-03「1 个其他统帅阵亡」<b>永久不可达</b>，「各处统帅」实际只有 1 个。",
+    opts: {
+      A: "保持单槽：作废「可带不同统帅」，并改写 CH-03 的升级条件（需你给新条件）",
+      B: "支持 3 位统帅同时在场（大改：统帅区、加成、UI、AI）",
+      C: "保持单槽，但允许 3 张不同统帅进牌库（只能升当前那位，其余作废）"
+    },
+    rec: "A",
+    why: "单槽与「同名 ×3 升 Lv3」是自洽的一套；B 会推翻统帅加成的整套设计。CH-03 需要你给一条不依赖「其他统帅」的新条件。"
+  },
+  {
+    id: 8, title: "【结构】异名统帅牌能不能当升级材料", hot: true,
+    chips: ["结构", "漏洞"],
+    doc: "《构筑规则表》L14/L16：同一位统帅 ×3、同名上限 3 → 同名才能升 Lv3。",
+    eng: "升级分支不校验 <code>c.cardId === p.cmd.cardId</code>。实测：CH-03 在场打出 CH-01 的牌 → 用 <b>CH-01 的等级行</b>把 CH-03 升到 Lv2（身材 8/23）。",
+    opts: {
+      A: "校验同 id：不符则不可打出（与「同名 ×3」一致）",
+      B: "允许任意统帅牌当升级素材，但用当前统帅自己的等级行",
+      C: "保持现状（用对方卡牌的等级行）"
+    },
+    rec: "A",
+    why: "一行守卫；B 会让「带 3 张不同统帅」变成通用升级素材，直接推翻同名规则。"
+  }
+];
+
+const KEY = "muf_ruling_v1";
+// ⚠️ 用 file:// 双击打开时，部分浏览器会禁用 localStorage（SecurityError）——
+//    这里全部包一层，存不了就退化成"仅本次页面有效"，不影响点选与复制。
+const store = {
+  get(){ try { return localStorage.getItem(KEY) || "{}"; } catch(e){ return "{}"; } },
+  set(v){ try { localStorage.setItem(KEY, v); } catch(e){} }
+};
+let state = JSON.parse(store.get());
+
+function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;");}
+
+function render(){
+  const list = document.getElementById("list");
+  list.innerHTML = DATA.map(d=>{
+    const sel = state[d.id] && state[d.id].v;
+    const note = (state[d.id] && state[d.id].n) || "";
+    const opts = Object.entries(d.opts).map(([k,txt])=>`
+      <button class="opt ${sel===k?'on':''}" onclick="pick(${d.id},'${k}')">
+        <span class="k">${k}</span>${txt}${d.rec===k?'<span class="rec">建议</span>':''}
+      </button>`).join("");
+    return `
+    <section class="item ${sel?'done':''}" id="it${d.id}">
+      <div class="head">
+        <div class="no">${sel? "✓" : d.id}</div>
+        <h3 class="t">${esc(d.title)}</h3>
+        <div class="chips">${d.chips.map(c=>`<span class="chip ${c==='玩家可见'||c==='漏洞'?'hot':''}">${esc(c)}</span>`).join("")}</div>
+      </div>
+      <div class="cmp">
+        <div class="box doc"><h4>文档口径</h4>${d.doc}</div>
+        <div class="box eng"><h4>引擎现状（实测）</h4>${d.eng}</div>
+      </div>
+      <div class="opts">${opts}</div>
+      <div class="note"><input placeholder="备注（可选，会一起带进结果）" value="${esc(note)}"
+        oninput="note(${d.id},this.value)"></div>
+      <div class="legend">建议 ${d.rec}：${esc(d.why)}</div>
+    </section>`;
+  }).join("");
+  update();
+}
+
+function pick(id,k){ state[id]=state[id]||{}; state[id].v=k; save(); render(); }
+function note(id,v){ state[id]=state[id]||{}; state[id].n=v; save(); update(); }
+function save(){ store.set(JSON.stringify(state)); }
+function update(){
+  const n = DATA.filter(d=>state[d.id]&&state[d.id].v).length;
+  document.getElementById("prog").textContent = `已裁决 ${n} / ${DATA.length}`;
+  document.getElementById("barI").style.width = (n/DATA.length*100)+"%";
+  const lines = ["MUF 规则缺口裁决（2026-10-18）"];
+  DATA.forEach(d=>{
+    const s = state[d.id] || {};
+    lines.push(`${d.id}. ${d.title} → ${s.v ? s.v : "（未选，沿用建议 " + d.rec + "）"}`
+      + (s.v ? `　${d.opts[s.v]}` : "")
+      + (s.n ? `　备注：${s.n}` : ""));
+  });
+  const left = DATA.filter(d=>!(state[d.id]&&state[d.id].v)).length;
+  lines.push(left ? `未裁决：${left} 条（按建议默认）` : "裁决：全部完成，无未决项");
+  document.getElementById("result").value = lines.join("\n");
+}
+function applyAll(){ DATA.forEach(d=>{ state[d.id]={...(state[d.id]||{}), v:d.rec}; }); save(); render(); }
+function resetAll(){ if(!confirm("清空所有选择？")) return; state={}; save(); render(); }
+function copyResult(){
+  const el = document.getElementById("result");
+  el.removeAttribute("readonly"); el.select(); el.setSelectionRange(0,99999);
+  let ok=false;
+  try{ ok = document.execCommand("copy"); }catch(e){}
+  el.setAttribute("readonly","readonly");
+  if(!ok && navigator.clipboard){ navigator.clipboard.writeText(el.value).then(()=>toast()); return; }
+  toast();
+}
+function toast(){
+  const t=document.getElementById("toast"); t.classList.add("on");
+  setTimeout(()=>t.classList.remove("on"),1400);
+}
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- ⛔ 已作废（2026-10-19 R12 世界观换代前的方案样张，文案为旧口径，仅留档） -->
+<title>MUF · 游戏首页 v2 方案</title>
+<style>
+:root{--gold:#e0b34c;--gold2:#f0d69a;--panel:rgba(12,10,7,.88);--line:rgba(240,220,174,.16)}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;color:#e9e3d6;
+ display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden}
+.bg{position:absolute;inset:0}
+.bg .half{position:absolute;top:0;bottom:0;width:50%;background-size:cover;background-position:center;filter:brightness(.55) saturate(.9)}
+.bg .half.l{left:0;background-image:url('art-anchor/gate-sd.jpg')}
+.bg .half.r{right:0;background-image:url('art-anchor/gate-cb.jpg')}
+.bg .half::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(4,3,2,.35),rgba(4,3,2,.75))}
+.bg .veil{position:absolute;inset:0;background:radial-gradient(700px 480px at 50% 46%,transparent 30%,rgba(3,2,1,.78) 78%)}
+.citytag{position:absolute;bottom:12%;font-family:Georgia,"Songti SC",serif;font-size:20px;letter-spacing:.4em;color:#e8dfc8;text-shadow:0 2px 12px #000}
+.citytag.l{left:9%}.citytag.r{right:9%}
+.card{position:relative;z-index:2;width:380px;background:var(--panel);border:1px solid var(--line);border-radius:14px;
+ padding:26px 30px 20px;text-align:center;box-shadow:0 24px 70px rgba(0,0,0,.6)}
+h1{font-family:Georgia,"Songti SC",serif;font-size:34px;font-weight:700;letter-spacing:.34em;text-indent:.34em;
+ color:var(--gold2);margin:0}
+.sub{font-size:10.5px;letter-spacing:.3em;color:#9a8f78;margin:8px 0 16px}
+/* —— 方案 B：上次出战 —— */
+.last{border:1px solid rgba(240,220,174,.22);border-radius:10px;padding:12px 12px 10px;margin-bottom:16px;
+ background:linear-gradient(180deg,rgba(28,22,14,.72),rgba(14,11,8,.72));cursor:pointer;transition:border-color .15s}
+.last:hover{border-color:rgba(240,220,174,.45)}
+.last .lab{font-size:10px;letter-spacing:.24em;color:#8d8270;margin-bottom:8px}
+.last .row{display:flex;align-items:center;gap:12px;text-align:left}
+.last .art{width:64px;height:46px;border-radius:6px;background-size:cover;background-position:center;
+ filter:brightness(.85);border:1px solid rgba(240,220,174,.25);flex:0 0 auto}
+.last .nm{font-family:Georgia,"Songti SC",serif;font-size:15.5px;color:#f2ecdd;letter-spacing:.04em}
+.last .cm{font-size:10.5px;color:#9a8f78;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px}
+.last .go{margin-left:auto;font-size:11px;color:#1d1508;background:linear-gradient(180deg,#e2c07a,#b8892f);
+ border-radius:6px;padding:6px 10px;white-space:nowrap;font-weight:600}
+.last .hint{font-size:9.5px;color:#6f675a;margin-top:8px;letter-spacing:.08em}
+/* 旧版对照（首次游玩态） */
+.oldvs{display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:16px}
+.oldvs .v{width:104px}
+.oldvs .pic{height:56px;border-radius:6px;background-size:cover;background-position:center;border:1px solid rgba(240,220,174,.25);filter:brightness(.85)}
+.oldvs .n{font-family:Georgia,"Songti SC",serif;font-size:13px;margin-top:6px;color:#f2ecdd;letter-spacing:.1em}
+.oldvs .f{font-size:8.5px;color:#8d8270;margin-top:2px;letter-spacing:.14em}
+.oldvs .vs{font-family:Georgia,serif;font-size:20px;font-style:italic;color:var(--gold);text-shadow:0 2px 10px rgba(0,0,0,.8)}
+.btns{display:flex;flex-direction:column;gap:9px}
+.b{display:block;width:100%;border:1px solid rgba(240,220,174,.4);border-radius:8px;background:rgba(10,8,6,.5);
+ color:#efe7d2;font-family:Georgia,"Songti SC",serif;letter-spacing:.3em;text-indent:.3em;padding:11px 0;font-size:14px;cursor:pointer;
+ transition:transform .12s,border-color .12s}
+.b:hover{transform:translateY(-1px);border-color:rgba(240,220,174,.8);color:#f6edd8}
+.b.go{font-size:17px;padding:13px 0;font-weight:700;background:linear-gradient(180deg,#e8c36a,#c2973c);color:#221806;border-color:#e8c36a}
+.b.go:hover{transform:translateY(-2px) scale(1.02)}
+.foot{font-size:9px;color:#6f675a;margin-top:14px;letter-spacing:.06em}
+.toggle{position:fixed;left:16px;top:14px;z-index:5;font:12px/1 system-ui;color:#cfc7b6;background:rgba(10,8,6,.7);
+ border:1px solid rgba(240,220,174,.3);border-radius:6px;padding:8px 12px;cursor:pointer}
+.ver{position:fixed;right:16px;top:14px;z-index:5;font-size:10.5px;color:#8d8270;letter-spacing:.1em}
+</style></head><body>
+<button class="toggle" onclick="var a=document.getElementById('stateB'),b=document.getElementById('stateOld');var x=a.style.display;a.style.display=b.style.display;b.style.display=x;this.textContent=this.textContent.indexOf('首次')>=0?'切换：有记录态':'切换：首次游玩态'">切换：首次游玩态</button>
+<span class="ver">万乘之地 · Demo v0.9</span>
+<div class="bg"><div class="half l"></div><div class="half r"></div><div class="veil"></div></div>
+<div class="citytag l">沙 河 王 座</div><div class="citytag r">赤 壁</div>
+
+<div class="card">
+  <h1>万乘之地</h1>
+  <div class="sub">正 式 测 试 中 · 网 页 游 戏 D E M O</div>
+
+  <!-- 方案 B：有记录态（默认展示） -->
+  <div id="stateB" class="last" onclick="location.hash='deckcfg'">
+    <div class="lab">上 次 出 战</div>
+    <div class="row">
+      <div class="art" style="background-image:url('art-anchor/gate-cb.jpg')"></div>
+      <div style="min-width:0">
+        <div class="nm">赤壁 · 锁链连坐</div>
+        <div class="cm">周瑜 · 黄盖 · 诸葛亮　·　30+3 张</div>
+      </div>
+      <div class="go">用这套开战</div>
+    </div>
+    <div class="hint">人机将从其余卡组中随机应战 · 点击卡片可更换（卡组配置）</div>
+  </div>
+
+  <!-- 旧版对照：首次游玩态 -->
+  <div id="stateOld" class="oldvs" style="display:none">
+    <div class="v"><div class="pic" style="background-image:url('art-anchor/gate-sd.jpg')"></div>
+      <div class="n">沙河王座</div><div class="f">NETER · SD-02</div></div>
+    <div class="vs">vs</div>
+    <div class="v"><div class="pic" style="background-image:url('art-anchor/gate-cb.jpg')"></div>
+      <div class="n">赤 壁</div><div class="f">NETER · CB-02</div></div>
+  </div>
+
+  <div class="btns">
+    <button class="b go">开 始 对 战</button>
+    <button class="b">卡 组 配 置</button>
+    <button class="b">新 手 教 程</button>
+    <button class="b">卡 牌 图 鉴</button>
+    <button class="b">游 戏 商 店</button>
+  </div>
+  <div class="foot">初次游玩请引引新手教程（目前新手生内容） · MUF 完整卡牌 · 皱纹实时对战</div>
+</div>
+</body></html>

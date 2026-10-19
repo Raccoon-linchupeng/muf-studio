@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MUF · 卡组配置 v3（四步 · 主题美术版）</title>
+<style>
+  :root{
+    --gold:#e0b34c; --gold2:#f6d98f; --gold-dim:rgba(224,179,76,.35);
+    --ink:#0a0805; --panel:#16130f; --panel2:#1d1913; --line:#3a3228; --line2:#4a4034;
+    --txt:#e9e3d6; --dim:#9d9384; --ok:#9fd89f; --bad:#f09a8a;
+    --sd:#c8a24a; --gd:#4a86c8; --cb:#c0554a; --mz:#8f6bc0;
+    --serif:Georgia,"Songti SC","SimSun",serif;
+    --ui:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:
+      radial-gradient(1200px 600px at 50% -10%,#1a150e 0%,transparent 60%),
+      linear-gradient(180deg,#0a0805,#0c0a07 60%,#080706);
+    color:var(--txt);font:14px/1.65 var(--ui);min-height:100vh}
+  .wrap{max-width:1180px;margin:0 auto;padding:20px 22px 40px}
+
+  /* ---------- 顶部 ---------- */
+  header{display:flex;align-items:flex-end;gap:16px;padding-bottom:10px;
+    border-bottom:1px solid var(--line);margin-bottom:14px}
+  header h1{font-family:var(--serif);font-size:22px;font-weight:400;letter-spacing:.3em;color:var(--gold);margin:0}
+  header .sub{font-size:12px;color:var(--dim);letter-spacing:.06em}
+  header .rule{flex:1;height:1px;background:linear-gradient(90deg,var(--gold-dim),transparent);margin-bottom:6px}
+
+  /* ---------- 步骤 ---------- */
+  .steps{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap}
+  .st{flex:1 1 170px;display:flex;align-items:center;gap:10px;padding:9px 12px;cursor:pointer;
+    background:linear-gradient(180deg,#17140f,#12100c);border:1px solid var(--line);border-radius:4px;
+    font-size:12.5px;color:var(--dim);transition:.14s;position:relative}
+  .st .n{font-family:var(--serif);font-size:15px;color:var(--dim);width:22px;text-align:center;flex:0 0 auto}
+  .st.on{border-color:var(--gold);color:var(--gold2);box-shadow:inset 0 0 22px rgba(224,179,76,.08)}
+  .st.on .n{color:var(--gold)}
+  .st.done .n{color:var(--ok)}
+  .st.done{color:#cfc7b6}
+
+  /* ---------- 通用面板（带四角饰线） ---------- */
+  .panel{position:relative;background:linear-gradient(180deg,#17140f,#12100b);
+    border:1px solid var(--line);border-radius:6px;padding:16px 18px}
+  .panel::before,.panel::after{content:"";position:absolute;width:14px;height:14px;pointer-events:none}
+  .panel::before{left:-1px;top:-1px;border-left:1px solid var(--gold-dim);border-top:1px solid var(--gold-dim)}
+  .panel::after{right:-1px;bottom:-1px;border-right:1px solid var(--gold-dim);border-bottom:1px solid var(--gold-dim)}
+  .panel h2{font-family:var(--serif);font-size:16px;font-weight:400;letter-spacing:.18em;color:var(--gold2);
+    margin:0 0 3px;display:flex;align-items:center;gap:10px}
+  .panel h2 .en{font-family:var(--serif);font-size:10.5px;letter-spacing:.22em;color:var(--dim)}
+  .panel .lead{font-size:12px;color:var(--dim);margin:0 0 14px}
+
+  .grid2{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:14px;align-items:start}
+  @media(max-width:900px){.grid2{grid-template-columns:1fr}}
+
+  /* ---------- ① 城邦 ---------- */
+  .cities{display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:10px}
+  .city{position:relative;text-align:left;color:inherit;font:inherit;cursor:pointer;overflow:hidden;
+    background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:0 0 10px}
+  .city .gate{height:78px;background-size:cover;background-position:center;position:relative;
+    filter:saturate(.75) brightness(.72)}
+  .city .gate::after{content:"";position:absolute;inset:0;
+    background:linear-gradient(180deg,transparent 30%,rgba(10,8,5,.92))}
+  .city .glyph{position:absolute;left:12px;bottom:6px;font-family:var(--serif);font-size:30px;
+    color:var(--fac);text-shadow:0 2px 10px #000;z-index:2}
+  .city .nm{font-family:var(--serif);font-size:16px;padding:8px 12px 0;color:var(--txt);letter-spacing:.08em}
+  .city .hp{font-family:var(--serif);font-size:24px;color:var(--fac);padding:0 12px;line-height:1.2}
+  .city .hp small{font-size:10px;color:var(--dim);letter-spacing:.14em;margin-left:5px}
+  .city .cm{font-size:10.5px;color:var(--dim);padding:2px 12px 0;line-height:1.55}
+  .city:hover{border-color:var(--line2)}
+  .city.on{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold),0 0 26px rgba(224,179,76,.16)}
+  .city.on .gate{filter:saturate(1) brightness(.92)}
+
+  /* ---------- ② 统帅槽 ---------- */
+  .cmdgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px}
+  .cslot{background:var(--panel2);border:1px dashed var(--line2);border-radius:6px;min-height:118px;
+    cursor:pointer;position:relative;overflow:hidden}
+  .cslot .art{height:64px;background-size:cover;background-position:center 22%;filter:brightness(.8)}
+  .cslot .art.motif{display:grid;place-items:center;font-family:var(--serif);font-size:30px;color:var(--fac);
+    background:radial-gradient(circle at 50% 30%,#2c2418,#141109)}
+  .cslot .nm{font-size:12.5px;color:var(--gold2);padding:6px 9px 0}
+  .cslot .fc{font-size:10.5px;color:var(--dim);padding:0 9px 7px}
+  .cslot .role{position:absolute;left:0;top:0;background:rgba(10,8,5,.78);border-right:1px solid var(--line);
+    border-bottom:1px solid var(--line);font-size:9.5px;letter-spacing:.1em;color:var(--gold2);padding:2px 7px}
+  .cslot.lock{box-shadow:inset 0 0 0 1px rgba(224,179,76,.5)}
+  .cslot.empty{display:grid;place-items:center;color:var(--dim);font-size:12px}
+  .cslot:hover{border-color:var(--gold-dim)}
+
+  .facs{display:flex;gap:8px;flex-wrap:wrap;font-size:11.5px;color:var(--dim);margin:2px 0 12px}
+  .pill{border:1px solid var(--line);border-radius:99px;padding:3px 10px}
+  .pill.on{border-color:var(--gold-dim);color:var(--gold2)}
+  .pill.off{opacity:.45}
+
+  .picker{border-top:1px solid var(--line);padding-top:12px}
+  .picker h4{margin:0 0 8px;font-size:11.5px;font-weight:400;letter-spacing:.1em;color:var(--dim)}
+  .picks{display:flex;gap:7px;flex-wrap:wrap}
+  .pick{font:inherit;font-size:11.5px;cursor:pointer;color:#cfc7b6;background:var(--panel2);
+    border:1px solid var(--line);border-left:2px solid var(--fac);border-radius:4px;padding:5px 9px}
+  .pick:hover{border-color:var(--gold-dim);color:var(--gold2)}
+  .pick[disabled]{opacity:.28;cursor:not-allowed}
+
+  /* ---------- 右侧详情（常驻） ---------- */
+  .side{position:sticky;top:16px}
+  .side .art{height:150px;background-size:cover;background-position:center 20%;border-radius:4px;
+    border:1px solid var(--line);position:relative;overflow:hidden}
+  .side .art.motif{display:grid;place-items:center;font-family:var(--serif);font-size:56px;color:var(--fac);
+    background:radial-gradient(circle at 50% 35%,#2e2619,#100d09)}
+  .side .art .seal{position:absolute;right:8px;top:8px;width:26px;height:26px;border-radius:50%;
+    border:1px solid var(--gold-dim);display:grid;place-items:center;font-size:11px;color:var(--gold);
+    background:rgba(10,8,5,.6)}
+  .side h3{font-family:var(--serif);font-size:17px;font-weight:400;color:var(--gold2);margin:10px 0 2px;letter-spacing:.06em}
+  .side .tagline{font-size:11px;color:var(--dim);letter-spacing:.06em;margin-bottom:8px}
+  .side .stats{display:flex;gap:14px;font-size:12.5px;color:#cfc7b6;margin-bottom:8px}
+  .side .stats b{color:var(--txt);font-weight:400}
+  .side .kw{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+  .side .kw span{font-size:10px;border:1px solid var(--line2);border-radius:99px;padding:1px 8px;color:var(--dim)}
+  .side .sec{border-top:1px solid var(--line);margin-top:9px;padding-top:9px}
+  .side .sec .h{font-size:10.5px;letter-spacing:.12em;color:var(--dim);margin-bottom:5px}
+  .side .lv{font-size:11.8px;line-height:1.62;color:#d8d1c2;margin-bottom:7px}
+  .side .lv b{font-family:var(--serif);color:var(--gold);font-weight:400;margin-right:5px}
+  .side .lv small{display:block;color:var(--dim);font-size:10.5px}
+  .side .eff{font-size:12.2px;line-height:1.7;color:#ded6c7}
+  .side .flavor{font-size:11px;color:#7f7666;font-style:italic;margin-top:8px}
+
+  /* ---------- ③ 卡池 ---------- */
+  .poolhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+  .tag{border:1px solid var(--gold-dim);color:var(--gold2);border-radius:99px;padding:3px 10px;font-size:11.5px}
+  .pool{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:9px;max-height:360px;overflow:auto;padding-right:2px}
+  .pc{position:relative;background:var(--panel2);border:1px solid var(--line);border-radius:5px;cursor:pointer;overflow:hidden}
+  .pc .thumb{height:66px;background-size:cover;background-position:center 25%;filter:brightness(.82)}
+  .pc .thumb.motif{display:grid;place-items:center;font-family:var(--serif);font-size:26px;color:var(--fac);
+    background:radial-gradient(circle at 50% 30%,#2b2317,#13100b)}
+  .pc .cost{position:absolute;right:6px;top:6px;width:20px;height:20px;border-radius:50%;
+    background:rgba(10,8,5,.72);border:1px solid var(--gold-dim);display:grid;place-items:center;
+    font-size:11px;color:var(--gold2)}
+  .pc .nm{font-size:11.5px;padding:6px 8px 0;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .pc .st{font-size:10px;color:var(--dim);padding:2px 8px 7px;display:flex;justify-content:space-between}
+  .pc .cnt{color:var(--gold2)}
+  .pc.max{opacity:.42;cursor:not-allowed}
+  .pc:hover{border-color:var(--gold-dim)}
+
+  /* ---------- 卡组列表 ---------- */
+  .dlist{display:flex;flex-direction:column;gap:1px;max-height:300px;overflow:auto}
+  .drow{display:grid;grid-template-columns:22px 1fr auto;gap:9px;align-items:center;
+    font-size:12px;padding:4px 6px;border-radius:3px;border-bottom:1px solid rgba(58,50,40,.45)}
+  .drow:hover{background:#221d16}
+  .drow .c{font-family:var(--serif);color:var(--gold);text-align:center}
+  .drow .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#ded6c7}
+  .drow .q{color:var(--dim);font-size:11px}
+  .drow .q button{font:inherit;font-size:11px;width:18px;height:18px;line-height:1;cursor:pointer;
+    background:transparent;border:1px solid var(--line2);color:#cfc7b6;border-radius:3px;margin-left:4px}
+  .curve{display:flex;align-items:flex-end;gap:4px;height:58px;margin-top:10px}
+  .bar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;height:100%}
+  .bar i{display:block;width:100%;background:linear-gradient(180deg,#e8bb5c,#a97d24);border-radius:1px;opacity:.8}
+  .bar em{font-style:normal;font-size:9px;color:var(--dim)}
+  .counts{display:flex;gap:13px;flex-wrap:wrap;font-size:11.5px;color:var(--dim);margin-top:10px}
+  .counts b{color:var(--txt);font-weight:400}
+  .counts .warn b{color:var(--bad)}
+
+  .foot{display:flex;gap:10px;align-items:center;margin-top:16px;padding-top:12px;border-top:1px solid var(--line)}
+  .btn{font:inherit;font-size:13px;letter-spacing:.1em;padding:9px 22px;cursor:pointer;border-radius:4px;
+    background:transparent;border:1px solid var(--line2);color:#cfc7b6}
+  .btn:hover{border-color:var(--gold-dim);color:var(--gold2)}
+  .btn.go{background:linear-gradient(180deg,#e8bb5c,#bd8a2e);border-color:#e8bb5c;color:#241a05}
+  .btn[disabled]{opacity:.32;cursor:not-allowed}
+  .foot .note{margin-left:auto;font-size:11px;color:var(--dim)}
+  .errs{font-size:12px;color:var(--bad);line-height:1.8;margin-top:8px}
+  .hidden{display:none!important}
+
+  /* 悬停大图（步骤 3 用） */
+  #hover{position:fixed;right:18px;top:90px;width:260px;background:linear-gradient(180deg,#1b1711,#100d09);
+    border:1px solid var(--gold-dim);border-radius:6px;padding:10px;z-index:80;display:none;
+    box-shadow:0 18px 50px rgba(0,0,0,.65)}
+  #hover .art{height:130px;background-size:cover;background-position:center 22%;border-radius:4px;border:1px solid var(--line)}
+  #hover .art.motif{display:grid;place-items:center;font-family:var(--serif);font-size:46px;color:var(--fac);
+    background:radial-gradient(circle at 50% 30%,#2e2619,#100d09)}
+  #hover h4{font-family:var(--serif);font-size:15px;font-weight:400;color:var(--gold2);margin:8px 0 2px}
+  #hover .st{font-size:11px;color:var(--dim);margin-bottom:6px}
+  #hover .eff{font-size:11.6px;line-height:1.65;color:#ded6c7}
+  @media(max-width:1100px){#hover{display:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>卡组配置</h1>
+    <span class="sub">四步：城邦 → 统帅 → 常规 → 确认</span>
+    <span class="rule"></span>
+  </header>
+
+  <div class="steps" id="steps"></div>
+
+  <!-- ① 城邦 -->
+  <section class="grid2" id="v1">
+    <div class="panel">
+      <h2>选主城邦 <span class="en">CAPITAL</span></h2>
+      <p class="lead">国都决定城池血量、本城统帅与第 3 步的常规牌池。城邦变多时这里是自适应网格（8 个自动两行）。</p>
+      <div class="cities" id="cities"></div>
+    </div>
+    <aside class="panel side" id="side1"></aside>
+  </section>
+
+  <!-- ② 统帅 -->
+  <section class="grid2 hidden" id="v2s">
+    <div class="panel">
+      <h2>选三张统帅 <span class="en">COMMANDERS</span></h2>
+      <p class="lead">第 1 张只能来自主城邦（其余城邦置灰）；第 2、3 张可任选，一旦选了外邦，副城邦就此锁定。</p>
+      <div class="cmdgrid" id="cmdgrid"></div>
+      <div class="facs" id="facs"></div>
+      <div class="picker hidden" id="picker">
+        <h4 id="pickTitle">可选统帅</h4>
+        <div class="picks" id="picks"></div>
+      </div>
+    </div>
+    <aside class="panel side" id="side2"></aside>
+  </section>
+
+  <!-- ③ 常规 30 -->
+  <section class="grid2 hidden" id="v3s">
+    <div class="panel">
+      <h2>选 30 张常规牌 <span class="en">30 CARDS</span></h2>
+      <div class="poolhead" id="poolhead"></div>
+      <div class="pool" id="pool"></div>
+    </div>
+    <aside class="panel side" id="side3">
+      <h2>当前卡组 <span class="en">DECK</span></h2>
+      <div class="counts" id="counts3"></div>
+      <div class="dlist" id="dlist"></div>
+      <div class="curve" id="curve"></div>
+      <div class="counts" style="margin-top:6px"><span>费用曲线 1–9</span><span id="avg" style="margin-left:auto"></span></div>
+    </aside>
+  </section>
+
+  <!-- ④ 确认 -->
+  <section class="grid2 hidden" id="v4s">
+    <div class="panel">
+      <h2>确认配置 <span class="en">REVIEW</span></h2>
+      <p class="lead" id="sumHead"></p>
+      <div class="dlist" id="sumList" style="max-height:340px"></div>
+      <div class="errs" id="errs"></div>
+      <div class="foot">
+        <button class="btn" id="save">保存草稿</button>
+        <button class="btn go" id="play">用这套开战</button>
+        <span class="note">样张：数据示意；规则与正式版一致</span>
+      </div>
+    </div>
+    <aside class="panel side" id="side4"></aside>
+  </section>
+
+  <div class="foot" id="nav">
+    <button class="btn" id="prev">上一步</button>
+    <button class="btn go" id="next">下一步</button>
+    <span class="note" id="navNote"></span>
+  </div>
+</div>
+<div id="hover"></div>
+
+<script>
+/* ---------------- 数据（文本取自卡表；美术只有部分，其余用阵营字纹） ---------------- */
+const FAC = {
+  SD:{code:'SD', name:'沙河王座', hp:28, c:'var(--sd)', gate:'art-anchor/gate-sd.jpg', tag:'后期 · 亡语成长',
+    cmds:[
+      {id:'CH-01',n:'拉美西斯二世',t:'不朽的建造者',cost:5,stats:'5/5',lv:[
+        {n:1,a:'场上任一单位阵亡时，此牌获得 +0/+1。',c:'—'},
+        {n:2,a:'新增：回合开始时，若此牌没有法术护盾，则获得 1 层。',c:'生命值不小于 20（+5/+5）'},
+        {n:3,a:'新增：存活时，我方城池所受伤害转移给此牌。',c:'满级（+5/+5）'}],art:'art-anchor/sobek.jpg'},
+      {id:'CH-02',n:'图特摩斯三世',t:'帝国的征服者',cost:4,stats:'4/4',lv:[
+        {n:1,a:'回合结束时，此牌和我方最强的 1 个非统帅单位各获得 +1/+1。',c:'—'},
+        {n:2,a:'升级时召唤 1 个法老战车；回合开始时若场上没有战车则再召唤。',c:'此牌在场时完成 3 次击杀（+2/+2）'},
+        {n:3,a:'新增：回合开始时，此牌与最强非统帅单位各获 +2/+2。',c:'满级（+2/+2）'}],art:''},
+      {id:'CH-03',n:'克利奥帕特拉七世',t:'埃及艳后',cost:6,stats:'3/3',lv:[
+        {n:1,a:'打出此牌时，赋予我方各处统帅 +0/+2；我方其他统帅阵亡时，在牌库中复制 1 张该统帅牌。',c:'—'},
+        {n:2,a:'升级时在手牌中生成 1 张自身，并赋予各处统帅 +0/+3。',c:'存活时再有 1 个其他统帅阵亡（+3/+3）'},
+        {n:3,a:'回合开始时，对敌方城池造成我方所有统帅等级之和的伤害。',c:'满级（+3/+3）'}],art:''}],
+    cards:[
+      {n:'负石者',c:1,st:'1/2',eff:'亡语：本牌局我方下一个打出的单位获得 +0/+1。',art:'art/SD-01.jpg'},
+      {n:'王室译吏',c:2,st:'1/2',eff:'亡语：抽 1 张牌。',art:'art-anchor/scribe.jpg'},
+      {n:'亚历山大里亚的使节',c:2,st:'2/2',eff:'此牌在场时，我方所有生命值不小于 5 的单位获得 +1/+0。',art:''},
+      {n:'青铜门闩',c:3,st:'2/3',eff:'打出此牌时以及回合结束时，此牌获得 +0/+1。',art:''},
+      {n:'纪年者',c:3,st:'2/2',eff:'打出时与回合结束，赋予我方最强非统帅单位 +0/+1。',art:''},
+      {n:'尼罗河盾列',c:4,st:'4/3',eff:'打出此牌时，我方每有 1 个生命值不小于 6 的单位，此牌获得 +0/+2。',art:''},
+      {n:'永恒之墙',c:5,st:'2/5',eff:'亡语：我方最强的 1 个统帅获得 +0/+3。',art:''},
+      {n:'坎新风',c:4,st:'法术',eff:'对所有敌方单位造成 1 点伤害；若其处于战场，则改为 2 点。',art:'art/SD-23.jpg'}]},
+  GD:{code:'GD', name:'苍穹神域', hp:22, c:'var(--gd)', gate:'art-anchor/gate-gd.jpg', tag:'快攻 · 高攻决斗',
+    cmds:[
+      {id:'GC-01',n:'阿喀琉斯',t:'神怒',cost:3,stats:'5/2 · 疾步',lv:[
+        {n:1,a:'若本回合我方拥有进攻权，则此牌本回合获得 +0/+2。',c:'—'},
+        {n:2,a:'新增：升级时，对敌方所有生命值不小于 5 的单位造成 2 点伤害。',c:'在场时敌方阵亡 4 个单位（+2/+2）'},
+        {n:3,a:'新增：回合结束时，击杀敌方所有攻击力不大于 3 的单位。',c:'满级（+2/+2）'}],art:''},
+      {id:'GC-02',n:'赫拉克勒斯',t:'大力神',cost:8,stats:'8/6',lv:[
+        {n:1,a:'回合开始时，在手牌中生成 1 张法术牌「跻身神列」。',c:'—'},
+        {n:2,a:'攻击时，战场上我方每有 1 个攻击力不小于 8 的单位，此牌获得 +1/+0。',c:'8 攻单位累计攻击（+6/+6）'},
+        {n:3,a:'攻击时，施放技能「天赐神力」（每 10 点攻击造成 2 点伤害）。',c:'满级（+6/+6 · 无双）'}],art:''},
+      {id:'GC-03',n:'珀尔修斯',t:'金雨之子',cost:6,stats:'4/4 · 决斗',lv:[
+        {n:1,a:'打出此牌时以及攻击时，此牌获得 +2/+2。',c:'—'},
+        {n:2,a:'新增：在场时，敌方所有非统帅单位攻击力 −2。',c:'本牌局击杀 1 个敌方统帅（+4/+4）'},
+        {n:3,a:'新增：攻击中击杀敌方统帅时，此牌获得 +4/+0 与不屈。',c:'满级（+4/+4 · 无双 · 护盾×2）'}],art:''}],
+    cards:[
+      {n:'轻盾手',c:1,st:'3/1',eff:'—',art:''},
+      {n:'迈锡尼的持盾者',c:2,st:'2/1',eff:'打出此牌时，此牌本回合获得 +3/+0。',art:''},
+      {n:'阿尔戈斯的持矛者',c:2,st:'3/2',eff:'决斗。',art:''},
+      {n:'马拉松的信使',c:3,st:'5/2',eff:'—',art:''},
+      {n:'卡德摩斯的龙牙兵',c:3,st:'8/2',eff:'回合结束时，此牌获得 −2/−0。',art:''},
+      {n:'阿瑞斯的旗手',c:5,st:'8/3',eff:'—',art:''},
+      {n:'涅墨亚的狮子',c:6,st:'8/5',eff:'—',art:''},
+      {n:'宙斯的雷霆',c:4,st:'法术',eff:'对不大于 2 个敌方单位各造成 2 点伤害。',art:''}]},
+  CB:{code:'CB', name:'赤壁', hp:25, c:'var(--cb)', gate:'art-anchor/gate-cb.jpg', tag:'锁链 · 连坐',
+    cmds:[
+      {id:'CC-01',n:'周瑜',t:'江东大都督',cost:3,stats:'2/3 · 法术护盾×1',lv:[
+        {n:1,a:'打出此牌时以及回合开始时，在手牌中生成 1 张法术牌「连锁」。',c:'—'},
+        {n:2,a:'新增：回合开始时，对 1 个最弱且未被施加锁链的敌方单位施加锁链。',c:'为 8 个敌方单位施加锁链（+2/+2）'},
+        {n:3,a:'新增：此牌存活时，我方所有锁链类法术牌费用 −1。',c:'满级（+2/+2 · 护盾×2）'}],art:'art-anchor/zhouyu.jpg'},
+      {id:'CC-02',n:'黄盖',t:'江表虎臣',cost:5,stats:'5/5',lv:[
+        {n:1,a:'攻击时，施放技能「火攻」。',c:'—'},
+        {n:2,a:'新增：攻击时，施放 2 次「火攻」。',c:'「火攻」成功施放 4 次（+4/+4）'},
+        {n:3,a:'新增：升级时，赋予我方所有单位决斗与 +2/+2。',c:'满级（+4/+4）'}],art:'art-anchor/huogong.jpg'},
+      {id:'CC-03',n:'诸葛亮',t:'卧龙',cost:3,stats:'2/3',lv:[
+        {n:1,a:'打出此牌时以及回合开始时，从「夜观天象 / 天降陨星」中二选一。',c:'—'},
+        {n:2,a:'新增：此牌在场时，我方各处的「天降陨星」费用 −2。',c:'打出 3 次天降陨星（+1/+1）'},
+        {n:3,a:'新增：回合开始时获得 1 层法术护盾；「天降陨星」额外指定 1 个目标。',c:'满级（+1/+1 · 护盾×1）'}],art:''}],
+    cards:[
+      {n:'江东水卒',c:1,st:'2/1',eff:'—',art:'art-cand/archer-c1.jpg'},
+      {n:'丹杨兵',c:1,st:'1/1',eff:'本牌局我方下一张打出的赤壁单位牌获得 +1/+1。',art:'art-cand/archer-c3.jpg'},
+      {n:'系舟之索',c:2,st:'法术',eff:'对 1 个敌方单位施加锁链。',art:''},
+      {n:'锦帆贼',c:2,st:'2/2 · 疾步',eff:'—',art:'art-anchor/jinfan.jpg'},
+      {n:'江陵之垒',c:3,st:'2/4',eff:'—',art:'art-cand/dz-c2.jpg'},
+      {n:'沿索之火',c:3,st:'法术',eff:'本回合，所有被施加锁链的敌方单位获得 −2/−0。',art:''},
+      {n:'军令连坐',c:5,st:'法术',eff:'回合结束时，对所有未被施加锁链的敌方单位施加锁链。',art:''},
+      {n:'蒙冲斗舰',c:7,st:'5/3',eff:'打出此牌时以及亡语：召唤 2 个「火计船」。',art:'art-cand/jinfan-c2.jpg'}]},
+  MZ:{code:'MZ', name:'镜庭', hp:25, c:'var(--mz)', gate:'', tag:'增益 · 护盾复制',
+    cmds:[
+      {id:'MC-01',n:'千镜织华',t:'增幅之主',cost:2,stats:'1/2',lv:[
+        {n:1,a:'我方攻击时，若此牌不在战场，则施放技能「织镜」。',c:'—'},
+        {n:2,a:'新增：我方攻击时施放 2 次「织镜」。',c:'施放 6 次织镜（+1/+1）'},
+        {n:3,a:'新增：「织镜」额外赋予我方最强单位 1 层法术护盾。',c:'满级（+1/+1 · 护盾×1）'}],art:''},
+      {id:'MC-02',n:'映心照法',t:'万法之瞳',cost:4,stats:'3/4 · 法术护盾×1',lv:[
+        {n:1,a:'此牌在场时，若其拥有法术护盾，则我方所有法术伤害 +1。',c:'—'},
+        {n:2,a:'新增：升级时，在手牌中各复制 1 张我方场上所有统帅牌。',c:'造成 20 点法术伤害（+1/+1）'},
+        {n:3,a:'新增：我方每打出 1 张法术牌，我方最强单位 +1/+1。',c:'满级（+1/+1）'}],art:''},
+      {id:'MC-03',n:'镜外无名',t:'不被映照者',cost:4,stats:'4/4 · 法术护盾×1',lv:[
+        {n:1,a:'此牌受到的增益提高 50%。',c:'—'},
+        {n:2,a:'新增：此牌受到的增益提高 100%。',c:'此牌存活 4 个回合（+1/+1）'},
+        {n:3,a:'升级时，在手牌中生成 2 张「镜花水月」。',c:'满级（+1/+1）'}],art:''}],
+    cards:[
+      {n:'映镜学徒',c:1,st:'1/1',eff:'此牌首次受到增益时，获得 +1/+1。',art:''},
+      {n:'镜卫军',c:2,st:'/2',eff:'亡语：抽 1 张法术牌。',art:''},
+      {n:'二重映',c:3,st:'法术',eff:'本回合赋予 1 个我方单位 +2/+2。',art:''},
+      {n:'镜廊行者',c:3,st:'3/3',eff:'此牌首次受到增益时，获得疾步。',art:''},
+      {n:'叠影术士',c:4,st:'2/4',eff:'回合结束时，若本回合打出过法术牌，此牌 +1/+1。',art:''},
+      {n:'千面映者',c:5,st:'1/8',eff:'打出此牌时，我方每有 1 个拥有增益的单位，此牌 +1/+0。',art:''},
+      {n:'万镜之壁',c:6,st:'3/6 · 护盾×1',eff:'此牌在场时，我方增益型法术费用 −1。',art:''},
+      {n:'众镜齐明',c:6,st:'法术',eff:'赋予 1 个我方单位 +2/+2、1 层护盾，并抽 1 张牌。',art:''}]}
+};
+const KEYS = Object.keys(FAC);
+const ALL_CMDS = [];
+KEYS.forEach(f=>FAC[f].cmds.forEach(c=>ALL_CMDS.push(Object.assign({fac:f},c))));
+
+const S = {step:1, main:null, cmds:[null,null,null], deck:{}, pick:-1, focus:null};
+
+const $ = id=>document.getElementById(id);
+const esc = s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const cm = ()=>S.cmds.filter(Boolean);
+const sub = ()=>{ const f=cm().map(c=>c.fac).filter(f=>f!==S.main); return f.length?f[0]:null; };
+const opened = ()=>S.main ? [S.main].concat(sub()?[sub()]:[]) : [];
+const deckN = ()=>Object.values(S.deck).reduce((a,b)=>a+b,0);
+
+function artBlock(art, fac, cls, glyph){
+  return art
+    ? `<div class="${cls}" style="background-image:url('${art}')"></div>`
+    : `<div class="${cls} motif" style="--fac:${FAC[fac].c}">${glyph||FAC[fac].code}</div>`;
+}
+
+/* ---------- 步骤条 ---------- */
+function renderSteps(){
+  const names=[['Ⅰ','选主城邦'],['Ⅱ','选三张统帅'],['Ⅲ','选 30 张常规'],['Ⅳ','确认']];
+  $('steps').innerHTML = names.map(([n,t],i)=>{
+    const k=i+1, cls=k===S.step?'on':(k<S.step?'done':'');
+    return `<div class="st ${cls}" data-k="${k}"><span class="n">${n}</span>${t}</div>`;
+  }).join('');
+  $('steps').querySelectorAll('.st').forEach(el=>el.onclick=()=>{ if(+el.dataset.k<=S.step) go(+el.dataset.k); });
+}
+
+/* ---------- ① 城邦 ---------- */
+function renderCities(){
+  $('cities').innerHTML = KEYS.map(f=>{
+    const d=FAC[f];
+    return `<button class="city ${S.main===f?'on':''}" data-f="${f}" style="--fac:${d.c}">
+      ${d.gate?`<div class="gate" style="background-image:url('${d.gate}')"></div>`:`<div class="gate" style="background:radial-gradient(circle at 50% 40%,#2b2317,#0e0b07)"></div>`}
+      <div class="glyph">${d.code}</div>
+      <div class="nm">${d.name}</div>
+      <div class="hp">${d.hp}<small>城池血量</small></div>
+      <div class="cm">${d.tag}<br>${d.cmds.map(c=>c.n).join(' · ')}</div>
+    </button>`;
+  }).join('');
+  $('cities').querySelectorAll('.city').forEach(el=>el.onclick=()=>{
+    const f=el.dataset.f;
+    if (S.main!==f){ S.main=f; S.cmds=[null,null,null]; S.deck={}; S.pick=-1; S.focus=null; }
+    renderAll();
+  });
+  renderSide1();
+}
+function renderSide1(){
+  const f=S.main, box=$('side1');
+  if(!f){ box.innerHTML=`<h2>主城邦 <span class="en">CAPITAL</span></h2>
+    <p class="lead">左边选一个城邦，这里显示它的国都详情：血量、三位统帅与能力。</p>`; return; }
+  const d=FAC[f];
+  box.innerHTML = `
+    ${artBlock(d.gate, f, 'art', d.code)}
+    <h3>${d.name}</h3><div class="tagline">${d.tag}</div>
+    <div class="stats"><span>城池血量 <b>${d.hp}</b></span><span>统帅 <b>3</b> 位</span></div>
+    <div class="sec"><div class="h">本城统帅（Lv1 能力）</div>
+      ${d.cmds.map(c=>`<div class="lv"><b>${c.n}</b>${esc(c.lv[0].a)}<small>${c.cost} 费 · ${c.stats}</small></div>`).join('')}
+    </div>`;
+}
+
+/* ---------- ② 统帅 ---------- */
+function renderCmds(){
+  if(!S.main) return;
+  const roles=['主城邦（必选）','任意城邦','任意城邦'];
+  $('cmdgrid').innerHTML = S.cmds.map((c,i)=>{
+    if(!c){
+      return `<div class="cslot empty ${i===0?'lock':''}" data-i="${i}">
+        <span class="role">${roles[i]}</span>
+        <span>＋ 点击选择</span></div>`;
+    }
+    const f=FAC[c.fac];
+    return `<div class="cslot" data-i="${i}" style="--fac:${f.c};border-left:2px solid ${f.c}">
+      <span class="role">${roles[i]}</span>
+      ${artBlock(c.art, c.fac, 'art', f.code)}
+      <div class="nm">${esc(c.n)}</div><div class="fc">${f.code} · ${f.name}　${c.cost} 费</div>
+    </div>`;
+  }).join('');
+  $('cmdgrid').querySelectorAll('.cslot').forEach(el=>{
+    el.onclick=()=>openPick(+el.dataset.i);
+    el.onmouseenter=()=>{ const i=+el.dataset.i; if(S.cmds[i]){ S.focus={kind:'cmd',v:S.cmds[i]}; renderSide2(); } };
+  });
+
+  const sb=sub();
+  $('facs').innerHTML =
+    `<span class="pill on">主城邦 <b>${FAC[S.main].name}</b></span>` +
+    (sb?`<span class="pill on">副城邦 <b>${FAC[sb].name}</b>（已锁定）</span>`
+       :`<span class="pill">副城邦 未定（由第 2、3 张统帅决定）</span>`) +
+    `<span class="pill off">其余城邦 ${KEYS.filter(f=>f!==S.main&&f!==sb).map(f=>FAC[f].name).join(' / ')||'—'} 不可用</span>`;
+  renderPick(); renderSide2();
+}
+function allowedFor(i){
+  const sb=sub();
+  if(i===0) return ALL_CMDS.filter(c=>c.fac===S.main);
+  if(sb) return ALL_CMDS.filter(c=>c.fac===S.main||c.fac===sb);
+  return ALL_CMDS.slice();
+}
+function openPick(i){ S.pick=i; renderPick(); }
+function renderPick(){
+  const i=S.pick;
+  if(i<0){ $('picker').classList.add('hidden'); return; }
+  $('picker').classList.remove('hidden');
+  $('pickTitle').textContent = i===0?'主城邦统帅（只有这 3 位）':
+    (sub()?'已锁定 2 城邦，只能从这 2 个城邦里选':'任意城邦（选外邦会锁定副城邦）');
+  const allowed=allowedFor(i);
+  $('picks').innerHTML = ALL_CMDS.map(c=>{
+    const ok=allowed.some(a=>a.id===c.id && a.fac===c.fac);
+    return `<button class="pick" data-id="${c.id}" data-fac="${c.fac}" style="--fac:${FAC[c.fac].c}" ${ok?'':'disabled'}>
+      ${esc(c.n)}<span style="color:var(--dim);font-size:10px"> ${c.fac}</span></button>`;
+  }).join('');
+  $('picks').querySelectorAll('.pick').forEach(el=>{
+    el.onmouseenter=()=>{ const c=ALL_CMDS.find(x=>x.id===el.dataset.id&&x.fac===el.dataset.fac); if(c){S.focus={kind:'cmd',v:c};renderSide2();} };
+    if(el.disabled) return;
+    el.onclick=()=>{
+      const c=ALL_CMDS.find(x=>x.id===el.dataset.id&&x.fac===el.dataset.fac);
+      S.cmds[S.pick]={fac:c.fac,id:c.id,n:c.n,t:c.t,cost:c.cost,stats:c.stats,lv:c.lv,art:c.art};
+      S.pick=-1; S.deck={}; S.focus={kind:'cmd',v:c};
+      renderAll();
+    };
+  });
+}
+function renderSide2(){
+  const box=$('side2');
+  const c = S.focus && S.focus.kind==='cmd' ? S.focus.v : (S.cmds.find(Boolean)||null);
+  if(!c){ box.innerHTML=`<h2>统帅详情 <span class="en">DETAIL</span></h2><p class="lead">点左侧槽位选将；鼠标移到候选上这里会显示完整能力与升级条件。</p>`; return; }
+  const f=FAC[c.fac];
+  box.innerHTML = `
+    ${artBlock(c.art, c.fac, 'art', f.code)}
+    <h3>${esc(c.n)}</h3>
+    <div class="tagline">${esc(c.t||'')}　·　${f.code} ${f.name}</div>
+    <div class="stats"><span>费用 <b>${c.cost}</b></span><span>身材 <b>${esc(c.stats||'')}</b></span></div>
+    <div class="kw"><span>${f.name}</span><span>统帅</span><span>场上同名唯一</span></div>
+    <div class="sec"><div class="h">Lv1</div>
+      <div class="lv">${esc(c.lv[0].a)}<small>起手打出即 Lv1</small></div>
+      <div class="lv"><b>Lv2</b>${esc(c.lv[1].a)}<small>升级条件：${esc(c.lv[1].c)}</small></div>
+      <div class="lv"><b>Lv3</b>${esc(c.lv[2].a)}<small>升级条件：${esc(c.lv[2].c)}</small></div>
+    </div>
+    <div class="sec"><div class="h">构筑提示</div>
+      <div class="eff">同名统帅牌在手里是「升级材料」：场上已有同名时打出=升级，没有时=新单位。</div>
+    </div>`;
+}
+
+/* ---------- ③ 卡池 / 卡组 ---------- */
+function renderPool(){
+  const facs=opened();
+  $('poolhead').innerHTML = `<span class="tag">可用城邦：${facs.map(f=>FAC[f].name).join(' + ')}</span>
+    <span style="font-size:11.5px;color:var(--dim)">同名最多 3 张 · 右键移除</span>
+    <button class="btn" id="fill" style="margin-left:auto;padding:6px 12px;font-size:12px">自动补满到 30</button>`;
+  const cards=[];
+  facs.forEach(f=>FAC[f].cards.forEach(c=>cards.push(Object.assign({fac:f},c))));
+  $('pool').innerHTML = cards.map(c=>{
+    const k=c.fac+'|'+c.n, n=S.deck[k]||0;
+    return `<div class="pc ${n>=3?'max':''}" data-k="${esc(k)}" style="--fac:${FAC[c.fac].c}">
+      ${artBlock(c.art,c.fac,'thumb',FAC[c.fac].code)}
+      <span class="cost">${c.c}</span>
+      <div class="nm">${esc(c.n)}</div>
+      <div class="st"><span>${esc(c.st)}</span><span class="cnt">${n}/3</span></div>
+    </div>`;
+  }).join('');
+  $('pool').querySelectorAll('.pc').forEach(el=>{
+    const k=el.dataset.k;
+    el.onclick=()=>{ const n=S.deck[k]||0; if(n<3){S.deck[k]=n+1; S.focus=null; renderAll();} };
+    el.oncontextmenu=e=>{e.preventDefault(); const n=S.deck[k]||0; if(n){S.deck[k]=n-1; if(!S.deck[k])delete S.deck[k]; renderAll();}};
+    el.onmouseenter=()=>{
+      const [fac,nm]=k.split('|'); const c=FAC[fac].cards.find(x=>x.n===nm);
+      showHover({n:nm,c:c.c,st:c.st,eff:c.eff,art:c.art,fac});
+    };
+    el.onmouseleave=hideHover;
+  });
+  $('fill').onclick=()=>{ let g=0;
+    while(deckN()<30 && g++<500){ for(const c of cards){ if(deckN()>=30)break; const k=c.fac+'|'+c.n; if((S.deck[k]||0)<3) S.deck[k]=(S.deck[k]||0)+1; } }
+    renderAll(); };
+  renderDeckList();
+}
+function renderDeckList(){
+  const rows=Object.keys(S.deck).map(k=>{ const [fac,nm]=k.split('|'); const c=FAC[fac].cards.find(x=>x.n===nm);
+    return {k,n:nm,c:c?c.c:'?',q:S.deck[k],fac}; }).sort((a,b)=>a.c-b.c||a.n.localeCompare(b.n));
+  $('dlist').innerHTML = rows.map(r=>`<div class="drow" data-k="${esc(r.k)}">
+      <span class="c">${r.c}</span><span class="n">${esc(r.n)}</span>
+      <span class="q">×${r.q}<button data-minus="${esc(r.k)}">−</button></span></div>`).join('')
+    || '<div style="font-size:12px;color:var(--dim);padding:6px">（还没有牌，点左边加入）</div>';
+  $('dlist').querySelectorAll('.drow').forEach(el=>{
+    el.onmouseenter=()=>{ const [fac,nm]=el.dataset.k.split('|'); const c=FAC[fac].cards.find(x=>x.n===nm); showHover({n:nm,c:c.c,st:c.st,eff:c.eff,art:c.art,fac}); };
+    el.onmouseleave=hideHover;
+  });
+  $('dlist').querySelectorAll('button[data-minus]').forEach(b=>b.onclick=e=>{
+    e.stopPropagation(); const k=b.dataset.minus; S.deck[k]--; if(!S.deck[k])delete S.deck[k]; renderAll();
+  });
+
+  const cv=[0,0,0,0,0,0,0,0,0];
+  rows.forEach(r=>{ const i=Math.min(9,r.c)-1; if(i>=0) cv[i]+=r.q; });
+  const mx=Math.max(1,...cv);
+  $('curve').innerHTML = cv.map((n,i)=>`<div class="bar"><i style="height:${Math.max(2,Math.round(n/mx*44))}px;opacity:${n?.8:.18}"></i><em>${i+1}</em></div>`).join('');
+  const avg = rows.length ? (rows.reduce((s,r)=>s+r.c*r.q,0)/deckN()).toFixed(2) : '—';
+  $('avg').textContent = '均费 ' + avg;
+  const n=deckN(), mainCmd=S.cmds.filter(c=>c&&c.fac===S.main).length;
+  $('counts3').innerHTML = `<span class="${n===30?'':'warn'}">常规 <b>${n}</b>/30</span>
+    <span>城邦 <b>${opened().length}</b>/2</span><span class="${mainCmd?'':'warn'}">主城邦统帅 <b>${mainCmd}</b>/≥1</span>`;
+}
+
+/* 悬停大图 */
+function showHover(c){
+  const box=$('hover');
+  box.style.display='block';
+  box.innerHTML = `${artBlock(c.art,c.fac,'art',FAC[c.fac].code)}
+    <h4>${esc(c.n)}</h4>
+    <div class="st">${c.c} 费　${esc(c.st)}　${FAC[c.fac].code} ${FAC[c.fac].name}</div>
+    <div class="eff">${esc(c.eff||'—')}</div>`;
+}
+function hideHover(){ $('hover').style.display='none'; }
+
+/* ---------- ④ 确认 ---------- */
+function errs(){
+  const e=[];
+  if(!S.main) e.push('未选主城邦');
+  if(cm().length<3) e.push('统帅未选满（'+cm().length+'/3）');
+  if(S.cmds.filter(c=>c&&c.fac===S.main).length===0) e.push('缺少主城邦统帅');
+  if(opened().length>2) e.push('城邦超过 2 个');
+  if(deckN()!==30) e.push('常规牌 '+deckN()+'/30');
+  return e;
+}
+function renderSummary(){
+  const facs=opened();
+  $('sumHead').innerHTML = `主城邦 <b style="color:var(--gold2)">${facs[0]?FAC[facs[0]].name:'—'}</b>` +
+    (facs[1]?`　副城邦 <b style="color:var(--gold2)">${FAC[facs[1]].name}</b>`:'　单城邦') +
+    `　统帅：${S.cmds.map(c=>c?esc(c.n):'—').join(' / ')}`;
+  const rows=Object.keys(S.deck).map(k=>{const [fac,nm]=k.split('|'); const c=FAC[fac].cards.find(x=>x.n===nm);
+    return {n:nm,c:c?c.c:'?',q:S.deck[k],fac};}).sort((a,b)=>a.c-b.c);
+  $('sumList').innerHTML = rows.map(r=>`<div class="drow"><span class="c">${r.c}</span>
+    <span class="n">${esc(r.n)}</span><span class="q">×${r.q}　<span style="color:var(--dim)">${r.fac}</span></span></div>`).join('');
+  const es=errs();
+  $('errs').innerHTML = es.length? es.map(e=>'· '+e).join('<br>') : '<span style="color:var(--ok)">· 合法，可以保存或开战</span>';
+  $('play').disabled=es.length>0; $('save').disabled=es.length>0;
+  const cv=[0,0,0,0,0,0,0,0,0]; rows.forEach(r=>{const i=Math.min(9,r.c)-1; if(i>=0)cv[i]+=r.q;});
+  const mx=Math.max(1,...cv);
+  $('side4').innerHTML = `<h2>构成 <span class="en">CURVE</span></h2>
+    <div class="curve">${cv.map((n,i)=>`<div class="bar"><i style="height:${Math.max(2,Math.round(n/mx*40))}px;opacity:${n?.8:.18}"></i><em>${i+1}</em></div>`).join('')}</div>
+    <div class="counts"><span>合计 <b>${deckN()}</b> 张</span><span>城邦 <b>${opened().length}</b></span></div>
+    <div class="sec"><div class="h">统帅</div>
+      ${S.cmds.map(c=>c?`<div class="lv"><b>${esc(c.n)}</b><small>${FAC[c.fac].code} · ${c.cost} 费 · ${esc(c.stats)}</small></div>`:'').join('')}
+    </div>`;
+}
+
+/* ---------- 导航 ---------- */
+function go(k){
+  S.step=k; S.pick=-1; hideHover();
+  ['v1','v2s','v3s','v4s'].forEach((id,i)=>$(id).classList.toggle('hidden',i+1!==k));
+  renderAll();
+}
+function renderAll(){
+  renderSteps(); renderCities();
+  if(S.step>=2) renderCmds();
+  if(S.step===3) renderPool();
+  if(S.step===4) renderSummary();
+  $('prev').disabled = S.step===1;
+  $('next').classList.toggle('hidden', S.step===4);
+  const blocked = (S.step===1&&!S.main)||(S.step===2&&cm().length<3)||(S.step===3&&deckN()!==30);
+  $('next').disabled = blocked;
+  $('navNote').textContent = S.step===1&&!S.main?'先选一个主城邦'
+    : S.step===2&&cm().length<3?'选满 3 张统帅才能继续'
+    : S.step===3&&deckN()!==30?'补满 30 张常规牌' : '';
+}
+$('next').onclick=()=>go(Math.min(4,S.step+1));
+$('prev').onclick=()=>go(Math.max(1,S.step-1));
+renderAll();
+</script>
+</body>
+</html>

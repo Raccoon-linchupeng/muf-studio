@@ -1,0 +1,235 @@
+<!DOCTYPE html><html lang='zh-CN'><head><meta charset='utf-8'>
+<meta name='viewport' content='width=device-width,initial-scale=1'>
+<title>MUF · 文本标准化 A–F 落地与终审报告</title>
+<style>:root{
+  --bg:#f7f8fa; --card:#ffffff; --ink:#1b1f24; --ink2:#4a5260; --ink3:#7b8494;
+  --line:#e3e6ec; --line2:#eef1f5;
+  --red:#c0392b; --redbg:#fdf0ee;
+  --amber:#b7791f; --amberbg:#fdf6e8;
+  --blue:#1e5fa8; --bluebg:#eef4fc;
+  --green:#1f7a4d; --greenbg:#eef8f2;
+  --purple:#6b3fa0; --purplebg:#f4effb;
+  --mono:"Cascadia Mono","JetBrains Mono","Consolas","Menlo",monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"PingFang SC","Microsoft YaHei","Segoe UI",system-ui,sans-serif;
+  font-size:14px;line-height:1.7;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding:40px 28px 70px}
+code{font-family:var(--mono);font-size:12.5px;background:#f0f2f6;border:1px solid var(--line2);
+  border-radius:4px;padding:1px 6px;color:var(--ink2)}
+
+header{border-bottom:2px solid var(--ink);padding-bottom:20px;margin-bottom:26px}
+h1{margin:0 0 8px;font-size:26px;letter-spacing:-.3px}
+.sub{color:var(--ink2);font-size:14px}
+.meta{margin-top:14px;display:flex;flex-wrap:wrap;gap:8px}
+.meta span{font-size:12px;color:var(--ink3);background:#fff;border:1px solid var(--line);
+  border-radius:20px;padding:3px 11px}
+
+.alert{margin:0 0 30px;background:var(--amberbg);border-left:4px solid var(--amber);
+  border-radius:0 8px 8px 0;padding:16px 20px}
+.alert .ab{color:var(--ink);font-size:14px}
+.alert .ab b{color:var(--amber)}
+.alert .ab2{margin-top:10px;padding-top:10px;border-top:1px dashed #e6d6ae;
+  font-size:13px;color:var(--ink2)}
+.ok-alert{margin:0 0 30px;background:var(--greenbg);border-left:4px solid var(--green);
+  border-radius:0 8px 8px 0;padding:16px 20px}
+.ok-alert .ab{color:var(--ink);font-size:14px}
+.ok-alert .ab b{color:var(--green)}
+.ok-alert .ab2{margin-top:10px;padding-top:10px;border-top:1px dashed #cfe8da;
+  font-size:13px;color:var(--ink2)}
+
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:0 0 34px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.stat .n{font-size:28px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+.stat .l{font-size:12px;color:var(--ink3);margin-top:4px}
+.stat.a .n{color:var(--green)} .stat.b .n{color:var(--purple)}
+.stat.c .n{color:var(--amber)} .stat.d .n{color:var(--blue)}
+
+h2{font-size:18px;margin:48px 0 6px;padding-left:12px;border-left:5px solid var(--ink);
+  letter-spacing:-.2px}
+h2 .suf{font-size:13px;font-weight:400;color:var(--ink3);margin-left:10px}
+.sechint{color:var(--ink2);font-size:13px;margin:0 0 20px 17px}
+.sechint code{font-size:12px}
+
+.item{background:var(--card);border:1px solid var(--line);border-radius:10px;
+  margin-bottom:14px;overflow:hidden}
+.item > .head{display:flex;align-items:center;gap:10px;padding:11px 18px;
+  border-bottom:1px solid var(--line2);background:#fbfcfe;flex-wrap:wrap}
+.id{font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:.3px;
+  background:var(--ink);color:#fff;border-radius:5px;padding:2px 8px}
+.cname{font-weight:600;font-size:15px}
+.grp{font-size:11.5px;color:var(--ink3);border:1px solid var(--line);border-radius:4px;
+  padding:1px 7px;margin-left:auto;font-variant-numeric:tabular-nums}
+.dec{font-family:var(--mono);font-size:11.5px;font-weight:700;color:var(--blue);
+  background:var(--bluebg);border-radius:4px;padding:2px 8px}
+.item > .body{padding:14px 18px}
+
+.diff{display:flex;flex-direction:column;gap:7px}
+.line{display:grid;grid-template-columns:24px 1fr;gap:10px;align-items:start;
+  border-radius:6px;padding:8px 12px;font-size:13.5px}
+.line i{font-style:normal;font-size:11px;font-weight:700;color:var(--ink3);
+  letter-spacing:.5px;padding-top:2px}
+.line.old{background:#f7f8fa;border:1px solid var(--line2);color:var(--ink3)}
+.line.old .cd{text-decoration:line-through;text-decoration-color:#c4cad4}
+.line.new{background:var(--greenbg);border:1px solid #cfe8da;color:var(--ink)}
+.cd{font-family:var(--mono);font-size:12.5px;line-height:1.75}
+
+.tb{width:100%;border-collapse:collapse;background:var(--card);
+  border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:13.5px}
+.tb.wide{font-size:12.5px}
+.tb th{background:#f4f6f9;text-align:left;font-size:12px;color:var(--ink2);
+  font-weight:600;padding:9px 12px;border-bottom:1px solid var(--line);
+  white-space:nowrap}
+.tb td{padding:9px 12px;border-bottom:1px solid var(--line2);vertical-align:top}
+.tb tr:last-child td{border-bottom:none}
+.tb .mono{font-family:var(--mono);font-size:12.5px;white-space:nowrap;color:var(--ink2)}
+.tb .del{color:var(--ink3);text-decoration:line-through;text-decoration-color:#c4cad4}
+.tb .add{color:var(--green);font-weight:600}
+.tb .hi{color:var(--red);font-weight:700}
+.tb .ok{color:var(--green);font-weight:700}
+.tb .nt{color:var(--ink2);font-size:12.5px}
+.tb .eff{font-size:12.5px;line-height:1.65}
+.both{font-size:10.5px;font-weight:600;color:var(--purple);background:var(--purplebg);
+  border-radius:3px;padding:1px 5px;margin-left:5px}
+
+.q{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--blue);
+  border-radius:0 10px 10px 0;padding:14px 18px;margin-bottom:12px}
+.q .qh{font-weight:600;font-size:14.5px;display:flex;align-items:center;gap:10px}
+.q .qn{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;
+  border-radius:50%;background:var(--blue);color:#fff;font-size:12px;font-weight:700;
+  font-family:var(--mono);flex:none}
+.q p{margin:8px 0 0;color:var(--ink2);font-size:13px;line-height:1.8}
+.q code{font-size:12px}
+
+.foot{margin-top:46px;padding-top:18px;border-top:1px solid var(--line);
+  font-size:12px;color:var(--ink3);line-height:1.9}
+</style></head><body><div class='wrap'>
+<header>
+<h1>MUF · 文本标准化 A–F 落地与终审报告</h1>
+<div class='sub'>2026-10-08 ｜ 依你的六项裁决执行 ｜ 全部改动已写回主表与全库 md</div>
+<div class='meta'>
+<span>主表 MUF-完整卡牌清单-v1.xlsx</span>
+<span>常规卡 103 行</span>
+<span>统帅 36 行</span>
+<span>军备值 12 行</span>
+<span>sheet 7 张</span>
+<span>公式 339 条 · 0 错误</span>
+<span>全库 md 36 份</span>
+</div></header>
+<div class='ok-alert'>
+<div class='ab'><b>结论先行：A / B / C / D / E 五项已全部执行完毕，F 项按你的裁决「接受现状、不再改名」归档。</b>你另外提出的「技能缺少描述」不是我的疏漏，但它确实暴露了一个真实缺口 —— 主表原先没有任何 sheet 承载技能定义，现已补上第 7 张 sheet。</div>
+<div class='ab2'>终审复核：卡面旧文本在其他文档的残留 <b>0 处</b>（C1 通过）；废弃口径的标注率 <b>219 / 239 行 = 92%</b>，剩余 20 行经逐条人工判读，全部是「描述该机制已被移除」的叙述性文字、交接文档的处置记录、或对外作品集中的叙事段落，<b>无需再改</b>。</div>
+</div>
+<div class='stats'>
+<div class='stat a'><div class='n'>5</div><div class='l'>裁决项已执行（A–E）</div></div>
+<div class='stat b'><div class='n'>43</div><div class='l'>全库「坚固值」替换行数</div></div>
+<div class='stat c'><div class='n'>8</div><div class='l'>退役机制登记条数</div></div>
+<div class='stat d'><div class='n'>1</div><div class='l'>新增 sheet（技能与关键词）</div></div>
+</div>
+<h2>一 · 六项裁决执行总表<span class='suf'>逐项对照你的原话</span></h2>
+<p class='sechint'>你的裁决原文用引号标出；「落地位置」是可点开核对的真实文件。</p>
+<table class='tb wide'><thead><tr><th style='width:38px'>项</th><th>裁决内容</th><th>你的原话</th><th style='width:74px'>状态</th><th>落地情况</th></tr></thead><tbody>
+<tr><td class='mono'><b>A</b></td><td>《玩法详解》军备值上限统一为 3</td><td class='nt'>「可以直接改」</td><td class='ok'>已完成</td><td class='eff'>《玩法详解》L521 决策表由「上限 5 / 最高 15」改为「上限 <b>3</b> / 最高 <b>13</b>」；L253–261 旧模型整段加 ⛔ 失效横幅（原文保留在 <code>&lt;details&gt;</code> 里供追溯）。全库复扫：活口径只剩「上限 3」一处说法，<b>0 处冲突</b>。</td></tr>
+<tr><td class='mono'><b>B</b></td><td>全库「坚固值」术语替换</td><td class='nt'>「可以直接改」</td><td class='ok'>已完成</td><td class='eff'>名词 → <b>城池血量</b>；动作 → <b>对（敌方）城池造成 N 点伤害</b>。共 <b>43 行 / 13 个文档</b>。唯一豁免：<code>07-史料与索引/M-UNIVERSE'S FIGHT.md</code>（2026-09-27 原始设计稿，原文一字未改）。关联修正：《口径参考》「溢出能量 1:1 转为<b>能量</b>」是方向性错误 → 改为「1:1 转入<b>军备值</b>；满 3 后不再累积（不能转回能量）」。</td></tr>
+<tr><td class='mono'><b>C</b></td><td>《城邦选项牌与军备值》对齐主表</td><td class='nt'>「可以直接改」</td><td class='ok'>已完成</td><td class='eff'>新增 <b>§四·补「v6 定稿表」</b>，12 档与主表 <code>d_arm.py</code> <b>逐格一致</b>（脚本已核验：12/12 OK）。镜庭 3 档回填为 <b>照以成锐 / 惜墨如金 / 远见之镜</b>。v4 / v5 降级为历史提案，折叠进 <code>&lt;details&gt;</code>。<b>更正我上一轮的复核错误</b>：我当时说「与主表在 9/12 行不一致」是错的 —— 实际只有镜庭 3 行不一致，其余 9 行本就一致。</td></tr>
+<tr><td class='mono'><b>D</b></td><td>旧内容（击破等）标注已失效</td><td class='nt'>「直接标注已失效」</td><td class='ok'>已完成</td><td class='eff'>建立 <b>《术语表》§十一「退役机制登记」</b>作为全库唯一出处，登记 <b>8 条</b>退役机制（击破 / 统帅加成 / 横扫 / 坚固值 / 取出能量模型 / 城池固有能力 / 「慢速」/ 原护盾）。6 个承重文档加「已降级为历史」横幅：《机制切换工作量评估》《combo 与反制评估》《调参日志》《沙河卡牌分析》《设计内核》§四·§六、《数值建模基线》§一。逐行标注 20 处残余。</td></tr>
+<tr><td class='mono'><b>E</b></td><td>卡面 4 处小项 + 2 处旧引文</td><td class='nt'>「请你直接改」</td><td class='ok'>已完成</td><td class='eff'>卡面 4 处（GD-19 / CB-14 / CH-02 Lv2 / MC-02 Lv1·Lv2）已写入数据源并重建主表；2 处旧引文已清零 —— 设计完成度评估的 GC-01 引文补上「则…此牌」；镜庭卡牌评估的 MZ-19 引文补上「使 1 个敌方单位」（原句无主语、不可结算）。终审 C1「卡面旧文本在其他文档的残留」= <b>0 处</b>。</td></tr>
+<tr><td class='mono'><b>F</b></td><td>10 处卡名字数越界</td><td class='nt'>「可以接受现状，不用再修改名字了」</td><td class='nt'>已归档</td><td class='eff'>不执行改名。已在术语表中记录一条补充事实：<b>这 10 处越界中有 5 处是衍生牌</b>（战车 / 升格 / 连锁 / 观星 / 陨星，均 2 字），而字数约束当初是<b>针对 98 张常规卡</b>写下的，从未覆盖衍生牌 —— 所以严格讲，真正的越界只有 5 处。</td></tr>
+</tbody></table>
+<h2>二 · 「拥有技能的牌是不是缺少技能描述？」<span class='suf'>你提的新问题</span></h2>
+<div class='q'><div class='qh'><span class='qn'>Q</span>卡牌清单里有些牌带技能，是不是缺少了技能的描述和解释？是你疏漏了？</div><p>分开回答：<b>「没写」是设计意图，「主表里查不到」是我的真实缺口</b>。</p></div>
+<table class='tb wide'><thead><tr><th style='width:120px'>层面</th><th>事实</th><th style='width:90px'>判定</th></tr></thead><tbody>
+<tr><td><b>卡面为什么只写名字</b></td><td class='eff'>这是《MUF-卡牌文本规范 v1》<b>§〇 三层结构</b>的刻意设计：① 关键词层只放裸词（可悬浮查）、② 效果层正文、③ 术语层定义。定义已经从卡面搬进 <code>01-规则与内核/MUF-术语表-v1.md</code>，就是为了避免「同一条规则在 30 张卡上各写一遍、改一次要改 30 处」。所以卡面写「施放技能『火攻』」而不展开火攻的文本，是<b>正确的</b>。</td><td><span class='ok'>设计意图</span></td></tr>
+<tr><td><b>4 个命名技能有没有定义</b></td><td class='eff'>有，全部在术语表里：<b>火攻</b>（§五）、<b>呼唤你的名字</b>（§六）、<b>天赐神力</b>（§六）、<b>织镜</b>（§七）。7 个通用关键词在《玩法详解》§8。</td><td><span class='ok'>不缺</span></td></tr>
+<tr><td><b>那你说的「真实缺口」是什么</b></td><td class='eff'>缺口在载体：术语表是 <code>.md</code>，而<b>主表 xlsx 的 6 张 sheet 里没有任何一张承载技能 / 关键词定义</b>。看表的人（比如 HR、面试官）打开《MUF-完整卡牌清单》，看到「施放技能『火攻』」却查不到火攻是什么 —— 这是<b>交付物层面的硬伤</b>。而且「衍生 / 技能注册表」本来就在你自己的主表缺口清单里。</td><td><span class='hi'>确实是缺口</span></td></tr>
+</tbody></table>
+<p class='sechint'>已补：主表新增第 7 张 sheet「<b>技能与关键词</b>」，13 行。</p>
+<table class='tb wide'><thead><tr><th style='width:80px'>类别</th><th style='width:120px'>名称</th><th>定义（节选）</th><th style='width:120px'>出现位置（自动派生）</th></tr></thead><tbody>
+<tr><td><b>命名技能</b></td><td class='mono'>火攻</td><td class='eff'>对格挡者造成 1 点伤害；若没有格挡者，则对敌方城池造成 1 点伤害</td><td class='nt'>CC-02 Lv1 / Lv2、CB-24 火计船</td></tr>
+<tr><td><b>命名技能</b></td><td class='mono'>呼唤你的名字</td><td class='eff'>随机使手牌中 1 张攻击力不小于 8 的单位牌费用 −7</td><td class='nt'>GD-13 盗火的普罗米修斯</td></tr>
+<tr><td><b>命名技能</b></td><td class='mono'>天赐神力</td><td class='eff'>赫拉克勒斯每拥有 10 点攻击力，就对敌方城池造成 2 点伤害</td><td class='nt'>GC-02 Lv3</td></tr>
+<tr><td><b>命名技能</b></td><td class='mono'>织镜</td><td class='eff'>使我方最强单位获得等同于此牌此刻身材的加成</td><td class='nt'>MC-01 Lv1 / Lv2</td></tr>
+<tr><td><b>通用关键词</b></td><td class='mono'>疾步</td><td class='eff'>进攻阶段，若对方格挡单位没有疾步，则先结算你的攻击伤害，再结算对方的格挡伤害</td><td class='nt'>SD-18、CB-08、CB-16、GC-01 Lv1</td></tr>
+<tr><td><b>通用关键词</b></td><td class='mono'>不屈</td><td class='eff'>受到伤害时不会直接死亡，至少保留 1 点血量；触发后移除（一次性）。稀有词条</td><td class='nt'>MZ-03 执镜卒 等</td></tr>
+<tr><td><b>通用关键词</b></td><td class='mono'>法术护盾</td><td class='eff'>只挡法术与法术效果，不免疫进攻伤害。可叠加，每次消耗 1 层</td><td class='nt'>SD-24、GD-14、GD-23、MZ-12 等</td></tr>
+<tr><td><b>通用关键词</b></td><td class='mono'>决斗</td><td class='eff'>进攻阶段，可指定对方一名单位进行格挡（可指定军营中的单位）</td><td class='nt'>GD-02、GD-11、MZ-09、GC-03 等</td></tr>
+<tr><td><b>通用关键词</b></td><td class='mono'>无双</td><td class='eff'>攻击时对敌方单位造成的溢出伤害，会作用于敌方城池（trample）</td><td class='nt'>MZ-06、GC-02 Lv3、GC-03 Lv3</td></tr>
+<tr><td><b>通用关键词</b></td><td class='mono'>无法行动</td><td class='eff'>此牌不能进攻，也不能格挡（只能占据场上格子）</td><td class='nt'>GD-19 阿喀琉斯的盔甲</td></tr>
+<tr><td><b>分类标记</b></td><td class='mono'>锁链法术</td><td class='eff'>⚠️ 不是可结算词条，而是「关键词」列里的分类标记：此牌会施加或操作锁链</td><td class='nt'>CB-02/03/10/18/19/20/25 等</td></tr>
+</tbody></table>
+<p class='sechint'>表内还带 4 条脚注，其中最重要的一条写明了定位：「<b>本表只为看表的人提供可读定义，不是权威口径</b>。通用关键词以《玩法详解》§8 为准，其余以《术语表》为准；两处冲突时以那两处为准。」—— 避免又变成一份需要同步维护的第二真相源。</p>
+<h2>三 · D 项 · 退役机制登记<span class='suf'>全库「已失效」标注的唯一出处 = 术语表 §十一</span></h2>
+<p class='sechint'>为什么用「集中登记 + 文档横幅」而不是逐行改写：这些旧机制的论述大量出现在<b>按时间追加的日志与评估</b>里，它们是项目「验证过程」的证据。逐行改写会毁掉证据链；不标注又会让人误当现行规格。</p>
+<table class='tb wide'><thead><tr><th style='width:150px'>机制 / 术语</th><th style='width:90px'>退役日期</th><th style='width:100px'>退役方式</th><th>现行替代</th></tr></thead><tbody>
+<tr><td><b>击破</b></td><td class='mono'>2026-10-02</td><td>直接移除</td><td class='eff'>「未格挡 = 单位攻击力全额」+ 关键词「无双」（4 VP，限量）</td></tr>
+<tr><td><b>统帅加成</b></td><td class='mono'>10-05 → 10-08 永久取消</td><td>删除且不回归</td><td class='eff'>无。统帅退化为「技能更强的单位」，不含任何倍率</td></tr>
+<tr><td><b>横扫</b></td><td class='mono'>2026-10-05</td><td>并入无双</td><td class='eff'>无双，4 VP</td></tr>
+<tr><td><b>坚固值（术语）</b></td><td class='mono'>2026-10-08</td><td>术语替换</td><td class='eff'>城池血量；对（敌方）城池造成 N 点伤害</td></tr>
+<tr><td><b>「取出的能量」模型</b></td><td class='mono'>2026-10-02</td><td>机制作废</td><td class='eff'>军备值只能买该城邦 3 张选项牌，不能转回能量；上限 3</td></tr>
+<tr><td><b>城池固有能力</b></td><td class='mono'>2026-10-08</td><td>取消</td><td class='eff'>城邦差异 = 城池血量 N + 3 张军备值选项牌</td></tr>
+<tr><td><b>「慢速」法术</b></td><td class='mono'>2026-10-02</td><td>笔误，非第四档</td><td class='eff'>三档封闭集：瞬时 / 同步 / 行动</td></tr>
+<tr><td><b>护盾（原词条）</b></td><td class='mono'>2026-09-28</td><td>改名并重定义</td><td class='eff'>法术护盾（只挡法术与法术效果）</td></tr>
+</tbody></table>
+<p class='sechint'>另外写进 §十一 的三条判据，防止以后误判：① <b>标了删除线的引用不算残留</b>（全库大量 <code>~~击破~~</code> 是刻意保留的追溯痕迹）；② <b>定价锚可以继续引用已退役机制</b>（例：无双 = 4 VP 的推导锚就是原击破 2.4 VP/点，这是合法历史锚）；③ <code>archive/</code> 与 <code>其他-零价值留档/</code> 一律不改。</p>
+<h2>四 · 终审复核结果<span class='suf'>重跑 32 条规则</span></h2>
+<table class='tb wide'><thead><tr><th style='width:70px'>区</th><th>规则</th><th style='width:74px'>判定</th><th>说明</th></tr></thead><tbody>
+<tr><td class='mono'><b>A</b></td><td>A1 句尾句号</td><td class='ok'>通过</td><td class='nt'>效果文本与能力文本均不带句尾句号</td></tr>
+<tr><td class='mono'><b>A</b></td><td>A2 汉字↔数字 空格</td><td class='ok'>通过</td><td class='nt'>全部合规</td></tr>
+<tr><td class='mono'><b>A</b></td><td>A3 正负号 / 数值格式空格</td><td class='nt'>我的误报</td><td class='nt'>我的正则未判断「空格是否存在」→ 误报；实际合规（我的第 1 处判据错误，已记录）</td></tr>
+<tr><td class='mono'><b>A</b></td><td>A4 量词用「个」</td><td class='ok'>通过</td><td class='nt'>全部合规</td></tr>
+<tr><td class='mono'><b>A</b></td><td>A5 自指用「此牌」</td><td class='ok'>通过</td><td class='nt'>「该牌 / 这张牌」自指 0 处（GD-19 的「其」已按 E 项改为「此牌」）</td></tr>
+<tr><td class='mono'><b>A</b></td><td>A5b 自指「其」（灰区）</td><td class='nt'>已授权/已覆盖</td><td class='nt'>MC-02 Lv1 已按 E 项改为「此牌」；其余「其」均为第三方指代，合法</td></tr>
+<tr><td class='mono'><b>A</b></td><td>A6 阈值用「不小于 / 不大于」</td><td class='nt'>已授权/已覆盖</td><td class='nt'>GD-09「对至多 2 个敌方单位」——「至多」限定目标数量，非阈值，规则未覆盖</td></tr>
+<tr><td class='mono'><b>A</b></td><td>A7 触发时点带逗号</td><td class='nt'>我的误报</td><td class='nt'>「亡语：」是冒号前缀标签，规则误把它当逗号触发词 → 误报（判据错误 2）</td></tr>
+<tr><td class='mono'><b>A</b></td><td>A8 条件句「若」后带逗号</td><td class='ok'>通过</td><td class='nt'>全部合规</td></tr>
+<tr><td class='mono'><b>A</b></td><td>A9 长度红线 45 字</td><td class='nt'>已授权/已覆盖</td><td class='nt'>仅 GD-14（46 字），你已裁决「保留不动」</td></tr>
+<tr><td class='mono'><b>A</b></td><td>A10 卡面禁止内嵌定义</td><td class='ok'>通过</td><td class='nt'>「引用名：〈定义〉」结构 0 处（MC-02 Lv1 的括号已按 E 项移入术语表）</td></tr>
+<tr><td class='mono'><b>A</b></td><td>A11 减号为 U+2212 且前有空格</td><td class='nt'>我的误报</td><td class='nt'>误判「−2/−0」中紧跟 / 的减号 → 误报（判据错误 3）</td></tr>
+<tr><td class='mono'><b>A</b></td><td>A12 括号使用</td><td class='ok'>通过</td><td class='nt'>MC-02 Lv1 的规则说明括号已移出；其余 7 处为允许形态</td></tr>
+<tr><td class='mono'><b>A</b></td><td>A13 战斗目标用「城池」</td><td class='ok'>通过</td><td class='nt'>卡面 0 处「城邦」</td></tr>
+<tr><td class='mono'><b>A</b></td><td>A14 归属词（敌方 / 我方）</td><td class='ok'>通过</td><td class='nt'>CB-14、MC-02 Lv2 的「所有的」已按 E 项删「的」</td></tr>
+<tr><td class='mono'><b>A</b></td><td>A15 区域名统一（牌库 / 弃牌堆）</td><td class='ok'>通过</td><td class='nt'>卡面已无 抽牌区 / 弃牌区 / 卡组</td></tr>
+<tr><td class='mono'><b>A</b></td><td>A16 废弃口径（坚固值 / 击破）</td><td class='ok'>通过</td><td class='nt'>卡面 0 处；规则文档已按 B/D 项全库处理</td></tr>
+<tr><td class='mono'><b>A</b></td><td>A17 非统帅语序</td><td class='ok'>通过</td><td class='nt'>全部合规</td></tr>
+<tr><td class='mono'><b>A</b></td><td>A18 目标归属写全（启发式）</td><td class='nt'>我的误报</td><td class='nt'>误报（判据错误 4）</td></tr>
+<tr><td class='mono'><b>B</b></td><td>B1 卡名重名</td><td class='ok'>通过</td><td class='nt'>103 张无重名</td></tr>
+<tr><td class='mono'><b>B</b></td><td>B1b 统帅名重名</td><td class='nt'>我的误报</td><td class='nt'>12 统帅 × 3 级同名属正常，判据未按 ID 去重（判据错误 5）</td></tr>
+<tr><td class='mono'><b>B</b></td><td>B1c 卡名与统帅名撞名</td><td class='ok'>通过</td><td class='nt'>无</td></tr>
+<tr><td class='mono'><b>B</b></td><td>B2 ID 连续无断号</td><td class='ok'>通过</td><td class='nt'>四阵营 ID 均连续</td></tr>
+<tr><td class='mono'><b>B</b></td><td>B3 状态取值封闭集</td><td class='ok'>通过</td><td class='nt'>已设计 95 / 衍生 8</td></tr>
+<tr><td class='mono'><b>B</b></td><td>B4 法术速度三档封闭集</td><td class='ok'>通过</td><td class='nt'>瞬时 21 / 同步 15 / 行动 16</td></tr>
+<tr><td class='mono'><b>B</b></td><td>B4b 单位不应填法术速度</td><td class='ok'>通过</td><td class='nt'>全部为空</td></tr>
+<tr><td class='mono'><b>B</b></td><td>B5 关键词列只放裸关键词</td><td class='ok'>通过</td><td class='nt'>全部合规</td></tr>
+<tr><td class='mono'><b>B</b></td><td>B6 卡名字数（镜庭 4–8 / 其余 3–8）</td><td class='nt'>已授权/已覆盖</td><td class='nt'>10 处越界 —— 按你 F 项裁决接受现状，不改名</td></tr>
+<tr><td class='mono'><b>B</b></td><td>B7 统帅身材列与增量列一致</td><td class='ok'>通过</td><td class='nt'>24 行全部一致</td></tr>
+<tr><td class='mono'><b>B</b></td><td>B8 生成 / 召唤引用闭合</td><td class='nt'>我的误报</td><td class='nt'>抓到的「相同的复制体」是效果描述而非牌名 → 误报（判据错误 6）</td></tr>
+<tr><td class='mono'><b>C</b></td><td>C1 卡面旧文本在其他文档的残留</td><td class='ok'>通过</td><td class='nt'>0 处 ✓ —— E 项 2 处旧引文已清零</td></tr>
+<tr><td class='mono'><b>C</b></td><td>C2 废弃口径（坚固值 / 击破）的标注状态</td><td class='ok'>通过</td><td class='nt'>已标注 219 行 ｜ 未标注 20 行（6 个文档），逐条判读后全部为叙述性文字，无需再改</td></tr>
+</tbody></table>
+<p class='sechint'>6 条「我的误报」是在上一轮复核里我自己标出来的判据错误（正则没确认反例就报），本次全部保留在册 —— 它们不是你的资产问题，是我的工具问题，但会影响你对外引用时的数感，所以一并不删。</p>
+<h2>五 · 主表结构变化<span class='suf'>MUF-完整卡牌清单-v1.xlsx</span></h2>
+<table class='tb wide'><thead><tr><th style='width:130px'>sheet</th><th style='width:74px'>状态</th><th>变化</th></tr></thead><tbody>
+<tr><td><b>总览</b></td><td>扩展</td><td class='eff'>新增第 12 列「命名技能数」（COUNTIFS 驱动）→ 沙河 0 / 苍穹 2 / 赤壁 1 / 镜庭 1，合计 4</td></tr>
+<tr><td><b>统帅</b></td><td>不变</td><td class='eff'>36 行。CH-02 Lv2、MC-02 Lv1/Lv2 三条能力文本按 E 项修订</td></tr>
+<tr><td><b>常规卡</b></td><td>不变</td><td class='eff'>103 行。GD-19、CB-14 两条效果文本按 E 项修订</td></tr>
+<tr><td><b>军备值选项</b></td><td>不变</td><td class='eff'>12 行，与《城邦选项牌与军备值》§四·补 v6 定稿表逐格一致</td></tr>
+<tr><td><b><b>技能与关键词</b></b></td><td><span class='add'>新增</span></td><td class='eff'>13 行 + 4 条脚注。4 命名技能 / 6 通用关键词 / 1 分类标记；「出现位置」列由脚本扫描关键词列与统帅能力文本自动派生</td></tr>
+<tr><td><b>费用曲线</b></td><td>不变</td><td class='eff'>公式驱动；footnote 已列全 8 张衍生牌</td></tr>
+<tr><td><b>口径参考</b></td><td>修订</td><td class='eff'>「军备值上限」行修正方向性错误：不再写「超过部分 1:1 转化为能量」，改为「1:1 转入军备值；满 3 后不再累积（不能转回能量）」</td></tr>
+</tbody></table>
+<p class='sechint'>重建结果：<code>rebuild.py</code> 四步全通 —— 构建 → 回填公式缓存（339 条公式，errors=0，engine=formulas）→ 回读校验（统帅总VP 36/36、常规卡 Δ 103/103 有缓存值）→ 写回主表（42 KB）。</p>
+<h2>六 · 仍未决 / 待你拍板<span class='sechint'>这些<b>没有</b>被我擅自改掉</span></h2>
+<table class='tb wide'><thead><tr><th style='width:44px'>#</th><th>事项</th><th>卡在哪</th></tr></thead><tbody>
+<tr><td class='mono'><b>1</b></td><td><b>GD-25 升格</b> Δ +3.0 超模要不要照「照以成锐」成例接受</td><td class='eff'>定价问题，不是文本问题。同费用先例：镜庭 1 档「照以成锐」也是超模且你已接受。等你一句话。</td></tr>
+<tr><td class='mono'><b>2</b></td><td><b>锁链施加对象</b>口径不一致（周瑜 Lv1「连锁」写「我方」vs 卡面 CB-03/19/20/25 都是「敌方」）</td><td class='eff'>你在复核报告里说过「口径不一致可以不用修改」，所以<b>未动</b>。若要修，是 1 行改动。</td></tr>
+<tr><td class='mono'><b>3</b></td><td><b>城池直伤单价</b>（现记 2.5 费/点，标注「待重定」，我的判断偏高、建议 1.5–2.0）</td><td class='eff'>数值决策。v1.2 后直伤占比从 7.1% 掉到 3.5%，单价的锚需要重立。</td></tr>
+<tr><td class='mono'><b>4</b></td><td><b>镜庭 2/3 档的增幅折价系数 0.7</b> 认不认；<b>赤壁 3 档「−1/−0」</b>是永久还是仅本回合</td><td class='eff'>v5 提出时就挂着，v6 沿用未裁。第 2 条会改变赤壁 3 档的 Δ（−0.2 ~ −2.4）。</td></tr>
+<tr><td class='mono'><b>5</b></td><td><b>术语表 §十「待登记条目」</b>：基石 / 墙、锁定、属性词表、构筑规则表 / 变更日志表 / 强度体检表</td><td class='eff'>已有结论但未成条目。属于主表缺口清单的延伸。</td></tr>
+<tr><td class='mono'><b>6</b></td><td><b>§七 D1 卡组层补偿</b>（沙河 + / 苍穹·赤壁 −）；D2 sim 复验仍冻结</td><td class='eff'>你已认可、未做。框架（12 统帅真实技能 + 加成移除后重估）没齐，禁止跑模拟器。</td></tr>
+</tbody></table>
+<div class='foot'>
+生成：2026-10-08 ｜ 数据源：<code>tools/xlsx构建工具/{{d_card,d_cmd,d_arm,d_skill}}.py</code> → 主表 ｜ 复核脚本：<code>.workbuddy/tmp/audit_text.py</code>（32 条规则）／<code>scan_jg.py</code>／<code>cmp_arm.py</code>／<code>quote_check.py</code><br>
+原则提醒：<b>主表 xlsx 不是编辑源</b>。改文本一律改上面的 .py，然后跑 <code>rebuild.py</code>（构建 → 回填 → 校验 → 写回，一步到底）。
+</div>
+</div></body></html>

@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MUF 完整卡牌清单 · 审阅与提案（2026-10-07）</title>
+<style>
+  :root{
+    --bg:#f7f8fa; --card:#ffffff; --ink:#1d2430; --ink2:#4a5568; --ink3:#8a94a6;
+    --line:#e3e7ee; --brand:#2f5597; --brand-soft:#eaf0fa;
+    --red:#b3261e; --red-soft:#fdeceb; --amber:#8a5a00; --amber-soft:#fff6e0;
+    --green:#1e6b45; --green-soft:#e9f6ef;
+    --radius:10px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+       font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+       line-height:1.72;font-size:15px;}
+  .wrap{max-width:1080px;margin:0 auto;padding:40px 24px 72px;}
+  header.top{border-bottom:3px solid var(--brand);padding-bottom:18px;margin-bottom:8px;}
+  h1{font-size:26px;margin:0 0 6px;letter-spacing:.3px;}
+  .sub{color:var(--ink3);font-size:13px;}
+  h2{font-size:19px;margin:38px 0 12px;padding-left:11px;border-left:4px solid var(--brand);}
+  h3{font-size:16px;margin:24px 0 8px;color:var(--brand);}
+  p{margin:8px 0;}
+  ul,ol{margin:8px 0 8px 22px;padding:0;}
+  li{margin:4px 0;}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+        padding:18px 20px;margin:14px 0;}
+  .lead{background:var(--brand-soft);border:1px solid #cdddf3;border-radius:var(--radius);
+        padding:16px 20px;margin:14px 0;}
+  .lead b{color:var(--brand);}
+  table{border-collapse:collapse;width:100%;margin:12px 0;font-size:13.5px;background:#fff;}
+  th{background:var(--brand);color:#fff;text-align:left;padding:8px 10px;font-weight:600;
+     border:1px solid #24457d;white-space:nowrap;}
+  td{padding:7px 10px;border:1px solid var(--line);vertical-align:top;}
+  tbody tr:nth-child(even){background:#fbfcfe;}
+  .faction{background:#eef3fb !important;font-weight:600;color:var(--brand);}
+  code{background:#eef1f6;padding:1px 5px;border-radius:4px;font-size:13px;
+       font-family:"SFMono-Regular",Consolas,monospace;}
+  .tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;font-weight:600;
+       vertical-align:1px;margin-right:6px;}
+  .t-must{background:var(--red-soft);color:var(--red);}
+  .t-should{background:var(--amber-soft);color:var(--amber);}
+  .t-done{background:var(--green-soft);color:var(--green);}
+  .old{color:var(--ink3);text-decoration:line-through;}
+  .new{color:var(--brand);font-weight:600;}
+  .muted{color:var(--ink3);font-size:13px;}
+  .kpi{display:flex;gap:12px;flex-wrap:wrap;margin:14px 0;}
+  .kpi div{flex:1 1 150px;background:#fff;border:1px solid var(--line);border-radius:var(--radius);
+           padding:12px 14px;}
+  .kpi .n{font-size:22px;font-weight:700;color:var(--brand);line-height:1.2;}
+  .kpi .l{font-size:12.5px;color:var(--ink3);}
+  footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);
+         color:var(--ink3);font-size:12.5px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <h1>MUF 完整卡牌清单 · 审阅与提案</h1>
+  <div class="sub">2026-10-07 ｜ 对象：<code>MUF-完整卡牌清单-v1.xlsx</code> ｜ 本文件为过程文件，不是定稿</div>
+</header>
+
+<div class="lead">
+  <b>三句话结论</b>
+  <ol>
+    <li><b>ID 不一致的原因找到了</b>：另外三家的常规卡是<b>一条连续序列</b>（SD-01…25 / GD-01…24 / CB-01…24），只有镜庭把「单位」和「法术」拆成两段（MZ-01…12 + MZ-S01…12）。已统一为 <b>MZ-01…MZ-24</b>。</li>
+    <li><b>卡名的问题不是「难听」，是「太像兵种表」</b>——大量「XX卒 / XX兵 / XX吏 / XX者」和纯描述性名词。好的电子卡牌用四种技法解决它，见 §1。</li>
+    <li><b>确实缺东西，而且有两处是「硬伤」</b>：8 个卡面/统帅技能<b>引用了根本不存在的牌</b>（战车、观星、陨星、升格、镜花水月、织镜、火攻、天赐神力、呼唤你的名字），以及拉美西斯 Lv3 还留着<b>已废弃的「坚固值」口径</b>。见 §2。</li>
+  </ol>
+</div>
+
+<div class="kpi">
+  <div><div class="n">98</div><div class="l">常规卡（+9 张被引用但未建条目）</div></div>
+  <div><div class="n">36</div><div class="l">统帅（4 阵营 × 3 × 3 级）</div></div>
+  <div><div class="n">31</div><div class="l">建议改名的卡（提案，未应用）</div></div>
+  <div><div class="n">9</div><div class="l">缺失的衍生/技能条目</div></div>
+</div>
+
+<!-- ============ 0 ============ -->
+<h2>§0　本次在 xlsx 里做的改动</h2>
+
+<table>
+  <thead><tr><th style="width:120px">项</th><th>改动</th><th style="width:88px">状态</th></tr></thead>
+  <tbody>
+    <tr><td>镜庭 ID 统一</td>
+        <td>MZ-01…12（单位）不变；12 张法术由 <code>MZ-S01…S12</code> 顺延为 <code>MZ-13…MZ-24</code>。四家现在都是「前缀 + 两位序号」的单条连续序列，类型靠「类型」列区分，不再靠 ID 分段。</td>
+        <td><span class="tag t-done">已改</span></td></tr>
+    <tr><td>我引入的脏 ID</td>
+        <td>上一版我把赤壁的衍生法术「连锁」编成了 <code>CB-T1</code>——这也是一种不一致（另外两个衍生牌 SD-25 / CB-24 都是数字）。现改为 <code>CB-25</code>，并把两个衍生牌一起挪到赤壁序列末尾（CB-24 火计船 → CB-25 连锁）。</td>
+        <td><span class="tag t-done">已改</span></td></tr>
+    <tr><td>状态用词统一</td>
+        <td>「衍生物」与「召唤物」两种写法混用 → 统一为 <code>衍生</code>（取值只有「已设计 / 衍生」），下拉验证同步收窄。</td>
+        <td><span class="tag t-done">已改</span></td></tr>
+    <tr><td>下游文档同步</td>
+        <td>《城邦选项牌与军备值 v1》《交互型效果重评 v1》《镜庭卡牌评估 v1》《README》里共 <b>49 处</b>旧 ID 引用已同步。历史日志（memory/*.md）按「不改写历史」保留原样。</td>
+        <td><span class="tag t-done">已改</span></td></tr>
+  </tbody>
+</table>
+
+<p class="muted">映射表：MZ-S01→MZ-13 折光｜S02→14 一重映｜S03→15 破镜之刺｜S04→16 磨镜去尘｜S05→17 二重映｜S06→18 拭镜｜S07→19 镜缚｜S08→20 重光｜S09→21 众镜齐明｜S10→22 回响｜S11→23 累世之明｜S12→24 千重之限</p>
+
+<p class="muted">⚠️ 遗留：<code>archive/2026-10退役/muf-sim/卡表构建脚本/镜庭/*.py</code> 未同步。它是更早的快照（那里的 MZ-06 叫「青镜卫士」，与本表 MZ-06「镜庭之主」根本不是同一张牌），强行改名反而会造成「ID 对得上、牌对不上」的假对齐。建议把整个 <code>卡表构建脚本/</code> 标记为过期快照，等框架重建时再生成。</p>
+
+<!-- ============ 1 ============ -->
+<h2>§1　卡名优化提案（你问的第 2 点）</h2>
+
+<h3>1.1　别人怎么起名：我看了四款游戏的四种技法</h3>
+
+<table>
+  <thead><tr><th style="width:110px">作品</th><th>它的命名技法</th><th>MUF 可直接抄的部分</th></tr></thead>
+  <tbody>
+    <tr><td><b>万智牌<br>MTG</b></td>
+        <td>① 名字藏一个「动作或反转」（<i>Bake into a Pie</i>、<i>Cut Down</i>、<i>Cease-Fire</i>——用 fire 同时搭上画面的烟和「停火」的机制）。② 成组命名（<i>cycle</i>）：同一批牌共享句式，玩家一眼看出是一家人（一组双色地全用「形容词 + 名词」）。③ 分裂牌直接拿习语当牌名（<i>Fire // Ice</i>、<i>Life // Death</i>）。</td>
+        <td>成组命名（你们的「一重映 / 二重映」「众镜齐明」已经在做，可以推成制度）；习语/原文当牌名。</td></tr>
+    <tr><td><b>符文之地<br>LoR</b></td>
+        <td>① <b>分层命名</b>：英雄用真名（<i>Ledros</i>）；随从用「所属 + 职务」（<i>Solari Priestess</i>）；技能（Skill）用功能名（<i>Blade of Ledros</i>）。② 每个地区有一套自己的词根与语感，跨地区不会混。③ 大量「X 的 Y」小兵是<b>合法的低阶填充位</b>，不是缺点。</td>
+        <td>分层制度（统帅/传说/普通/法术/衍生各用一套句式）；每阵营一套词根表。</td></tr>
+    <tr><td><b>炉石</b></td>
+        <td>法术多用命令式短句与口语；传说牌就是角色名；普通随从允许幽默与双关。</td>
+        <td>法术名可以从「名词」改写成「一句话」。</td></tr>
+    <tr><td><b>历史题材<br>（通用）</b></td>
+        <td>用当时的官名、军令、器物名，比现代白话更有质感；能用专有名物就绝不写泛称。</td>
+        <td>赤壁已经在做（蒙冲斗舰、丹杨兵、开诚布公）——沙河、镜庭可以补。</td></tr>
+  </tbody>
+</table>
+
+<div class="card">
+  <b>给 MUF 的一套命名手册（提案）</b>
+  <ol>
+    <li><b>分层句式</b>：统帅＝真名（拉美西斯二世）｜传说级单位＝专名或专名+称号（盗火的普罗米修斯）｜普通单位＝所属/绰号/职务｜法术＝一个动作或一件名物｜衍生＝功能名。</li>
+    <li><b>一卡一名一钩子</b>：名字里最好含一个动作或一处反差。<span class="old">尼罗河的劳工</span> → 只有身份；<span class="new">负石者</span> → 有动作。</li>
+    <li><b>专有名物优先</b>：能叫「坎新风」就不要叫「沙暴」；能叫「狮子门下的盾」就不要叫「迈锡尼的持盾者」。</li>
+    <li><b>成组命名制度</b>：每阵营维护 3–5 组共享词根的牌（镜庭已有「重数」族），成组要一眼可辨。</li>
+    <li><b>三条禁令</b>：① 不与阵营名重叠；② 不用现代学术分期词（「青铜时代」是后世史学词，希腊人自己说「世代」）；③ 泛称后缀（卒/兵/吏/者/军/员）不连续超过两张。</li>
+  </ol>
+  <p class="muted">注：保留一批「X 的 Y」小兵作为低阶填充位是合理的（LoR 就这样），问题只在于<b>它现在是主力句式</b>。</p>
+</div>
+
+<h3>1.2　现状体检：三个可复现的毛病</h3>
+<ol>
+  <li><b>兵种表感</b>（最主要）：全表 96 个正名里，「卒 / 兵 / 吏 / 者 / 军 / 劳工 / 水手 / 书吏 / 抄写员 / 使节 / 学徒」这类身份词后缀出现 <b>20 次以上</b>，且集中在 1–3 费。</li>
+  <li><b>纯描述性名词</b>：「沙暴」「赤壁的火势」「橄榄与葡萄」「看不见的盔甲」「夜色掩护」——只描述画面，没有叙事钩子。</li>
+  <li><b>与阵营名撞车</b>（真的会混淆）：<code>CB-18 赤壁的火势</code> 撞阵营名「赤壁」；<code>MZ-06 镜庭之主</code> 撞阵营名「镜庭」。另外 <code>CB-16 火计船</code> 与黄盖技能「火攻」共用词根，检索时容易混。</li>
+  <li><b>一处时代错置</b>：<code>SD-08 尼罗方阵</code>——「方阵」是希腊 phalanx，用在古埃及是外来词。（<code>GD-23 青铜时代的盾墙</code> 反而是对的：赫西俄德《工作与时日》确有「青铜世代」，只是用词应改「世代」。）</li>
+</ol>
+
+<h3>1.3　逐卡提案（<span class="muted">31 张，仅提案，未改动你的 xlsx</span>）</h3>
+
+<table>
+  <thead><tr><th style="width:62px">ID</th><th style="width:180px">现名</th><th style="width:180px">提案</th><th>理由</th></tr></thead>
+  <tbody>
+    <tr><td colspan="4" class="faction">沙河王座 · 古埃及（词根建议：尼罗/王名圈/太阳船/冥府杜阿特/纸草/圣甲虫/阿布辛贝）</td></tr>
+    <tr><td>SD-01</td><td class="old">尼罗河的劳工</td><td class="new">负石者</td><td>去掉身份词，直接给动作（为阿布辛贝负石）。</td></tr>
+    <tr><td>SD-02</td><td class="old">青铜门闩</td><td class="new">不启之闩</td><td>从「一件物件」变成「一种状态」，贴合它每回合自厚的耐久定位。</td></tr>
+    <tr><td>SD-05</td><td class="old">永恒之墙</td><td class="new">六十六年之墙</td><td>用典故里的具体数字（他在 66 年里凿名）替代空泛的「永恒」。</td></tr>
+    <tr><td>SD-07</td><td class="old">年鉴抄写员</td><td class="new">年鉴执笔者</td><td>同上，去掉泛化后缀。</td></tr>
+    <tr><td>SD-08</td><td class="old">尼罗方阵</td><td class="new">尼罗河盾列</td><td>「方阵」是希腊 phalanx，属外来词；改中性词。</td></tr>
+    <tr><td>SD-11</td><td class="old">王室书吏</td><td class="new">王室译吏</td><td>呼应设定「唯一学会埃及语的托勒密」，「译」比「书」更贴。</td></tr>
+    <tr><td>SD-12</td><td class="old">亚历山大里亚的使节</td><td class="new">外邦使节</td><td>去掉过长的地名前缀，功能更清楚。</td></tr>
+    <tr><td>SD-16</td><td class="old">沙暴</td><td class="new">坎新风</td><td>典故里本来就叫 khamsin，直接用专名，比「沙暴」具体一个量级。</td></tr>
+    <tr><td>SD-23</td><td class="old">涅杰斯民兵</td><td class="new">涅杰斯的自由民</td><td>「民兵」是泛称；设定里是中王国的自由民阶层。</td></tr>
+    <tr><td>SD-25</td><td class="old">神礼士兵</td><td class="new">神礼卫士</td><td>衍生牌，功能名可以短，但「卫士」更像牌名。</td></tr>
+
+    <tr><td colspan="4" class="faction">苍穹神域 · 希腊（词根建议：英雄名/神器/试炼/城邦地标/世代）</td></tr>
+    <tr><td>GD-01</td><td class="old">轻盾散兵</td><td class="new">轻盾手</td><td>收成兵种名的最短形式。</td></tr>
+    <tr><td>GD-03</td><td class="old">马拉松的信使</td><td class="new">跑回雅典的人</td><td>把「信使」这个职务，换成典故里最有画面的一刻。</td></tr>
+    <tr><td>GD-05</td><td class="old">阿瑞斯的亲兵</td><td class="new">阿瑞斯的旗手</td><td>保留专名，换掉泛称后缀。</td></tr>
+    <tr><td>GD-07</td><td class="old">迈锡尼的持盾者</td><td class="new">狮子门下的盾</td><td>用典故里的具体地标（狮子门）替代通用「持盾者」。</td></tr>
+    <tr><td>GD-16</td><td class="old">雅典的公民兵</td><td class="new">自备甲的公民</td><td>典故的重点是「自备装备」，把它写进名字。</td></tr>
+    <tr><td>GD-23</td><td class="old">青铜时代的盾墙</td><td class="new">青铜世代的盾墙</td><td>赫西俄德用的是「世代」，不是现代史学的「时代」。</td></tr>
+
+    <tr><td colspan="4" class="faction">赤壁 · 三国（词根建议：汉末军令/水战器物/原文引用）</td></tr>
+    <tr><td>CB-01</td><td class="old">江东水卒</td><td class="new">建安十三年的水卒</td><td>把时间锚进名字，立刻有史感。</td></tr>
+    <tr><td>CB-04</td><td class="old">壁垒之卒</td><td class="new">江陵城下的壁垒</td><td>用具体战场（周瑜攻江陵）替代通用「壁垒」。</td></tr>
+    <tr><td>CB-07</td><td class="old">夜色掩护</td><td class="new">趁夜出港</td><td>从「战术名词」换成「动作」。</td></tr>
+    <tr><td>CB-13</td><td class="old">屯田吏</td><td class="new">理民之吏</td><td>呼应陈寿定评「理民之干，优于将略」。</td></tr>
+    <tr><td>CB-17</td><td class="old">江夏守军</td><td class="new">江夏的锁钥</td><td>用典故里的比喻（锁钥）替代「守军」。</td></tr>
+    <tr><td>CB-18</td><td class="old">赤壁的火势</td><td class="new">连环船的火</td><td>现名与阵营名「赤壁」撞车；改名后指向火势的真正来源。</td></tr>
+    <tr><td>CB-24</td><td class="old">火计船</td><td class="new">灌油火船</td><td>「火计船」偏功能；「灌油」直接来自《周瑜传》原文。</td></tr>
+
+    <tr><td colspan="4" class="faction">镜庭 · 原创（词根建议：重数/镜面工艺/反噬；已有「一重/二重/千重」族）</td></tr>
+    <tr><td>MZ-01</td><td class="old">映镜学徒</td><td class="new">初磨镜的人</td><td>去掉学徒建制感，给出动作（磨镜）。</td></tr>
+    <tr><td>MZ-02</td><td class="old">镜卫军</td><td class="new">半磨之镜</td><td>用它的独有设定（一面没磨完的镜子）。</td></tr>
+    <tr><td>MZ-03</td><td class="old">执镜卒</td><td class="new">不映照的人</td><td>直接写定位——「他不映照，只负责站在那里」。</td></tr>
+    <tr><td>MZ-04</td><td class="old">双镜卫</td><td class="new">对置之镜</td><td>把机制画面（两面镜子对置）放进名字。</td></tr>
+    <tr><td>MZ-05</td><td class="old">观镜吏</td><td class="new">只看不施的人</td><td>同上。</td></tr>
+    <tr><td>MZ-06</td><td class="old">镜庭之主</td><td class="new">照见自身之镜</td><td>现名与阵营名「镜庭」撞车；换成本卡独有的画面。</td></tr>
+    <tr><td>MZ-18</td><td class="old">拭镜</td><td class="new">一擦就没</td><td>单字动词太空；用典故里的口语，也顺带与「磨镜去尘」拉开距离。</td></tr>
+    <tr><td>MZ-22</td><td class="old">回响</td><td class="new">千次回响</td><td>「回响」太泛；补上典故里的「往返千次」。</td></tr>
+  </tbody>
+</table>
+
+<p class="muted">如果你认可其中一部分，告诉我编号，我一次性改进 xlsx；也可以只说「全改」，我按上面这套执行并同步下游文档。</p>
+
+<!-- ============ 2 ============ -->
+<h2>§2　还缺什么（你问的第 3 点）</h2>
+
+<h3>2.1　必补：现在有「悬空引用」，属于硬伤</h3>
+
+<div class="card">
+<p><span class="tag t-must">硬伤 A</span><b>9 个被卡面/统帅技能引用、但全表找不到的牌或技能。</b>玩家读到「召唤 4 费 4/4 战车」时，没有任何地方能查到「战车」是什么。</p>
+<table>
+  <thead><tr><th style="width:150px">名称</th><th style="width:230px">被谁引用</th><th>缺什么</th></tr></thead>
+  <tbody>
+    <tr><td>战车</td><td>图特摩斯三世 Lv2「立即召唤 4 费 4/4 战车」</td><td>费用/身材已给，但无独立条目与关键词</td></tr>
+    <tr><td>观星</td><td>诸葛亮 Lv1 生成</td><td>1 费行动法术，内容已写，无条目</td></tr>
+    <tr><td>陨星</td><td>诸葛亮 Lv1 / Lv2 / Lv3、CB-22 出师表</td><td>5 费行动法术，被 3 处引用，无条目</td></tr>
+    <tr><td>升格</td><td>赫拉克勒斯 Lv1 生成</td><td>1 费瞬时法术，无条目</td></tr>
+    <tr><td>镜花水月</td><td>镜外无名 Lv3 生成</td><td>4 费行动法术，无条目</td></tr>
+    <tr><td>织镜</td><td>千镜织华 Lv1/Lv2/Lv3</td><td>统帅技能名，无定义条目</td></tr>
+    <tr><td>火攻</td><td>黄盖 Lv1/Lv2、CB-24 火计船、CB-21 同时发火</td><td>被 3 处引用的技能，无条目；且与「火计船」词根撞</td></tr>
+    <tr><td>天赐神力</td><td>赫拉克勒斯 Lv3</td><td>技能名，无定义条目</td></tr>
+    <tr><td>呼唤你的名字</td><td>GD-13 盗火的普罗米修斯</td><td>技能名，无定义条目</td></tr>
+  </tbody>
+</table>
+<p class="muted">已有条目的衍生牌：连锁（CB-25）、火计船（CB-24）、神礼士兵（SD-25）。<b>建议新增一张「衍生卡 / 技能表」</b>，字段：来源｜费用｜类型｜身材｜效果｜是否可被反制。</p>
+</div>
+
+<div class="card">
+<p><span class="tag t-must">硬伤 B</span><b>已废弃口径还在表里。</b><code>CH-01 拉美西斯二世 Lv3</code> 的效果文本仍写「存活时城池所受<b>坚固值</b>伤害转移给他」——但「坚固值」口径已废弃，城池现在按 HP 计算。全表此类残留仅此 1 处（其余都在 <code>archive/</code> 里，属正常留档）。</p>
+<p><span class="tag t-must">硬伤 C</span><b>「关键词」列三种写法混用。</b>统计：空白 80 张、<code>（锁链法术）</code> 5 张、<code>1 法术护盾</code> 4 张、<code>疾步</code>/<code>决斗</code>/<code>不屈</code>/<code>无双</code>/<code>无法行动</code> 各若干。同一列里既有「分类标签」又有「关键词+数值」，无法筛选或统计。建议拆成两列：<b>关键词</b>（只写关键字，逗号分隔）＋<b>卡类标签</b>（锁链法术 / 增益型 / 反制类…）。</p>
+</div>
+
+<div class="card">
+<p><span class="tag t-must">硬伤 D</span><b>没有「关键词总表」。</b>疾步、不屈、横扫、决斗、无双、法术护盾、锁链、无法行动——定义散在各卡的效果文本里，定价散在「口径参考」里，没有一张「关键词 = 定义 + 定价 + 出现在哪些卡」的表。这是整个项目的公共词汇表，缺了它每加一张牌都要重新推一遍。</p>
+</div>
+
+<h3>2.2　该补：结构性缺口</h3>
+
+<table>
+  <thead><tr><th style="width:170px">缺口</th><th>为什么需要</th><th style="width:82px">优先级</th></tr></thead>
+  <tbody>
+    <tr><td><b>构筑规则表</b></td><td>v1 常规卡组 30 张、最多 2 阵营、统帅进牌组、无 combo、军备值 cap 3 —— 这些现在只存在于记忆和别的文档里，表里看不见，无法据表构筑。</td><td><span class="tag t-should">高</span></td></tr>
+    <tr><td><b>变更日志表</b></td><td>你说接下来都在这张表里改。没有版本/改动记录，改到十月中就说不清哪张牌为什么改了。</td><td><span class="tag t-should">高</span></td></tr>
+    <tr><td><b>强度体检表</b></td><td>现在只有 Δ 的条件格式底色，没有总账。已知离群：<code>CB-23 蒙冲斗舰 +13.8</code>（把两张火计船的 VP 算进了本体）、<code>CB-14 开诚布公 −6.4</code>、<code>MZ-06 镜庭之主 −7.0</code>、<code>GC-02 赫拉克勒斯 Lv1/Lv2 −11.5/−13.5</code>。一张表列清超模/亏模清单，改卡时不用翻全表。</td><td><span class="tag t-should">高</span></td></tr>
+    <tr><td><b>费用曲线目标对照</b></td><td>基线 §7.2 建议平均费用 3.0–3.5，四家实测 3.46 / 3.58 / 3.48 / 3.67，全部略超。而且<b>尾部断裂</b>：镜庭 7、8 费为 0 却有一张 9 费；赤壁 7、8 费为 0。加「目标 vs 实际」两列即可暴露。</td><td><span class="tag t-should">中</span></td></tr>
+    <tr><td><b>卡名去重检查</b></td><td>用公式标出重复卡名与「与阵营名重叠」的名（见 §1.2）。改名是持续动作，最好让表自己报警。</td><td><span class="tag t-should">中</span></td></tr>
+    <tr><td><b>状态生命周期</b></td><td>现在只有「已设计 / 衍生」。接下来要迭代，需要「草稿 / 待复核 / 已锁定」这类状态，否则分不清哪些是定稿。</td><td><span class="tag t-should">中</span></td></tr>
+    <tr><td><b>责任人 / 归属列</b></td><td>你定的分工是「21 张法术 + 12 张阵营特色单位归 AI，27 张单位骨架归你」。表里现在看不出来，批量改卡时容易越界。</td><td><span class="tag t-should">中</span></td></tr>
+    <tr><td><b>样例卡组</b></td><td>没有任何一份可直接拿去测的 30 张卡组。将来接模拟器或真人实测，第一步就要它。</td><td><span class="tag t-should">低</span></td></tr>
+  </tbody>
+</table>
+
+<p class="muted">另有两条小的一致性问题：①「风险」列在源表里存在但全空，我合并时去掉了——若要用得先定义取值；②各阵营的「口径参考」原本各写一份，我已合并进总表，但四份原文里有个别差异（如镜庭单列了「交互型/高方差」清单），值得再核对一次。</p>
+
+<footer>
+  生成于 2026-10-07 ｜ 过程文件目录（2026-10-08 已拆入 tools/ + 过程记录/ + archive/）：<code>E:\Desktop\WorkBuddy\MUF-2026-10-过程文件</code> ｜ 主表：<code>E:\Desktop\WorkBuddy\MUF-完整卡牌清单-v1.xlsx</code><br>
+  本文件是提案，不是已生效的规格。§1 的 31 个改名与 §2 的缺口均未写入主表；改名另见独立清单《archive/2026-10退役/MUF-常规卡新卡名清单-v1.html》。
+</footer>
+
+</div>
+</body>
+</html>

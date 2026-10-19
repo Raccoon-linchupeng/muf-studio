@@ -1,0 +1,16 @@
+# 统一换行与二进制判定；避免 Windows 下 CRLF 污染、diff 失真
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.gif binary
+*.xlsx binary
+*.xls binary
+*.docx binary
+*.pdf binary
+*.zip binary
+
+# 生成物：diff 不显示内容（由 sync 脚本产生）
+tools/muf-engine/demo/index.html linguist-generated=true

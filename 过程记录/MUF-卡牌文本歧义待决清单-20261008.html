@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MUF 卡牌文本 · 歧义裁决表</title>
+<style>
+:root{
+  --bg:#f7f8fa; --card:#ffffff; --ink:#1b1f24; --ink2:#4a5260; --ink3:#7b8494;
+  --line:#e3e6ec; --line2:#eef1f5;
+  --red:#c0392b; --redbg:#fdf0ee;
+  --amber:#b7791f; --amberbg:#fdf6e8;
+  --blue:#1e5fa8; --bluebg:#eef4fc;
+  --green:#1f7a4d; --greenbg:#eef8f2;
+  --purple:#6b3fa0; --purplebg:#f4effb;
+  --mono:"Cascadia Mono","JetBrains Mono","Consolas","Menlo",monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:"PingFang SC","Microsoft YaHei","Segoe UI",system-ui,sans-serif;
+  font-size:14px;line-height:1.7;-webkit-font-smoothing:antialiased}
+.wrap{max-width:1080px;margin:0 auto;padding:40px 28px 190px}
+
+header{border-bottom:2px solid var(--ink);padding-bottom:20px;margin-bottom:8px}
+h1{margin:0 0 8px;font-size:26px;letter-spacing:-.3px}
+.sub{color:var(--ink2);font-size:14px}
+.meta{margin-top:14px;display:flex;flex-wrap:wrap;gap:8px}
+.meta span{font-size:12px;color:var(--ink3);background:#fff;border:1px solid var(--line);
+  border-radius:20px;padding:3px 11px}
+
+.verdict{margin:24px 0 34px;background:var(--bluebg);border-left:4px solid var(--blue);
+  border-radius:0 8px 8px 0;padding:16px 20px}
+.verdict b{color:var(--blue)}
+.verdict p{margin:6px 0 0;color:var(--ink2)}
+.verdict .hintline{margin-top:10px;font-size:13px;color:var(--ink3)}
+
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:0 0 38px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.stat .n{font-size:28px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}
+.stat .l{font-size:12px;color:var(--ink3);margin-top:4px}
+.stat .l span{color:var(--ink3)}
+.stat.a .n{color:var(--red)} .stat.b .n{color:var(--purple)}
+.stat.c .n{color:var(--amber)} .stat.d .n{color:var(--blue)}
+
+h2{font-size:18px;margin:46px 0 6px;padding-left:12px;border-left:5px solid var(--ink);letter-spacing:-.2px}
+h2 .suf{font-size:13px;font-weight:400;color:var(--ink3);margin-left:10px}
+.sechint{color:var(--ink2);font-size:13px;margin:0 0 20px 17px}
+
+.item{background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:16px;overflow:hidden}
+.item.done{border-color:#b8d9c6}
+.item > .head{display:flex;align-items:center;gap:10px;padding:12px 18px;
+  border-bottom:1px solid var(--line2);background:#fbfcfe;flex-wrap:wrap}
+.id{font-family:var(--mono);font-size:12px;font-weight:700;letter-spacing:.3px;
+  background:var(--ink);color:#fff;border-radius:5px;padding:2px 8px}
+.cname{font-weight:600;font-size:15px}
+.grp{font-size:11px;color:var(--ink3);border:1px solid var(--line);border-radius:4px;
+  padding:1px 6px;margin-left:auto}
+.tag{font-size:11.5px;font-weight:600;border-radius:4px;padding:2px 9px}
+.t-red{color:var(--red);background:var(--redbg)}
+.t-purple{color:var(--purple);background:var(--purplebg)}
+.t-amber{color:var(--amber);background:var(--amberbg)}
+.t-blue{color:var(--blue);background:var(--bluebg)}
+.t-green{color:var(--green);background:var(--greenbg)}
+.item > .body{padding:16px 18px}
+.lbl{font-size:11.5px;color:var(--ink3);font-weight:600;letter-spacing:.5px;margin:0 0 6px}
+.now{font-family:var(--mono);font-size:13px;background:#f4f6f9;border:1px solid var(--line2);
+  border-left:3px solid var(--ink3);border-radius:5px;padding:10px 13px;color:var(--ink);
+  white-space:pre-wrap;word-break:break-word;margin:0 0 14px}
+.why{color:var(--ink2);margin:0 0 4px}
+.why em{font-style:normal;color:var(--red);font-weight:600}
+.sugg{background:var(--greenbg);border-left:3px solid var(--green);border-radius:0 5px 5px 0;
+  padding:9px 13px;margin:12px 0 0;font-size:13px;color:#14603b}
+.sugg b{color:var(--green)}
+
+/* ---------- 裁决控件 ---------- */
+.dec{margin-top:14px;border:1px solid var(--line);border-radius:8px;padding:11px 13px;background:#fcfcfd}
+.dec.done{background:#f2faf5;border-color:#b8d9c6}
+.dec-lbl{font-size:11.5px;color:var(--amber);font-weight:700;letter-spacing:.5px;margin-bottom:8px}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opt{font-family:inherit;font-size:13px;color:var(--ink2);background:#fff;
+  border:1.5px solid var(--line);border-radius:20px;padding:5px 14px 5px 12px;
+  cursor:pointer;transition:.12s;display:inline-flex;align-items:center;gap:6px}
+.opt:hover{border-color:var(--blue);color:var(--blue);background:#f7fbff}
+.opt .v{font-family:var(--mono);font-size:11px;font-weight:700;color:#fff;background:var(--ink3);
+  border-radius:4px;padding:0 5px;line-height:16px}
+.opt .recmark{color:var(--amber);font-size:11px}
+.opt.on{background:var(--green);border-color:var(--green);color:#fff;font-weight:600}
+.opt.on .v{background:rgba(255,255,255,.28)}
+.opt.on .recmark{color:#ffe9a8}
+.opt.sm{font-size:12px;padding:3px 10px 3px 9px}
+.opt.sm .v{display:none}
+.note{width:100%;margin-top:10px;font-family:inherit;font-size:13px;color:var(--ink);
+  border:1px solid var(--line);border-radius:6px;padding:8px 11px;resize:vertical;
+  background:#fff;line-height:1.6;outline:none}
+.note:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(30,95,168,.09)}
+.note.filled{background:#fffdf4;border-color:#ecd9a8}
+.note.full{width:100%;margin-top:8px}
+
+table{width:100%;border-collapse:collapse;font-size:13px;margin:10px 0 0}
+th{text-align:left;font-weight:600;color:var(--ink2);font-size:12px;letter-spacing:.3px;
+  border-bottom:2px solid var(--line);padding:9px 10px;background:#fbfcfe}
+td{border-bottom:1px solid var(--line2);padding:9px 10px;vertical-align:middle}
+tr:last-child td{border-bottom:none}
+th.ctr, td.ctr{text-align:center}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.over{color:var(--red);font-weight:700}
+code{font-family:var(--mono);font-size:12.5px;background:#f0f2f6;border-radius:3px;padding:1px 5px}
+.dec.inline{margin:0;padding:0;border:0;background:none;display:inline-flex;gap:6px;justify-content:center}
+
+.legend{margin-top:52px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:20px 24px}
+.legend h3{margin:0 0 12px;font-size:15px}
+.legend ul{margin:0;padding-left:18px;color:var(--ink2)}
+.legend li{margin:5px 0}
+footer{margin-top:36px;color:var(--ink3);font-size:12px;text-align:center;
+  border-top:1px solid var(--line);padding-top:18px}
+
+/* ---------- 底部工具条 ---------- */
+.bar{position:fixed;left:0;right:0;bottom:0;background:rgba(255,255,255,.97);
+  border-top:1px solid var(--line);box-shadow:0 -4px 20px rgba(20,30,50,.07);z-index:50;
+  backdrop-filter:blur(8px)}
+.bar-in{max-width:1080px;margin:0 auto;padding:11px 28px;display:flex;align-items:center;gap:20px}
+.prog{flex:0 0 190px}
+.prog-txt{font-size:12.5px;color:var(--ink2);margin-bottom:5px}
+.prog-txt b{color:var(--green);font-size:15px;font-variant-numeric:tabular-nums}
+.prog-bar{height:5px;background:var(--line2);border-radius:3px;overflow:hidden}
+.prog-bar i{display:block;height:100%;width:0;background:var(--green);
+  border-radius:3px;transition:width .25s}
+.bar-btns{margin-left:auto;display:flex;gap:9px}
+.btn{font-family:inherit;font-size:13px;border-radius:8px;padding:8px 16px;cursor:pointer;
+  border:1.5px solid transparent;transition:.12s;font-weight:600}
+.btn.primary{background:var(--green);color:#fff;border-color:var(--green)}
+.btn.primary:hover{background:#17603c}
+.btn.ghost{background:#fff;color:var(--ink2);border-color:var(--line)}
+.btn.ghost:hover{border-color:var(--ink3);color:var(--ink)}
+.btn.sm{font-size:12px;padding:5px 12px}
+
+.drawer{max-width:1080px;margin:0 auto;padding:0 28px;max-height:0;overflow:hidden;transition:max-height .25s}
+.drawer.open{max-height:420px;padding-bottom:16px}
+.drawer-h{display:flex;align-items:baseline;gap:12px;margin-bottom:8px}
+.drawer-h b{font-size:13px;color:var(--green)}
+.drawer-h span{font-size:11.5px;color:var(--ink3)}
+#out{width:100%;font-family:var(--mono);font-size:12.5px;line-height:1.65;color:var(--ink);
+  border:1px solid var(--line);border-radius:8px;padding:12px;resize:vertical;background:#fbfcfe;outline:none}
+.drawer-f{display:flex;gap:9px;margin-top:9px}
+
+@media(max-width:820px){
+  .stats{grid-template-columns:repeat(2,1fr)}
+  .bar-in{flex-wrap:wrap;gap:10px;padding:10px 16px}
+  .prog{flex:1 1 100%}
+  .bar-btns{margin-left:0;width:100%}
+  .bar-btns .btn{flex:1}
+  .wrap{padding-bottom:230px}
+}
+
+</style></head><body>
+<div class="wrap">
+<header>
+  <h1>MUF 卡牌文本 · 歧义裁决表</h1>
+  <div class="sub">标准化已落地 244 处改动（138 个文本位）。以下 <b>32 个裁决点</b>无法机械判定，需要你定夺。</div>
+  <div class="meta">
+    <span>2026-10-08</span>
+    <span>口径：默认持续期 = 永久</span>
+    <span>数据源：d_card.py / d_cmd.py / d_arm.py</span>
+    <span>规范：01-规则与内核/MUF-卡牌文本规范-v1.md</span>
+  </div>
+</header>
+<div class="verdict">
+  <b>怎么用</b>
+  <p>点选项按钮即可选中（再点一次取消）；有疑问就写在下面的备注框。<b>选择会自动存在本机浏览器，刷新不丢。</b>
+  全部弄完点底部绿色按钮「生成并复制结论」，把复制到的文本贴回对话里给我即可。</p>
+  <p class="hintline">想省事可以直接点左下角「一键采纳全部推荐」——推荐项已用 <span class="recmark">★</span> 标出，你再逐个改不认同的就行。</p>
+</div>
+<div class="stats">
+  <div class="stat a"><div class="n">20</div><div class="l">A · 语义/指代歧义<br><span>影响结算，必须裁决</span></div></div>
+  <div class="stat b"><div class="n">4</div><div class="l">B · 内嵌定义待迁移<br><span>术语 → 术语表</span></div></div>
+  <div class="stat c"><div class="n">6</div><div class="l">C · 长度超 45 字<br><span>机械可测</span></div></div>
+  <div class="stat d"><div class="n">2</div><div class="l">D · 废弃口径 / 格式<br><span>有唯一正解</span></div></div>
+</div>
+<h2>A · 语义 / 指代歧义 <span class="suf">影响结算 · 必须裁决</span></h2>
+<p class="sechint">这一组是「同样的字面，两种读法会打出两种结果」。也是本次审计中价值最高的一批——它们是规则硬伤，不只是措辞问题。</p>
+<div class="item">
+  <div class="head"><span class="id">SD-10</span><span class="cname">米坦尼的战利品</span><span class="tag t-red">持续期未标</span><span class="grp">常规卡 · 沙河王座</span></div>
+  <div class="body">
+    <p class="lbl">当前原文</p>
+    <div class="now">格挡时，此牌获得 +3/+3</div>
+    <p class="why">按「默认持续期 = 永久」的新口径，<em>每次格挡都永久叠 3/3</em>，一张反复格挡的牌会无限滚雪球。这几乎不可能是有意设计。</p>
+    <div class="sugg"><b>我的判断：</b>应显式限定为本回合 → 「格挡时，此牌<b>本回合</b>获得 +3/+3」。同类的「动作触发型反复增益」都要这样处理。</div>
+    <div class="dec" data-dec="A1">
+      <div class="dec-lbl">裁决 ▾</div>
+      <div class="opts">
+        <button type="button" class="opt" data-v="A" data-rec="1"><span class="recmark">★</span>本回合<span class="v">A</span></button>
+        <button type="button" class="opt" data-v="B">永久，接受滚雪球<span class="v">B</span></button>
+      </div>
+      <textarea class="note" data-note="A1" rows="2" placeholder="补充：具体到本回合怎么写？"></textarea>
+    </div>
+  </div>
+</div>
+<div class="item">
+  <div class="head"><span class="id">SD-16</span><span class="cname">坎新风</span><span class="tag t-red">指代不明</span><span class="grp">常规卡 · 沙河王座</span></div>
+  <div class="body">
+    <p class="lbl">当前原文</p>
+    <div class="now">对所有敌方单位造成 1 点伤害；若该单位处于战场，则额外造成 1 点伤害</div>
+    <p class="why">前半句是<b>复数</b>（所有敌方单位），后半句却用<b>单数</b>「该单位」。<em>先行词不存在</em>——读者无法判断这个额外伤害是打给某一个目标，还是逐个体检查。</p>
+    <div class="sugg"><b>我的判断：</b>若意图是「战场上的人吃 2、军营里的吃 1」，应写「若<b>其</b>处于战场，则额外造成 1 点伤害」（「其」逐指）；若意图是打单个目标，前半句就不该是「所有」。</div>
+    <div class="dec" data-dec="A2">
+      <div class="dec-lbl">裁决 ▾</div>
+      <div class="opts">
+        <button type="button" class="opt" data-v="A" data-rec="1"><span class="recmark">★</span>逐个体（改为「若其处于战场」）<span class="v">A</span></button>
+        <button type="button" class="opt" data-v="B">改为单目标<span class="v">B</span></button>
+      </div>
+      <textarea class="note" data-note="A2" rows="2" placeholder="补充说明"></textarea>
+    </div>
+  </div>
+</div>
+<div class="item">
+  <div class="head"><span class="id">SD-01</span><span class="id">SD-19</span><span class="id">CB-06</span><span class="cname">负石者 / 阿布辛贝的曙光 / 丹杨兵</span><span class="tag t-red">增益对象延迟</span><span class="tag t-amber">三张同型</span><span class="grp">常规卡 · 沙河 ×2 / 赤壁 ×1</span></div>
+  <div class="body">
+    <p class="lbl">当前原文</p>
+    <div class="now">SD-01  亡语：我方下一个打出的单位获得 +0/+1
+SD-19  本牌局我方下一张打出的统帅获得 +0/+3
+CB-06  本牌局我方下一张打出的赤壁单位牌获得 +1/+1</div>
+    <p class="why">「下一个 / 下一张」<em>没有时间边界</em>——是同回合的下一个？整局的下一个？若本回合不再打出，效果是否保留到未来回合？三张卡还用了两种限定（SD-01 无「本牌局」前缀，其余两张有），<b>连前缀都不统一</b>。</p>
+    <div class="sugg"><b>我的判断：</b>补一句界定。若要「跨回合保留」，统一写「我方下一个打出的单位获得 +0/+1（保留至生效）」；并给三张卡统一「本牌局」前缀。</div>
+    <div class="dec" data-dec="A3">
+      <div class="dec-lbl">裁决 ▾</div>
+      <div class="opts">
+        <button type="button" class="opt" data-v="A" data-rec="1"><span class="recmark">★</span>跨回合保留<span class="v">A</span></button>
+        <button type="button" class="opt" data-v="B">仅同回合<span class="v">B</span></button>
+      </div>
+      <textarea class="note" data-note="A3" rows="2" placeholder="补充：是否统一加「本牌局」前缀？"></textarea>
+    </div>
+  </div>
+</div>
+<div class="item">
+  <div class="head"><span class="id">GD-11</span><span class="cname">阿尔戈号的水手</span><span class="tag t-red">持续期未标</span><span class="grp">常规卡 · 苍穹神域</span></div>
+  <div class="body">
+    <p class="lbl">当前原文</p>
+    <div class="now">攻击时，此牌获得疾步</div>
+    <p class="why">疾步是<b>永久</b>还是<b>本回合</b>？若永久，该单位此后每回合都能立即进攻，与一次性冲锋的强度差一个量级。</p>
+    <div class="sugg"><b>我的判断：</b>「攻击时获得疾步」通常意图是「打完还能再动」。若永久，等于第 2 次攻击起永久获得，需确认。</div>
+    <div class="dec" data-dec="A4">
+      <div class="dec-lbl">裁决 ▾</div>
+      <div class="opts">
+        <button type="button" class="opt" data-v="A" data-rec="1"><span class="recmark">★</span>本回合<span class="v">A</span></button>
+        <button type="button" class="opt" data-v="B">永久<span class="v">B</span></button>
+      </div>
+      <textarea class="note" data-note="A4" rows="2" placeholder="补充说明"></textarea>
+    </div>
+  </div>
+</div>
+<div class="item">
+  <div class="head"><span class="id">GD-15</span><span class="cname">尼刻的加冕</span><span class="tag t-red">归属不明</span><span class="grp">常规卡 · 苍穹神域</span></div>
+  <div class="body">
+    <p class="lbl">当前原文</p>
+    <div class="now">1 个攻击力不小于 8 的单位获得无双</div>
+    <p class="why">全句<em>没有任何归属词</em>。3 费增益法术，却可以给敌方单位加无双——若真这样，这是一张纯自残牌。</p>
+    <div class="sugg"><b>我的判断：</b>应为「1 个<b>我方</b>单位获得无双」。</div>
+    <div class="dec" data-dec="A5">
+      <div class="dec-lbl">裁决 ▾</div>
+      <div class="opts">
+        <button type="button" class="opt" data-v="A" data-rec="1"><span class="recmark">★</span>我方<span class="v">A</span></button>
+        <button type="button" class="opt" data-v="B">任意单位（需说明设计意图）<span class="v">B</span></button>
+      </div>
+      <textarea class="note" data-note="A5" rows="2" placeholder="补充说明"></textarea>
+    </div>
+  </div>
+</div>
+<div class="item">
+  <div class="head"><span class="id">GD-19</span><span class="cname">阿喀琉斯的盔甲</span><span class="tag t-red">指代不明</span><span class="grp">常规卡 · 苍穹神域</span></div>
+  <div class="body">
+    <p class="lbl">当前原文</p>
+    <div class="now">回合开始时，若阿喀琉斯在场，击杀此牌并将该单位的身材赋予阿喀琉斯</div>
+    <p class="why">「该单位」的先行词有两个候选：<em>此牌（盔甲）</em> 或 <em>阿喀琉斯</em>。两者语义完全相反——一个把盔甲自己的身材给阿喀琉斯，一个让阿喀琉斯把身材给自己（自指，无意义）。</p>
+    <div class="sugg"><b>我的判断：</b>按常理应是 <b>把盔甲的身材赋予阿喀琉斯</b>，建议改写为「将此牌的身材赋予阿喀琉斯」。</div>
+    <div class="dec" data-dec="A6">
+      <div class="dec-lbl">裁决 ▾</div>
+      <div class="opts">
+        <button type="button" class="opt" data-v="A" data-rec="1"><span class="recmark">★</span>确认是盔甲（此牌）<span class="v">A</span></button>
+        <button type="button" class="opt" data-v="B">另有他指<span class="v">B</span></button>
+      </div>
+      <textarea class="note" data-note="A6" rows="2" placeholder="补充说明"></textarea>
+    </div>
+  </div>
+</div>
+<div class="item">
+  <div class="head"><span class="id">GD-21</span><span class="cname">第十二项试炼</span><span class="tag t-red">句式不成立</span><span class="grp">常规卡 · 苍穹神域</span></div>
+  <div class="body">
+    <p class="lbl">当前原文</p>
+    <div class="now">赋予我方各处单位：打出此牌以及回合开始时，获得 +1/+0</div>
+    <p class="why">「赋予 X：〈时点〉，获得」<em>结构断裂</em>。冒号后本该是「赋予什么」，却塞进了触发时点，整句无法解析为结算指令。</p>
+    <div class="sugg"><b>我的判断：</b>应拆成「我方所有单位获得 +1/+0；打出此牌时以及回合开始时，重复此效果」——但<b>具体机制需你确认</b>。</div>
+    <div class="dec" data-dec="A7">
+      <div class="dec-lbl">裁决 ▾</div>
+      <div class="opts">
+        <button type="button" class="opt" data-v="A" data-rec="1"><span class="recmark">★</span>按建议改写（重复触发）<span class="v">A</span></button>
+        <button type="button" class="opt" data-v="B">我另给写法（写在备注）<span class="v">B</span></button>
+      </div>
+      <textarea class="note" data-note="A7" rows="2" placeholder="请写出重写后的完整效果文本，并说明「各处」=战场+军营 还是 全部"></textarea>
+    </div>
+  </div>
+</div>
+<div class="item">
+  <div class="head"><span class="id">GD-24</span><span class="cname">看不见的盔甲</span><span class="tag t-red">归属不明</span><span class="tag t-amber">超长 54 字</span><span class="grp">常规卡 · 苍穹神域</span></div>
+  <div class="body">
+    <p class="lbl">当前原文</p>
+    <div class="now">对 1 个单位造成 2 点伤害；若该单位有法术护盾，则造成 3 次 2 点伤害（多次伤害会消耗多层法术护盾）</div>
+    <p class="why">「1 个单位」<em>归属缺失</em>；括号内是规则说明，属术语层内容；且「有护盾反而受更多伤害」是反常设计，值得复核。</p>
+    <div class="sugg"><b>我的判断：</b>① 补归属 ② 括号说明移入术语表 → 长度自然回落 ③ 复核「有护盾则伤害更高」是否为有意设计。</div>
+    <div class="dec" data-dec="A8">
+      <div class="dec-lbl">裁决 ▾</div>
+      <div class="opts">
+        <button type="button" class="opt" data-v="A" data-rec="1"><span class="recmark">★</span>任意单位<span class="v">A</span></button>
+        <button type="button" class="opt" data-v="B">敌方单位<span class="v">B</span></button>
+        <button type="button" class="opt" data-v="C">我方单位<span class="v">C</span></button>
+      </div>
+      <textarea class="note" data-note="A8" rows="2" placeholder="补充：机制是否需要调整？"></textarea>
+    </div>
+  </div>
+</div>
+<div class="item">
+  <div class="head"><span class="id">GC-01</span><span class="cname">阿喀琉斯</span> <span class="tag t-blue">Lv1</span><span class="tag t-blue">Lv1</span><span class="tag t-red">主语缺失</span><span class="grp">统帅 · 苍穹神域</span></div>
+  <div class="body">
+    <p class="lbl">当前原文</p>
+    <div class="now">若本回合我方拥有进攻权，本回合获得 +0/+2</div>
+    <p class="why">「<em>谁</em>获得 +0/+2？」句子没有主语。可能是阿喀琉斯自己，也可能是我方单位全体。</p>
+    <div class="sugg"><b>我的判断：</b>作为统帅 Lv1 能力，应是「此牌本回合获得 +0/+2」。</div>
+    <div class="dec" data-dec="A9">
+      <div class="dec-lbl">裁决 ▾</div>
+      <div class="opts">
+        <button type="button" class="opt" data-v="A" data-rec="1"><span class="recmark">★</span>此牌自己<span class="v">A</span></button>
+        <button type="button" class="opt" data-v="B">我方单位全体<span class="v">B</span></button>
+      </div>
+      <textarea class="note" data-note="A9" rows="2" placeholder="补充说明"></textarea>
+    </div>
+  </div>
+</div>
+<div class="item">
+  <div class="head"><span class="id">GC-02</span><span class="cname">阿喀琉斯</span> <span class="tag t-blue">Lv2</span><span class="tag t-blue">Lv2</span><span class="tag t-red">持续期未标</span><span class="grp">统帅 · 苍穹神域</span></div>
+  <div class="body">
+    <p class="lbl">当前原文</p>
+    <div class="now">攻击时，战场上我方每拥有 1 个攻击力不小于 8 的单位，赋予此牌 +2/+0</div>
+    <p class="why">永久还是本回合？<em>若永久且每次攻击都叠</em>，配合苍穹的高攻单位，成长曲线接近指数。</p>
+    <div class="sugg"><b>我的判断：</b>与本牌 Lv1 同属「本回合」体系，建议统一标本回合。</div>
+    <div class="dec" data-dec="A10">
+      <div class="dec-lbl">裁决 ▾</div>
+      <div class="opts">
+        <button type="button" class="opt" data-v="A" data-rec="1"><span class="recmark">★</span>本回合<span class="v">A</span></button>
+        <button type="button" class="opt" data-v="B">永久<span class="v">B</span></button>
+      </div>
+      <textarea class="note" data-note="A10" rows="2" placeholder="补充说明"></textarea>
+    </div>
+  </div>
+</div>
+<div class="item">
+  <div class="head"><span class="id">CH-03</span><span class="cname">克利奥帕特拉七世</span> <span class="tag t-blue">Lv1</span><span class="tag t-blue">Lv1</span><span class="tag t-red">宾语缺失</span><span class="grp">统帅 · 沙河王座</span></div>
+  <div class="body">
+    <p class="lbl">当前原文</p>
+    <div class="now">打出时各处统帅 +0/+2；其他统帅阵亡时往卡组复制 1 张</div>
+    <p class="why">「复制 1 张」<em>复制的是哪张</em>？可能是此牌本身，也可能是刚阵亡的那位统帅。另「各处统帅」「往卡组」与其他卡「在手牌中」「往牌库」的措辞不一致。</p>
+    <div class="sugg"><b>我的判断：</b>① 补宾语 ② 「往卡组」→「往牌库」与全表统一 ③ 确认「各处」是否等于「我方所有」。</div>
+    <div class="dec" data-dec="A11">
+      <div class="dec-lbl">裁决 ▾</div>
+      <div class="opts">
+        <button type="button" class="opt" data-v="A" data-rec="1"><span class="recmark">★</span>复制此牌<span class="v">A</span></button>
+        <button type="button" class="opt" data-v="B">复制阵亡的那位统帅<span class="v">B</span></button>
+      </div>
+      <textarea class="note" data-note="A11" rows="2" placeholder="补充：是否统一为「往牌库」？"></textarea>
+    </div>
+  </div>
+</div>
+<div class="item">
+  <div class="head"><span class="id">MC-01</span><span class="cname">千镜织华</span> <span class="tag t-blue">Lv1</span><span class="tag t-blue">Lv1</span><span class="tag t-red">宾语歧义</span><span class="grp">统帅 · 镜庭</span></div>
+  <div class="body">
+    <p class="lbl">当前原文</p>
+    <div class="now">我方攻击时，若此牌不在战场，则施放技能「织镜」。织镜：赋予我方最强单位此牌此刻的身材点数</div>
+    <p class="why">两种读法：① 把「此牌此刻的身材<b>点数</b>」作为增幅量赋予我方最强单位；② 「<em>最强的那个单位就是此牌</em>」。读法不同 → 结算完全不同。</p>
+    <div class="sugg"><b>我的判断：</b>读法①更符合「织镜」的镜面意象。建议改写为「使我方最强单位获得等同于此牌身材的加成」。</div>
+    <div class="dec" data-dec="A12">
+      <div class="dec-lbl">裁决 ▾</div>
+      <div class="opts">
+        <button type="button" class="opt" data-v="A" data-rec="1"><span class="recmark">★</span>把此牌身材给最强单位<span class="v">A</span></button>
+        <button type="button" class="opt" data-v="B">指定此牌为目标<span class="v">B</span></button>
+      </div>
+      <textarea class="note" data-note="A12" rows="2" placeholder="补充说明"></textarea>
+    </div>
+  </div>
+</div>
+<div class="item">
+  <div class="head"><span class="id">MC-03</span><span class="cname">镜外无名</span> <span class="tag t-blue">Lv1</span><span class="tag t-blue">Lv1</span><span class="tag t-purple">备忘语气</span><span class="grp">统帅 · 镜庭</span></div>
+  <div class="body">
+    <p class="lbl">当前原文</p>
+    <div class="now">此牌受到的增益提高 50%（向下取整，包括特性；没有「至少 +1」；不可叠加的特性不会被放大）</div>
+    <p class="why">括号里的「<em>没有〈至少 +1〉</em>」是<b>写给自己的设计备忘</b>，不是规则文本——玩家读不懂「没有〈至少 +1〉」指什么。</p>
+    <div class="sugg"><b>我的判断：</b>改写为正式条文：「此牌受到的增益提高 50%，向下取整；最低为 +1 的增益不提高；不可叠加的特性不受影响」，或并入术语表「增幅」条目。</div>
+    <div class="dec" data-dec="A13">
+      <div class="dec-lbl">裁决 ▾</div>
+      <div class="opts">
+        <button type="button" class="opt" data-v="A" data-rec="1"><span class="recmark">★</span>改写为正式条文<span class="v">A</span></button>
+        <button type="button" class="opt" data-v="B">移入术语表<span class="v">B</span></button>
+      </div>
+      <textarea class="note" data-note="A13" rows="2" placeholder="补充说明"></textarea>
+    </div>
+  </div>
+</div>
+<div class="item">
+  <div class="head"><span class="id">ARM-03</span><span class="cname">铭于丰碑</span> <span class="tag t-blue">沙河 3 档</span><span class="tag t-blue">沙河 3 档</span><span class="tag t-red">宾语缺失</span><span class="grp">军备值选项</span></div>
+  <div class="body">
+    <p class="lbl">当前原文</p>
+    <div class="now">锁定同一单位，+0/+1 ×4（立即 + 此后 3 个回合开始）；离场中断</div>
+    <p class="why">「<em>同一单位</em>」由谁指定？是打出时选目标，还是自动锁定已有目标？另「离场中断」未说明单位死亡后已叠加的增益是否保留。</p>
+    <div class="sugg"><b>我的判断：</b>应写明「打出时指定 1 个我方单位为目标」。</div>
+    <div class="dec" data-dec="A14">
+      <div class="dec-lbl">裁决 ▾</div>
+      <div class="opts">
+        <button type="button" class="opt" data-v="A" data-rec="1"><span class="recmark">★</span>打出时指定我方单位<span class="v">A</span></button>
+        <button type="button" class="opt" data-v="B">自动锁定<span class="v">B</span></button>
+      </div>
+      <textarea class="note" data-note="A14" rows="2" placeholder="补充：目标离场后，已叠加的增益是否保留？"></textarea>
+    </div>
+  </div>
+</div>
+<div class="item">
+  <div class="head"><span class="id">ARM-11</span><span class="cname">照以成锐</span> <span class="tag t-blue">镜庭 1 档</span><span class="tag t-blue">镜庭 1 档</span><span class="tag t-red">归属不明</span><span class="grp">军备值选项</span></div>
+  <div class="body">
+    <p class="lbl">当前原文</p>
+    <div class="now">本回合使 1 个非统帅单位攻击力提升至 3</div>
+    <p class="why">「1 个非统帅单位」<em>未写我方/敌方</em>。镜庭为自增益阵营，此处应为我方。</p>
+    <div class="sugg"><b>我的判断：</b>应为「我方 1 个非统帅单位」；且「提升至 3」在目标攻击力已 ≥3 时是否仍生效需注明。</div>
+    <div class="dec" data-dec="A15">
+      <div class="dec-lbl">裁决 ▾</div>
+      <div class="opts">
+        <button type="button" class="opt" data-v="A" data-rec="1"><span class="recmark">★</span>我方<span class="v">A</span></button>
+        <button type="button" class="opt" data-v="B">敌方<span class="v">B</span></button>
+      </div>
+      <textarea class="note" data-note="A15" rows="2" placeholder="补充：目标攻击力已 ≥3 时如何处理？"></textarea>
+    </div>
+  </div>
+</div>
+<div class="item">
+  <div class="head"><span class="id">ARM-13</span><span class="cname">远见之镜</span> <span class="tag t-blue">镜庭 3 档</span><span class="tag t-blue">镜庭 3 档</span><span class="tag t-red">宾语缺失</span><span class="grp">军备值选项</span></div>
+  <div class="body">
+    <p class="lbl">当前原文</p>
+    <div class="now">若本牌局我方已打出 6 次法术，则赋予 +2/+2</div>
+    <p class="why">「赋予 +2/+2」<em>没有宾语</em>。赋予谁？</p>
+    <div class="sugg"><b>我的判断：</b>应为「则赋予此牌 +2/+2」（军备值选项作用于自身）。</div>
+    <div class="dec" data-dec="A16">
+      <div class="dec-lbl">裁决 ▾</div>
+      <div class="opts">
+        <button type="button" class="opt" data-v="A" data-rec="1"><span class="recmark">★</span>赋予此牌<span class="v">A</span></button>
+        <button type="button" class="opt" data-v="B">赋予我方单位<span class="v">B</span></button>
+      </div>
+      <textarea class="note" data-note="A16" rows="2" placeholder="补充说明"></textarea>
+    </div>
+  </div>
+</div>
+<div class="item" style="border-color:#e8b4ac">
+  <div class="head"><span class="id">MZ-19</span><span class="cname">缚于镜中</span><span class="tag t-red">全句无目标 ★硬伤</span><span class="grp">常规卡 · 镜庭</span></div>
+  <div class="body">
+    <p class="lbl">当前原文</p>
+    <div class="now">该单位本回合无法进攻或格挡</div>
+    <p class="why"><b>整张牌没有任何目标指定。</b>句子以「该单位」开头，但前文不存在任何先行词——<em>「该」指向谁？</em>也没有数量、没有归属（我方/敌方）。这是全表唯一的「整句无法结算」缺陷。</p>
+    <div class="sugg"><b>我的判断：</b>3 费行动法术，VP 仅 1.3（预算 5，Δ = −3.7，全表亏模最重之一）——这个数字本身就在提示「效果漏写了」。建议补全为「使 1 个敌方单位本回合无法进攻或格挡」。</div>
+    <div class="dec" data-dec="A17">
+      <div class="dec-lbl">裁决 ▾</div>
+      <div class="opts">
+        <button type="button" class="opt" data-v="A" data-rec="1"><span class="recmark">★</span>1 个敌方单位<span class="v">A</span></button>
+        <button type="button" class="opt" data-v="B">我另给写法（写在备注）<span class="v">B</span></button>
+      </div>
+      <textarea class="note" data-note="A17" rows="2" placeholder="请补全目标（数量 + 归属），或另给写法"></textarea>
+    </div>
+  </div>
+</div>
+<div class="item">
+  <div class="head"><span class="id">MZ-16</span><span class="cname">磨镜去尘</span><span class="tag t-red">子句语义存疑</span><span class="grp">常规卡 · 镜庭</span></div>
+  <div class="body">
+    <p class="lbl">当前原文</p>
+    <div class="now">使 1 个敌方非统帅单位的法术护盾全部失效，此牌不会被法术护盾阻挡</div>
+    <p class="why">前半句已「使护盾全部失效」，后半句又说「不会被法术护盾阻挡」——<em>语义重复，且对一张法术牌不成立</em>：法术本身不存在「被阻挡」（被阻挡的是单位）。后半句可能是从单位牌模板误抄的。</p>
+    <div class="sugg"><b>我的判断：</b>后半句建议删除，或改写为「此牌的效果不受法术护盾影响」。需你确认原意。</div>
+    <div class="dec" data-dec="A18">
+      <div class="dec-lbl">裁决 ▾</div>
+      <div class="opts">
+        <button type="button" class="opt" data-v="A" data-rec="1"><span class="recmark">★</span>删掉后半句<span class="v">A</span></button>
+        <button type="button" class="opt" data-v="B">改写为「效果不受护盾影响」<span class="v">B</span></button>
+      </div>
+      <textarea class="note" data-note="A18" rows="2" placeholder="补充说明"></textarea>
+    </div>
+  </div>
+</div>
+<div class="item">
+  <div class="head"><span class="id">SD-14</span><span class="id">GD-21</span><span class="cname">敕令四境 / 第十二项试炼</span><span class="tag t-red">术语「各处」未定义</span><span class="grp">常规卡 · 沙河 / 苍穹</span></div>
+  <div class="body">
+    <p class="lbl">当前原文</p>
+    <div class="now">SD-14  我方各处的统帅获得 +0/+2，并抽 1 张牌
+GD-21  赋予我方各处单位：打出此牌以及回合开始时，获得 +1/+0</div>
+    <p class="why">「各处」全表<b>只出现这 2 次</b>，但从未定义。是指「战场 + 军营」两处？还是「手牌 + 牌库 + 战场」？不定义就无法结算。</p>
+    <div class="sugg"><b>我的判断：</b>若「各处」= 战场与军营，应直接写「我方战场与军营中的统帅」；术语表若保留「各处」，须给出封闭定义。</div>
+    <div class="dec" data-dec="A19">
+      <div class="dec-lbl">裁决 ▾</div>
+      <div class="opts">
+        <button type="button" class="opt" data-v="A" data-rec="1"><span class="recmark">★</span>战场 + 军营<span class="v">A</span></button>
+        <button type="button" class="opt" data-v="B">定义进术语表<span class="v">B</span></button>
+      </div>
+      <textarea class="note" data-note="A19" rows="2" placeholder="补充：「各处」具体含哪几处？"></textarea>
+    </div>
+  </div>
+</div>
+<div class="item">
+  <div class="head"><span class="id">MZ-01</span><span class="cname">映镜学徒</span><span class="tag t-amber">主语省略（低）</span><span class="grp">常规卡 · 镜庭</span></div>
+  <div class="body">
+    <p class="lbl">当前原文</p>
+    <div class="now">此牌首次受到增益时，获得 +1/+1</div>
+    <p class="why">「获得 +1/+1」承前省略了主语。中文卡面里这类<b>话题延续型省略</b>通常可接受（读者默认主语是「此牌」），但它是全表唯一一处「无主语 + 无我/敌」的裸增益句。</p>
+    <div class="sugg"><b>我的判断：</b>优先级最低。若要彻底统一，可改为「此牌首次受到增益时，此牌获得 +1/+1」——但会让句子变笨重。<b>建议保留现状</b>。</div>
+    <div class="dec" data-dec="A20">
+      <div class="dec-lbl">裁决 ▾</div>
+      <div class="opts">
+        <button type="button" class="opt" data-v="A" data-rec="1"><span class="recmark">★</span>保留现状<span class="v">A</span></button>
+        <button type="button" class="opt" data-v="B">补主语<span class="v">B</span></button>
+      </div>
+      <textarea class="note" data-note="A20" rows="2" placeholder="补充说明"></textarea>
+    </div>
+  </div>
+</div>
+<h2>B · 内嵌定义待迁移 <span class="suf">属于术语表，不属于卡面</span></h2>
+<p class="sechint">这些卡把「某个词的完整定义」直接写进了效果文本。按三层结构，定义应集中在术语表，卡面只保留引用名。迁移后这些卡面会大幅变短（也是 C 类超长的主要解法）。</p>
+<table><thead><tr><th>位置</th><th>卡名</th><th>内嵌了什么定义</th><th>建议归宿</th><th class="ctr">是否迁移</th></tr></thead><tbody>
+<tr><td><code>CC-01 Lv1</code></td><td>诸葛亮</td><td>「连锁」牌定义 + 「锁链」机制完整定义（含「下一次单体法术伤害扩散」的结算规则）</td><td>赤壁专属词条 → 术语表</td><td class="ctr"><div class="dec inline" data-dec="B1"><button type="button" class="opt sm" data-v="A" data-rec="1">迁移</button><button type="button" class="opt sm" data-v="B">暂不</button></div></td></tr>
+<tr><td><code>CC-03 Lv1</code></td><td>周瑜</td><td>「观星 / 陨星」两张衍生法术的完整定义（费用、速度、效果）</td><td>赤壁衍生牌 → 术语表</td><td class="ctr"><div class="dec inline" data-dec="B2"><button type="button" class="opt sm" data-v="A" data-rec="1">迁移</button><button type="button" class="opt sm" data-v="B">暂不</button></div></td></tr>
+<tr><td><code>MC-03 Lv3</code></td><td>镜外无名</td><td>「镜花水月」衍生法术完整定义（4 费行动法术、召唤复制体）</td><td>镜庭衍生牌 → 术语表</td><td class="ctr"><div class="dec inline" data-dec="B3"><button type="button" class="opt sm" data-v="A" data-rec="1">迁移</button><button type="button" class="opt sm" data-v="B">暂不</button></div></td></tr>
+<tr><td><code>GD-13</code></td><td>盗火的普罗米修斯</td><td>技能「呼唤你的名字」完整定义（随机减费）<b>＋ 全表第 2 长 53 字</b></td><td>苍穹技能 → 术语表</td><td class="ctr"><div class="dec inline" data-dec="B4"><button type="button" class="opt sm" data-v="A" data-rec="1">迁移</button><button type="button" class="opt sm" data-v="B">暂不</button></div></td></tr>
+</tbody></table>
+<div class="sugg" style="margin-top:18px"><b>迁移范式：</b>现在 <code>CC-01 Lv1</code> 写的是「…生成 1 张 1 费同步法术「连锁」。连锁：对 1 个敌方单位施加锁链；若已被施加，则解除锁链。锁链：拥有锁链的我方单位…」<br>
+迁移后只剩：<b>「打出此牌以及回合开始时，在手牌中生成 1 张法术牌『连锁』」</b>——从 100+ 字降到 30 字内，玩家 hover 关键词即可看定义。</div>
+<p class="sechint" style="margin-top:14px">备注（可选，会写进结论）：<textarea class="note full" data-note="B_ALL" data-note-label="B 类整体备注" rows="2" placeholder="例如：某条你想保留内嵌定义"></textarea></p>
+<h2>C · 长度超 45 字 <span class="suf">机械可测 · 需你定夺处理方式</span></h2>
+<p class="sechint">红线 45 字（对标炉石 / Marvel Snap 的可读性研究）。计量基数为<b>效果文本非「—」</b>的行，共 <b>87 条</b>。当前全局：中位 24 字 · P90 39 字 · 平均 25.4 字 · 最长 54 字 ——<b>分布健康，只有 6 张尾巴超标</b>。</p>
+<table><thead><tr><th>ID</th><th>卡名</th><th>阵营</th><th class="ctr">字数</th><th>超标主因</th><th>建议手段</th><th class="ctr">处理</th></tr></thead><tbody>
+<tr><td><code>SD-04</code></td><td>往生之渡</td><td>沙河王座</td><td class="ctr num over">50</td><td>条件 + 双动作并列</td><td>拆成两个触发时点</td><td class="ctr"><div class="dec inline" data-dec="C1"><button type="button" class="opt sm" data-v="A" data-rec="1">缩短改写</button><button type="button" class="opt sm" data-v="B">保留不动</button></div></td></tr>
+<tr><td><code>GD-13</code></td><td>盗火的普罗米修斯</td><td>苍穹神域</td><td class="ctr num over">53</td><td>内嵌技能定义</td><td>技能定义移入术语表 → 立降至 30 字内</td><td class="ctr"><div class="dec inline" data-dec="C2"><button type="button" class="opt sm" data-v="A" data-rec="1">缩短改写</button><button type="button" class="opt sm" data-v="B">保留不动</button></div></td></tr>
+<tr><td><code>GD-14</code></td><td>百臂巨人</td><td>苍穹神域</td><td class="ctr num over">46</td><td>条件句冗长</td><td>「若我方场上有 1 个攻击力不小于 20 的单位」→ 精简</td><td class="ctr"><div class="dec inline" data-dec="C3"><button type="button" class="opt sm" data-v="A" data-rec="1">缩短改写</button><button type="button" class="opt sm" data-v="B">保留不动</button></div></td></tr>
+<tr><td><code>GD-24</code></td><td>看不见的盔甲</td><td>苍穹神域</td><td class="ctr num over">54</td><td>括号规则说明 + 归属缺失</td><td>说明移入术语表（见 A8）</td><td class="ctr"><div class="dec inline" data-dec="C4"><button type="button" class="opt sm" data-v="A" data-rec="1">缩短改写</button><button type="button" class="opt sm" data-v="B">保留不动</button></div></td></tr>
+<tr><td><code>CB-21</code></td><td>同时发火</td><td>赤壁</td><td class="ctr num over">48</td><td>「本牌局每…额外赋予」累计计数</td><td>改写计数句结构</td><td class="ctr"><div class="dec inline" data-dec="C5"><button type="button" class="opt sm" data-v="A" data-rec="1">缩短改写</button><button type="button" class="opt sm" data-v="B">保留不动</button></div></td></tr>
+<tr><td><code>CB-22</code></td><td>出师表</td><td>赤壁</td><td class="ctr num over">50</td><td>与 CB-21 同构</td><td>与 CB-21 统一改写</td><td class="ctr"><div class="dec inline" data-dec="C6"><button type="button" class="opt sm" data-v="A" data-rec="1">缩短改写</button><button type="button" class="opt sm" data-v="B">保留不动</button></div></td></tr>
+</tbody></table>
+<div class="sugg" style="margin-top:18px"><b>注意：</b>CB-21 / CB-22 是<b>同一句式模板</b>的两张卡（「本牌局我方每…过 N 次，额外赋予该单位 +X/+Y」）。建议<b>一起改</b>，避免改完仍不一致——否则会变成新的「写法不统一」。</div>
+<p class="sechint" style="margin-top:14px">备注（可选，会写进结论）：<textarea class="note full" data-note="C_ALL" data-note-label="C 类整体备注" rows="2" placeholder="例如：C2 / C4 与 B4 / A8 合并处理；或某张卡你有自己的缩短写法"></textarea></p>
+<h2>D · 废弃口径 / 格式 <span class="suf">有唯一正解，等你点头即可改</span></h2>
+<p class="sechint">这两项技术上我已有确定改法，但涉及「内容」，所以按你的要求没有自动改。</p>
+<div class="item">
+  <div class="head"><span class="id">CH-01</span><span class="cname">拉美西斯二世</span> <span class="tag t-blue">Lv3</span><span class="tag t-blue">Lv3</span><span class="tag t-blue">废弃口径</span><span class="grp">统帅 · 沙河王座</span></div>
+  <div class="body">
+    <p class="lbl">当前原文</p>
+    <div class="now">新增：存活时，城池所受坚固值伤害转移给此牌</div>
+    <p class="why">「<em>坚固值</em>」是<b>已废弃口径</b>。你的现有定案是城池按 HP 计算，摧毁坚固值已 deprecated。这是全表最后一处旧口径残留。</p>
+    <div class="sugg"><b>确定改法：</b>确定改法：「新增：存活时，我方城池所受伤害转移给此牌」——只需你确认「转移给此牌」后由谁承担、是否可致死。</div>
+    <div class="dec" data-dec="D1">
+      <div class="dec-lbl">裁决 ▾</div>
+      <div class="opts">
+        <button type="button" class="opt" data-v="A" data-rec="1"><span class="recmark">★</span>按建议改（我方城池所受伤害转移给此牌）<span class="v">A</span></button>
+        <button type="button" class="opt" data-v="B">我另给写法<span class="v">B</span></button>
+      </div>
+      <textarea class="note" data-note="D1" rows="2" placeholder="补充：转移后此牌是否可能因此阵亡？"></textarea>
+    </div>
+  </div>
+</div>
+<div class="item">
+  <div class="head"><span class="id">GC-03</span><span class="cname">阿喀琉斯</span> <span class="tag t-blue">Lv3</span><span class="tag t-blue">Lv3</span><span class="tag t-blue">格式缺项</span><span class="grp">统帅 · 苍穹神域</span></div>
+  <div class="body">
+    <p class="lbl">当前原文</p>
+    <div class="now">身材列：+4/+4 · 无双 · 法术护盾 ×2</div>
+    <p class="why">同表 Lv2 写的是「<b>+4/+4 → 8/8</b>」（增量 → 结果），Lv3 却<b>缺了「→ X/Y」结果项</b>。按 Lv2 的基数推算应为 <span class="num">+4/+4 → 12/12</span>，但这是<b>推算</b>，不是抄的。</p>
+    <div class="sugg"><b>确定改法：</b>补为「+4/+4 → 12/12 · 无双 · 法术护盾 ×2」。需你确认 Lv3 最终身材是 12/12。</div>
+    <div class="dec" data-dec="D2">
+      <div class="dec-lbl">裁决 ▾</div>
+      <div class="opts">
+        <button type="button" class="opt" data-v="A" data-rec="1"><span class="recmark">★</span>确认 Lv3 = 12/12<span class="v">A</span></button>
+        <button type="button" class="opt" data-v="B">其他数值（写在备注）<span class="v">B</span></button>
+      </div>
+      <textarea class="note" data-note="D2" rows="2" placeholder="补充说明"></textarea>
+    </div>
+  </div>
+</div>
+<div class="legend">
+  <h3>配套产出</h3>
+  <ul>
+    <li><code>01-规则与内核/MUF-卡牌文本规范-v1.md</code> — 本次定下的全部写作规范（三层结构、默认永久、用词/排版/列格式、45 字红线、自检 12 条）。今后改卡面文本以此为准。</li>
+    <li><code>过程记录\MUF-卡牌文本规范调研-20261008.html</code> — 规范背后的调研依据（五款对标游戏 + 146 行文本的量化审计）。</li>
+    <li><code>.workbuddy/tmp/std_report.txt</code> — 已落地的 244 处改动逐条明细。</li>
+    <li><code>.workbuddy/tmp/dbackup_20261008_144740/</code> — 改动前的三个数据源备份。</li>
+  </ul>
+</div>
+<footer>
+  已落地：244 处改动 / 138 个文本位 · 19 项自检中 16 项零命中，3 处命中均为有意保留的序数词「下一个 / 下一张」· 主表已重建并回填 329 条公式缓存值（0 错误）· 幂等性复测 0 改动<br>
+  待裁决：A 20 项 + B 4 项 + C 6 项 + D 2 项 = <b>32 个裁决点</b>。
+</footer>
+</div>
+<div class="bar" id="bar">
+  <div class="bar-in">
+    <div class="prog">
+      <div class="prog-txt"><b id="done">0</b> / <span id="total">0</span> 已决</div>
+      <div class="prog-bar"><i id="pbar"></i></div>
+    </div>
+    <div class="bar-btns">
+      <button type="button" class="btn ghost" id="btnRec">一键采纳全部推荐</button>
+      <button type="button" class="btn ghost" id="btnReset">清空</button>
+      <button type="button" class="btn primary" id="btnGen">生成并复制结论</button>
+    </div>
+  </div>
+  <div class="drawer" id="drawer">
+    <div class="drawer-h"><b>结论已生成</b><span id="copyState">若未自动复制，请在此框中按 Ctrl+A 全选后 Ctrl+C</span></div>
+    <textarea id="out" rows="12" spellcheck="false"></textarea>
+    <div class="drawer-f"><button type="button" class="btn ghost sm" id="btnCopyAgain">再复制一次</button><button type="button" class="btn ghost sm" id="btnClose">收起</button></div>
+  </div>
+</div>
+<script>
+const META = [{"id": "A1", "sec": "A", "label": "SD-10 米坦尼的战利品", "kind": "持续期未标", "opts": {"A": "本回合", "B": "永久，接受滚雪球"}}, {"id": "A2", "sec": "A", "label": "SD-16 坎新风", "kind": "指代不明", "opts": {"A": "逐个体（改为「若其处于战场」）", "B": "改为单目标"}}, {"id": "A3", "sec": "A", "label": "SD-01 负石者 / 阿布辛贝的曙光 / 丹杨兵", "kind": "增益对象延迟", "opts": {"A": "跨回合保留", "B": "仅同回合"}}, {"id": "A4", "sec": "A", "label": "GD-11 阿尔戈号的水手", "kind": "持续期未标", "opts": {"A": "本回合", "B": "永久"}}, {"id": "A5", "sec": "A", "label": "GD-15 尼刻的加冕", "kind": "归属不明", "opts": {"A": "我方", "B": "任意单位（需说明设计意图）"}}, {"id": "A6", "sec": "A", "label": "GD-19 阿喀琉斯的盔甲", "kind": "指代不明", "opts": {"A": "确认是盔甲（此牌）", "B": "另有他指"}}, {"id": "A7", "sec": "A", "label": "GD-21 第十二项试炼", "kind": "句式不成立", "opts": {"A": "按建议改写（重复触发）", "B": "我另给写法（写在备注）"}}, {"id": "A8", "sec": "A", "label": "GD-24 看不见的盔甲", "kind": "归属不明", "opts": {"A": "任意单位", "B": "敌方单位", "C": "我方单位"}}, {"id": "A9", "sec": "A", "label": "GC-01 阿喀琉斯 Lv1", "kind": "主语缺失", "opts": {"A": "此牌自己", "B": "我方单位全体"}}, {"id": "A10", "sec": "A", "label": "GC-02 阿喀琉斯 Lv2", "kind": "持续期未标", "opts": {"A": "本回合", "B": "永久"}}, {"id": "A11", "sec": "A", "label": "CH-03 克利奥帕特拉七世 Lv1", "kind": "宾语缺失", "opts": {"A": "复制此牌", "B": "复制阵亡的那位统帅"}}, {"id": "A12", "sec": "A", "label": "MC-01 千镜织华 Lv1", "kind": "宾语歧义", "opts": {"A": "把此牌身材给最强单位", "B": "指定此牌为目标"}}, {"id": "A13", "sec": "A", "label": "MC-03 镜外无名 Lv1", "kind": "备忘语气", "opts": {"A": "改写为正式条文", "B": "移入术语表"}}, {"id": "A14", "sec": "A", "label": "ARM-03 铭于丰碑 沙河 3 档", "kind": "宾语缺失", "opts": {"A": "打出时指定我方单位", "B": "自动锁定"}}, {"id": "A15", "sec": "A", "label": "ARM-11 照以成锐 镜庭 1 档", "kind": "归属不明", "opts": {"A": "我方", "B": "敌方"}}, {"id": "A16", "sec": "A", "label": "ARM-13 远见之镜 镜庭 3 档", "kind": "宾语缺失", "opts": {"A": "赋予此牌", "B": "赋予我方单位"}}, {"id": "A17", "sec": "A", "label": "MZ-19 缚于镜中", "kind": "全句无目标（硬伤）", "opts": {"A": "1 个敌方单位", "B": "我另给写法（写在备注）"}}, {"id": "A18", "sec": "A", "label": "MZ-16 磨镜去尘", "kind": "子句语义存疑", "opts": {"A": "删掉后半句", "B": "改写为「效果不受护盾影响」"}}, {"id": "A19", "sec": "A", "label": "SD-14 敕令四境 / 第十二项试炼", "kind": "术语未定义", "opts": {"A": "战场 + 军营", "B": "定义进术语表"}}, {"id": "A20", "sec": "A", "label": "MZ-01 映镜学徒", "kind": "主语省略（低）", "opts": {"A": "保留现状", "B": "补主语"}}, {"id": "D1", "sec": "D", "label": "CH-01 拉美西斯二世 Lv3", "kind": "废弃口径", "opts": {"A": "按建议改（我方城池所受伤害转移给此牌）", "B": "我另给写法"}}, {"id": "D2", "sec": "D", "label": "GC-03 阿喀琉斯 Lv3", "kind": "格式缺项", "opts": {"A": "确认 Lv3 = 12/12", "B": "其他数值（写在备注）"}}, {"id": "B1", "sec": "B", "label": "CC-01 Lv1 诸葛亮", "kind": "内嵌定义迁移", "opts": {"A": "迁移入术语表", "B": "暂不迁移"}}, {"id": "B2", "sec": "B", "label": "CC-03 Lv1 周瑜", "kind": "内嵌定义迁移", "opts": {"A": "迁移入术语表", "B": "暂不迁移"}}, {"id": "B3", "sec": "B", "label": "MC-03 Lv3 镜外无名", "kind": "内嵌定义迁移", "opts": {"A": "迁移入术语表", "B": "暂不迁移"}}, {"id": "B4", "sec": "B", "label": "GD-13 盗火的普罗米修斯", "kind": "内嵌定义迁移", "opts": {"A": "迁移入术语表", "B": "暂不迁移"}}, {"id": "C1", "sec": "C", "label": "SD-04 往生之渡", "kind": "长度 50 字（超 45 红线）", "opts": {"A": "缩短改写", "B": "保留不动"}}, {"id": "C2", "sec": "C", "label": "GD-13 盗火的普罗米修斯", "kind": "长度 53 字（超 45 红线）", "opts": {"A": "缩短改写", "B": "保留不动"}}, {"id": "C3", "sec": "C", "label": "GD-14 百臂巨人", "kind": "长度 46 字（超 45 红线）", "opts": {"A": "缩短改写", "B": "保留不动"}}, {"id": "C4", "sec": "C", "label": "GD-24 看不见的盔甲", "kind": "长度 54 字（超 45 红线）", "opts": {"A": "缩短改写", "B": "保留不动"}}, {"id": "C5", "sec": "C", "label": "CB-21 同时发火", "kind": "长度 48 字（超 45 红线）", "opts": {"A": "缩短改写", "B": "保留不动"}}, {"id": "C6", "sec": "C", "label": "CB-22 出师表", "kind": "长度 50 字（超 45 红线）", "opts": {"A": "缩短改写", "B": "保留不动"}}];
+/* MUF 卡牌文本歧义裁决表 —— 交互层（无依赖、可离线） */
+(function () {
+  var KEY = "muf_ambig_decision_v2";
+  var state = {};          // { decId: {v:'A', n:'备注'} }
+  var lsOK = true;
+
+  /* ---------- 持久化 ---------- */
+  try {
+    var raw = localStorage.getItem(KEY);
+    if (raw) state = JSON.parse(raw) || {};
+    localStorage.setItem(KEY + "__t", "1");
+    localStorage.removeItem(KEY + "__t");
+  } catch (e) { lsOK = false; }
+
+  function save() {
+    if (lsOK) { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { lsOK = false; } }
+  }
+
+  function slot(id) {
+    if (!state[id]) state[id] = { v: "", n: "" };
+    return state[id];
+  }
+
+  /* ---------- DOM ---------- */
+  var decs = [].slice.call(document.querySelectorAll("[data-dec]"));
+  var total = decs.length;
+  document.getElementById("total").textContent = total;
+
+  function isDone(id) {
+    var s = state[id];
+    return !!s && (!!s.v || (s.n && s.n.trim().length > 0));
+  }
+
+  function paint(dec) {
+    var id = dec.getAttribute("data-dec");
+    var s = state[id] || { v: "", n: "" };
+    var btns = dec.querySelectorAll(".opt");
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].classList.toggle("on", btns[i].getAttribute("data-v") === s.v);
+    }
+    var ta = dec.querySelector(".note");
+    if (ta) {
+      if (ta.value !== (s.n || "")) ta.value = s.n || "";
+      ta.classList.toggle("filled", !!(s.n && s.n.trim()));
+    }
+    dec.classList.toggle("done", isDone(id));
+  }
+
+  function refresh() {
+    var n = 0;
+    decs.forEach(function (d) {
+      var id = d.getAttribute("data-dec");
+      paint(d);
+      if (isDone(id)) n++;
+      var host = d.closest(".item");
+      if (host) host.classList.toggle("done", isDone(id));
+    });
+    document.getElementById("done").textContent = n;
+    document.getElementById("pbar").style.width = (total ? (n / total * 100) : 0) + "%";
+  }
+
+  /* ---------- 事件（委托） ---------- */
+  document.addEventListener("click", function (ev) {
+    var btn = ev.target.closest ? ev.target.closest(".opt") : null;
+    if (!btn) return;
+    var dec = btn.closest("[data-dec]");
+    if (!dec) return;
+    var id = dec.getAttribute("data-dec");
+    var v = btn.getAttribute("data-v");
+    var s = slot(id);
+    s.v = (s.v === v) ? "" : v;      // 再点一次取消
+    save(); refresh();
+  });
+
+  document.addEventListener("input", function (ev) {
+    var ta = ev.target;
+    if (!ta.classList || !ta.classList.contains("note")) return;
+    var id = ta.getAttribute("data-note");
+    slot(id).n = ta.value;
+    if (id === "B_ALL") { save(); return; }
+    save(); refresh();
+  });
+
+  /* ---------- 一键采纳推荐 ---------- */
+  document.getElementById("btnRec").addEventListener("click", function () {
+    decs.forEach(function (dec) {
+      var id = dec.getAttribute("data-dec");
+      var rec = dec.querySelector('.opt[data-rec="1"]');
+      if (rec) slot(id).v = rec.getAttribute("data-v");
+    });
+    save(); refresh();
+  });
+
+  /* ---------- 清空 ---------- */
+  document.getElementById("btnReset").addEventListener("click", function () {
+    if (!confirm("确定清空所有已选与备注？")) return;
+    state = {};
+    decs.forEach(function (dec) {
+      var ta = dec.querySelector(".note");
+      if (ta) ta.value = "";
+    });
+    var allsR = document.querySelectorAll('[data-note$="_ALL"]');
+    for (var j = 0; j < allsR.length; j++) allsR[j].value = "";
+    save(); refresh();
+  });
+
+  /* ---------- 生成结论 ---------- */
+  function buildText() {
+    var SECNAME = { A: "A · 语义 / 指代歧义", B: "B · 内嵌定义待迁移", C: "C · 长度超 45 字", D: "D · 废弃口径 / 格式" };
+    var d = new Date();
+    var pad = function (x) { return (x < 10 ? "0" : "") + x; };
+    var L = [];
+    L.push("MUF 卡牌文本歧义裁决（" + d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "）");
+
+    var done = 0, undone = [];
+    var bySec = { A: [], B: [], C: [], D: [] };
+    META.forEach(function (m) {
+      var s = state[m.id] || { v: "", n: "" };
+      var hasV = !!s.v, hasN = !!(s.n && s.n.trim());
+      if (!hasV && !hasN) { undone.push(m.id + " " + m.label); return; }
+      done++;
+      var parts = [m.id, "｜", m.label, "｜", m.kind, "｜"];
+      if (hasV) parts.push(s.v + "：" + (m.opts[s.v] || s.v));
+      else parts.push("（未选项）");
+      if (hasN) parts.push("｜ 备注：" + s.n.trim().replace(/\n/g, " / "));
+      bySec[m.sec].push(parts.join(" "));
+    });
+
+    L.push("已决 " + done + "/" + total + (undone.length ? "　未决 " + undone.length + " 项" : "　全部已决"));
+    L.push("");
+    ["A", "B", "C", "D"].forEach(function (k) {
+      if (!bySec[k].length) return;
+      L.push("[" + SECNAME[k] + "]");
+      bySec[k].forEach(function (line) { L.push("  " + line); });
+      L.push("");
+    });
+
+    // 段落级整体备注（任何 data-note 以 _ALL 结尾的都会带出来）
+    var alls = document.querySelectorAll('[data-note$="_ALL"]');
+    for (var i = 0; i < alls.length; i++) {
+      var el = alls[i];
+      if (!el.value.trim()) continue;
+      var lb = el.getAttribute("data-note-label") || el.getAttribute("data-note");
+      L.push("[" + lb + "]");
+      L.push("  " + el.value.trim().replace(/\n/g, " / "));
+      L.push("");
+    }
+
+    if (undone.length) {
+      L.push("[未决清单]");
+      undone.forEach(function (x) { L.push("  " + x); });
+      L.push("");
+    }
+    return L.join("\n");
+  }
+
+  var drawer = document.getElementById("drawer");
+  var out = document.getElementById("out");
+  var copyState = document.getElementById("copyState");
+  var lastText = "";
+
+  function doCopy(text) {
+    var done = function (ok) {
+      copyState.textContent = ok
+        ? "✔ 已复制到剪贴板，直接贴回对话即可"
+        : "自动复制被浏览器拦截 → 请在下面框里按 Ctrl+A 再 Ctrl+C";
+      copyState.style.color = ok ? "#1f7a4d" : "#b7791f";
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { done(true); },
+        function () { fallback(); });
+    } else { fallback(); }
+
+    function fallback() {
+      try {
+        out.removeAttribute("readonly");
+        out.focus(); out.setSelectionRange(0, text.length);
+        var ok = document.execCommand && document.execCommand("copy");
+        done(!!ok);
+      } catch (e) { done(false); }
+    }
+  }
+
+  document.getElementById("btnGen").addEventListener("click", function () {
+    lastText = buildText();
+    out.value = lastText;
+    drawer.classList.add("open");
+    doCopy(lastText);
+  });
+
+  document.getElementById("btnCopyAgain").addEventListener("click", function () {
+    out.value = lastText || buildText();
+    doCopy(out.value);
+  });
+
+  document.getElementById("btnClose").addEventListener("click", function () {
+    drawer.classList.remove("open");
+  });
+
+  /* ---------- 初始化 ---------- */
+  var allsInit = document.querySelectorAll('[data-note$="_ALL"]');
+  for (var ii = 0; ii < allsInit.length; ii++) {
+    var elI = allsInit[ii];
+    var kI = elI.getAttribute("data-note");
+    if (state[kI] && state[kI].n) elI.value = state[kI].n;
+  }
+
+  if (!lsOK) {
+    copyState.textContent = "提示：本机浏览器不允许本地存储，刷新后选择会丢失（建议弄完一次性生成结论）";
+  }
+  refresh();
+})();
+
+</script>
+</body></html>
