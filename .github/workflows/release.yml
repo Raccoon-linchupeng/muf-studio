@@ -77,6 +77,5 @@ jobs:
           gh release create "$TAG" \
             dist/index.html dist/SHA256SUMS.txt \
             --title "$TAG" \
-            --generate-notes \
             --notes "单文件可直接离线玩；构建戳在游戏内 ☰ 菜单底部。已知问题见 KNOWN_ISSUES.md。" \
           || gh release upload "$TAG" dist/index.html dist/SHA256SUMS.txt --clobber
