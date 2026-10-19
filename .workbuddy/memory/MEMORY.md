@@ -19,7 +19,7 @@
 - ⭐ **预组是第 4 段 SYNC**：`data/precons_v1.json`（权威）→ `make_precons_js.py` → `data/precons_v1.js` → `sync_demo.py` 内联（`--check` 显示 4/4）。改预组必须跑 `make_precons_js.py`，否则 demo 里还是旧数据。
 - 反证器：`bash verify_fixes.sh`（必须 bash）；**绝不能与其他闸门并发跑**（种 bug→还原，并发会读到中间态 ⇒ 假红）；跑完补跑一次 `sync_demo.py`。
 - 本机限制：node 不能起子进程；无头浏览器时好时坏不可依赖；`params.json`/`engine.js`/`demo/index.html` **现为 LF**（2026-10-17 实测 `\r` 计数 0，旧记录"CRLF"已过期）。
-- ⛔ **无版本控制**：项目没有 `.git` / `.github`，改动前必须 `cp` 备份到 `.workbuddy/tmp/backup_*`——这是唯一回滚手段。
+- ✅ **私有仓已建（2026-10-19）**：`.git` 已存在，`main` 分支，基线 `99d9393` + tag `v0.0.1-import`（344 文件 / 39MB）。日常用 `git status` + 小步 commit；`.workbuddy/tmp/backup_*` 退为临时草稿。**远端未建、未 push**。
 ## ⭐ 引擎铁律
 - 军营定长 7 槽 / 战场定长 5 槽（空槽 null）；数量判据只用 `M.benchCount/M.fieldCount`，不用 `.length`。
 - ⭐ **军营满（裁决 1，2026-10-19 落地）**：`pushBench(g,p,u,slot,opts)`；`opts.summon` → 溢出**消失**；`opts.replaceUid` → 替换指定单位；都不传才回落「最弱」。界面走 `#benchPick` 七选一，`needBenchPick()` 用 `M.cmdLv` 判「同名=升级不占格」。闸门 `probe_bench.js`。

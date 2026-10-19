@@ -155,6 +155,9 @@ probe('⑥ MC-01 织镜 Lv2（×2）· 目标是否排除千镜织华自己', fu
   g.combat = null; g.stack = []; g.stackPass = 0;
   M.declareAttack(g, s.P); g.combat.beat = 3; g.active = s.P.idx;
   M.commitAttack(g, s.P, [att.uid], []);
+  // ⭐ 2026-10-19 裁决：织镜改为「入法术栈」，不再在 commitAttack 里直接执行
+  //    ⇒ 必须把栈结算完再断言，否则看到的是"还没发生"（旧断言在 10-19 后必然假红）
+  flushD(s);
   // ⚠️ 旧实现按"我方最强（含 MC-01 自己）"取目标 ⇒ MC-01 若最强就会**每轮自我翻倍**（1/2 → 2/4 → 4/8）。
   //    ✅ 2026-10-13 用户裁决：目标 = 我方**非千镜织华**的最强单位（排除自身）→ 这里必须落到 MZ-02。
   var notSelf = (mc.atk === ma0) && (mc.maxHp === mh0);
