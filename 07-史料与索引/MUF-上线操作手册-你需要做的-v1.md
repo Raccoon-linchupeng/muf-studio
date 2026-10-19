@@ -80,8 +80,8 @@ git push origin v0.0.1-import
 
 浏览器打开 `https://github.com/你的用户名/muf-studio`，应看到：
 - 左上角有 **Private** 标记；
-- 344 个文件、`README.md`、`tools/`、`00-作品集总纲/` 等；
-- 分支 `main`，Tags 里有 `v0.0.1-import`。
+- 350+ 个文件（含 `README.md`、`tools/`、`.github/`、`00-作品集总纲/` 等）；
+- 分支 `main`，Tags 里有 `v0.0.1-import`（指向基线提交 `99d9393`，不是最新提交）。
 
 **做完发我**：仓库地址（`https://github.com/.../muf-studio`）。
 
