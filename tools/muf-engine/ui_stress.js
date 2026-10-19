@@ -19,18 +19,11 @@
 const fs = require('fs'), path = require('path');
 
 function loadJsdom() {
-  const tries = [];
-  (process.env.NODE_PATH || '').split(path.delimiter).filter(Boolean)
-    .forEach(p => path.join(p, 'jsdom') && tries.push(path.join(p, 'jsdom')));
-  tries.push('jsdom');
-  if (process.env.MUF_NODE_WS) tries.push(path.join(process.env.MUF_NODE_WS, 'node_modules', 'jsdom'));
-  tries.push('C:/Users/林.DESKTOP-M8I1KVG/.workbuddy/binaries/node/workspace/node_modules/jsdom');
-  for (const t of tries) { try { return require(t); } catch (e) { /* 下一个 */ } }
-  return null;
+  try { return require('./jsdom_loader'); } catch (e) { return null; }
 }
 const JSDOM_PKG = loadJsdom();
 if (!JSDOM_PKG) {
-  console.error('❌ 找不到 jsdom。请用托管 node 运行（见 ui_test.js 顶部的命令）。');
+  console.error('❌ 找不到 jsdom。请先在本目录运行 `npm ci`。');
   process.exit(2);
 }
 const { JSDOM, VirtualConsole } = JSDOM_PKG;

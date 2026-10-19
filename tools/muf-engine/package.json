@@ -1,0 +1,15 @@
+{
+  "name": "muf-engine",
+  "version": "0.0.1",
+  "private": true,
+  "description": "MUF rules engine + headless test harness (card_test / ui_test / probes)",
+  "scripts": {
+    "test": "node card_test.js && node sim_scenarios.js && node arm_test.js",
+    "test:ui": "node ui_test.js",
+    "stress": "node ui_stress.js 20",
+    "check": "python sync_demo.py --check"
+  },
+  "devDependencies": {
+    "jsdom": "^30.1.1"
+  }
+}

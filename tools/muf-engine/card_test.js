@@ -1650,7 +1650,7 @@ C('切片3·非法卡组必须被拒绝', '⭐ 显式指定卡组时**不许静�
     + '｜新开局回落=' + fell + '（buildMode=' + g.players[0].buildMode + '）'];
 });
 C('裁决3e·常规牌不必含主城邦', '主城邦 CB + 30 张全 GD 常规牌 + 1 张 CB 统帅 → 合法（旧版要求常规牌含主城邦，会误拒）', function () {
-  var gd = JSON.parse(require('fs').readFileSync('data/sample_decks.json', 'utf8')).decks.filter(function (d) { return d.faction === 'GD'; })[0];
+  var gd = require('./data/sample_decks.json').decks.filter(function (d) { return d.faction === 'GD'; })[0];
   var bad = M.validateDeck('CB', gd.cards);
   var g = M.newGame({ seed: 8, human: -1, p0: 'CB', p1: 'GD', p0deck: gd.cards, p0cmds: ['CC-01', 'CH-01', 'CH-01'] });
   var P = g.players[0];
@@ -1738,7 +1738,7 @@ C('裁决3d·三城邦统帅被拒', '统帅跨 3 个城邦 → 超过「最多 
 });
 
 C('预组·8 套合法', 'data/precons_v1.json：8 套预组全部通过 validateDeck + validateCommanders，且都以 custom 开局', function () {
-  var pack = JSON.parse(require('fs').readFileSync('data/precons_v1.json', 'utf8'));
+  var pack = require('./data/precons_v1.json');
   var bad = [];
   pack.decks.forEach(function (d) {
     var e = M.validateDeck(d.faction, d.cards);

@@ -8,7 +8,7 @@
  *  ⑥ 0 页面错误
  */
 const path=require('path'),fs=require('fs');
-const J=require('C:/Users/林.DESKTOP-M8I1KVG/.workbuddy/binaries/node/workspace/node_modules/jsdom');
+const J=require('./jsdom_loader');
 const HTML=fs.readFileSync(path.join(__dirname,'demo','index.html'),'utf8');
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const fails=[];const chk=(ok,m)=>{console.log((ok?'✅ ':'❌ ')+m);if(!ok)fails.push(m);};

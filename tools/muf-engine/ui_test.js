@@ -29,23 +29,12 @@
 'use strict';
 const fs = require('fs'), path = require('path');
 
-// ---------- 0. 载入 jsdom（给出可复制的修复命令，不让人猜） ----------
-function loadJsdom() {
-  const tries = [];
-  (process.env.NODE_PATH || '').split(path.delimiter).filter(Boolean)
-    .forEach(p => tries.push(path.join(p, 'jsdom')));
-  tries.push('jsdom');
-  if (process.env.MUF_NODE_WS) tries.push(path.join(process.env.MUF_NODE_WS, 'node_modules', 'jsdom'));
-  // 本机托管 node 工作区的固定位置（与文档里写死的托管 python 路径同理）—— 为的是 `node ui_test.js` 直接能跑
-  tries.push('C:/Users/林.DESKTOP-M8I1KVG/.workbuddy/binaries/node/workspace/node_modules/jsdom');
-  for (const t of tries) { try { return require(t); } catch (e) { /* 下一个 */ } }
-  return null;
-}
-const JSDOM_PKG = loadJsdom();
-if (!JSDOM_PKG) {
-  console.error('❌ 找不到 jsdom。请用托管 node + 托管工作区运行：');
-  console.error('   NODE_PATH="C:/Users/林.DESKTOP-M8I1KVG/.workbuddy/binaries/node/workspace/node_modules" \\');
-  console.error('     node tools/muf-engine/ui_test.js');
+// ---------- 0. 载入 jsdom（统一走 jsdom_loader.js，错误信息里带修复命令） ----------
+let JSDOM_PKG = null;
+try {
+  JSDOM_PKG = require('./jsdom_loader');
+} catch (e) {
+  console.error('❌ ' + e.message);
   process.exit(2);
 }
 const { JSDOM, VirtualConsole } = JSDOM_PKG;

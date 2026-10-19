@@ -8,7 +8,7 @@
 """
 import base64, io, os, re, sys
 
-ROOT = r"E:\Desktop\M-UNIVERSE'S FIGHT\tools\muf-engine"
+ROOT = os.path.dirname(os.path.abspath(__file__))
 DEMO = os.path.join(ROOT, 'demo', 'index.html')
 MOCK = os.path.join(ROOT, 'mockups')
 from PIL import Image

@@ -1,7 +1,7 @@
 /* 教学 v4 回归探针：三场景（正常通关 / 提前进攻 / 打不死） */
 'use strict';
 const path = require('path'), fs = require('fs');
-const J = require('C:/Users/林.DESKTOP-M8I1KVG/.workbuddy/binaries/node/workspace/node_modules/jsdom');
+const J = require('./jsdom_loader');
 const HTML = fs.readFileSync(path.join(__dirname, 'demo', 'index.html'), 'utf8');
 const URL = 'file://' + path.resolve(__dirname, 'demo', 'index.html').replace(/\\/g, '/') + '?play=1';
 const wait = ms => new Promise(r => setTimeout(r, ms));

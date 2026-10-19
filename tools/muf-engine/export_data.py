@@ -2,7 +2,7 @@
 """
 MUF 引擎 · 第 0 步：数据层导出器
 =================================
-唯一数据源：E:\\Desktop\\M-UNIVERSE'S FIGHT\\MUF-完整卡牌清单-v1.xlsx（6 表）
+唯一数据源：<项目根>/MUF-完整卡牌清单-v1.xlsx（7 表）
 输出：      tools/muf-engine/data/muf_data.json
 
 设计约束（来自《02-数值与评估/MUF-引擎化启动评估-v1.md》§五）：
@@ -28,7 +28,7 @@ import openpyxl
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))           # tools/muf-engine -> tools -> <项目根>
-XLSX = r"E:\Desktop\M-UNIVERSE'S FIGHT\MUF-完整卡牌清单-v1.xlsx"   # 主表：唯一权威卡牌源
+XLSX = os.path.join(ROOT, "MUF-完整卡牌清单-v1.xlsx")   # 主表：唯一权威卡牌源（相对项目根）
 OUT_DIR = os.path.join(HERE, "data")
 OUT = os.path.join(OUT_DIR, "muf_data.json")
 
@@ -186,7 +186,7 @@ def main():
         "meta": {
             "schema_version": "1.0",
             "exported_at": datetime.now().isoformat(timespec="seconds"),
-            "source_xlsx": XLSX,
+            "source_xlsx": os.path.basename(XLSX),
             "generator": "tools/muf-engine/export_data.py",
             "note": "纯数据层，不含规则；规则口径与开关见同目录 params.json",
             "counts": {

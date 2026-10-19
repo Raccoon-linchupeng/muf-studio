@@ -1,10 +1,10 @@
 /* 三裁决探针 v2：织镜入栈 / 拍 7 跳过 / 决斗 */
 const path=require('path'),fs=require('fs');
-const J=require('C:/Users/林.DESKTOP-M8I1KVG/.workbuddy/binaries/node/workspace/node_modules/jsdom');
-const HTML=fs.readFileSync(path.resolve('demo/index.html'),'utf8');
+const J=require('./jsdom_loader');
+const HTML=fs.readFileSync(path.join(__dirname,'demo','index.html'),'utf8');
 const fails=[];const chk=(ok,m)=>{console.log((ok?'✅ ':'❌ ')+m);if(!ok)fails.push(m);};
-require('E:/Desktop/M-UNIVERSE\'S FIGHT/tools/muf-engine/data/slice_v1.js');
-require('E:/Desktop/M-UNIVERSE\'S FIGHT/tools/muf-engine/core/engine.js');
+require('./data/slice_v1.js');
+require('./core/engine.js');
 const M=globalThis.MUF;
 let uid=100;
 function scene(fac){const g=M.newGame({seed:9,human:0,p0:fac,p1:fac==='SD'?'GD':'SD'});

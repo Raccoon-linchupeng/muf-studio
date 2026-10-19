@@ -6,7 +6,8 @@
 # ⚠️ 别抓 emoji 判红，看退出码。
 set -u
 cd "$(dirname "$0")"
-NODE="C:/Users/林.DESKTOP-M8I1KVG/.workbuddy/binaries/node/versions/22.22.2-6/node.exe"
+NODE="${MUF_NODE:-node}"
+command -v "$NODE" >/dev/null 2>&1 || { echo "❌ 找不到 node：请把 node 放进 PATH，或用 MUF_NODE 指定路径"; exit 1; }
 
 # 先确认基线是绿的（不种 bug 时该用例必须通过，否则反证没有意义）
 echo "=== 基线自检 ==="
