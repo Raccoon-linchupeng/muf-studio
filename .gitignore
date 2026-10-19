@@ -9,6 +9,9 @@
 Thumbs.db
 .DS_Store
 
+# ---- 本地虚拟环境 ----
+.venv/
+
 # ---- 构建产物（由源码生成，CI/本地重建） ----
 dist/
 site/

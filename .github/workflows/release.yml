@@ -1,0 +1,82 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要重跑的 tag（如 v0.1.0-alpha.1）'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tools/muf-engine/package-lock.json
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install deps
+        working-directory: tools/muf-engine
+        run: |
+          npm ci
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Verify VERSION matches tag
+        run: |
+          V=$(cat VERSION)
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          test "v$V" = "$TAG" || { echo "❌ VERSION=$V 与 tag=$TAG 不一致"; exit 1; }
+
+      - name: Sync check
+        run: python tools/muf-engine/sync_demo.py --check
+
+      - name: Card tests
+        run: node tools/muf-engine/card_test.js
+
+      - name: UI tests
+        run: node tools/muf-engine/ui_test.js
+
+      - name: Audit
+        run: node tools/muf-engine/audit_proto.js
+
+      - name: Build release
+        run: python tools/release/build.py
+
+      - name: Release smoke
+        run: node tools/release/smoke.js
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: muf-demo-${{ github.event.inputs.tag || github.ref_name }}
+          path: dist/
+          retention-days: 90
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ github.event.inputs.tag || github.ref_name }}"
+          gh release create "$TAG" \
+            dist/index.html dist/SHA256SUMS.txt \
+            --title "$TAG" \
+            --generate-notes \
+            --notes "单文件可直接离线玩；构建戳在游戏内 ☰ 菜单底部。已知问题见 KNOWN_ISSUES.md。" \
+          || gh release upload "$TAG" dist/index.html dist/SHA256SUMS.txt --clobber

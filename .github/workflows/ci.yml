@@ -1,0 +1,76 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: tools/muf-engine/package-lock.json
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install deps
+        working-directory: tools/muf-engine
+        run: |
+          npm ci
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Sync check (demo 与源文件一致)
+        run: python tools/muf-engine/sync_demo.py --check
+
+      - name: Card tests
+        run: node tools/muf-engine/card_test.js
+
+      - name: Scenario tests
+        run: node tools/muf-engine/sim_scenarios.js
+
+      - name: Arm tests
+        run: node tools/muf-engine/arm_test.js
+
+      - name: UI tests
+        run: node tools/muf-engine/ui_test.js
+
+      - name: UI stress (10 games)
+        run: node tools/muf-engine/ui_stress.js 10
+
+      - name: Audit
+        run: node tools/muf-engine/audit_proto.js
+
+      - name: Headless (200 games)
+        run: node tools/muf-engine/headless_test.js 200
+
+      - name: Probes
+        run: |
+          for f in tools/muf-engine/probe_*.js; do
+            echo "::group::$f"
+            node "$f"
+            echo "::endgroup::"
+          done
+
+      - name: Build release
+        run: python tools/release/build.py
+
+      - name: Release smoke
+        run: node tools/release/smoke.js

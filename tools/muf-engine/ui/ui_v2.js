@@ -3277,8 +3277,27 @@ function enterGame() {
   startMatch();
 }
 
+/* ---------------- 构建戳（只读展示，不参与任何判定） ---------------- */
+function renderVersionStamp() {
+  var v = window.MUF_VERSION;
+  var txt = v
+    ? ('v' + v.version + ' · ' + v.date + ' · ' + v.build + (v.dirty ? '+' : ''))
+    : 'DEV · 未发布';
+  var mp = document.getElementById('menuPop');
+  if (!mp) return;
+  var el = document.getElementById('verstamp');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'verstamp';
+    el.style.cssText = 'font:10px/1.6 ui-monospace,Consolas,monospace;opacity:.55;padding:6px 10px 8px;border-top:1px solid rgba(255,255,255,.12);margin-top:4px;letter-spacing:.02em;user-select:text';
+    mp.appendChild(el);
+  }
+  el.textContent = '版本 ' + txt;
+}
+
 /* ---------------- 启动 ---------------- */
 bindUi();
+renderVersionStamp();
 startMatch();
 // ⭐ 启动即首页：startMatch 会隐藏标题屏，这里重新打开（打开 index.html 第一眼必须是首页）
 $('#titleScreen').classList.add('open');

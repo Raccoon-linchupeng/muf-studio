@@ -414,6 +414,10 @@ try {
   if (!hw || !/手 牌/.test(hw.textContent)) fail('【信息面板】手牌区标签缺失或异常：「' + (hw ? hw.textContent.trim() : '无元素') + '」');
   const al = d.querySelector('#battle .arealabel');
   if (!al || !/战 场/.test(al.textContent)) fail('【信息面板】战场区标签缺失：「' + (al ? al.textContent.trim() : '无元素') + '」');
+
+  const vs = d.getElementById('verstamp');
+  if (!vs) fail('【信息面板】版本戳 #verstamp 没有渲染');
+  else if (!/版本 .*(DEV|v\d)/.test(vs.textContent.trim())) fail('【信息面板】版本戳内容异常：「' + vs.textContent.trim() + '」');
   if (typeof w.toggleDrawer !== 'function') fail('【信息面板】战报抽屉入口 toggleDrawer 不存在');
   else {
     w.toggleDrawer(true);

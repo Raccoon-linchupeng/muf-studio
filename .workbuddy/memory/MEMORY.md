@@ -13,7 +13,9 @@
 - ⛔ PDF 不反复重跑；未要求不动 PDF。
 
 ## ⭐ 维护命令（照此执行，别发明新路径）
-- 主表：`python tools/xlsx构建工具/rebuild.py`；recalc 判据 = JSON status/total_errors；锁占用者是 WPS `et.exe` **绝不 kill**。
+- ⭐ **发布构建**：`./.venv/Scripts/python.exe tools/release/build.py` → `dist/index.html`（注入 `window.MUF_VERSION`，2.3MB）+ robots/_headers/SHA256；`node tools/release/smoke.js` 冒烟。构建戳显示在游戏内 ☰ 菜单底部。
+- ⚠️ **本机 python 无 Pillow**：`inline_art.py` 必须用 `.venv/Scripts/python.exe`（`.venv` 已 ignored）。`splice_ui_v2.py` 会重写 UI 块并**抹掉内联图**，之后必须跑 `inline_art.py`；三步顺序仍为 splice → sync → inline。
+- 主表：`./.venv/Scripts/python.exe tools/xlsx构建工具/rebuild.py`（openpyxl 在 .venv；系统 python 没有）；recalc 判据 = JSON status/total_errors；锁占用者是 WPS `et.exe` **绝不 kill**。
 - 改 `core/`/`data/` 后必跑 `python tools/muf-engine/sync_demo.py`（`--check` 只校验）。
 - ⛔⭐ **demo 构建三步缺一不可**：`splice_ui_v2.py` → `sync_demo.py` → **`inline_art.py`（必须最后）**；直接改 `demo/index.html` 的 UI 块会被下次 splice 抹掉；UI 源码 = `tools/muf-engine/ui/ui_v2.js`（2026-10-18 从 `.workbuddy/tmp/` 迁入，别再往 tmp 写）。
 - ⭐ **预组是第 4 段 SYNC**：`data/precons_v1.json`（权威）→ `make_precons_js.py` → `data/precons_v1.js` → `sync_demo.py` 内联（`--check` 显示 4/4）。改预组必须跑 `make_precons_js.py`，否则 demo 里还是旧数据。
@@ -55,4 +57,4 @@
 ⭐ **多统帅 UI 已完成（2026-10-19 S2）**：每位统帅各自一条 `.cmdprog`（按单位取 `M.upgradeInfo(g,p,u)`，**不要**读 `M.cmdUpgrade()` 的数组）；手牌同名牌 `.hc.up` + `.upbar`「升级 · LvN」；详情 `.dup` 横幅。闸门 = `probe_cmd_ui.js`。
 ⭐ **卡组配置 P1 已上线（2026-10-19 S3）**：首页「卡组配置」→ `#deckScreen`（内置 8 + 自建列表 / 导入 JSON / 导出 / 直接开战）；自建存 `localStorage['muf_decks_v1']`；校验用 `M.validateDeck` + `M.validateCommanders`。闸门 = `probe_deckcfg.js`。**P2 四步编辑器已上线**（闸门 `probe_deckedit.js`）。
 美术：ART 已接线 23/127（`art-缺图清单-v1.md`）。
-⭐ **发布路线 v1.3（2026-10-20）**：`07/MUF-发布路线与GitHub版本管理方案-v1.md` + **用户操作手册** `07/MUF-上线操作手册-你需要做的-v1.md`。私有仓已建（`99d9393` / `v0.0.1-import`，344 文件 / 39MB，**未 push**）；P0-2 可移植化 + P0-9 已闭合，全闸门可从**项目根**跑通；`dist/` 已构建（index.html 2.3MB + noindex），可直接拖 Cloudflare Pages。⛔ 远端/部署需用户授权，不得代办账号或碰凭据。
+⭐ **发布路线 v1.4（2026-10-20）**：`07/MUF-发布路线与GitHub版本管理方案-v1.md` + **用户操作手册** `07/MUF-上线操作手册-你需要做的-v1.md`。私有仓已建（`99d9393` / `v0.0.1-import`，344 文件 / 39MB，**未 push**）；P0-2 可移植化 + P0-9 已闭合，全闸门可从**项目根**跑通；`dist/` 已构建（index.html 2.3MB + noindex），可直接拖 Cloudflare Pages。⛔ 远端/部署需用户授权，不得代办账号或碰凭据。
