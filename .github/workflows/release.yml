@@ -2,7 +2,9 @@ name: release
 
 on:
   push:
-    tags: ['v*']
+    tags:
+      - 'v*'
+      - '!v0.0.1-import'   # 迁移基线不是发布版（VERSION 与 tag 不同名）
   workflow_dispatch:
     inputs:
       tag:
