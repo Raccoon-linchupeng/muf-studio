@@ -57,4 +57,4 @@
 ⭐ **多统帅 UI 已完成（2026-10-19 S2）**：每位统帅各自一条 `.cmdprog`（按单位取 `M.upgradeInfo(g,p,u)`，**不要**读 `M.cmdUpgrade()` 的数组）；手牌同名牌 `.hc.up` + `.upbar`「升级 · LvN」；详情 `.dup` 横幅。闸门 = `probe_cmd_ui.js`。
 ⭐ **卡组配置 P1 已上线（2026-10-19 S3）**：首页「卡组配置」→ `#deckScreen`（内置 8 + 自建列表 / 导入 JSON / 导出 / 直接开战）；自建存 `localStorage['muf_decks_v1']`；校验用 `M.validateDeck` + `M.validateCommanders`。闸门 = `probe_deckcfg.js`。**P2 四步编辑器已上线**（闸门 `probe_deckedit.js`）。
 美术：ART 已接线 23/127（`art-缺图清单-v1.md`）。
-⭐ **发布路线 v1.4（2026-10-20）**：`07/MUF-发布路线与GitHub版本管理方案-v1.md` + **用户操作手册** `07/MUF-上线操作手册-你需要做的-v1.md`。私有仓已建（`99d9393` / `v0.0.1-import`，344 文件 / 39MB，**远端已 push**）；P0-2 可移植化 + P0-9 已闭合，全闸门可从**项目根**跑通；`dist/` 已构建（index.html 2.28MB + noindex + 版本戳），可直接拖 Cloudflare Pages；当前构建 `0008ebc` / SHA `7415adf3…`。⛔ 远端/部署需用户授权，不得代办账号或碰凭据。
+⭐ **发布路线 v1.4（2026-10-20）**：`07/MUF-发布路线与GitHub版本管理方案-v1.md` + **用户操作手册** `07/MUF-上线操作手册-你需要做的-v1.md`。私有仓已建（`99d9393` / `v0.0.1-import`，344 文件 / 39MB，**远端已 push**）；P0-2 可移植化 + P0-9 已闭合，全闸门可从**项目根**跑通；**可玩链接已上线（2026-10-20）**：https://muf-demo.pages.dev （Cloudflare Pages 直传项目 `muf-demo`；构建 `0008ebc` / SHA `7415adf3…`；在线核验 200 + noindex + 哈希一致）。⛔ 远端/部署需用户授权，不得代办账号或碰凭据。

@@ -713,6 +713,8 @@ seed + 命令流 ──► engine.js ──► 状态哈希 A      同 seed + �
 | 可玩链接 | ⏳ 待 Cloudflare 授权 | 未部署 |
 | P0-2 可移植化 | ✅ **代码侧完成（2026-10-19）** | 新增 `jsdom_loader.js`；10 个 probe + `ui_test`/`ui_stress` 统一走它；`inline_art.py` / `export_data.py` 改相对路径；`verify_fixes.sh` 改 `MUF_NODE`；新增 `package.json` / `requirements.txt`。全闸门复跑（**从项目根**，即 CI 的运行方式）：`card_test` 163 · `ui_test` 全绿 · `ui_stress 5` · `audit_proto` 0 · `headless 60` 0 崩溃 · 10 探针全过 · `sync --check` 4/4；顺带修掉 2 个隐藏的 cwd 依赖（`card_test` 数据路径、`probe_combat3` 的 demo 路径）与 `audit_proto` 的「3 段」过期断言 |
 | P0-9 切片3硬失败 | ✅ **已闭合（2026-10-19）** | 不是引擎回归：织镜 10-19 改为「入法术栈」，旧断言在 `commitAttack` 后没结算栈 → 断言前补 `flushD(s)`；现 `probe_slice3` 硬失败 **0**、退出码 0 |
+| **可玩链接** | ✅ **已上线（2026-10-20）** | **https://muf-demo.pages.dev** ｜在线核验：HTTP 200 · `x-robots-tag: noindex` · 版本戳 `0008ebc` · SHA256 与本地 `dist` 完全一致 `7415adf3…` |
+| P0-7 发布演练 | 🟡 **直传链路已通** | build → dist → Cloudflare 直传 → 链接可开；`tag → release.yml → Release 资产` 待首个正式 tag（`v0.1.0-alpha.1`）验证 |
 | P0-3 版本戳 | ✅ **页面已完成（2026-10-20）** | `VERSION` + `tools/release/build.py` 注入；游戏内 ☰ 菜单底部显示「版本 v… · 日期 · commit」；`ui_test` 闸门 J 已加断言 |
 | P0-5 已知问题 | ✅ **已完成（2026-10-20）** | 根 `KNOWN_ISSUES.md`（8 条非 BUG + 报 bug 5 要素）；游戏内入口并入 P0-4 |
 | CI / 发布构建 | ✅ **已完成（2026-10-20）** | `.github/workflows/ci.yml` 从项目根跑全闸门；`release.yml` 校验 VERSION=tag + 产出单文件；`build.py`/`smoke.js` 本地冒烟通过 |
