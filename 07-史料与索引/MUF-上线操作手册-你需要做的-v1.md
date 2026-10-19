@@ -32,10 +32,12 @@ cd "E:/Desktop/M-UNIVERSE'S FIGHT"
 git config user.name  "你的名字"
 git config user.email "你的邮箱"
 git commit --amend --reset-author --no-edit
-git tag -f -a v0.0.1-import -m "迁移基线：无功能变更"
+git tag -f -a v0.0.1-import "$(git rev-list --max-parents=0 HEAD)" -m "迁移基线：无功能变更"
 ```
 
-**做完发我**：不用发，继续下一步即可（这两条命令不回显内容）。
+> ⚠️ tag 必须带提交参数（上面用 `git rev-list --max-parents=0 HEAD` 取根提交）；省略它会打在**最新提交**上——已踩过一次。
+
+**做完发我**：不用发，继续下一步即可。
 
 ---
 
