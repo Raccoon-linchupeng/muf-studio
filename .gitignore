@@ -23,3 +23,15 @@ art-src/
 
 # ---- 按约定保留但不进仓的零价值留档（85MB） ----
 其他-零价值留档/
+
+# ---- 美术过程件（本地保有，不入仓） ----
+# 与 mockups/art/ 成品重复的副本、外部参考图、中间试打
+tools/muf-engine/mockups/art-trial-20261021/sd-fixed/
+tools/muf-engine/mockups/art-trial-20261021/gd-native/
+tools/muf-engine/mockups/art-trial-20261021/refs/
+tools/muf-engine/mockups/art-trial-20261023/MZ-v3/
+tools/muf-engine/mockups/art-trial-20261023/mz-user/
+tools/muf-engine/mockups/art-trial-20261023/jb/
+
+# ---- 退役界面留档（局部保留，不入仓；历史版本可从旧 commit 取回） ----
+tools/muf-engine/mockups/_legacy-ui/
