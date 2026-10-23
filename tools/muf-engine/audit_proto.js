@@ -72,7 +72,13 @@ const unreachable = allDerived.filter(c => !inDeck.has(c.id));
 console.log(' 衍生牌（不进牌库）：' + allDerived.map(c => c.id + ' ' + c.name).join(' ｜ '));
 chk(true, '衍生牌一律不进牌库（规则正确）');
 // ⭐ 2026-10-12：SD-25 神礼士兵**有生成者了**（SD-24 麦斯凯泰特，需我方 Lv3 统帅在场）
-const DERIVED_WITH_GEN = { 'SD-25': 'SD-24「麦斯凯泰特」（我方 Lv3 统帅在场时召唤 —— 2026-10-12 开放 Lv3 后可达）' };
+const DERIVED_WITH_GEN = {
+  'SD-25': 'SD-24「麦斯凯泰特」（Lv3 回合开始召唤 —— 引擎 summon 实测可达）',
+  'SD-26': 'CH-02 图特摩斯三世 Lv2（升级时 / 回合开始召唤 —— 引擎 summon 实测可达）',
+  'GD-25': 'GC-02 赫拉克勒斯 Lv1（回合开始在牌库中生成 —— 引擎 pushHand 实测可达）',
+  'CB-24': 'CB-23 蒙冲斗舰（打出时与亡语各召唤 2 个 —— 引擎 summonN 实测可达）',
+  'CB-25': 'CC-01 周瑜 Lv1 / CB-13 屯田吏（手牌生成「连锁」—— 引擎 pushHand 实测可达）',
+};
 unreachable.forEach(c => {
   if (DERIVED_WITH_GEN[c.id]) { note(`衍生牌 ${c.id}「${c.name}」不进牌库，但**有生成者** → ${DERIVED_WITH_GEN[c.id]}`); return; }
   note(`衍生牌 ${c.id}「${c.name}」在切片内**没有生成者** → 永远拿不到`);
@@ -125,7 +131,13 @@ chk(R.FIELD === 5, '战场 = 5 格');
 chk(R.MAXR === 30, '最大回合 = 30（平局线）');
 chk(R.OPEN === 4, '起手 = 4 张');
 chk(D.meta.commander_max_level === 3, '统帅最高等级 = 3（切片 · 2026-10-12 开放 Lv3）');
-note('规则 §3.4「最多 2 阵营」**未实现** —— buildDeck 只装主阵营（切片限制）');
+// ⭐ 2026-10-20 更新：§3.4「最多 2 阵营」已实现 —— 8 套预组中 4 套为双阵营（+ 双统帅），逐套实测
+  {
+    const PRE = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'data', 'precons_v1.json'), 'utf8'));
+    const CARD = D.cards.reduce((m, c) => (m[c.id] = c, m), {});
+    const dual = PRE.decks.filter(dk => new Set(dk.cards.map(id => CARD[id] && CARD[id].faction_code).filter(Boolean)).size >= 2);
+    chk(dual.length >= 4, '规则 §3.4「最多 2 阵营」已实现：' + dual.length + ' 套双阵营预组（' + dual.map(d => d.name).slice(0, 4).join(' / ') + '）');
+  }
 
 console.log('\n════════ ⑥ demo 自包含（单文件打开也能玩）════════');
 //   ⚠️ 2026-10-12 用户实测「点了几个按钮都没反应」：index.html 原来引 3 个外部脚本，

@@ -175,7 +175,17 @@
   //    任何 `hasKw(...) === false` 的比较都会恒为假（2026-10-10 疾步两段打击踩到过）。
   function hasKw(u, k) { return !!(u && (u.keywords.has(k) || (u.tempKw && u.tempKw.has(k)))); }
   function alive(u) { return u && u.hp > 0; }
-  function facOf(u) { var d = u && (CARD[u.cardId] || CMDR[u.cardId]); return d ? d.faction_code : null; }
+  // ⭐ 2026-10-21 修（用户报「江夏守军对军备单位不生效」）：军备值单位的 cardId 是
+  //    'ARM CB-1'（带空格、不在 CARD/CMDR 表里）⇒ 旧版 facOf 一律返回 null，
+  //    CB-17 的「我方赤壁单位阵亡」把军备单位整个漏掉。按 cardId 前缀 / 实例字段兜底。
+  function facOf(u) {
+    if (!u) return null;
+    var d = CARD[u.cardId] || CMDR[u.cardId];
+    if (d && d.faction_code) return d.faction_code;
+    var m = /^ARM\s+([A-Z]{2})-/.exec(String(u.cardId || ''));
+    if (m) return m[1];
+    return u.faction || null;
+  }
   // 「拥有增益或特性」（MZ-09 镜痕之盾 / MZ-11 千面映者）—— 唯一出处，别复制第二份
   function hasGain(u) {
     return (u.perm || []).some(function (b) { return b.atk > 0 || b.hp > 0; })

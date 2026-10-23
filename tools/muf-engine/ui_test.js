@@ -257,7 +257,7 @@ function domVsEngine() {
 
   // ④ 法术栈可见性（2026-10-16 加）：引擎栈里有 N 张，界面就必须画出 N 张，且整体要高亮
   const stackN = (g.stack || []).length;
-  const stackDom = cnt('#stackZone .stackcard');
+  const stackDom = cnt('#stackZone .stackicon');   // 方案 C：栈条目图标化（2026-10-21）
   if (stackN !== stackDom) bad.push('法术栈 DOM ' + stackDom + ' ≠ 引擎 ' + stackN + '（看不到栈上有什么法术）');
   if (stackN > 0 && !(d.getElementById('stackZone') || {}).classList.contains('hot')) {
     bad.push('法术栈非空但界面没有高亮（#stackZone 缺 .hot）');

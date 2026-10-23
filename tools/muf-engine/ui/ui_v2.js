@@ -18,27 +18,134 @@ var RN = M.RULE;                                  // { HAND, BENCH, FIELD, ... }
 var FACNAME = { SD: '沙河王座', GD: '苍穹神域', CB: '赤壁', MZ: '镜庭' };
 var GATE = { SD: 'art-anchor/gate-sd.jpg', CB: 'art-anchor/gate-cb.jpg', GD: 'art-anchor/gate-gd.jpg' };
 var ART = {
-  'CB-16': 'art-anchor/jinfan.jpg',          // 锦帆贼（正主图，按资源对照表） 'CB-24': 'art-anchor/huogong.jpg', 'CB-08': 'art-anchor/dz.jpg',            // 殿后之卒（正主图，按资源对照表） 'CB-13': 'art/CB-13.jpg',
-  'SD-10': 'art-anchor/mitanni.jpg', 'SD-11': 'art-anchor/scribe.jpg', 'SD-18': 'art-anchor/sobek.jpg',
-  'SD-01': 'art/SD-01.jpg', 'SD-23': 'art/SD-23.jpg', 'SD-03': 'art/SD-03.jpg', 'SD-26': 'art/SD-26.jpg',
-  'SD-04': 'art/SD-04.jpg', 'SD-14': 'art/SD-14.jpg',
-  // ⭐ 2026-10-16 接入已有可用美术（第一批：确定/暂定）
-  'CC-01': 'art-anchor/zhouyu.jpg',          // 周瑜专属主图（确定）
-  'ARM-SD-1': 'art/ARM-SD-1.jpg',            // 军备图（渲染走 ARM_ART，此处登记便于缺图清单统计）
-  'ARM-SD-2': 'art/ARM-SD-2.jpg',
-  'ARM-SD-3': 'art/ARM-SD-3.jpg',
-  'CB-15': 'art-anchor/archer.jpg',          // 弩手 → 「连弩齐射」（暂定占位）
-  // ⭐ 2026-10-16 第二批：候选变体作**暂定占位**（赤壁全员有图，定稿时替换）
-  'CB-01': 'art-cand/archer-c1.jpg',         // 江东水卒（船头弩手）
-  'CB-17': 'art-cand/archer-c2.jpg',         // 江夏守军
-  'CB-06': 'art-cand/archer-c3.jpg',         // 丹杨兵
-  'CB-04': 'art-cand/dz-c2.jpg',             // 江陵之垒（持盾兵+楼船）
-  // （CB-13 屯田吏本就有 art/CB-13.jpg，勿覆盖）
-  'CB-23': 'art-cand/jinfan-c2.jpg'          // 蒙冲斗舰（跃船突击）
+  // ⭐ 2026-10-21 可灵批次：赤壁 27 张常规卡全部换新（绘画性厚涂 · 逐张独立定影）
+  'CB-01': 'art/CB-01.jpg',
+  'CB-02': 'art/CB-02.jpg',
+  'CB-03': 'art/CB-03.jpg',
+  'CB-04': 'art/CB-04.jpg',
+  'CB-05': 'art/CB-05.jpg',
+  'CB-06': 'art/CB-06.jpg',
+  'CB-07': 'art/CB-07.jpg',
+  'CB-08': 'art/CB-08.jpg',
+  'CB-09': 'art/CB-09.jpg',
+  'CB-10': 'art/CB-10.jpg',
+  'CB-11': 'art/CB-11.jpg',
+  'CB-12': 'art/CB-12.jpg',
+  'CB-13': 'art/CB-13.jpg',
+  'CB-14': 'art/CB-14.jpg',
+  'CB-15': 'art/CB-15.jpg',
+  'CB-16': 'art/CB-16.jpg',
+  'CB-17': 'art/CB-17.jpg',
+  'CB-18': 'art/CB-18.jpg',
+  'CB-19': 'art/CB-19.jpg',
+  'CB-20': 'art/CB-20.jpg',
+  'CB-21': 'art/CB-21.jpg',
+  'CB-22': 'art/CB-22.jpg',
+  'CB-23': 'art/CB-23.jpg',
+  'CB-24': 'art/CB-24.jpg',
+  'CB-25': 'art/CB-25.jpg',
+  'CB-26': 'art/CB-26.jpg',
+  'CB-27': 'art/CB-27.jpg',
+  // ⭐ 2026-10-23 沙河常规 26 张全部接线（可灵批次 · 逐张定影 · 24/26 过闸门）
+  'SD-01': 'art/SD-01.jpg',
+  'SD-02': 'art/SD-02.jpg',
+  'SD-03': 'art/SD-03.jpg',
+  'SD-04': 'art/SD-04.jpg',
+  'SD-05': 'art/SD-05.jpg',
+  'SD-06': 'art/SD-06.jpg',
+  'SD-07': 'art/SD-07.jpg',
+  'SD-08': 'art/SD-08.jpg',
+  'SD-09': 'art/SD-09.jpg',
+  'SD-10': 'art/SD-10.jpg',
+  'SD-11': 'art/SD-11.jpg',
+  'SD-12': 'art/SD-12.jpg',
+  'SD-13': 'art/SD-13.jpg',
+  'SD-14': 'art/SD-14.jpg',
+  'SD-15': 'art/SD-15.jpg',
+  'SD-16': 'art/SD-16.jpg',
+  'SD-17': 'art/SD-17.jpg',
+  'SD-18': 'art/SD-18.jpg',
+  'SD-19': 'art/SD-19.jpg',
+  'SD-20': 'art/SD-20.jpg',
+  'SD-21': 'art/SD-21.jpg',
+  'SD-22': 'art/SD-22.jpg',
+  'SD-23': 'art/SD-23.jpg',
+  'SD-24': 'art/SD-24.jpg',
+  'SD-25': 'art/SD-25.jpg',
+  'SD-26': 'art/SD-26.jpg',
+  // ⭐ 2026-10-23 苍穹常规 24/25 张接线（可灵批次 · **回归原生调子，不做色阶定影**）
+  //    ⚠️ 定影靶值不可跨阵营复用：沙河的「中位 61」套到苍穹上曾把整批压暗 30–60 级。
+  //    苍穹原生 mean 116.0（四城最亮：高空天光），25/25 过三闸门。
+  //    ⛔ GD-19「阿喀琉斯的盔甲」暂不接线：现图为中世纪面罩板甲，违《苍穹视觉主题》§七禁例「骑士板甲」，待重出。
+  'GD-01': 'art/GD-01.jpg',
+  'GD-02': 'art/GD-02.jpg',
+  'GD-03': 'art/GD-03.jpg',
+  'GD-04': 'art/GD-04.jpg',
+  'GD-05': 'art/GD-05.jpg',
+  'GD-06': 'art/GD-06.jpg',
+  'GD-07': 'art/GD-07.jpg',
+  'GD-08': 'art/GD-08.jpg',
+  'GD-09': 'art/GD-09.jpg',
+  'GD-10': 'art/GD-10.jpg',
+  'GD-11': 'art/GD-11.jpg',
+  'GD-12': 'art/GD-12.jpg',
+  'GD-13': 'art/GD-13.jpg',
+  'GD-14': 'art/GD-14.jpg',
+  'GD-15': 'art/GD-15.jpg',
+  'GD-16': 'art/GD-16.jpg',
+  'GD-17': 'art/GD-17.jpg',
+  'GD-18': 'art/GD-18.jpg',
+  'GD-19': 'art/GD-19.jpg',   // 占位：最早那版（封闭面罩、看不出人 ⇒ 读作「空甲」）。考据待重出，先用着。
+  'GD-20': 'art/GD-20.jpg',
+  'GD-21': 'art/GD-21.jpg',
+  'GD-22': 'art/GD-22.jpg',
+  'GD-23': 'art/GD-23.jpg',
+  'GD-24': 'art/GD-24.jpg',
+  'GD-25': 'art/GD-25.jpg',
+  // ⭐ 2026-10-23 镜庭常规 25 张全部接线（用户自出品 · 高奇幻电影级 · 已去「豆包 AI 生成」水印）
+  //    画幅 25/25 原生 0.75，无需裁切；交付 512×682 q88。
+  //    实测：明度 121 / 饱和 71；G3 中位 0.540（**镜庭阈值 ≤0.65**，见《镜庭视觉主题 v2》§七）。
+  //    与三城风格相似度 73%（对苍穹 81%）。
+  'MZ-01': 'art/MZ-01.jpg',
+  'MZ-02': 'art/MZ-02.jpg',
+  'MZ-03': 'art/MZ-03.jpg',
+  'MZ-04': 'art/MZ-04.jpg',
+  'MZ-05': 'art/MZ-05.jpg',
+  'MZ-06': 'art/MZ-06.jpg',
+  'MZ-07': 'art/MZ-07.jpg',
+  'MZ-08': 'art/MZ-08.jpg',
+  'MZ-09': 'art/MZ-09.jpg',
+  'MZ-10': 'art/MZ-10.jpg',
+  'MZ-11': 'art/MZ-11.jpg',
+  'MZ-12': 'art/MZ-12.jpg',
+  'MZ-13': 'art/MZ-13.jpg',
+  'MZ-14': 'art/MZ-14.jpg',
+  'MZ-15': 'art/MZ-15.jpg',
+  'MZ-16': 'art/MZ-16.jpg',
+  'MZ-17': 'art/MZ-17.jpg',
+  'MZ-18': 'art/MZ-18.jpg',
+  'MZ-19': 'art/MZ-19.jpg',
+  'MZ-20': 'art/MZ-20.jpg',
+  'MZ-21': 'art/MZ-21.jpg',
+  'MZ-22': 'art/MZ-22.jpg',
+  'MZ-23': 'art/MZ-23.jpg',
+  'MZ-24': 'art/MZ-24.jpg',
+  'MZ-25': 'art/MZ-25.jpg',
+  'CC-01': 'art-anchor/zhouyu.jpg',
+  'ARM-SD-1': 'art/ARM-SD-1.jpg', 'ARM-SD-2': 'art/ARM-SD-2.jpg', 'ARM-SD-3': 'art/ARM-SD-3.jpg',
 };
 // ⭐ 2026-10-18 修：军备立绘原本**只按档位**取（1/2/3），而图片只有沙河那三张
 //    ⇒ 赤壁/苍穹/镜庭的军备全显示成沙河的图。现在按「阵营-档位」取，缺图用阵营字纹占位。
-var ARM_ART = { 'SD-1': 'art/ARM-SD-1.jpg', 'SD-2': 'art/ARM-SD-2.jpg', 'SD-3': 'art/ARM-SD-3.jpg' };
+// ⭐ 2026-10-23 军备 12/12 全部接线（用户自出品 · 已去「豆包 AI 生成」水印 · 512×682）
+//    t1/t2/t3 三档按「局部 → 一片 → 宏大」递进。
+//    ⚠️ GD-2 为占位：成图背景里模型自己长出一根方尖碑（违《苍穹视觉主题》§七），且冠是西式金冠，待重出。
+//    ⚠️ MZ-2 为占位：成图画成了「崖边远眺」，没有镜墙也没有「只亮一块」，且与 MZ-3 构图撞车，待重出。
+var ARM_ART = {
+  'SD-1': 'art/ARM-SD-1.jpg', 'SD-2': 'art/ARM-SD-2.jpg', 'SD-3': 'art/ARM-SD-3.jpg',
+  'GD-1': 'art/ARM-GD-1.jpg', 'GD-2': 'art/ARM-GD-2.jpg', 'GD-3': 'art/ARM-GD-3.jpg',
+  'CB-1': 'art/ARM-CB-1.jpg', 'CB-2': 'art/ARM-CB-2.jpg', 'CB-3': 'art/ARM-CB-3.jpg',
+  'MZ-1': 'art/ARM-MZ-1.jpg', 'MZ-2': 'art/ARM-MZ-2.jpg', 'MZ-3': 'art/ARM-MZ-3.jpg',
+};
 var ARM_FAC_C = { SD: '#c8a24a', GD: '#4a86c8', CB: '#c0554a', MZ: '#8f6bc0' };
 var ARM_FAC_G = { SD: '沙', GD: '苍', CB: '赤', MZ: '镜' };
 var ARM_TIER_R = { 1: 'Ⅰ', 2: 'Ⅱ', 3: 'Ⅲ' };
@@ -68,13 +175,35 @@ function statsOf(d) {
 }
 
 /* ---------------- 视图层（引擎对象 → 卡面数据） ---------------- */
+/* ⭐ 2026-10-21：统帅数据里 name 是「周瑜·江东大都督」——卡面只显示本名，称号进详情 */
+function shortName(n) { var s = String(n == null ? '' : n), i = s.indexOf('·'); return i > 0 ? s.slice(0, i) : s; }
+function cmdTitle(n) { var s = String(n == null ? '' : n), i = s.indexOf('·'); return i > 0 ? s.slice(i + 1) : ''; }
+/* 卡面关键词徽章：⭐ 2026-10-21 改为「立绘下部居中 + 只显示小图标」
+ *  - 旧版是流元素（会从 .ha flex:1 里抢高度 ⇒ 立绘越来越小），现在是绝对定位悬浮
+ *  - 用户裁决：不放文字胶囊、不用 +N 折叠，直接用小图标（KWICON） */
+function kwRow(kws) {
+  if (!kws || !kws.length) return '';
+  return '<div class="kwrow">' + kws.map(function (k) {
+    return '<i class="' + kwCls(k) + '" title="' + escAttr(k) + '">' + kwIcon(k) + '</i>';
+  }).join('') + '</div>';
+}
+/* 底部三段条：左 攻 / 中 类型 / 右 血（法术则中间放速度，两侧留空） */
+function foot3(v) {
+  var isU = (v.type === '单位' || v.type === '统帅');
+  var mid = isU ? '单位' : ((v.speed || '') + '法术');
+  return '<div class="hfoot3"><span class="le">' + (isU ? '⚔' + v.atk : '') + '</span>'
+    + '<span class="ty3">' + escAttr(mid) + '</span>'
+    + '<span class="ri">' + (isU ? '❤' + v.hp : '') + '</span></div>';
+}
+
 function cardViewOf(c) {                                   // 手牌实例 / 军备实例 / 卡定义
   var d = defOf(c); if (!d) return null;
   var isCmd = !!(d.levels && d.levels[0]);                 // ⭐ 统帅靠 levels 识别（数据无 type 字段）
   var st = statsOf(d);
   return {
-    id: d.id, uid: c.uid, name: d.name, faction: fac(d.faction_code), cost: d.cost,
-    atk: st[0], hp: st[1], kws: (d.keywords_list || []), img: ART[d.id] || '',
+    id: d.id, uid: (c && c.uid != null) ? c.uid : '', name: d.name, faction: fac(d.faction_code), cost: d.cost,
+    // ⭐ 2026-10-21 修（内容总览全员 ❤undefined）：ccCard 读的是 hpCur，而这里原来只填 hp
+    atk: st[0], hp: st[1], hpCur: st[1], kws: (d.keywords_list || []), img: ART[d.id] || '',
     speed: d.spell_speed || '', type: isCmd ? '统帅' : d.type, supplyCost: c.supply_cost || d.supply_cost,
     // ⭐ 手牌卡面渲染走 eff 字段（handCard）—— 统帅没有 effect 数据，必须回落到 levels[0].ability，否则手牌上空白
     eff: isCmd ? (d.levels[0].ability + '（Lv1）') : ((d.effect && d.effect !== '—') ? d.effect : ''),
@@ -132,15 +261,73 @@ function findU(p, uid) {
 /* ============================================================================
  * 引擎推进：所有玩家动作都走这里 —— 执行命令 → 引擎同步跑到"需要人类决策" → 重绘
  * ========================================================================== */
-function advance(fromSnap) {
+/* ⭐ 2026-10-21 修（用户报「打军备时人机抢跑，我的牌后出」）：
+ *    旧版是「M.run(AI) → render」⇒ 玩家动作从来没被单独画出来，加延迟就变成"AI 先动"。
+ *    现在支持 aiDelayMs：先把玩家动作画上屏（0 延迟），显示"对手思考中"，延时后才跑 AI。
+ *    ⚠️ 不传 aiDelayMs 时行为与旧版完全一致（163 项卡测都走这条链路，默认必须同步）。 */
+function advance(fromSnap, aiDelayMs) {
   var b = fromSnap || (G ? snapState() : null);
-  if (G && G.winner === null) M.run(G, (TUT.on && TUT.ai) ? TUT.ai : AI);
+  var wait = (aiDelayMs && G && G.winner === null && G.active !== G.human) ? aiDelayMs : 0;
+  if (G && G.winner === null && !wait) M.run(G, (TUT.on && TUT.ai) ? TUT.ai : AI);
   var a = G ? snapState() : null;
   render();
   if (b && a) playEvents(diffEvents(b, a));
+  if (!wait) return;
+  ui.think = true; thinkChip(true); thinkDim(true);
+  var mt0 = document.getElementById('mainBtnText');
+  var old0 = mt0 ? mt0.textContent : null;
+  if (mt0) mt0.textContent = '等待对手…';
+  setTimeout(function () {
+    ui.think = false; thinkChip(false); thinkDim(false);
+    if (mt0) mt0.textContent = old0;
+    var b2 = G ? snapState() : null;
+    M.run(G, (TUT.on && TUT.ai) ? TUT.ai : AI);
+    var a2 = G ? snapState() : null;
+    render();
+    if (b2 && a2) playEvents(diffEvents(b2, a2));
+    ui._pulse = true;
+  }, wait + Math.random() * wait * 0.35);
 }
-function human(fn) {
+/* ⭐ 2026-10-20 修正版：思考延迟挂在「交出主动权」的按钮上（宣布进攻 / 确认出击 / 结束行动 / 过牌）——
+ *    advance 层的延迟会误伤玩家自己的行动结算（active 在 endAction 后已翻转 ⇒ 每次出牌都被延迟 = 一卡一卡）。 */
+function withThink(ms, fn, replaySlow) {
+  return function () {
+    if (ui.think) return;                                        // 等待中：忽略一切再点击
+    if (/jsdom/i.test(navigator.userAgent) || (G && G.winner !== null) || TUT.on) { fn(); return; }
+    ui.think = true; ui.slowReplay = !!replaySlow;
+    thinkChip(true); thinkDim(true);
+    var mt = document.getElementById('mainBtnText');             // 按钮文字态（LoR Pass→Okay 同思路）
+    var oldTxt = mt ? mt.textContent : null;
+    if (mt) mt.textContent = '等待对手…';
+    setTimeout(function () {
+      ui.think = false; thinkChip(false); thinkDim(false);
+      if (mt) mt.textContent = oldTxt;
+      ui._pulse = true;                                          // 回合回到玩家：主按钮脉冲提示
+      fn();
+    }, ms + Math.random() * ms * 0.5);
+  };
+}
+function thinkDim(on) {                                          // 等待期间：按钮置灰、不可点
+  ["mainBtn", "goAtk"].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) el.classList[on ? "add" : "remove"]("thinking-dim");
+  });
+}
+/* 对手思考提示：头像（avatar-p2）+ 呼吸光 + 「…」气泡 */
+var THINK_AV = "art-anchor/avatar-p2.jpg";
+function thinkChip(show) {
+  var c = document.getElementById("thinkChip");
+  if (!c) {
+    c = document.createElement("div"); c.id = "thinkChip";
+    c.innerHTML = '<div class="tav" style="background-image:url(' + "'" + THINK_AV + "'" + ')"></div>'
+      + '<div class="tb">对手思考中<span class="think-dots"><i>·</i><i>·</i><i>·</i></span></div>';
+    document.body.appendChild(c);
+  }
+  c.classList[show ? "add" : "remove"]("show");
+}
+function human(fn, aiDelayMs) {
   if (!G || ui.busy) return false;
+  if (ui.think) return true;             // ⭐ 对手思考中：静默忽略（顶部头像气泡即提示）
   var b = snapState();                       // ⭐ 演出层：动作**之前**的快照
   var ok = fn();
   if (ok === false) {
@@ -154,9 +341,11 @@ function human(fn) {
   //    否则"拿着单位打了张法术，选格位就没了"，体感变成"打法术之前必须先摆人"。
   //    正确语义：行动环节里任意交替，挂起的选格位**跨行动保留**，直到摆完或玩家取消。
   var keepPlace = ui.placeUnit;
-  ui.sel = null; ui.pickAtk = null; ui.spell = null; ui.tgt = []; ui.spec = null; ui.placeUnit = null; ui.drag = null; ui.challenges = {};
+  ui.sel = null; ui.pickAtk = null; ui.spell = null; ui.tgt = []; ui.spec = null; ui.placeUnit = null; ui.drag = null; ui.challenges = {}; ui.think = false;
   if (keepPlace) { ui.placeUnit = keepPlace; toast('<span class="tag">选格位</span>继续：点军营空位放入 ' + defOf(keepPlace).name + '（再点这张牌取消）', 2400); }
-  advance(b);
+  // ⭐ 2026-10-21 修（用户报「打军备时人机抢跑」）：延迟下沉到 advance()
+  //    —— 先把玩家动作画上屏，再让 AI 思考；这里只负责把毫秒数传下去。
+  advance(b, aiDelayMs);
   return true;
 }
 function startMatch(noAdvance, opts) {
@@ -215,6 +404,7 @@ function renderAll() {
     });
   } else if (!G.pending || G.pending.type !== 'attack') { if (G.pending) ui.challenges = {}; }
   applyChallengeMarks();
+  applyTargetOrderBadges();
   renderChoiceBox();
   if (TUT.on) tutPoll();
 }
@@ -726,14 +916,20 @@ function renderArm(p) {
     var afford = p.supply >= a.supply_cost;
     var ok = afford && canAct;
     var art = armArt(a);
+    // ⭐ 2026-10-21（B3）：单位类军备的身材写在 effect 字段（"0/2"），
+    //    旧版把 "0/2" 当效果文本打印、且底部没有身材位 ⇒ 现在按常规单位牌显示。
+    var isU = a.type === '单位';
+    var mm = /(\d+)\s*\/\s*(\d+)/.exec(a.effect || '');
+    var av = { type: isU ? '单位' : '法术', atk: (isU && mm) ? +mm[1] : 0, hp: (isU && mm) ? +mm[2] : 0, speed: a.spell_speed || '' };
+    var effTxt = isU ? '' : (a.effect || '');
     return '<button class="armcard" ' + (ok ? '' : 'disabled') + ' data-arm="' + a.tier + '" title="'
-      + escAttr(a.name + '：' + a.effect) + '"><div class="hcc sd">'
+      + escAttr(a.name + '：' + a.effect) + '"><div class="hcc ' + p.faction.toLowerCase() + '">'
       + '<span class="costgem"><b>' + a.supply_cost + '</b></span>'
       + '<span class="armtag" title="不占手牌、用后不进弃牌堆、每回合可再用">∞</span>'
       + '<div class="ha">' + art + '</div>'
-      + '<div class="hnm">' + a.name + '</div>'
-      + '<div class="heff">' + escAttr(a.effect) + '</div>'
-      + '<div class="hfoot"><span class="ty">' + (a.type === '单位' ? '单位' : (a.spell_speed || '') + ' · 军备') + '</span><span class="hs"></span></div>'
+      + '<div class="hnm">' + escAttr(a.name) + '</div>'
+      + (effTxt ? '<div class="heff">' + escAttr(effTxt) + '</div>' : '')
+      + foot3(av)
       + '</div></button>';
   }).join('');
   html += '</div>';
@@ -753,7 +949,7 @@ function renderArm(p) {
         toast('<span class="tag">选择目标</span>点燃起的目标单位后生效', 3000);
         return;
       }
-      human(function () { return M.humanSupply(G, tier, []); });
+      human(function () { return M.humanSupply(G, tier, []); }, 900);
     };
     btn.oncontextmenu = function (e) { e.preventDefault(); e.stopPropagation(); openArmDetail(+btn.getAttribute('data-arm')); };
   });
@@ -774,30 +970,54 @@ function renderStack() {
     return;
   }
   z.classList.add('hot');
-  var list = st.slice().reverse();                       // 栈顶在**最左**
+  var list = st.slice().reverse();                       // 栈顶在**最左**（最左 = 最先结算 = ①）
   z.innerHTML = '<div class="stackwrap">'
     + '<span class="stackn">栈 ' + st.length + '</span>'
     + list.map(function (it, i) {
-      var nm = it.skillName || (it.card ? it.card.def.name : (it.name || it.cardName || '效果'));
-      var who = it.caster ? (it.caster.idx === G.human ? '我方' : '敌方') : '';
-      var eff = it.card ? (it.card.def.effect || '') : '';   // ⭐ 2026-10-19：栈里的法术要能**看到效果**
-      return '<div class="stackcard' + (i === 0 ? ' top' : '') + '">'
-        + '<span class="ic">✦</span><b>' + escAttr(nm) + '</b>'
-        + (who ? '<span>' + who + ' 施放</span>' : '')
-        + (eff ? '<span class="seff">' + escAttr(eff.length > 56 ? eff.slice(0, 56) + '…' : eff) + '</span>' : '')
-        + (it.defer ? '<span class="defer">延迟 · 战斗结算时求值</span>' : '')
-        + (i === 0 ? '<span class="defer top-mark">⤴ 下一个结算</span>' : '')
-        + '</div>';
-    }).join('') + '</div>';
+        var ord = i + 1;                                 // ⭐ 方案 C：序位徽标（位置即顺序，数字辅助）
+        var card = it.card;
+        var img = card ? ART[card.cardId] : '';
+        var nm = it.skillName || (card ? card.def.name : '效果');
+        var who = it.caster ? (it.caster.idx === G.human ? '我方' : '敌方') : '';
+        var eff = card ? (card.def.effect || '') : '';
+        var sp = card ? (card.def.spell_speed || '') : (it.skillName ? '技' : '');
+        var circle = img
+          ? '<img src="' + img + '" alt="">'
+          : '<span class="sk">' + escAttr(nm.slice(0, 1)) + '</span>';
+        return '<div class="stackicon' + (i === 0 ? ' first' : '') + (card ? ' hascard' : '') + '"'
+          + (card ? ' data-cid="' + card.cardId + '"' : '')
+          + ' title="' + escAttr(nm) + '">'
+          + circle
+          + '<span class="sord">' + ord + '</span>'
+          + (card && card.def.cost != null ? '<span class="scost">' + card.def.cost + '</span>' : '')
+          + (sp ? '<span class="ssp">' + sp + '</span>' : '')
+          + (it.defer ? '<span class="sdefer">⏳</span>' : '')
+          + (i === 0 ? '<span class="nextlbl">▼ 下一个结算</span>' : '')
+          + (img ? '<div class="sdetail"><b>' + escAttr(nm) + '</b>'
+              + (who ? '<span class="swho">' + who + ' 施放</span>' : '')
+              + (eff ? '<span class="seff">' + escAttr(eff.length > 64 ? eff.slice(0, 64) + '…' : eff) + '</span>' : '')
+              + '</div>' : '')
+          + '</div>';
+      }).join('')
+    + '</div>';
+  // 点击带卡的图标 → 卡牌详情（LoR 同款：栈上可查要响应什么）
+  Array.prototype.forEach.call(z.querySelectorAll('.stackicon.hascard'), function (el) {
+    el.style.cursor = 'pointer';
+    el.onclick = function () { openDetail(el.getAttribute('data-cid')); };
+  });
 }
-
-/* ---------------- 单主按钮（唯一时间线来源 = g.pending） ---------------- */
 function setMainBtn(cfg) {
   var b = $('#mainBtn');
   b.className = 'mainbtn' + (cfg.cls ? ' ' + cfg.cls : '');
   $('#mainBtnText').textContent = cfg.text;
   b.disabled = !!cfg.disabled;
   b.onclick = cfg.disabled ? null : cfg.act;
+  // ⭐ 2026-10-20：对手思考结束、主动权回到玩家 → 主按钮脉冲两下（注意力引导）
+  if (ui._pulse && !cfg.disabled) {
+    ui._pulse = false;
+    b.classList.add("attn");
+    setTimeout(function () { b.classList.remove("attn"); }, 2000);
+  }
 }
 function renderGuide(a, b) {
   var pd = G.pending, g = $('#guide'), stackN = (G.stack || []).length;
@@ -850,19 +1070,19 @@ function renderGuide(a, b) {
       act: function () { human(function () { return M.humanCancelAttack(G); }); }
     } : {
       text: '确认出击', cls: 'gold', disabled: false,
-      act: function () { human(function () {
+      act: withThink(1600, function () { human(function () {
         var ch = Object.keys(ui.challenges || {}).map(function (k) { return { attackerUid: +k, blockerUid: ui.challenges[k] }; });
         var r = M.humanCommitAttack(G, Object.keys(ui.attackers).map(Number), ch, ui.attackers);
         if (r) ui.challenges = {};
         return r;
-      }); }
+      }); })
     });
     return;
   }
 
   if (pd.type === 'action' && pd.combat === 2) {
     g.innerHTML = '<span class="beat">你的行动环节（战前）</span><span class="todo">可以打单位/法术或军备牌；结束这一段由引擎切到进攻方摆人' + stk + '</span>';
-    setMainBtn({ text: '结束行动', cls: 'gold power', disabled: false, act: function () { human(function () { M.humanPass(G); return true; }); } });
+    setMainBtn({ text: '结束行动', cls: 'gold power', disabled: false, act: withThink(1400, function () { human(function () { M.humanPass(G); return true; }); }) });
     return;
   }
 
@@ -870,7 +1090,7 @@ function renderGuide(a, b) {
     var stackLive = pd.responding;
     g.innerHTML = '<span class="beat">' + (pd.combat === 7 ? '进攻方窗口' : '响应窗口') + '</span><span class="todo">'
       + (stackLive ? '栈非空：只能打【同步 / 瞬时】法术，或点「过牌」' : '你可以追加【瞬时 / 同步】法术，或点「过牌」把机会交回') + stk + '</span>';
-    setMainBtn({ text: '过 牌', cls: 'blue', disabled: false, act: function () { human(function () { M.humanPass(G); return true; }); } });
+    setMainBtn({ text: '过 牌', cls: 'blue', disabled: false, act: withThink(1000, function () { human(function () { M.humanPass(G); return true; }); }) });
     return;
   }
 
@@ -883,9 +1103,9 @@ function renderGuide(a, b) {
       + (canAtk ? '也可以<b>宣布进攻</b>；' : '') + '点「结束回合」把令牌交出去' + stk + '</span>'
       + (canAtk ? '<button class="btn pri" id="goAtk">宣布进攻</button>' : '');
     if (canAtk) {
-      $('#goAtk').onclick = function () { human(function () { return M.humanDeclare(G); }); };
+      $('#goAtk').onclick = withThink(1400, function () { human(function () { return M.humanDeclare(G); }); }, true);
     }
-    setMainBtn({ text: '结束回合', cls: 'gold power', disabled: false, act: function () { human(function () { M.humanPass(G); return true; }); } });
+    setMainBtn({ text: '结束回合', cls: 'gold power', disabled: false, act: withThink(2200, function () { human(function () { M.humanPass(G); return true; }); }, true) });
     return;
   }
 
@@ -1069,9 +1289,6 @@ function motifSvg(f) {
 function artHtml(u) { return u.img ? '<img src="' + u.img + '" alt="">' : motifSvg(u.faction); }
 function ccCard(u, o) {
   o = o || {};
-  var kwi = (u.kws || []).map(function (k) {
-    return '<i class="' + kwCls(k) + '" title="' + escAttr(k) + '">' + kwIcon(k) + '</i>';
-  }).join('');
   var ord = o.ord ? '<span class="ordbadge">' + o.ord + '</span>' : '';
   var ribbon = '';
   if (o.pair === 'blocked') ribbon = '<div class="ribbon blk">已格挡</div>';
@@ -1085,18 +1302,15 @@ function ccCard(u, o) {
   var cmdAb = isCmd && u.rules
     ? '<div class="cabl">' + escAttr(String(u.rules).replace(/（Lv\d+）/g, '')) + '</div>' : '';
   return '<div class="cc ' + u.faction + (u.chain ? ' chained' : '') + (isCmd ? ' cmd' : '') + '" data-detail="' + u.id + '" data-uid="' + u.uid + '" title="' + escAttr(u.name) + '">'
-    + '<div class="ca">' + artHtml(u) + ord + '<span class="kwicons">' + kwi + '</span>' + chain + ribbon + lv + '</div>' + cmdAb
-    + '<div class="cbar"><span class="stp atk">⚔' + u.atk + '</span><span class="nm">' + escAttr(u.name) + '</span>'
-    + '<span class="stp hp' + (u.hurt != null ? ' hurt' : '') + '">❤' + u.hpCur + hp + '</span></div></div>';
+    + '<div class="ca">' + artHtml(u) + ord + kwRow(u.kws) + chain + ribbon + lv + '</div>' + cmdAb
+    + '<div class="cbar"><span class="stp atk">⚔' + u.atk + '</span><span class="nm">' + escAttr(shortName(u.name)) + '</span>'
+    + '<span class="stp hp' + (u.hurt != null ? ' hurt' : '') + '">❤' + (u.hpCur != null ? u.hpCur : u.hp) + hp + '</span></div></div>';
 }
 function handCard(u, inst) {
-  var speed = u.speed ? '<span class="speedtag' + (u.speed === '瞬时' ? ' inst' : '') + '">' + u.speed + '</span>' : '';
   var art = u.img ? '<img src="' + u.img + '" alt="">'
     : ((u.type === '单位' || u.type === '统帅') ? motifSvg(u.faction) : '<div class="spellglyph">' + (SPG[u.id] || '✦') + '</div>');
   var isU = (u.type === '单位' || u.type === '统帅');
-  var st = isU
-    ? '<div class="hfoot"><span class="ty">' + u.type + '</span><span class="hs"><span class="a">⚔' + u.atk + '</span><span class="h">❤' + u.hp + '</span></span></div>'
-    : '<div class="hfoot"><span class="ty">' + (u.speed || '') + ' · 法 术</span><span class="hs"></span></div>';
+  var st = foot3(u);                                  // ⭐ 2026-10-21 三段式：左攻 / 中类型 / 右血
   var ok = G && G.pending && G.pending.type !== 'opening' && M.canPlay(G, me(), inst);
   var isCmdH = (u.type === '统帅');
   // ⭐ S2（2026-10-19）：场上已有同名统帅 ⇒ 这张手牌是「升级：X」，卡面直接标出来
@@ -1104,8 +1318,8 @@ function handCard(u, inst) {
   try { if (isCmdH && G && inst && inst.kind === 'commander' && M.upgradeInfo) up = M.upgradeInfo(G, me(), inst); } catch (e) { }
   var upBar = up ? '<div class="upbar" title="场上已有同名统帅，打出此牌即升级它">升级 · Lv' + up.next + '</div>' : '';
   return '<div class="hc' + (ok ? '' : ' dis') + (isCmdH ? ' cmd' : '') + (up ? ' up' : '') + '" data-detail="' + u.id + '" data-uid="' + u.uid + '" title="' + escAttr(u.name + (up ? '（打出=升级至 Lv' + up.next + '）' : '')) + '"><div class="hcc ' + u.faction + '">'
-    + '<span class="costgem"><b>' + u.cost + '</b></span>' + speed + '<span class="infoico" title="查看详情">ⓘ</span>'
-    + '<div class="ha">' + art + '</div><div class="hnm">' + escAttr(u.name) + '</div>' + upBar
+    + '<span class="costgem"><b>' + u.cost + '</b></span>'
+    + '<div class="ha">' + art + kwRow(u.kws) + '</div>' + '<div class="hnm">' + escAttr(shortName(u.name)) + '</div>' + upBar
     + '<div class="heff">' + escAttr(u.eff || '') + '</div>' + st + '</div></div>';
 }
 
@@ -1131,7 +1345,9 @@ function openDetail(id) {
       + (u.type === '法术' ? (SPG[d.id] || '✦') : String(d.name).slice(0, 1)) + '</div>';
   $('#dcard').innerHTML =
     '<div class="dhead">' + head + '<span class="dcost"><b>' + (u.cost || 0) + '</b></span><button class="dclose" id="dclose">✕</button>'
-    + '<div class="dtitle"><h2>' + escAttr(d.name) + '</h2><div class="tags">' + tags + '</div></div></div>'
+    + '<div class="dtitle"><h2>' + escAttr(shortName(d.name)) + '</h2>'
+    + (cmdTitle(d.name) ? '<div class="dttl">' + escAttr(cmdTitle(d.name)) + '</div>' : '')
+    + '<div class="tags">' + tags + '</div></div></div>'
     + '<div class="dbody">' + upBox + stats + (kws ? '<div class="dkw">' + kws + '</div>' : '')
     + '<div class="drules">' + escAttr(u.rules || u.eff || '') + '</div>'
     + (d.levels && d.levels.length > 1 ? '<div class="dlv">' + d.levels.slice(1).map(function (L) {
@@ -1213,10 +1429,61 @@ function diffEvents(b, a) {
 function elByUid(uid) { return document.querySelector('.cc[data-uid="' + uid + '"]'); }
 function playEvents(ev) {
   if (!ev || !ev.length) return;
+  var slow = !!ui.slowReplay; ui.slowReplay = false;             // β：对手回合逐动作节拍（一次性消费）
   var n = 0;
   ev.slice(0, 12).forEach(function (e) {
-    setTimeout(function () { try { oneEvent(e); } catch (err) { /* 演出绝不参与判定：出错就静默跳过 */ } }, 70 * (++n));
+    var d = slow ? ((450 + Math.random() * 350) * (++n)) : (70 * (++n));
+    setTimeout(function () {
+      try {
+        if (slow) { foeTalkFor(e); glowNameplate(); }
+        oneEvent(e);
+      } catch (err) { /* 演出绝不参与判定：出错就静默跳过 */ }
+    }, d);
   });
+}
+/* 对话式战报短语（β）：按事件类型给对手动作配一句话 */
+function foeTalkFor(e) {
+  if (e.t === 'move') { foeTalk(e.to === 'field' ? '对手上阵单位' : '对手调度军营'); return; }
+  if (e.t === 'cast') { foeTalk('对手施放法术'); return; }
+  if (e.t === 'hurt') { foeTalk(e.owner === G.human ? '我方单位受创 −' + e.n : '对手单位受创 −' + e.n); return; }
+  if (e.t === 'heal') { foeTalk('对手强化单位 +' + e.n); return; }
+  if (e.t === 'die') { foeTalk(e.u.owner === G.human ? '我方单位阵亡' : '对手单位阵亡'); return; }
+  if (e.t === 'city') { foeTalk(e.idx === G.human ? '我方城池受创' : '敌方城池受创'); return; }
+  if (e.t === 'levelup') { foeTalk('对手统帅升级！'); return; }
+  foeTalk('对手行动');
+}
+function applyTargetOrderBadges() {                  // ⭐ 方案 C·B：多目标法术的结算序位徽标
+  Array.prototype.forEach.call($$('.tord'), function (el) { el.remove(); });
+  if (!G || !G.stack || !G.stack.length) return;
+  for (var i = G.stack.length - 1; i >= 0; i--) {      // 从栈顶（最先结算）往下找第一条多目标
+    var it = G.stack[i];
+    if (it.card && it.targets && it.targets.length >= 2) {
+      it.targets.forEach(function (t, k) {
+        var el = elForUnit(typeof t === 'object' ? t : { uid: t });
+        if (el) {
+          var b = document.createElement('span');
+          b.className = 'tord'; b.textContent = (k + 1);
+          el.appendChild(b);
+        }
+      });
+      break;                                           // 只标「下一个结算」的那条
+    }
+  }
+}
+function foeTalk(text) {                                         // 顶栏下方的对手短语气泡
+  var el = document.getElementById('foeTalk');
+  if (!el) return;
+  el.textContent = text;
+  el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
+  clearTimeout(el._t);
+  el._t = setTimeout(function () { el.classList.remove('show'); }, 1500);
+}
+function glowNameplate() {                                       // 对手名牌短暂点亮
+  var t = document.querySelector('.title-mini');
+  if (!t) return;
+  t.classList.remove('foe-glow'); void t.offsetWidth; t.classList.add('foe-glow');
+  clearTimeout(t._g);
+  t._g = setTimeout(function () { t.classList.remove('foe-glow'); }, 1100);
 }
 function oneEvent(e) {
   if (!G) return;
@@ -1337,6 +1604,40 @@ function ensureStyles() {
   var st = document.createElement('style');
   st.id = 'mufUiExtra';
   st.textContent = [
+    /* ⭐ 2026-10-21 卡面统一排版：关键词行（名称正上方居中）+ 底部三段条 + 图鉴右栏 */
+    '.kwrow{position:absolute;left:0;right:0;bottom:5px;z-index:6;display:flex;justify-content:center;gap:4px;pointer-events:none}',
+    '.kwrow i{width:17px;height:17px;border-radius:50%;display:grid;place-items:center;background:rgba(8,12,18,.78);border:1px solid rgba(226,200,140,.55);box-shadow:0 1px 3px rgba(0,0,0,.55);color:#f2dca8}',
+    '.kwrow i svg{width:11px;height:11px}',
+    '.cc .kwrow{bottom:3px;gap:3px}',
+    '.cc .kwrow i{width:13px;height:13px}',
+    '.cc .kwrow i svg{width:9px;height:9px}',
+    '.kwrow i.x{color:#f0a98c;border-color:rgba(240,169,140,.55)}',
+    '.kwrow i.q{color:#a9d2f5;border-color:rgba(169,210,245,.5)}',
+    '.hfoot3{flex:0 0 20px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 9px;margin-top:2px;font-size:11.5px}',
+    '.hfoot3 .le{text-align:left;color:#f0c674;font-family:var(--num);font-weight:700}',
+    '.hfoot3 .ri{text-align:right;color:#e88b7d;font-family:var(--num);font-weight:700}',
+    '.hfoot3 .ty3{text-align:center;color:#c9b48a;font-size:9.5px;letter-spacing:.08em;white-space:nowrap}',
+    '.dex-split{display:flex;gap:16px;align-items:flex-start}',
+    '.dex-main{flex:1;min-width:0}',
+    '.dex-side{flex:0 0 250px;width:250px;position:sticky;top:0;border:1px solid rgba(255,255,255,.1);border-radius:12px;background:#151a22;padding:10px;font-size:12px;color:#c3cddb;min-height:320px}',
+    '.dex-side .art{height:132px;border-radius:8px;background-size:cover;background-position:center 20%;margin-bottom:8px;background-color:#0f1319}',
+    '.dex-side h5{margin:0 0 2px;font-size:15px;color:#eaf1fb;font-weight:600}',
+    '.dex-side .ttl{font-size:11px;color:#8f9db3;margin-bottom:6px}',
+    '.dex-side .m{font-size:11.5px;color:#9fb0c6;margin-bottom:6px}',
+    '.dex-side .e{font-size:12px;line-height:1.65;color:#d6dfea;max-height:190px;overflow:auto}',
+    '.dex-side .kws2{margin-top:8px;display:flex;flex-wrap:wrap;gap:4px}',
+    '.dex-side .kws2 i{font-style:normal;font-size:10px;padding:1px 5px;border-radius:4px;background:#1e2733;color:#a9c0da}',
+    '.dex-side .hint{color:#77839a;font-size:11px;margin-top:8px}',
+    /* ⭐ 2026-10-21 B4/B1 收口：军备区加宽 + 图鉴网格里的手牌卡去负边距 */
+    '.bottomrow .armdock{flex:0 0 clamp(248px,17vw,300px)}',
+    '.bottomrow .armdock .armcards{gap:10px}',
+    '.dex-grid .hc{margin:0 auto;height:auto}',
+    '.dex-grid .hc .hcc{border-radius:10px}',
+    /* ⭐ 2026-10-21 用户反馈修正：军备费用宝石曾被覆盖成深棕（"变黑了"）⇒ 改为金色小牌 */
+    /* ⭐ 效果文字必须明显小于卡名（卡名 13px） */
+    '.hc .heff{font-size:11px!important;line-height:1.45!important}',
+    '.armcard .heff{font-size:11px!important;line-height:1.45!important}',
+    '.dttl{font-size:12px;color:#9fb0c6;margin:3px 0 0;line-height:1.35;font-weight:400}',
     /* 法术栈：非空时发光 + 栈顶更亮 */
     '#stackZone.hot{filter:drop-shadow(0 0 14px rgba(224,179,76,.45))}',
     '#stackZone .stackn{font:700 11px/1 var(--ui,sans-serif);letter-spacing:2px;color:#f0dcae;align-self:center;margin-right:6px}',
@@ -1346,6 +1647,44 @@ function ensureStyles() {
     '#oppRail .cnt{font:700 22px/1 var(--num,serif);color:#f0dcae;text-shadow:0 2px 8px #000}',
     '#oppRail .lbl{font:10px/1 var(--ui,sans-serif);letter-spacing:2px;color:rgba(232,226,214,.72);text-shadow:0 1px 4px #000}',
     '#oppRail .backcard{display:block;width:26px;height:38px;border-radius:4px;border:1px solid rgba(224,179,76,.5);background:linear-gradient(160deg,#3a2f1c,#171310);box-shadow:0 2px 6px #000}',
+    '#thinkChip{position:fixed;right:16px;top:46px;z-index:120;display:none;align-items:center;gap:8px;pointer-events:none}',
+    '#thinkChip.show{display:flex}',
+    '#thinkChip .tav{width:40px;height:40px;border-radius:50%;background-size:cover;background-position:center 20%;border:1.5px solid rgba(224,179,76,.5);animation:thinkGlow 1.6s ease-in-out infinite}',
+    '#thinkChip .tb{position:relative;background:#14181f;border:1px solid rgba(224,179,76,.35);border-radius:8px;padding:7px 12px;color:#d8d1c2;font:12px var(--ui,sans-serif);letter-spacing:.12em}',
+    '#thinkChip .tb::before{content:"";position:absolute;left:-5px;top:50%;margin-top:-5px;border:5px solid transparent;border-right-color:#14181f}',
+    '@keyframes thinkGlow{0%,100%{box-shadow:0 0 0 0 rgba(224,179,76,.45)}50%{box-shadow:0 0 0 8px rgba(224,179,76,0)}}',
+    '.think-dots i{animation:thinkDot 1.2s infinite;display:inline-block;font-style:normal}',
+    '.think-dots i:nth-child(2){animation-delay:.2s}',
+    '.think-dots i:nth-child(3){animation-delay:.4s}',
+    '@keyframes thinkDot{0%,60%,100%{opacity:.25}30%{opacity:1}}',
+    '.thinking-dim{filter:grayscale(1)!important;opacity:.45!important;cursor:default!important;pointer-events:none!important}',
+    '@keyframes attnPulse{0%{box-shadow:0 0 0 0 rgba(224,179,76,.55)}100%{box-shadow:0 0 0 16px rgba(224,179,76,0)}}',
+    '.mainbtn.attn{animation:attnPulse .8s ease-out 2}',
+    '#foeTalk{position:absolute;left:50%;top:40px;transform:translateX(-50%);z-index:60;'
+      +'background:#14181f;border:1px solid rgba(224,179,76,.4);border-radius:99px;padding:5px 14px;'
+      +'color:#e8dfc8;font:11.5px var(--ui,sans-serif);letter-spacing:.1em;opacity:0;pointer-events:none;'
+      +'transition:opacity .25s}',
+    '#foeTalk.show{opacity:1}',
+    '.title-mini{position:relative}',
+    '.stackwrap{display:flex;align-items:center;gap:12px}',
+    '.stackicon{position:relative;width:56px;height:56px;border-radius:50%;flex:0 0 auto;transition:transform .15s}',
+    '.stackicon.hascard{cursor:pointer}',
+    '.stackicon:hover{transform:translateY(-3px)}',
+    '.stackicon img{width:100%;height:100%;border-radius:50%;object-fit:cover;object-position:center 15%;border:2px solid rgba(224,179,76,.4)}',
+    '.stackicon.first img{border-color:var(--gold,#e0b34c);box-shadow:0 0 16px rgba(224,179,76,.5)}',
+    '.stackicon .sk{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;background:linear-gradient(160deg,#1c2733,#101820);color:#f0d69a;font-family:Georgia,serif;font-size:20px;border:2px solid rgba(224,179,76,.4)}',
+    '.stackicon .sord{position:absolute;left:-5px;top:-5px;width:20px;height:20px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#f6d98a,#c2973c);color:#221806;font:700 11px/20px var(--ui,sans-serif);text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.6)}',
+    '.stackicon .scost{position:absolute;left:-3px;bottom:-3px;width:17px;height:17px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#9fd6ff,#3f7fbe);color:#08131f;font:700 10px/17px var(--ui,sans-serif);text-align:center;border:1px solid rgba(255,255,255,.5)}',
+    '.stackicon .ssp{position:absolute;right:-4px;bottom:-4px;font-size:8.5px;background:#14181f;border:1px solid rgba(224,179,76,.5);border-radius:99px;padding:2px 6px;color:#f0d69a;white-space:nowrap}',
+    '.stackicon .sdefer{position:absolute;right:0;top:-13px;font-size:10px;color:#9fb6d8}',
+    '.stackicon .nextlbl{position:absolute;top:-15px;left:50%;transform:translateX(-50%);font-size:9px;color:#f0d69a;letter-spacing:.1em;white-space:nowrap}',
+    '.stackicon .sdetail{position:absolute;top:62px;left:50%;transform:translateX(-50%);width:210px;background:#12171e;border:1px solid rgba(224,179,76,.45);border-radius:10px;padding:11px 13px;display:none;z-index:50;text-align:left;box-shadow:0 14px 34px rgba(0,0,0,.65)}',
+    '.stackicon:hover .sdetail{display:block}',
+    '.stackicon .sdetail b{font-family:Georgia,serif;color:#f0d69a;font-weight:400;font-size:12.5px;letter-spacing:.06em}',
+    '.stackicon .sdetail .swho{display:block;font-size:10px;color:#8d8b84;margin-top:2px}',
+    '.stackicon .sdetail .seff{display:block;font-size:10.5px;color:#a9a294;line-height:1.6;margin-top:4px}',
+    '.cc{position:relative}',
+    '.tord{position:absolute;left:6px;top:6px;width:24px;height:24px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#f6d98a,#c2973c);color:#221806;font:700 12px/24px var(--ui,sans-serif);text-align:center;box-shadow:0 0 10px rgba(224,179,76,.6);z-index:8;pointer-events:none}',
     '#oppRail .more{font:11px/1 var(--ui,sans-serif);opacity:.7;color:#e8e2d6}',
     /* 统帅升级进度 */
     '.cmdprog{margin-top:3px;padding:2px 3px;border-radius:4px;background:rgba(0,0,0,.55);border:1px solid rgba(224,179,76,.28);font:9px/1.35 var(--ui,sans-serif);color:#e8e2d6;text-align:center}',
@@ -2726,6 +3065,36 @@ function dexRenderArm(body) {
   document.getElementById('dexCount').textContent = '军备 ' + arms.length + ' 项（4 城邦 × 3 档）';
   body.innerHTML = html;
 }
+/* ⭐ 2026-10-21：内容总览专用展示卡 —— 与手牌卡同构（同尺寸、同排版、同信息量），
+ *    解决「图鉴里法术也显示 ⚔0/❤0」「关键词看不见」两个问题。 */
+function showcaseCard(v, uid) {
+  var art = v.img ? '<img src="' + v.img + '" alt="">'
+    : ((v.type === '单位' || v.type === '统帅') ? motifSvg(v.faction) : '<div class="spellglyph">' + (SPG[v.id] || '✦') + '</div>');
+  return '<div class="hc show" data-detail="' + v.id + '" data-uid="' + (uid || '') + '" title="' + escAttr(v.name) + '">'
+    + '<div class="hcc ' + v.faction + '">'
+    + '<span class="costgem"><b>' + v.cost + '</b></span>'
+    + '<div class="ha">' + art + kwRow(v.kws) + '</div>'
+    + '<div class="hnm">' + escAttr(shortName(v.name)) + '</div>'
+    + '<div class="heff">' + escAttr(v.eff || '') + '</div>'
+    + foot3(v) + '</div></div>';
+}
+/* 右侧详情栏（内容总览） */
+function dexSideHtml(id) {
+  var d = M.CARD[id] || M.CMDR[id];
+  if (!d) return '<div class="hint">把鼠标移到左侧卡面上，这里显示完整内容。</div>';
+  var v = cardViewOf(d);
+  var isU = (v.type === '单位' || v.type === '统帅');
+  var art = v.img ? '<div class="art" style="background-image:url(\'' + v.img + '\')"></div>' : '<div class="art"></div>';
+  var meta = v.cost + ' 费　·　' + (isU ? ('⚔' + v.atk + ' / ❤' + v.hp) : (v.speed || '法术') + '法术');
+  var kws = (d.keywords_list || []).map(function (k) { return '<i>' + escAttr(k) + '</i>'; }).join('');
+  return art
+    + '<h5>' + escAttr(shortName(v.name)) + '</h5>'
+    + (cmdTitle(v.name) ? '<div class="ttl">' + escAttr(cmdTitle(v.name)) + '</div>' : '')
+    + '<div class="m">' + meta + '</div>'
+    + '<div class="e">' + escAttr(v.rules || v.eff || '—') + '</div>'
+    + (kws ? '<div class="kws2">' + kws + '</div>' : '')
+    + '<div class="hint">点卡面 → 打开大详情</div>';
+}
 function dexPoolCards() {
   var q = String(DEXF.q || '').trim().toLowerCase();
   var defs = [];
@@ -2756,11 +3125,13 @@ function dexRenderPool(body) {
   var grid = '<div class="dex-grid" id="dexGrid">'
     + (list.map(function (d) {
       var v = cardViewOf(d); if (!v) return '';
-      return '<div class="dex-card">' + ccCard(v, {}) + '</div>';
+      return '<div class="dex-card">' + showcaseCard(v, '') + '</div>';   // ⭐ 2026-10-21 改与手牌同构
     }).join('') || '<div style="color:#8d8b84;font-size:12px;padding:12px">（没有符合条件的卡牌）</div>')
     + '</div>';
   document.getElementById('dexCount').textContent = '全卡池 · ' + list.length + ' 张（常规 103 + 统帅 12）';
-  body.innerHTML = chips + grid;
+  // ⭐ 2026-10-21：左侧网格不动，右侧加固定详情栏（悬停显示完整内容）
+  body.innerHTML = '<div class="dex-split"><div class="dex-main">' + chips + grid + '</div>'
+    + '<aside class="dex-side" id="dexSide">' + dexSideHtml(list.length ? list[0].id : '') + '</aside></div>';
   var q = document.getElementById('dexQ');
   if (q) q.oninput = function () { DEXF.q = q.value; dexRenderPool(document.getElementById('dexBody')); var nq = document.getElementById('dexQ'); nq.focus(); nq.setSelectionRange(nq.value.length, nq.value.length); };
   Array.prototype.forEach.call(body.querySelectorAll('.dex-chip[data-t]'), function (b) {
@@ -2772,9 +3143,11 @@ function dexRenderPool(body) {
   Array.prototype.forEach.call(body.querySelectorAll('.dex-chip[data-c]'), function (b) {
     b.onclick = function () { DEXF.cost = +b.getAttribute('data-c'); openDex('pool'); };
   });
-  Array.prototype.forEach.call(body.querySelectorAll('#dexGrid .cc'), function (el) {
+  Array.prototype.forEach.call(body.querySelectorAll('#dexGrid .hc'), function (el) {
     el.style.cursor = 'pointer';
-    el.onclick = function () { openDetail(el.getAttribute('data-uid') ? el.dataset.uid : null) || openDetailById(el); };
+    var id = el.getAttribute('data-detail');
+    el.onmouseenter = function () { var s = document.getElementById('dexSide'); if (s) s.innerHTML = dexSideHtml(id); };
+    el.onclick = function () { openDetail(id); };      // ⭐ 点击 → 大详情（不再"锁定+滚动"）
   });
 }
 function openDetailById(el) {                          // 兜底：从卡面节点反查 def
@@ -2827,7 +3200,7 @@ var TUT_GOALS = [
     play: 'SD-01',
     done: function (g) { return M.benchUnits(g.players[0]).length >= 2; } },
   { tag: '结束回合',
-    hint: '点「结束回合」，行动权移交对手',
+    hint: '点「结束回合」，行动权移交对手（对手会稍作思考再行动）',
     hl: ['#mainBtn'],
     allowMain: true, mainMust: '结束回合',
     onEnter: function () { TUT._enemyAttack = true; },          // 交回合后，对手会出击（它自己回合里的正常动作）
@@ -3104,7 +3477,7 @@ function bindUi() {
       var need = ui.need || 1;
       if (ui.tgt.length < need) { toast('<span class="tag">选择目标</span>还需 ' + (need - ui.tgt.length) + ' 个', 1800); return; }
       var list = ui.tgt.slice();
-      if (ui.armTier) { var t2 = ui.armTier; ui.armTier = null; ui.spec = null; ui.tgt = []; human(function () { return M.humanSupply(G, t2, list); }); return; }
+      if (ui.armTier) { var t2 = ui.armTier; ui.armTier = null; ui.spec = null; ui.tgt = []; human(function () { return M.humanSupply(G, t2, list); }, 900); return; }
       var sp = ui.spell; ui.spell = null; ui.spec = null; ui.tgt = [];
       human(function () { return M.humanPlay(G, sp.uid, list); });
       return;

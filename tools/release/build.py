@@ -50,6 +50,10 @@ def main():
     date = datetime.date.today().isoformat()
 
     html = read(DEMO)
+    # ⭐ 2026-10-19：按 demo 内 DEV-ONLY 注释的契约，打包时剥离 <base href>（art 已内联为 data:URI，base 是隐患）
+    if '<base href=' in html:
+        lines = [ln for ln in html.split('\n') if '<base href=' not in ln and 'DEV-ONLY' not in ln]
+        html = '\n'.join(lines)
     # 只拦"已注入的版本戳"；UI 源码里本来就有 `window.MUF_VERSION` 的读取语句
     if 'window.MUF_VERSION={' in html:
         print('❌ demo 里已存在注入的版本戳（可能是上一次发布构建误写进了 demo）')
