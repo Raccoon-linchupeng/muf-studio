@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>游戏行业五城详解 · 广州 / 深圳 / 厦门 / 福州 / 长沙</title>
+<style>
+:root{
+  --ink:#16181c;
+  --ink2:#414750;
+  --ink3:#7c8390;
+  --line:#e6e8ec;
+  --line2:#f0f2f5;
+  --bg:#ffffff;
+  --bg2:#f8f9fb;
+  --accent:#0f6e56;
+  --accent2:#eef7f3;
+  --warn:#9c3f1e;
+  --warn2:#fdf4f0;
+  --blue:#1f5c96;
+  --blue2:#eef4fa;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--ink);
+  font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Source Han Sans SC",system-ui,-apple-system,sans-serif;
+  font-size:15px;
+  line-height:1.78;
+  -webkit-font-smoothing:antialiased;
+}
+main{max-width:960px;margin:0 auto;padding:56px 28px 96px}
+p{margin:0 0 14px}
+a{color:var(--accent);text-decoration:none;border-bottom:1px solid rgba(15,110,86,.25)}
+a:hover{border-bottom-color:var(--accent)}
+
+.kicker{
+  font-size:12px;letter-spacing:.14em;color:var(--ink3);
+  text-transform:uppercase;margin-bottom:14px;font-weight:500;
+}
+h1{
+  font-size:34px;line-height:1.28;font-weight:600;margin:0 0 10px;
+  letter-spacing:-.01em;
+}
+.sub{font-size:15px;color:var(--ink3);margin-bottom:30px}
+
+.tldr{
+  background:var(--bg2);border:1px solid var(--line);
+  border-radius:10px;padding:22px 24px;margin:0 0 46px;
+}
+.tldr h3{font-size:13px;letter-spacing:.06em;color:var(--ink3);font-weight:500;margin:0 0 12px}
+.tldr ol{margin:0;padding-left:20px}
+.tldr li{margin-bottom:9px}
+.tldr li:last-child{margin-bottom:0}
+
+h2{
+  font-size:25px;font-weight:600;margin:0 0 6px;letter-spacing:-.01em;
+  display:flex;align-items:baseline;gap:12px;
+}
+h2 .num{
+  font-size:13px;font-weight:500;color:var(--accent);
+  background:var(--accent2);border-radius:4px;padding:2px 8px;
+  letter-spacing:.02em;flex:none;position:relative;top:-3px;
+}
+h3{font-size:16px;font-weight:600;margin:30px 0 10px;color:var(--ink)}
+h4{font-size:14px;font-weight:600;margin:20px 0 8px;color:var(--ink2)}
+
+.city-head{margin-bottom:6px}
+.city-tag{font-size:13px;color:var(--ink3);margin-bottom:22px}
+section.city{
+  border-top:1px solid var(--line);padding-top:44px;margin-top:52px;
+}
+
+.facts{
+  display:grid;grid-template-columns:repeat(4,1fr);gap:1px;
+  background:var(--line);border:1px solid var(--line);
+  border-radius:8px;overflow:hidden;margin:22px 0 26px;
+}
+.fact{background:var(--bg);padding:14px 16px}
+.fact .k{font-size:11px;color:var(--ink3);letter-spacing:.04em;margin-bottom:5px}
+.fact .v{font-size:17px;font-weight:600;line-height:1.35}
+.fact .v small{font-size:11px;font-weight:400;color:var(--ink3);display:block;margin-top:3px;line-height:1.45}
+
+table{
+  width:100%;border-collapse:collapse;font-size:13.5px;margin:18px 0 22px;
+}
+th{
+  text-align:left;font-weight:500;font-size:12px;color:var(--ink3);
+  letter-spacing:.03em;padding:9px 12px;border-bottom:1px solid var(--line);
+  background:var(--bg2);white-space:nowrap;
+}
+td{padding:10px 12px;border-bottom:1px solid var(--line2);vertical-align:top}
+tr:last-child td{border-bottom:1px solid var(--line)}
+td.mono,th.mono{font-variant-numeric:tabular-nums}
+tbody tr:hover{background:#fcfcfd}
+
+ul,ol{margin:0 0 16px;padding-left:22px}
+li{margin-bottom:7px}
+li::marker{color:var(--ink3)}
+
+.block{
+  border-left:2px solid var(--line);padding:2px 0 2px 18px;margin:18px 0;
+}
+.block.accent{border-left-color:var(--accent)}
+.block.warn{border-left-color:#c9704d}
+
+.callout{
+  background:var(--accent2);border-radius:8px;padding:16px 20px;margin:22px 0;
+  font-size:14.5px;
+}
+.callout strong{color:var(--accent)}
+.callout.warn{background:var(--warn2)}
+.callout.warn strong{color:var(--warn)}
+
+.chip{
+  display:inline-block;font-size:12px;padding:2px 8px;border-radius:4px;
+  background:var(--bg2);border:1px solid var(--line);color:var(--ink2);
+  margin:0 5px 5px 0;white-space:nowrap;
+}
+.chip.g{background:var(--accent2);border-color:#cfe6dd;color:#0b5643}
+.chip.b{background:var(--blue2);border-color:#d5e3f0;color:#174d7d}
+.chip.r{background:var(--warn2);border-color:#f0dbd1;color:#8a3518}
+
+.verdict{
+  background:var(--ink);color:#fff;border-radius:8px;
+  padding:18px 22px;margin:26px 0 0;font-size:14.5px;line-height:1.72;
+}
+.verdict b{color:#8fe0c4;font-weight:600}
+
+.note{font-size:12.5px;color:var(--ink3);line-height:1.65;margin-top:10px}
+.note b{color:var(--ink2);font-weight:500}
+
+footer{
+  border-top:1px solid var(--line);margin-top:64px;padding-top:26px;
+  font-size:12.5px;color:var(--ink3);line-height:1.75;
+}
+footer h3{font-size:13px;color:var(--ink2);margin:0 0 10px;letter-spacing:.04em}
+footer ul{padding-left:18px;margin-bottom:16px}
+footer li{margin-bottom:4px}
+
+@media (max-width:720px){
+  main{padding:36px 18px 72px}
+  h1{font-size:27px}
+  h2{font-size:21px}
+  .facts{grid-template-columns:repeat(2,1fr)}
+  table{font-size:12.5px}
+  th,td{padding:8px 8px}
+  .verdict{padding:16px}
+}
+</style>
+</head>
+<body>
+<main>
+
+<header>
+  <div class="kicker">职业城市调研 · 2026 年 10 月</div>
+  <h1>游戏行业五城详解</h1>
+  <p class="sub">广州 · 深圳 · 厦门 · 福州 · 长沙｜以「不进大厂」为前提的产业、政策与成本对比</p>
+
+  <div class="tldr">
+    <h3>先看结论</h3>
+    <ol>
+      <li><b>广州是这五城里唯一「全链条都能待」的城市</b>：2025 年营收 1532.45 亿元，占全国近 42.8%，从 3 人小游戏团队到 2000 人研发公司都有栖身处。</li>
+      <li><b>深圳的钱最多，但不属于研发</b>：全市 4000+ 家企业、20 万从业者，产业规模被腾讯高度稀释，非大厂的机会集中在发行、买量、技术中台。</li>
+      <li><b>厦门是「小而美」的天花板</b>：近 200 家企业做出超百亿规模，用不到软件业 5% 的就业人数创造了 10% 的营收，但公司太少，跳槽两次就没得选。</li>
+      <li><b>福州是单点依赖最严重的</b>：整座城的游戏产业几乎由网龙系和 IGG 系撑起，进得去是运气，出得来是问题。</li>
+      <li><b>长沙的成本优势被低薪资抵消了大半</b>：房租只有深圳的三分之一，但同岗位月薪也低三到四成，实际可支配剩余并不占优。</li>
+    </ol>
+  </div>
+</header>
+
+<h2 style="margin-top:0"><span class="num">速览</span>五个数字看差异</h2>
+<p>这五座城市在「产业体量」和「生活成本」上的排序几乎是相反的，先建立量级感。</p>
+
+<table>
+  <thead>
+    <tr>
+      <th>城市</th>
+      <th class="mono">2025 产业规模</th>
+      <th class="mono">游戏企业数</th>
+      <th class="mono">住宅租金<br>元/㎡/月</th>
+      <th>结构特征</th>
+      <th>一句话定位</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><b>广州</b></td>
+      <td class="mono">1532.45 亿元<br><small style="color:#7c8390">占全国 42.8%</small></td>
+      <td class="mono">3000 余家<br><small style="color:#7c8390">规上 260 家</small></td>
+      <td class="mono">40–50</td>
+      <td>研发·发行·小游戏·出海全链条</td>
+      <td>密度最高，先上车</td>
+    </tr>
+    <tr>
+      <td><b>深圳</b></td>
+      <td class="mono">约 1500 亿元<br><small style="color:#7c8390">前三季度</small></td>
+      <td class="mono">4000 余家</td>
+      <td class="mono">92.67</td>
+      <td>发行·买量·渠道·技术中台</td>
+      <td>钱最多，研发最薄</td>
+    </tr>
+    <tr>
+      <td><b>厦门</b></td>
+      <td class="mono">超 100 亿元</td>
+      <td class="mono">近 200 家</td>
+      <td class="mono">33.36</td>
+      <td>研发强·出版发行弱</td>
+      <td>小而美，天花板清晰</td>
+    </tr>
+    <tr>
+      <td><b>福州</b></td>
+      <td class="mono">无公开统计</td>
+      <td class="mono">未披露</td>
+      <td class="mono">34.75</td>
+      <td>出海发行单点支撑</td>
+      <td>生态最薄，赌公司</td>
+    </tr>
+    <tr>
+      <td><b>长沙</b></td>
+      <td class="mono">马栏山规上<br>营收 700 亿元+</td>
+      <td class="mono">园区 4300 家<br><small style="color:#7c8390">含非游戏</small></td>
+      <td class="mono">28.02</td>
+      <td>小游戏·美术外包·买量</td>
+      <td>最便宜，也最便宜</td>
+    </tr>
+  </tbody>
+</table>
+<p class="note"><b>口径提示：</b>广州「3000 余家」出自《2025 年广州游戏产业发展报告》，指实际运营的游戏企业；广州市委宣传部另有「超 6700 家」的说法，应包含电竞、直播、衍生服务等泛游戏主体，两者不可直接比较。长沙「4300 家」是马栏山园区全部企业数，游戏只占一部分。深圳约 1500 亿为 2025 年前三季度预计值。租金为国家统计局口径以外的市场挂牌数据（禧泰·中国房价行情 2025 年度），非官方统计。</p>
+
+<section class="city">
+  <div class="city-head">
+    <h2><span class="num">01</span>广州</h2>
+    <div class="city-tag">全国游戏第一城 · 全链条 · 密度即机会</div>
+  </div>
+
+  <div class="facts">
+    <div class="fact"><div class="k">2025 年营收</div><div class="v">1532.45 亿<small>占全国近 42.8%</small></div></div>
+    <div class="fact"><div class="k">从业人数</div><div class="v">10 万+<small>规模以上法人 260 家</small></div></div>
+    <div class="fact"><div class="k">小游戏生态</div><div class="v">259 亿<small>同比 +54.17%</small></div></div>
+    <div class="fact"><div class="k">出海营收</div><div class="v">264 亿<small>同比 +38.52%</small></div></div>
+  </div>
+
+  <h3>产业家底</h3>
+  <p>广州是这五城里唯一同时具备「研发、发行、运营、出海、电竞」完整链条的城市，而且链条上每一环都有足够多的公司，不是靠一两家撑起来的。</p>
+  <p>空间格局是「一核多元」。核心是天河区科韵路——全长 11 公里，集聚 150 余家游戏企业、8 个园区、7 家上市公司，集群年营收突破 500 亿元，被称为「中国游戏第一街」。1997 年丁磊在这条街上用 8 平方米的房间创立网易，此后走出了何小鹏等人。往东是天河智慧城；黄埔鱼珠片区有近百家游戏及配套企业，形成策划、设计、运营、出海加美术、音效、测试的完整集群；海珠琶洲做二次元，2024 年集聚相关企业超 2700 家；南沙则主攻研发补贴和微短剧联动。</p>
+
+  <h3>公司分层</h3>
+  <p>广州的公司结构比体量更有参考价值——它不是一个「只有巨头」的城市，而是分层清晰的生态：</p>
+  <table>
+    <thead><tr><th style="width:110px">层级</th><th>代表公司</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><b>综合龙头</b></td><td>网易游戏、三七互娱</td><td>研发发行运营全链条，全球化布局成熟</td></tr>
+      <tr><td><b>细分领军</b></td><td>库洛游戏、灵犀互娱、贪玩游戏、深蓝互动</td><td>库洛《鸣潮》获 TGA 玩家之声，海外收入占比超 70%；灵犀聚焦 SLG 与卡牌；贪玩吃传奇品类</td></tr>
+      <tr><td><b>小游戏专精</b></td><td>三七、4399、贪玩（全国小游戏 TOP10）、益世界</td><td>这是广州区别于其他城市的核心资产</td></tr>
+      <tr><td><b>出海特色</b></td><td>宝通科技、库洛、趣炫</td><td>11 家企业入选 2025–2026 年度国家文化出口重点企业</td></tr>
+    </tbody>
+  </table>
+
+  <h3>政策：从「自然生长」转向「系统培育」</h3>
+  <ul>
+    <li><b>市级《扶持游戏电竞产业发展的十八条措施》</b>（2025 年 12 月印发，全市首个游戏电竞专项政策）：单个企业年度最高扶持 1000 万元，覆盖技术研发、内容创作、赛事引进、场馆建设、人才引育全链条。</li>
+    <li><b>天河区专项</b>（2025 年底）：从原创游戏扶持、科技创新等四个维度给予最高 800 万元支持。</li>
+    <li><b>南沙区</b>：研发费用 100 万–1000 万按 5% 补贴、1000 万–3000 万按 8%、超 3000 万按 10%，最高 500 万元；版号且上线每款奖 50 万元。</li>
+    <li><b>省级配套</b>：中小型游戏选题最高 20 万元事前补助、原创精品研发最高 200 万元、小程序备案「7 日通」。</li>
+  </ul>
+  <div class="callout">
+    <strong>值得注意的一个细节：</strong>广州的补贴里有相当比例是「按研发费用比例补贴」和「事前补助」，这类钱不需要你先赚到利润，对小团队的实际意义远大于「营收达标奖励」。这是广州政策最实在的地方。
+  </div>
+
+  <h3>成本与生活</h3>
+  <p>住宅租金 40–50 元/㎡/月，属于全国第二梯队（第一梯队是北京、上海、深圳，均超 80 元）。这个价位意味着：一个 45㎡ 的一居室月租大约 2000–2500 元，和深圳的 3800–4500 元差出一档。</p>
+  <p>气候湿热、回南天难熬，是北方人需要认真考虑的一条。好处是地铁网络密、通勤半径可控，广州大学城聚集 12 所高校、20 万师生，加上广州美术学院这个游戏美术的人才大户，本地招聘的供给端不愁。</p>
+
+  <div class="block warn">
+    <h4 style="margin-top:0">要接受的代价</h4>
+    <p style="margin-bottom:0">薪资在六个主要游戏城市里属第三档，北京、上海的系统策划跳过来要接受 20% 以上降幅。更关键的是<b>品类文化</b>：广州的产业底色里传奇、仙侠、买量大厂文化很重，做「作品」的氛围弱于上海和成都。你能快速学会怎么让一款产品赚钱，但不太容易学会怎么让一款产品被记住。</p>
+  </div>
+
+  <div class="verdict">
+    <b>适合：</b>第一次进游戏行业、想在两年内完整走通「立项—上线—看数据—迭代」的人；做小游戏和出海的人；想自建团队、需要在同城凑齐策划程序美术的人。<br>
+    <b>不适合：</b>想做买断制独立游戏、追求作品表达的人；对薪资敏感且已有大厂背景的人。
+  </div>
+</section>
+
+<section class="city">
+  <div class="city-head">
+    <h2><span class="num">02</span>深圳</h2>
+    <div class="city-tag">中国游戏的钱袋子 · 发行与商业化 · 研发被稀释</div>
+  </div>
+
+  <div class="facts">
+    <div class="fact"><div class="k">2025 前三季度</div><div class="v">约 1500 亿<small>国内营收占全国近半</small></div></div>
+    <div class="fact"><div class="k">游戏企业</div><div class="v">4000+<small>上市公司 13 家</small></div></div>
+    <div class="fact"><div class="k">从业人员</div><div class="v">20 万+<small>全国最密集</small></div></div>
+    <div class="fact"><div class="k">南山占比</div><div class="v">80%+<small>纯游戏规模千亿级</small></div></div>
+  </div>
+
+  <h3>产业家底</h3>
+  <p>深圳的游戏产业规模长期占全国一半左右，但必须看清楚这个数字的构成：<b>南山区的纯游戏产业规模已达千亿级，占全市 80% 以上，而这其中腾讯一家占了绝大部分。</b></p>
+  <p>换句话说，「4000 多家企业、20 万从业者」的盘子，真正做研发的主体并不多。除腾讯外，能叫得上名字的是创梦天地、雷霆网络、冰川网络、禅游科技、大梦龙途——数量上远少于广州，而且多数偏发行、运营或特定品类（棋牌、休闲、SLG）。</p>
+  <p>深圳真正的独特性在产业链的<b>外围环节</b>：云渲染、动作捕捉（《黑神话：悟空》的部分云渲染与动捕技术支持来自深圳）、手机硬件、数据分析、广告投放平台、支付通道。再加上 DYG、STE、狼队、4AM 等电竞俱乐部基地，下游的直播、电竞酒店、周边潮玩也都在这里。</p>
+
+  <h3>政策：全国最激进的一档</h3>
+  <ul>
+    <li><b>《深圳市推动数字创意产业高质量发展的若干措施》</b>（2025 年 8 月）：16 条举措中 12 项直接涉及游戏，原创首发游戏精品最高资助从 500 万元提升到 <b>1000 万元</b>。</li>
+    <li><b>《深圳市加快游戏产业高质量发展三年行动计划（2025—2027 年）》</b>（2025 年 10 月）：提出「一核心、多支点」产业空间布局，目标建成国内一流、具有全球影响力的游戏产业创新高地。</li>
+    <li><b>南山区</b>（2026 年 4 月）：游戏产业合作园 5 万㎡，面向年营收 2000 万–5 亿元企业；Gametopia 游托邦初创空间 5000㎡，由创梦天地运营。园区让利最高 40% + 政府配套补贴最高 40%，综合租金最低可至 <b>50 元/㎡</b>。原创产品按首年度实际营收的 <b>10%</b> 给予奖励。</li>
+    <li><b>全国首创「模型券」「流量券」</b>：直接补贴 AI 模型调用和推广流量，这是针对「一个人加 AI」创业形态设计的。</li>
+    <li><b>宝安区</b>：版号每个补贴 20 万元（单家上限 100 万）；精品小游戏单款 20 万元（单家 100 万）。</li>
+  </ul>
+
+  <h3>成本与生活</h3>
+  <p>深圳 2025 年住宅挂牌租金 <b>92.67 元/㎡/月，整租平均总价 6998 元/月</b>，是全国最高一档。分区差异极大：福田区普通公寓 147 元/㎡/月、南山区 135 元/㎡/月，龙岗区只有 43 元/㎡/月。这意味着「住哪」直接决定你的生活质量——但住在龙岗、去南山上班，单程一小时起。</p>
+  <p>好处是这座城市对年轻人友好：落户门槛低、公共服务效率高、气候温和（相比广州更干爽）、24 小时运转。坏处是它默认你会一直跑，停下来就有落差。</p>
+
+  <div class="block warn">
+    <h4 style="margin-top:0">要接受的代价</h4>
+    <p style="margin-bottom:0">如果你不进腾讯，深圳能给你的研发深度可能不如广州或厦门。很多人去了深圳才发现，自己做的其实是「给研发团队做发行支持」或「给买量团队做素材」，三年下来对游戏本身的理解没有变深。<b>深圳适合懂商业的人，不适合想懂游戏的人。</b></p>
+  </div>
+
+  <div class="verdict">
+    <b>适合：</b>做发行、商业化、买量投放、出海运营、数据分析、技术中台的人；想做 AI + 游戏工具链、能拿到模型券和流量券的小团队；已经有一定资源、想借深圳的资本和渠道放大的人。<br>
+    <b>不适合：</b>想靠一份工资安静做研发的人；对生活成本敏感、又不愿意住关外的人。
+  </div>
+</section>
+
+<section class="city">
+  <div class="city-head">
+    <h2><span class="num">03</span>厦门</h2>
+    <div class="city-tag">小而美 · 高毛利长线运营 · 研发强发行弱</div>
+  </div>
+
+  <div class="facts">
+    <div class="fact"><div class="k">游戏企业</div><div class="v">近 200 家<small>产业规模超百亿元</small></div></div>
+    <div class="fact"><div class="k">人效</div><div class="v">2 倍<small>人均纳税为软件业均值</small></div></div>
+    <div class="fact"><div class="k">出口企业</div><div class="v">14 / 15<small>国家文化出口重点企业里</small></div></div>
+    <div class="fact"><div class="k">政策上限</div><div class="v">500 万<small>发行补助全国首创</small></div></div>
+  </div>
+
+  <h3>产业家底</h3>
+  <p>厦门是这五城里最「经济学意义上健康」的一个：不到软件业 5% 的就业人数，创造了约 10% 的营收；户均纳税、人均纳税都是软件业平均水平的 2 倍；研发投入强度比软件业平均高约 5 个百分点。翻译成人话——<b>人少、赚钱、肯投入研发。</b></p>
+  <p>公司结构非常清晰：吉比特（《问道》《一念逍遥》）、四三九九、极致互动入选全国「游戏十强」相关榜单；延趣游戏做出《寻道大千》《叫我大掌柜》；飞鱼科技有《保卫萝卜》；点触科技主攻出海；真有趣在垂直品类深耕。全市培育出的国民级产品包括《寻道大千》《时光大爆炸》《问剑长生》《羊了个羊》。</p>
+  <p>还有一个容易被忽略的信号：<b>这些公司正在变「重」。</b>延趣游戏投资 1.5 亿元建全球总部大厦（2029 年竣工，可容纳 1500 人）；极致互动投资 4.5 亿元建 22 层研发大楼（2026 年底竣工，预计 3 年总产值超 20 亿元）。愿意盖楼的公司，通常不打算三年后就撤。</p>
+
+  <h3>政策：精准补短板</h3>
+  <p>厦门官方对自身问题的判断非常坦白——「研发强，出版、发行和运营相对薄弱」。所以 2026 年 1 月出台的《促进游戏产业高质量发展若干措施》不是在研发端撒钱，而是专门补后端：</p>
+  <table>
+    <thead><tr><th style="width:150px">环节</th><th>支持内容</th></tr></thead>
+    <tbody>
+      <tr><td><b>发行</b></td><td><b>全国首创发行补助</b>，按发行投入给予最高 500 万元补助</td></tr>
+      <tr><td><b>出版</b></td><td>按出版产品每款最高 5 万元奖励</td></tr>
+      <tr><td><b>IP 运营</b></td><td>与影视、艺术馆、旅游景区融合，最高 50 万元</td></tr>
+      <tr><td><b>AI 应用</b></td><td>购买国家网信办备案的模型产品与服务，按费用补助，每家每年最高 200 万元</td></tr>
+      <tr><td><b>赛事</b></td><td>国际性赛事最高 300 万、全国性最高 100 万，重大活动每场最高 500 万</td></tr>
+    </tbody>
+  </table>
+
+  <h3>成本与生活</h3>
+  <p>住宅租金 <b>33.36 元/㎡/月，整租平均总价 2979 元/月</b>——只有深圳的三分之一多一点，但比长沙、福州高。房价在福建属于高位（售租比 59–61，意味着靠租金回本要 60 年），所以「租房划算、买房不划算」。</p>
+  <p>生活质量是这五城里公认最好的：城市小、通勤 20–30 分钟、海边、空气好、节奏慢。岛内（思明、湖里）贵但方便，岛外（集美、海沧）便宜且地铁可达。对做长线项目的人来说，这种「不催你」的城市气质本身就是生产力。</p>
+
+  <div class="block warn">
+    <h4 style="margin-top:0">要接受的代价</h4>
+    <p style="margin-bottom:0">近 200 家企业，意味着<b>你的选择面非常窄</b>。第一次跳槽有三四家可选，第二次就只剩一两家，第三次可能得考虑换城市。而且这 200 家里真正有研发能力的不到二十家，其余多是运营、发行、外包或小团队。<br>薪资在五城里属中档偏下（低于广深，高于长沙），职业上升通道的天花板比体感更低。</p>
+  </div>
+
+  <div class="verdict">
+    <b>适合：</b>想进「小而美、高毛利、长线运营」团队的人；做休闲、小游戏、出海发行的人；能接受「职业路径不快但生活很好」的人；本地或福建籍、有返乡意愿的人。<br>
+    <b>不适合：</b>想在五年内快速涨薪和升级职级的人；需要频繁跳槽试错的新人。
+  </div>
+</section>
+
+<section class="city">
+  <div class="city-head">
+    <h2><span class="num">04</span>福州</h2>
+    <div class="city-tag">单点支撑 · IGG 系出海 · 生态最薄</div>
+  </div>
+
+  <div class="facts">
+    <div class="fact"><div class="k">全市统计</div><div class="v">未公开<small>无权威产业规模数据</small></div></div>
+    <div class="fact"><div class="k">核心企业</div><div class="v">网龙 · IGG 系<small>两家撑起大半边</small></div></div>
+    <div class="fact"><div class="k">天盟数码</div><div class="v">1000+ 人<small>全球用户超 10 亿</small></div></div>
+    <div class="fact"><div class="k">租金</div><div class="v">34.75 元<small>整租均价 2842 元/月</small></div></div>
+  </div>
+
+  <h3>产业家底</h3>
+  <p>先说一个不太舒服的事实：<b>福州是这五城里唯一找不到权威产业规模统计的城市。</b>没有全市游戏企业数量、没有营收总额、没有专项产业报告。这本身就是信息——它的产业集聚度还没到需要单独统计的程度。</p>
+  <p>能查到的支撑点集中在两家：</p>
+  <ul>
+    <li><b>网龙</b>：《魔域》《征服》系列，老牌 MMO 厂商，同时做华渔教育，是福州游戏人才的黄埔军校。</li>
+    <li><b>天盟数码（IGG 集团成员）</b>：2006 年成立，员工规模超 1000 人，母公司 IGG 2013 年在香港联交所上市；截至 2020 年底全球总用户超 10 亿、月活近 3900 万；亚洲市场收入占 44%，欧洲 26%、北美 25%；入选 2025–2026 年度国家文化出口重点企业。</li>
+  </ul>
+  <p>除此之外是游龙网络等中小团队，以及软件园里一批规模更小的公司。整体形态是「两棵大树 + 一片灌木」，没有中间层。</p>
+
+  <h3>政策：区级为主，力度中等</h3>
+  <p>市级没有看到专门的游戏专项政策，实际可用的是鼓楼区 2025 年 6 月 30 日印发的《促进游戏产业高质量发展若干措施（试行）》：</p>
+  <table>
+    <thead><tr><th style="width:170px">条款</th><th>内容</th></tr></thead>
+    <tbody>
+      <tr><td>版号上线奖励</td><td>获版号并首次境内上线，研发企业、运营企业各 20 万元；同一家企业可拿 40 万元</td></tr>
+      <tr><td>原创作品获奖</td><td>国际知名奖项 20 万、国内知名奖项 10 万</td></tr>
+      <tr><td>园区租金补贴</td><td>按优惠前租金的 50% 补贴，每月每㎡最高 15 元，单园区最高 100 万，最长 2 年</td></tr>
+      <tr><td>台湾青年创业</td><td>租用区属办公场所，最高 100㎡、每月每㎡最高 100 元，最长 2 年</td></tr>
+      <tr><td>赛事与文旅联动</td><td>国际/全国影响力赛事 10 万、自主 IP 赛事 5 万；鼓楼文化联动每款 10 万（单家年 20 万）</td></tr>
+    </tbody>
+  </table>
+  <p class="note">注意：以上是<b>鼓楼区</b>政策，不是全市政策。这意味着如果你把公司注册在仓山、晋安或闽侯，可能拿不到。落地前一定要确认注册地。</p>
+
+  <h3>成本与生活</h3>
+  <p>租金 <b>34.75 元/㎡/月，整租均价 2842 元/月</b>，和厦门接近但略高一点（厦门 33.36 / 2979，两城基本同一档）。房价在省会里属中等，比厦门低不少。</p>
+  <p>福州的城市气质介于厦门和长沙之间：有省会的资源和三甲医院、高校（福州大学、福建师大、闽江学院），但生活节奏慢、房价压力小于厦门。夏天极热，是硬伤。</p>
+
+  <div class="block warn">
+    <h4 style="margin-top:0">要接受的代价</h4>
+    <p style="margin-bottom:0"><b>单点依赖是最大风险。</b>你的职业路径几乎完全取决于「网龙系」或「IGG 系」这两条线是否顺利。如果所在的这一家出问题（项目被砍、团队裁撤），同城几乎没有第二个能接住你的地方，只能考虑去厦门、广州或深圳。<br>反过来，如果你想学<b>全球发行</b>，IGG 系的经验是真的（10 亿用户、三大洲收入结构），这在其他城市不容易接触到。</p>
+  </div>
+
+  <div class="verdict">
+    <b>适合：</b>福州本地人或福建籍、明确想回省的人；想低成本生活又想接触真实海外发行体系的人；能接受「一份工作干五年」的人。<br>
+    <b>不适合：</b>需要频繁跳槽积累经验的新人；把「职业可选性」看得很重的人。
+  </div>
+</section>
+
+<section class="city">
+  <div class="city-head">
+    <h2><span class="num">05</span>长沙</h2>
+    <div class="city-tag">成本洼地 · 小游戏与美术外包 · 政策最细</div>
+  </div>
+
+  <div class="facts">
+    <div class="fact"><div class="k">湘江新区</div><div class="v">200 家<small>规上文化企业，动漫游戏近半</small></div></div>
+    <div class="fact"><div class="k">马栏山</div><div class="v">4300 家<small>6.4 万产业人才</small></div></div>
+    <div class="fact"><div class="k">租金</div><div class="v">28.02 元<small>整租 2338，合租 835</small></div></div>
+    <div class="fact"><div class="k">美术薪资</div><div class="v">8–15K<small>75.6% 岗位在此区间</small></div></div>
+  </div>
+
+  <h3>产业家底</h3>
+  <p>长沙的游戏产业不是自然长出来的，是「引」出来的。湖南是游戏人才输出大省，大量在广深从业的人原籍湖南，于是有了「游戏湘军」这个组织和每年一届的「回湘」活动——2026 年 1 月第九届，聚了全国 400 多名湘籍从业者。</p>
+  <p>产业载体分三块：<b>湖南湘江新区</b>（规上文化企业 200 家，动漫游戏占近半，草花互动、指色网络、游品科技在此）、<b>马栏山视频文创产业园</b>（4300 多家企业、6.4 万产业人才、2025 年规上营收突破 700 亿元、22 亿元文创创投基金）、<b>天心经开区</b>。</p>
+  <p>标志性案例是草花互动：从 20 多人发展到 400 多人，做出《街机恐龙》《荒野迷城》。这个样本说明了一件事——<b>在长沙，一家公司是可以长大的</b>，只是长到 400 人就接近本地天花板了。</p>
+
+  <h3>政策：全国最细的一份</h3>
+  <p>马栏山 2026 年 7 月发布的《推进动漫游戏产业高质量发展若干措施（试行）》，是我在五城里见到颗粒度最细的——它把「小游戏」「美术外包」「AI 算力」这些具体环节都单独列了条款：</p>
+  <table>
+    <thead><tr><th style="width:150px">环节</th><th>支持内容</th></tr></thead>
+    <tbody>
+      <tr><td><b>游戏上线</b></td><td>首次境内正式上线奖 50 万；满一年且效益较好再奖 50 万；研发运营同一家可叠加，<b>单家每年最高 600 万</b></td></tr>
+      <tr><td><b>推广发行</b></td><td>按与流量平台合作效益及社保人数分档，单家每年最高 200 万</td></tr>
+      <tr><td><b>小游戏</b></td><td>注册办公满一年、社保超 20 人奖 5 万、超 30 人奖 10 万；微信/抖音小游戏月度年度表现好，单款 5 万 / 10 万，单家年 100 万</td></tr>
+      <tr><td><b>美术外包</b></td><td>入选头部平台供应商库每次奖 1 万（单家年 5 万）；承制头部平台/企业作品，单家年最高 200 万</td></tr>
+      <tr><td><b>AI 与算力</b></td><td>Token 及园区认定 AI 工具按 20% 抵扣（年 100 万）；算力、存储按 30% 抵扣（年 500 万）</td></tr>
+      <tr><td><b>海外发行</b></td><td>海外平台测试用户超 5000 人，单款 5 万；Steam/Epic/App Store/Google Play 月度 10 万、年度 20 万，单家年 100 万</td></tr>
+      <tr><td><b>人才</b></td><td>每年评精品动漫游戏，每家企业可评不超过 3 名骨干人才，每人最高 50 万</td></tr>
+    </tbody>
+  </table>
+  <p>叠加省级政策：自 2014 年起，湖南省、长沙市及长沙高新区每年集中安排 <b>4 亿元</b>财政投入支持移动互联网产业，另有「柳枝行动」等专项。</p>
+
+  <h3>成本与生活</h3>
+  <p>这是五城里最便宜的一档：租金 <b>28.02 元/㎡/月</b>，整租平均 2338 元/月，合租平均仅 835 元/月；一手房均价 11301 元/㎡、二手房 10362 元/㎡。如果按「月供 ≈ 房租」的粗略标准，长沙是全国少数几个「工作五年能靠自己买房」的省会。</p>
+  <p>生活层面，长沙的娱乐消费密度极高，餐饮便宜、夜生活丰富，对年轻人友好。气候是典型的「夏酷热冬湿冷」，需要适应。</p>
+  <p>人才端有湖南大学设计艺术学院这个强支撑（国内顶尖设计院校之一），加上中南大学、长沙理工，美术和交互的人才供给不弱。</p>
+
+  <div class="block warn">
+    <h4 style="margin-top:0">要接受的代价</h4>
+    <p style="margin-bottom:0"><b>薪资是五城最低档。</b>游戏美术 75.6% 的岗位在 8–15K，1–3 年经验平均约 10.2K。更现实的问题是：<b>省下的房租被低薪吃掉了还有余</b>（详见下方测算）。<br>另一个隐性问题是最政策依赖。这套补贴体系很慷慨，但它奖励的是「上线」「社保人数」「平台表现」，容易诱导团队去做短平快、冲着补贴设计的产品，而不是做好游戏。</p>
+  </div>
+
+  <div class="verdict">
+    <b>适合：</b>预算极低、想低成本试错的小团队；做微信/抖音小游戏、买量变现的人；做美术外包、想接头部平台订单的人；本地人或湖南籍、有回湘意愿的人。<br>
+    <b>不适合：</b>追求薪资增长的人；做重度研发、需要大量高水平同事协作的人；对「同城同行密度」有要求的人。
+  </div>
+</section>
+
+<section class="city">
+  <div class="city-head">
+    <h2><span class="num">对比</span>横向拆解</h2>
+    <div class="city-tag">成本、政策、结构、可支配收入</div>
+  </div>
+
+  <h3>一、生活成本：深圳是断层第一</h3>
+  <table>
+    <thead>
+      <tr><th>城市</th><th class="mono">租金 元/㎡/月</th><th class="mono">整租均价 元/月</th><th class="mono">相对深圳</th><th>备注</th></tr>
+    </thead>
+    <tbody>
+      <tr><td><b>深圳</b></td><td class="mono">92.67</td><td class="mono">6,998</td><td class="mono">100%</td><td>福田/南山公寓 135–147，龙岗仅 43</td></tr>
+      <tr><td><b>广州</b></td><td class="mono">40–50</td><td class="mono">约 3,600<span style="color:#9aa1ab">（估）</span></td><td class="mono">约 54%</td><td>中指研究院 50 城口径，广州在 40–50 区间</td></tr>
+      <tr><td><b>福州</b></td><td class="mono">34.75</td><td class="mono">2,842</td><td class="mono">41%</td><td>与厦门基本同档</td></tr>
+      <tr><td><b>厦门</b></td><td class="mono">33.36</td><td class="mono">2,979</td><td class="mono">43%</td><td>售租比 59–61，租房远比买房划算</td></tr>
+      <tr><td><b>长沙</b></td><td class="mono">28.02</td><td class="mono">2,338</td><td class="mono">33%</td><td>合租均价仅 835 元/月</td></tr>
+    </tbody>
+  </table>
+  <p class="note">数据来源：禧泰·中国房价行情 2025 年度挂牌数据；广州无同源绝对值，采用中指研究院 50 城租金分档区间（广州、杭州、三亚、厦门在 40–50 元/㎡/月）。整租均价为全户型平均，单租一居室实际约为均价的 50%–60%。</p>
+
+  <h3>二、政策：分清「事前给」和「事后奖」</h3>
+  <p>这是最容易被忽略的一点。绝大多数城市的扶持都是<b>事后奖励</b>——你要先有营收、先上线、先拿版号，才拿得到钱。真正能降低创业门槛的是<b>事前补助、费用比例补贴、租金减免、券类工具</b>。</p>
+  <table>
+    <thead>
+      <tr><th>城市</th><th>事前 / 可抵扣类</th><th>事后奖励类</th><th>对新团队友好度</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><b>广州</b></td>
+        <td>研发费用按 5%/8%/10% 补贴（南沙，最高 500 万）、原创精品最高 200 万事前补助、选题 20 万</td>
+        <td>十八条最高 1000 万/年、天河 800 万</td>
+        <td><span class="chip g">高</span></td>
+      </tr>
+      <tr>
+        <td><b>深圳</b></td>
+        <td>租金双补至 50 元/㎡、模型券、流量券、初创 200㎡ 首年低成本</td>
+        <td>原创首发精品 1000 万、首年营收 10%、版号 20 万/个</td>
+        <td><span class="chip g">高</span></td>
+      </tr>
+      <tr>
+        <td><b>长沙</b></td>
+        <td>AI Token 20% 抵扣（100 万）、算力 30% 抵扣（500 万）、租金优惠</td>
+        <td>上线 50+50 万、小游戏 5–10 万、外包 1 万/次</td>
+        <td><span class="chip g">高</span></td>
+      </tr>
+      <tr>
+        <td><b>厦门</b></td>
+        <td>AI 模型采购补助 200 万、发行投入补助</td>
+        <td>发行补助 500 万、出版 5 万/款、IP 50 万</td>
+        <td><span class="chip b">中</span></td>
+      </tr>
+      <tr>
+        <td><b>福州</b></td>
+        <td>园区租金补贴 50%（最高 15 元/㎡/月）</td>
+        <td>版号上线 20+20 万、获奖 20/10 万</td>
+        <td><span class="chip r">低</span></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>三、结构：强在哪，弱在哪</h3>
+  <table>
+    <thead><tr><th>城市</th><th>真正的强项</th><th>真实的短板</th></tr></thead>
+    <tbody>
+      <tr><td><b>广州</b></td><td>全链条完整；中小团队密度全国第一；小游戏与出海双强</td><td>薪资第三档；传奇/仙侠/买量文化主导，作品氛围弱</td></tr>
+      <tr><td><b>深圳</b></td><td>发行、买量、渠道、支付、云渲染、动捕、硬件</td><td>研发被腾讯稀释；成本全国最高；「给研发打工」的岗位多</td></tr>
+      <tr><td><b>厦门</b></td><td>高毛利长线运营；休闲与小游戏；人均产出全国罕见</td><td>公司总数少，跳槽面窄；出版发行弱（政策正在补）</td></tr>
+      <tr><td><b>福州</b></td><td>全球发行经验（IGG 系）；成本低；生活稳定</td><td>无产业统计；两家公司撑起大半；无中间层</td></tr>
+      <tr><td><b>长沙</b></td><td>成本最低；小游戏与美术外包政策最细；美术人才供给强</td><td>薪资最低；高端岗位稀缺；政策易诱导短平快产品</td></tr>
+    </tbody>
+  </table>
+
+  <h3>四、算一笔账：低成本的账其实没那么划算</h3>
+  <p>这是整份报告里我最想让你看的部分。用一个统一的假设做测算：<b>3 年经验的系统策划，单身，租一居室，正常生活开支</b>。</p>
+  <table>
+    <thead>
+      <tr>
+        <th>城市</th>
+        <th class="mono">税前月薪<br><span style="font-weight:400">（估算）</span></th>
+        <th class="mono">到手<br>（×0.78）</th>
+        <th class="mono">一居室<br>房租</th>
+        <th class="mono">生活开支</th>
+        <th class="mono">月剩余</th>
+        <th class="mono">剩余率</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr><td><b>深圳</b></td><td class="mono">18,000</td><td class="mono">14,040</td><td class="mono">3,800</td><td class="mono">4,000</td><td class="mono"><b>6,240</b></td><td class="mono">34.7%</td></tr>
+      <tr><td><b>广州</b></td><td class="mono">15,000</td><td class="mono">11,700</td><td class="mono">2,100</td><td class="mono">3,500</td><td class="mono"><b>6,100</b></td><td class="mono">40.7%</td></tr>
+      <tr><td><b>厦门</b></td><td class="mono">13,000</td><td class="mono">10,140</td><td class="mono">1,650</td><td class="mono">3,000</td><td class="mono"><b>5,490</b></td><td class="mono">42.2%</td></tr>
+      <tr><td><b>福州</b></td><td class="mono">12,000</td><td class="mono">9,360</td><td class="mono">1,560</td><td class="mono">2,800</td><td class="mono"><b>5,000</b></td><td class="mono">41.7%</td></tr>
+      <tr><td><b>长沙</b></td><td class="mono">11,000</td><td class="mono">8,580</td><td class="mono">1,290</td><td class="mono">2,500</td><td class="mono"><b>4,790</b></td><td class="mono">43.5%</td></tr>
+    </tbody>
+  </table>
+  <p class="note"><b>这是估算模型，不是招聘数据。</b>薪资假设参考公开招聘区间（深圳游戏策划 15–30K、长沙游戏美术 8–15K 且 1–3 年平均约 10.2K、广州中级策划 10–20K）。到手系数 0.78 为粗略值，未计年终奖（游戏行业 13–21 薪很常见，会显著改变年收入）。房租按整租均价的 55% 折算一居室。模型只用于比较量级，不能当收入预测。</p>
+
+  <div class="callout warn">
+    <strong>结论有点反直觉：</strong>长沙的剩余率（43.5%）确实最高，但月剩余绝对值（4,790）比深圳（6,240）少 1,450 元，比广州少 1,310 元。<b>「去低成本城市能攒下更多钱」这个判断，在打工场景下基本不成立</b>——你省下的房租，被低薪吃掉之后还倒亏。<br><br>
+    低成本城市的优势只在一种情况下成立：<b>你的收入不随城市下降</b>。也就是远程工作、独立开发、外包接单、做出海产品。同样月入 15,000，长沙的剩余是 8,790，深圳是 4,720——差了将近一倍。这才是「成本洼地」的真正含义。
+  </div>
+</section>
+
+<section class="city">
+  <div class="city-head">
+    <h2><span class="num">结论</span>怎么选</h2>
+    <div class="city-tag">按目标而不是按城市排名</div>
+  </div>
+
+  <h3>按你的目标选</h3>
+  <table>
+    <thead><tr><th style="width:200px">你的目标</th><th>首选</th><th>理由</th></tr></thead>
+    <tbody>
+      <tr><td>第一次入行，要快速积累完整项目经验</td><td><b>广州</b></td><td>中小团队最多、门槛最低、上线节奏快，两年能走完一遍闭环</td></tr>
+      <tr><td>做小游戏 / 买量变现</td><td><b>广州 &gt; 长沙</b></td><td>广州生态最全；长沙成本最低、政策最细，但要注意低薪</td></tr>
+      <tr><td>做发行、商业化、出海运营</td><td><b>深圳 &gt; 福州</b></td><td>深圳渠道与资本最密；福州的 IGG 系给的是「真全球发行」经验</td></tr>
+      <tr><td>做长线运营、高毛利休闲</td><td><b>厦门</b></td><td>人效全国罕见，公司愿意盖楼，说明打算长期做</td></tr>
+      <tr><td>做美术 / 外包</td><td><b>长沙 &gt; 广州</b></td><td>长沙美术薪资 75.6% 在 8–15K，且有专门的供应商库奖励</td></tr>
+      <tr><td>低成本试错、自研自建团队</td><td><b>长沙 &gt; 厦门</b></td><td>长沙成本最低；厦门生活质量最好但公司少</td></tr>
+    </tbody>
+  </table>
+
+  <h3>三个判断标准，比排名更有用</h3>
+  <ol>
+    <li><b>同岗位在本地能刷出多少家？</b>在招聘 App 上搜你的岗位，本地刷不出 15 家，就是孤岛。按这个标准，广州、深圳过关，长沙勉强，厦门、福州不合格。</li>
+    <li><b>有没有一家「流程正规但不卷大厂」的公司？</b>广州的三七、库洛；深圳的创梦天地、雷霆；厦门的吉比特、延趣；福州的网龙、天盟。这种公司给你的方法论，比自己摸索三年都值钱。</li>
+    <li><b>通勤能不能压在 40 分钟内？</b>深圳的陷阱就在这——龙岗租金 43 元/㎡/月很香，但你每天要为此付出两小时。游戏行业熬夜改版是常态，通勤时间直接决定你能干几年。</li>
+  </ol>
+
+  <div class="callout">
+    <strong>一个务实的路径建议：</strong>如果你最终目的是做自己的项目（而不是在大厂升职），最优解通常不是「一步到位去低成本城市」，而是<b>先在广州或深圳的中小团队待 2–3 年</b>，完整经历一次上线、数据复盘和迭代——这段经历补的是独立开发最难自学的部分：项目节奏、协作默契、以及「什么样的设计在真实数据面前站不住」。之后再去长沙、厦门这类城市自研，成本结构会完全不同。
+  </div>
+
+  <h3>最后一句</h3>
+  <p>这五座城市没有「最好」，只有「匹配」。广州给你密度和机会，深圳给你钱和渠道，厦门给你生活和品质，福州给你一个赌注，长沙给你成本和时间。<b>你要想清楚的是：你缺的是机会、是钱、是时间，还是同行。</b>答案不同，城市就不同。</p>
+</section>
+
+<footer>
+  <h3>数据来源与口径说明</h3>
+  <ul>
+    <li><b>广州</b>：《2025 年广州游戏产业发展报告》（2026 年 3 月发布，营收 1532.45 亿元、小游戏 259 亿、出海 264 亿）；广州市委网信办、南方+、21 世纪经济报道（企业数、科韵路、十八条、天河/南沙政策）；广州市人民政府办公厅《广州市扶持游戏电竞产业发展的十八条措施》。</li>
+    <li><b>深圳</b>：深圳市文化广电旅游体育局（企业 4000+、从业 20 万+、13 家上市）；《深圳市推动数字创意产业高质量发展的若干措施》（2025.8）；《深圳市加快游戏产业高质量发展三年行动计划（2025—2027 年）》；南方日报、人民网深圳频道（南山合作园、游托邦、租金补贴、模型券/流量券）；宝安区《数字文娱产业扶持方案》。</li>
+    <li><b>厦门</b>：厦门市人民政府网在线访谈、《海峡导报》（近 200 家企业、超百亿规模、人效数据、政策细则）；厦门日报（企业业绩与策略）；腾讯新闻（延趣总部大楼、极致互动研发楼）。</li>
+    <li><b>福州</b>：福州市鼓楼区人民政府《鼓楼区促进游戏产业高质量发展若干措施（试行）》（2025.6.30）；百度百科·福州天盟数码（IGG 系规模与用户数据）；未检索到市级产业规模统计，报告中已标注为「未公开」。</li>
+    <li><b>长沙</b>：湖南马栏山集团《推进动漫游戏产业高质量发展若干措施（试行）》（2026.7）；湖南省人民政府网、长沙晚报；湖南湘江新区管委会与红网（湘江新区 200 家规上文化企业）；百度百科·游戏湘军（财政投入、柳枝行动）。</li>
+    <li><b>租金</b>：禧泰·中国房价行情 2025 年度住宅挂牌数据（深圳 92.67、福州 34.75、厦门 33.36、长沙 28.02 元/㎡/月及对应整租均价）；广州采用中指研究院 50 城租金分档（40–50 元/㎡/月）区间表述，无同源绝对值。</li>
+    <li><b>薪资</b>：公开招聘平台样本与行业薪酬报告（长沙游戏美术 75.6% 在 8–15K、1–3 年平均约 10.2K；深圳游戏策划 15–30K；全国游戏开发近半从业者月薪 1–2 万）。报告中的「月剩余」测算为自制估算模型，明确标注为估算，不构成收入预测。</li>
+  </ul>
+  <p style="margin-bottom:0">编制日期：2026 年 10 月 20 日。政策条款具有时效性，落地前请以当地政府最新文件为准；补贴普遍附带注册地、社保人数、营收规模等前置条件，务必逐条核对。</p>
+</footer>
+
+</main>
+</body>
+</html>

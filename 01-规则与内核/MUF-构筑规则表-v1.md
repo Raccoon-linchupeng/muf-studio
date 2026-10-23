@@ -82,7 +82,7 @@
 | 样例卡组（唯一源） | `data/sample_decks.json` | 两套 30 张；由 `card_test` 校验合法性 **+ 端到端跑完一局** |
 | 对外速览页生成器 | `python gen_howto.py` | 从 `params.json` / `muf_data.json` / `sample_decks.json` 生成，**卡表不许手抄** |
 
-**回归基线（2026-10-18 实测）**：`card_test` **111/111** · 反证 **62 案（59 红 / 3 废弃）**（新增 `BA`：显式卡组不校验张数会被抓到）
+**回归基线（2026-10-18 实测）**：`card_test` **163/163** · 反证 **69 案（59 红 / 3 废弃）**（新增 `BA`：显式卡组不校验张数会被抓到）
 · `sim_scenarios` 3/3 · `ui_test` 300 局 err 0/hang 0 · `headless` 600 局 0 崩溃 · `audit_proto` 问题 0。
 
 ---

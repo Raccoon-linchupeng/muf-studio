@@ -164,7 +164,7 @@ M-UNIVERSE'S FIGHT/
 
 ```bash
 python sync_demo.py --check        # 改 core/data 后必跑（3/3 才算同步）
-node card_test.js                  # 卡面↔实现逐张断言（111 项）
+node card_test.js                  # 卡面↔实现逐张断言（163 项）
 node ui_test.js                    # 界面回归（jsdom 真 DOM）
 node ui_stress.js 20               # 批量随机对局（每步全量不变量）
 node headless_test.js 600          # AI 对战冒烟
@@ -172,7 +172,7 @@ node probe_slice3.js               # 对抗性探针（硬失败会让退出码�
 node probe_vspick.js               # 卡组选择（VS 舞台）回归：8 方块 / 选中同步 / 开局统帅一致
 node probe_cmd_ui.js               # 多统帅 UI：两条独立进度条 / 手牌「升级·LvN」角标 / 详情升级横幅
 node probe_deckcfg.js              # 卡组配置 P1：8 套内置 / 导入校验 / 导出可解析 / 自建卡组开战
-bash verify_fixes.sh               # 反证器 62 案（⛔ 绝不与其他闸门并发！）
+bash verify_fixes.sh               # 反证器 69 案（⛔ 绝不与其他闸门并发！）
 ```
 
 **⛔⭐ demo 构建三步缺一不可**（顺序错了内联会被冲掉）：
