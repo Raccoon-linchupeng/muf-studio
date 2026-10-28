@@ -6,6 +6,14 @@ const fails=[];const chk=(ok,m)=>{console.log((ok?'✅ ':'❌ ')+m);if(!ok)fails
 require('./data/slice_v1.js');
 require('./core/engine.js');
 const M=globalThis.MUF;
+// ⭐ 2026-10-29：whyNot 有 turn 检查 → 探针直调 humanPlayAI/aiSupply 时临时切 active（仅探针豁免）
+(function(){
+  const _hpa=M.humanPlayAI;
+  M.humanPlayAI=function(g,p,c,t,slot,opts){const a0=g.active;g.active=p.idx;try{return _hpa(g,p,c,t,slot,opts);}finally{g.active=a0;}};
+  const _sup=M.humanSupply;
+  M.humanSupply=function(g,tier,t){const p=g.players[g.human];const a0=g.active;g.active=p.idx;try{return _sup(g,tier,t);}finally{g.active=a0;}};
+})();
+
 let uid=100;
 function scene(fac){const g=M.newGame({seed:9,human:0,p0:fac,p1:fac==='SD'?'GD':'SD'});
  g.phase='action';g.active=0;g.token=0;g.attacksLeft=1;g.opening=null;g.human=0;
