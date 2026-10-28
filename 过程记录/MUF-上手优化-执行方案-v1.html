@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MUF 上手优化 · 执行方案 v1</title>
+<style>
+  :root{
+    --ink:#1a1a1c; --ink2:#3d3d42; --ink3:#6b6b73; --line:#e3e0d8;
+    --bg:#fbfaf7; --card:#fff; --gold:#8a6a24;
+    --s1:#1a6b4a; --s1bg:#eef7f2; --s2:#9a5b00; --s2bg:#fdf7ec; --s3:#1a5a8a; --s3bg:#f0f6fb;
+    --warn:#a3231b; --warnbg:#fdf2f0;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"Segoe UI","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    font-size:16px;line-height:1.78;letter-spacing:.01em}
+  .wrap{max-width:1000px;margin:0 auto;padding:56px 28px 100px}
+  header{border-bottom:2px solid var(--ink);padding-bottom:24px;margin-bottom:34px}
+  .kicker{font-size:12.5px;letter-spacing:.22em;color:var(--gold);text-transform:uppercase;margin-bottom:12px}
+  h1{font-size:32px;line-height:1.34;margin:0 0 10px;font-weight:700}
+  .sub{font-size:15px;color:var(--ink3);margin:0}
+  h2{font-size:23px;margin:54px 0 16px;padding-bottom:9px;border-bottom:1px solid var(--line)}
+  h3{font-size:17.5px;margin:30px 0 8px}
+  h4{font-size:15.5px;margin:20px 0 6px}
+  p{margin:12px 0}
+  ul,ol{margin:10px 0;padding-left:1.35em}
+  li{margin:5px 0}
+  code{background:#f0eee8;padding:1px 5px;border-radius:3px;font-size:13.2px;font-family:Consolas,"Courier New",monospace;word-break:break-all}
+  table{width:100%;border-collapse:collapse;margin:16px 0;font-size:13.6px}
+  th,td{border:1px solid var(--line);padding:9px 11px;vertical-align:top;text-align:left}
+  th{background:#f4f2ec;font-weight:600;font-size:12.8px}
+  td.c{text-align:center;white-space:nowrap}
+
+  .lead{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--gold);padding:20px 24px;margin:24px 0}
+  .lead p:last-child{margin-bottom:0}
+
+  .batch{margin:26px 0 8px;padding:12px 18px;border-radius:5px;font-weight:600;font-size:16px}
+  .b1{background:var(--s1bg);border-left:4px solid var(--s1);color:#14503a}
+  .b2{background:var(--s2bg);border-left:4px solid var(--s2);color:#7a4800}
+  .b3{background:var(--s3bg);border-left:4px solid var(--s3);color:#124a70}
+
+  .task{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:16px 20px;margin:14px 0}
+  .task h4{margin:0 0 6px;font-size:16px}
+  .task .no{display:inline-block;min-width:22px;height:22px;line-height:22px;text-align:center;border-radius:4px;background:var(--ink);color:#fff;font-size:12.5px;font-weight:700;margin-right:8px}
+  .task dl{margin:0}
+  .task dt{font-size:11.5px;font-weight:700;color:var(--gold);letter-spacing:.12em;margin-top:9px}
+  .task dd{margin:2px 0 0;font-size:14.6px;color:var(--ink2)}
+  .est{float:right;font-size:12px;color:var(--ink3);background:#f4f2ec;padding:2px 8px;border-radius:3px;font-weight:600}
+
+  .note{background:var(--warnbg);border:1px solid #f0d5d1;border-left:4px solid var(--warn);padding:14px 20px;border-radius:4px;margin:16px 0;font-size:14.6px}
+  .win{background:#f5f8f4;border:1px solid #dbe6d8;border-left:4px solid #4a7a45;padding:14px 20px;border-radius:4px;margin:16px 0;font-size:14.6px}
+
+  footer{margin-top:60px;padding-top:20px;border-top:1px solid var(--line);font-size:12.5px;color:var(--ink3)}
+  .toc{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:16px 24px;font-size:14.5px}
+  .toc ol{margin:6px 0;padding-left:1.3em}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <div class="kicker">Execution plan · based on black-box playtest v1.1</div>
+  <h1>MUF 上手优化 · 执行方案</h1>
+  <p class="sub">把「10 件事」拆成三个可独立发布的批次，逐条给到改动锚点、做法、验收与回退；后面接 Phase 2 的九项后续路线。</p>
+</header>
+
+<div class="toc">
+  <b>目录</b>
+  <ol>
+    <li>先立规矩：这 10 件事必须配一条闸门，否则一定回退</li>
+    <li>批次总览（S1 / S2 / S3）</li>
+    <li>S1 · 去噪（半天，零风险）</li>
+    <li>S2 · 可读与反馈（1.5–2 天）</li>
+    <li>S3 · 结构与入口（2–3 天）</li>
+    <li>发布与回归流水（命令照抄）</li>
+    <li>Phase 2 · 做完这 10 件之后值得做的九项</li>
+    <li>这一阶段明确<b>不做</b>的四件事</li>
+  </ol>
+</div>
+
+<h2>一、先立规矩：这 10 件事必须配一条闸门</h2>
+
+<p>有一个事实必须先摆出来：<b>现有 9 项闸门（card_test 163 / ui_test / arm_test / probe_* 系列 / sync --check 4/4 / 反证 69 案）在我试玩前后全绿，而我这份报告里的 14 条硬缺陷，没有一条被它们挡住。</b></p>
+
+<p>这不是闸门写得不好，是<b>覆盖维度不同</b>：现有闸门测的是「卡效果算得对不对、uid 唯不唯一、位置合不合法、状态守不守恒」——全部是<b>引擎与结构</b>维度。而我挑出的问题几乎全是<b>可感知性</b>维度：<i>高亮够不够亮、点错了有没有反馈、一段文案是否说过头、一个按钮是否可见却点不动</i>。这类缺陷在「状态全对」的前提下可以 100% 存活。</p>
+
+<div class="note">
+  <b>所以第一步不是改代码，是补一道 <code>probe_ux.js</code>。</b>否则接下来十项改完，下一个人（或三个月后的你）随手一次重构，就会把它们重新弄坏，而且照样"全绿"。
+</div>
+
+<h3>1.1 <code>probe_ux.js</code> 的十条断言</h3>
+<p>技术上完全可行，且<b>不需要下载 Playwright 浏览器</b>：<code>playwright-core</code> + <code>channel:'msedge'</code> 直接驱动本机 Edge（我这次就是这么跑的，装包 3 秒，无额外下载）。脚本放在 <code>tools/muf-engine/probe_ux.js</code>，与其它 probe 并列，用同一套 <code>MUF_DATA</code> 载入方式。</p>
+
+<table>
+  <thead><tr><th style="width:6%">#</th><th style="width:30%">断言</th><th style="width:40%">判据（必须是"玩家可见"层面）</th><th style="width:24%">反证方式</th></tr></thead>
+  <tbody>
+    <tr><td class="c">U1</td><td>首页每个可见按钮都有真实响应</td><td>点击后 500ms 内：出现新界面 <b>或</b> <code>#toast.show</code> 的 innerText 非空 <b>或</b> 按钮 <code>disabled/aria-disabled</code></td><td>把 handler 换成空函数，必须变红</td></tr>
+    <tr><td class="c">U2</td><td>任何可见元素都是可命中的</td><td>对每个可见 button 做 <code>elementFromPoint(中心)</code>，必须命中自身或其后代</td><td>加一层全屏遮罩，必须变红</td></tr>
+    <tr><td class="c">U3</td><td>隐藏界面不可被聚焦</td><td>模拟 Tab 遍历 <code>document.querySelectorAll('button')</code>，凡 <code>getComputedStyle</code> 判定不可见者出现 <code>tabIndex &gt;= 0</code> 即失败</td><td>去掉 <code>inert/hidden</code>，必须变红</td></tr>
+    <tr><td class="c">U4</td><td>卡面文字不溢出</td><td>所有 <code>.heff</code>：<code>scrollHeight &lt;= clientHeight + 1</code></td><td>塞一条超长效果，必须变红</td></tr>
+    <tr><td class="c">U5</td><td>费用可见</td><td>存在一个含「费用」字样且与 <code>.managem b</code> 同一容器的可见文本节点</td><td>删掉标签，必须变红</td></tr>
+    <tr><td class="c">U6</td><td>非法操作有单句原因</td><td>点一张不可打出的牌，<code>#toast</code> 文本长度 &lt; 24 且不含「/」，且包含「费用/目标/阶段/军营」之一</td><td>还原旧的四原因并列串，必须变红</td></tr>
+    <tr><td class="c">U7</td><td>放置模式高亮可辨</td><td><code>.niche.dropok</code> 的 <code>backgroundColor</code> alpha ≥ 0.3 <b>且</b> 数量 = 7</td><td>改回 0.16，必须变红</td></tr>
+    <tr><td class="c">U8</td><td>主按钮语义恒定</td><td>主按钮可见文本（去掉阶段副标题后）始终包含「继续」或「交给对手」</td><td>换回「结束回合/结束行动/过牌」等，必须变红</td></tr>
+    <tr><td class="c">U9</td><td>对手回合有回声</td><td>AI 结束后 <code>#toast</code> 或战报区必须新增至少一条文本（含「对手」）</td><td>把 AI 回声删掉，必须变红</td></tr>
+    <tr><td class="c">U10</td><td>发布版无开发字样</td><td><code>/开发预览|玩家不可见|\.xlsx|DEV · 未发布/</code> 在 <b>可见文本</b> 中命中 0 次</td><td>加回任一字符串，必须变红</td></tr>
+  </tbody>
+</table>
+
+<p style="font-size:14.4px;color:#6b6b73">注意 U10 必须扫<b>可见文本</b>而不是源码：<code>dist</code> 里 UI 脚本本身含这些字符串也不该算失败——它没显示出来就没错。这条规则直接对应项目已有的教训「jsdom 不算样式表」。</p>
+
+<h2>二、批次总览</h2>
+
+<table>
+  <thead><tr><th style="width:9%">批次</th><th style="width:38%">内容</th><th style="width:11%">估时</th><th style="width:14%">可独立发布</th><th style="width:28%">风险点</th></tr></thead>
+  <tbody>
+    <tr><td class="c"><b>S1 去噪</b></td><td>清开发痕迹、修版本戳、商店置灰、文案硬伤、结算预览</td><td class="c">半天</td><td>✅ 立刻可发</td><td>极低：只动文案与显示条件，不碰引擎</td></tr>
+    <tr><td class="c"><b>S2 可读与反馈</b></td><td>费用可见化、非法操作单句原因、放置可感知、主按钮语义、对手回声、首回合可出牌</td><td class="c">1.5–2 天</td><td>✅ 可发</td><td>中：动 <code>setMainBtn</code> 与放置流程，需跑全闸门</td></tr>
+    <tr><td class="c"><b>S3 结构入口</b></td><td>恢复图鉴入口、结算数据、窄屏兜底、首屏骨架</td><td class="c">2–3 天</td><td>✅ 可发</td><td>低–中：图鉴是白捡；首屏骨架涉及构建脚本</td></tr>
+  </tbody>
+</table>
+
+<div class="win">
+  <b>为什么这样分批：</b>三批的<b>验收方式完全不同</b>——S1 靠肉眼 + U10 一条断言；S2 靠 U5–U9 五条断言；S3 靠新增界面的人肉走查。分批能让"哪一批出了问题"一眼定位，也让你每批都能发一次线上，避免攒一个大版本。
+</div>
+
+<h2>三、S1 · 去噪（半天，零风险）</h2>
+<p>这一批不改任何行为，只改"玩家看见什么"。发版后观感提升最大、回退成本最低，建议第一件事就做。</p>
+
+<div class="batch b1">批次 S1 · 目标：一眼看上去是成品，而不是联调页</div>
+
+<div class="task">
+  <h4><span class="no">1</span>清掉所有开发痕迹<span class="est">1.5h</span></h4>
+  <dl>
+    <dt>改动锚点（搜索这些字符串定位，行号会漂，别硬记）</dt>
+    <dd>
+      <ul>
+        <li><code>tools/muf-engine/demo/index.html</code> 静态标记里的 <code>&lt;div class="dev"&gt;开发工具（玩家不可见）&lt;/div&gt;</code> 与其后续 4 个按钮（<code>devBeatBtn</code> / 预览胜利 / 预览失败）。<b>这是标记，不在 UI 脚本块里，可以直接改</b>。</li>
+        <li><code>ui/ui_v2.js</code> 里详情页脚注：<code>右键任意卡牌查看详情 · Esc 关闭 · 数据源：MUF-完整卡牌清单-v1.xlsx</code> → 删掉「数据源」半句。</li>
+        <li><code>ui/ui_v2.js</code> 里 <code>$('#endSub').textContent = '【开发预览】'</code> 与 <code>#endDevTag</code> 的 checkWin 文案 → 只在 <code>?dev=1</code> 时显示。</li>
+      </ul>
+    </dd>
+    <dt>做法</dt>
+    <dd>不要在源码里删干净——<b>加门禁</b>：启动时读 <code>location.search</code> 或 <code>window.MUF_DEV</code>，非 dev 模式给这些节点加 <code>hidden</code>。这样你自己联调还能用，玩家看不到。</dd>
+    <dt>验收</dt><dd>U10 通过；人肉：dist 里 ☰ 只剩「继续/规则速查/重看教学/战报/设置/投降/返回标题」。</dd>
+    <dt>风险</dt><dd>无。唯一注意：<code>splice_ui_v2.py</code> 只替换最后一个 script 块，<b>标记部分的改动不会被覆盖</b>；但如果在 UI 脚本块里手动改，下次 splice 一定被抹。</dd>
+  </dl>
+</div>
+
+<div class="task">
+  <h4><span class="no">2</span>修版本戳：发布版永远显示「DEV · 未发布」<span class="est">20min</span></h4>
+  <dl>
+    <dt>问题（本次新发现的真 bug）</dt>
+    <dd><code>tools/release/build.py</code> 把 <code>&lt;script&gt;window.MUF_VERSION={…}&lt;/script&gt;</code> 注入在 <code>&lt;/body&gt;</code> 之前；而 <code>ui_v2.js</code> 末尾是<b>立即执行</b>的 <code>renderVersionStamp()</code>。UI 脚本先跑、注入后到 ⇒ 读到 <code>undefined</code> ⇒ 渲染成 <code>DEV · 未发布</code>，且此后不再刷新。所以线上那个 2.4MB 版本和本地 dist 都显示 DEV——不是"忘了填"，是时序错了。</dd>
+    <dt>做法（二选一，推荐 A）</dt>
+    <dd>A. <code>build.py</code> 改成注入到 <code>&lt;head&gt;</code> 末尾（<code>&lt;/head&gt;</code> 前），保证任何脚本之前就有值。<br>B. <code>renderVersionStamp()</code> 挪到 <code>window.addEventListener('load')</code> 里。</dd>
+    <dt>验收</dt><dd>dist 里 ☰ 底部显示 <code>v0.1.0-alpha.1 · 2026-10-24 · &lt;sha&gt;</code>；U10 里 <code>DEV · 未发布</code> 命中 0。</dd>
+  </dl>
+</div>
+
+<div class="task">
+  <h4><span class="no">3</span>「游戏商店」改成明确的未开放态<span class="est">10min</span></h4>
+  <dl>
+    <dt>改动锚点</dt><dd><code>demo/index.html</code> 的 <code>&lt;button class="home-btn" id="menuShop"&gt;游戏商店&lt;/button&gt;</code>；绑定在 <code>ui/ui_v2.js</code> 的 <code>bindUi()</code> 里（搜 <code>mShop</code>）。</dd>
+    <dt>做法</dt><dd>按钮本身加 <code>disabled</code> + 右侧小字「未开放」；保留原 toast 作为兜底（点 disabled 不触发，所以真正做法是<b>不禁用</b>、只加视觉置灰 + 角标，点击仍弹原来的 toast）。</dd>
+    <dt>验收</dt><dd>首屏一眼能看出它没开；U1 仍通过（有 toast 响应）。</dd>
+  </dl>
+</div>
+
+<div class="task">
+  <h4><span class="no">4</span>文案硬伤四处<span class="est">40min</span></h4>
+  <dl>
+    <dd>
+      <ul>
+        <li><b>重复句</b>：<code>demo/index.html</code> 的 <code>title-note</code> 里「胜负由引擎实时判定 · 四阵营全卡池 · 103 张常规卡 · 胜负实时判定」→ 删掉末尾重复的半句，并把「103 张常规卡」改成「115 张卡牌」（含军备，否则和卡池事实对不上）。</li>
+        <li><b>错别字</b>：「显示<b>拍</b>位编号」→「槽位」。同时这个按钮本身进了 S1-1 的门禁。</li>
+        <li><b>不成句</b>：放置提示「（两点或选项 ＝ 取消；期间可能新打法术）」→ 改成「（再点这张牌 = 取消；等待期间仍可打瞬时法术）」。</li>
+        <li><b>来路不明</b>：行动区的「重新洗牌」按钮 —— 先确认它是做什么的（我试玩时完全猜不到）。若只是调试用，进 S1-1 门禁；若确有玩法意义，给它一句 tooltip。</li>
+      </ul>
+    </dd>
+    <dt>验收</dt><dd>人肉通读首页 + 菜单 + 行动区三屏，无重复句、无错字、无孤立按钮。</dd>
+  </dl>
+</div>
+
+<div class="task">
+  <h4><span class="no">5</span>结算预览分支不要清空数据<span class="est">20min</span></h4>
+  <dl>
+    <dt>锚点</dt><dd><code>ui/ui_v2.js</code> 里「预览：胜利结算屏」的处理（<code>$('#endStats').innerHTML = ''</code>）。</dd>
+    <dt>做法</dt><dd>预览时填假数据（回合 8 / 25→6 / 22→0 / 造成 41），让它看起来就是终态。<b>顺便删掉真实结算里的第 4 格「引擎判定：—」</b>（那是个恒空死格，见 S3-2）。</dd>
+    <dt>验收</dt><dd>从 ☰ 预览和真打完，看到的版式一致。</dd>
+  </dl>
+</div>
+
+<h2>四、S2 · 可读与反馈（1.5–2 天）</h2>
+<p>这一批是本轮收益的主体：它决定"新玩家能不能打出第一张牌、能不能看懂自己为什么打不出"。</p>
+
+<div class="batch b2">批次 S2 · 目标：每个操作都有回声，每个拒绝都有理由</div>
+
+<div class="task">
+  <h4><span class="no">6</span>费用做成一眼可见（当前只有一颗 46px 菱形宝石，标签藏在 title 属性里）<span class="est">0.5 天</span></h4>
+  <dl>
+    <dt>现状（精确）</dt><dd><code>demo/index.html</code> 的 <code>.cmdock</code> 里：<code>&lt;div class="cmdmana" title="本回合可用费用：3 / 6"&gt; &lt;div class="managem"&gt;&lt;b&gt;3/6&lt;/b&gt;&lt;/div&gt; &lt;div class="pips" id="pips"&gt;&lt;/div&gt;</code>。看出来了：<b>「费用」这两个字只存在于 tooltip，<code>.pips</code> 那一排小点根本没被点亮</b>——所以玩家只看到一个 18px 的「3/6」。</dd>
+    <dt>做法</dt>
+    <dd>
+      <ol>
+        <li>在 <code>.managem</code> 上方加一行 10px 小字「费用」，与「军备值」的 <code>.armdock .cap</code> 统一成同一种区标签样式。</li>
+        <li>把 <code>#pips</code> 真正渲染成「已用/未用」圆点（引擎已有 <code>mb</code>/<code>mi</code> 的更新入口，同一处加 pips 刷新即可）。</li>
+        <li>点一张打不出的牌时，让费用组变红闪 0.6s（与 S2-7 的 toast 联动）。</li>
+      </ol>
+    </dd>
+    <dt>验收</dt><dd>U5 通过；新手测试：把屏幕截图给一个没玩过的人，问"这张牌要花什么"——能在 3 秒内答出。</dd>
+    <dt>风险</dt><dd>低。唯一注意：<code>.cmdock</code> 高度有限，加一行标签要同步缩 <code>.managem</code> 尺寸，避免把手牌区挤变形。</dd>
+  </dl>
+</div>
+
+<div class="task">
+  <h4><span class="no">7</span>非法操作给单句原因（替换现在四原因并列）<span class="est">0.5 天</span></h4>
+  <dl>
+    <dt>现状</dt><dd><code>ui/ui_v2.js</code> 一行：<code>if (!M.canPlay(G, p, c)) { toast('&lt;span class="tag"&gt;不可打出&lt;/span&gt;费用不足 / 阶段不符 / 目标不足', 2400); return; }</code>——四个原因一次性全给，等于没说。</dd>
+    <dt>做法（两段式，先便宜后精确）</dt>
+    <dd>
+      <b>第一段（可当天完成，覆盖 ~90%）：</b>在 UI 侧自己推断，不碰引擎。顺序：① <code>G.stack.length &gt; 0</code> 且非瞬时 →「结算中，先按『过牌』」；② <code>c.cost &gt; 可用费用</code> →「还差 N 点费用」；③ 需要目标但当前无合法目标 →「场上没有可选目标」；④ 军营已满 →「军营已满，需替换一个单位」；⑤ 兜底 →「本回合不能打出这张牌」。<br>
+      <b>第二段（可选，1 天）：</b>引擎加 <code>M.whyNot(G, p, c)</code> 返回 <code>'cost'|'phase'|'target'|'bench'|'stack'</code>，UI 只做映射。这样以后卡池扩张也不会漂。
+    </dd>
+    <dt>验收</dt><dd>U6 通过（长度 &lt; 24、不含「/」）；手测四种拒绝各一次，文案互不相同。</dd>
+    <dt>风险</dt><dd>中低：UI 侧推断可能和引擎判据不一致（例如统帅同名升级不占格）。所以第二段才是根治——<b>如果时间允许，直接做第二段</b>。</dd>
+  </dl>
+</div>
+
+<div class="task">
+  <h4><span class="no">8</span>放置模式：高亮提亮 + 点错有回声<span class="est">0.5 天</span></h4>
+  <dl>
+    <dt>现状（精确）</dt><dd>高亮其实是对的：军营 7 格加 <code>.niche.dropok</code>，尺寸 92×73。但 CSS 是 <code>background:rgba(224,179,76,.16)</code> + 细边框 ⇒ 在 1440 屏幕上几乎看不出。点中央战场（非法）时，<b><code>placeUnitAt()</code> 根本不会被调用，也没有 else 分支</b>，所以完全静默。</dd>
+    <dt>做法</dt>
+    <dd>
+      <ol>
+        <li>CSS：填充 0.16 → 0.38，边框 1px → 2px 金色，加 <code>@keyframes breathe</code> 2s 呼吸；<code>.niche</code> 空态加虚线内框（现在空槽和背景同色）。</li>
+        <li>在战场/<code>.lane</code> 的点击路径上加：<code>if (ui.placeUnit) { toast('单位只能放进军营（最左/最右两列）', 2000); shake(el); return; }</code>。</li>
+        <li>首次进入放置模式时，给两侧军营一次 1 秒的聚光（<code>body.classList.add('firstPlace')</code> 一次性）。</li>
+      </ol>
+    </dd>
+    <dt>验收</dt><dd>U7 通过；坐下来不看任何提示，10 秒内能把第一只单位放到军营。</dd>
+    <dt>风险</dt><dd>低。注意 <code>.niche.dropok</code> 同时用于"选中已放单位"的提示，改样式要一起看（会同时变亮，可接受）。</dd>
+  </dl>
+</div>
+
+<div class="task">
+  <h4><span class="no">9</span>主按钮语义固定为「继续」，阶段名降为副标题<span class="est">0.5 天</span></h4>
+  <dl>
+    <dt>现状</dt><dd><code>setMainBtn</code> 在各阶段传不同文本：<code>保留起手 / 结束回合 / 结束行动 / 取消进攻 / 过 牌 / 确认防守 / 等待…</code>（<code>ui/ui_v2.js</code> 约 1038–1113 行）。而底部提示永远写「点『结束回合』」。</dd>
+    <dt>做法</dt>
+    <dd>
+      <ol>
+        <li>主按钮文本恒定：行动环节「继续 · 交给对手」；防守「继续 · 确认防守」；响应「继续 · 过牌」。<b>动词只描述"会发生什么"，不描述"现在是什么阶段"</b>。</li>
+        <li>阶段信息搬到按钮上方一行小字（现在已有 <code>#guide</code> 与 <code>#phaseBanner</code>，复用即可，不要再新增一层）。</li>
+        <li>把所有提示文案里的「点『结束回合』」统一改成「点右下角主按钮」。</li>
+        <li><code>取消进攻</code> 这种"不可逆"的，加一次 <code>confirm</code> 式二次确认（点一次变成「确定放弃？」，再点才生效）。</li>
+      </ol>
+    </dd>
+    <dt>验收</dt><dd>U8 通过；教程与提示文案 grep 里不再出现「结束回合/结束行动/过牌」这些阶段动词作为<b>操作指令</b>。</dd>
+    <dt>风险</dt><dd><b>中。</b>这是本批唯一会牵连教程与探针的一处：<code>probe_tutorial</code>、<code>probe_think</code>、<code>ui_test</code> 里可能有按 <code>mainBtn.innerText</code> 做判据的用例，改动前先 grep <code>'结束回合'</code> 全库。建议单独一个 commit，跑完全闸门再继续。</dd>
+  </dl>
+</div>
+
+<div class="task">
+  <h4><span class="no">10</span>对手回合要有回声（最高性价比的一条）<span class="est">0.5 天</span></h4>
+  <dl>
+    <dt>现状</dt><dd>敌方回合实测 255–330ms。对手真出牌时有落位/升级/受击动画，但<b>「对手只是过牌」这一档零反馈</b>——而这恰好是慢节奏对局里最高频的情况。战报要手动开。</dd>
+    <dt>做法</dt>
+    <dd>
+      <ol>
+        <li>AI 每次 pass 时 <code>toast('对手过了 · 令牌交还给你')</code>；AI 出牌时 <code>toast('⚑ 苍穹神域 打出 围攻七月')</code>。<b>复用现成的 toast，不需要新组件。</b></li>
+        <li>把 <code>#guide</code> 那一条改成「最近一条事件」滚动条（而不是常驻的静态提示），这样不占新位置。</li>
+        <li>敌方回合给一个 0.4s 的「对方思考中」脉动，让"等待"这件事有实体。</li>
+      </ol>
+    </dd>
+    <dt>验收</dt><dd>U9 通过；连过 5 个对手回合，每一回合都能说出"他刚才做了什么"。</dd>
+    <dt>风险</dt><dd>低。注意别把 toast 淹没（已有 2200ms 自动消失 + 单例），<b>对手连续多动作时要做队列</b>，否则只看到最后一条。</dd>
+  </dl>
+</div>
+
+<div class="task">
+  <h4><span class="no">11</span>首回合保证有一张能打的牌<span class="est">0.5 天</span></h4>
+  <dl>
+    <dt>现状</dt><dd>6 局里 3 局，第一回合 5 张牌全灰。玩家在最重要的 30 秒里得不到任何"我做了决策"的体验。</dd>
+    <dt>做法</dt><dd>在 <code>newGame</code> 的起手逻辑后加一条<b>非数值</b>的保底：若起手没有「费用 ≤ 1 且无目标」的可打牌，则重抽一次（最多 2 次）。<b>不改费用曲线、不改卡牌数值</b>——只是把"能不能开局"从概率问题变成确定问题。</dd>
+    <dt>验收</dt><dd>跑 200 次 <code>newGame</code>，首回合可打牌数 ≥ 1 的比例 = 100%（写进 <code>probe_ux</code> 作为 U11）。</dd>
+    <dt>风险</dt><dd><b>这一条唯一碰引擎的。</b>如果抽卡逻辑同时被 <code>card_test</code> 的确定性用例依赖（比如"牌库顺序固定"），会红。做法：把保底重抽封成一个可开关的选项，测试用例显式关掉。</dd>
+  </dl>
+</div>
+
+<h2>五、S3 · 结构与入口（2–3 天）</h2>
+
+<div class="batch b3">批次 S3 · 目标：把已经做好但玩家够不到的东西接出来</div>
+
+<div class="task">
+  <h4><span class="no">12</span>恢复「内容总览」入口 —— 本轮最赚的一件事<span class="est">1h</span></h4>
+  <dl>
+    <dt>发现</dt><dd><b>图鉴不是要新做，是入口丢了。</b><code>ui/ui_v2.js</code> 里 <code>openDex(tab)</code>、<code>DEX_TABS = [['rules','规则入门'],['kw','关键词'],['arm','军备'],['pool','全卡池']]</code>、<code>DEX_RULES</code>（城池血量 / 军营战场 / 能量 / 牌库 …每条还带 §引用）全都写好了；但首页标记里只有 <code>menuStart/menuTut/menuDecks/menuShop</code> 四个按钮，<code>bindUi</code> 里 <code>mDex</code> 取到的是 <code>null</code>，被 <code>if (mDex)</code> 静默跳过。</dd>
+    <dt>做法</dt><dd>首页加 <code>&lt;button id="menuDex"&gt;内容总览&lt;/button&gt;</code> + 绑 <code>openDex('rules')</code>；对局 ☰ 里也加一条「规则速查」（这是新手卡住时最想按的键）。</dd>
+    <dt>为什么排这么前</dt><dd>它<b>一次性缓解</b>报告里两条最硬的 P1：术语墙（P1-1）和「关键词没有释义」（P1-10）。花 1 小时买到 12 个术语的权威解释，是整份方案里 ROI 最高的一步。</dd>
+    <dt>验收</dt><dd>首页 5 个按钮全通；从对局中卡住 → 打开规则 → 回到对局不丢进度。</dd>
+  </dl>
+</div>
+
+<div class="task">
+  <h4><span class="no">13</span>结算屏：删死格、补三个真数字<span class="est">0.5 天</span></h4>
+  <dl>
+    <dt>现状</dt><dd>4 格：回合数 / 我方城池 / 敌方城池 / 引擎判定（<b>恒为「—」</b>）。</dd>
+    <dt>做法</dt><dd>删「引擎判定」，补「造成伤害 / 承受伤害 / 打出张数」。实现上在战斗与 <code>damageCity()</code> 两处累加 <code>G.stat = {dealt, taken, plays}</code>（<b>纯统计，不参与任何判定</b>，符合"演出层不参与判定"的铁律）。回合结束时随 <code>renderEnd()</code> 输出。</dd>
+    <dt>验收</dt><dd>打完一局，四个数字与战报能对上（战报里数出 3 次打城 = 结算里 dealt 一致）。</dd>
+    <dt>风险</dt><dd>低，但注意 <code>G.stat</code> 必须可重放/可确定性：<code>headless</code> 那 600 局不能因此崩。</dd>
+  </dl>
+</div>
+
+<div class="task">
+  <h4><span class="no">14</span>窄屏兜底：&lt;1024px 给一张体面的提示页<span class="est">1h</span></h4>
+  <dl>
+    <dt>现状</dt><dd>390×844 竖屏：战场被裁、手牌出屏、无滚动、无提示。分享链接到手机 = 看到一屏残骸。</dd>
+    <dt>做法</dt><dd>纯 CSS：<code>@media (max-width:1023px)</code> 覆盖一层 <code>#narrowTip</code>，内容 = 一句「本作需要 ≥1024px 宽度，请横屏或使用电脑」+ 二维码/链接 + 一张卡面截图当视觉补偿。不要试图在这一步做响应式重构。</dd>
+    <dt>验收</dt><dd>390×844 / 768×1024 两档都不再露出残骸；≥1024 完全不受影响。</dd>
+  </dl>
+</div>
+
+<div class="task">
+  <h4><span class="no">15</span>首屏白屏：先给一张骨架，别急着重构资源<span class="est">0.5 天</span></h4>
+  <dl>
+    <dt>现状</dt><dd>FCP 992ms（本地直读）。根因是 4.68MB 单文件要先解析完才有内容。</dd>
+    <dt>做法（分两步，这轮只做第一步）</dt>
+    <dd>① 在 <code>&lt;head&gt;</code> 里内联一段纯 CSS 的启动画面（深底 + 居中「万界归墟 / 正在整备战场…」+ 一圈呼吸光），<b>不依赖任何脚本</b>，解析到就能画；游戏就绪后由 UI 移除。<br>② 真正的解法是资源分包（立绘外链 + 按阵营懒加载 + 缓存），那是 Phase 2 的事——4.68MB 对首屏是结构性问题，不是这次能量力解决的。</dd>
+    <dt>验收</dt><dd>弱网（DevTools Slow 3G）下 300ms 内能看到品牌化等待界面，而不是白屏。</dd>
+  </dl>
+</div>
+
+<h2>六、发布与回归流水</h2>
+<p>按项目既有铁律，改动路径与顺序<b>不能变</b>。下面这套命令是照抄级的：</p>
+
+<table>
+  <thead><tr><th style="width:26%">阶段</th><th style="width:44%">命令 / 动作</th><th style="width:30%">说明</th></tr></thead>
+  <tbody>
+    <tr><td>开分支</td><td><code>git switch -c ux/s1-denoise</code></td><td>每批一个分支，一个 tag；出问题 <code>git switch main</code> 即回退</td></tr>
+    <tr><td>改标记 / CSS</td><td>直接编辑 <code>tools/muf-engine/demo/index.html</code>（<b>脚本块之外</b>）</td><td>splice 只替换最后一个 script 块，标记改动不会被覆盖</td></tr>
+    <tr><td>改 UI 逻辑</td><td>编辑 <code>tools/muf-engine/ui/ui_v2.js</code></td><td>⛔ 不要直接改 <code>demo/index.html</code> 里的 UI 脚本块，下次 splice 必被抹</td></tr>
+    <tr><td>构建三步</td><td><code>python tools/muf-engine/splice_ui_v2.py</code> → <code>python tools/muf-engine/sync_demo.py</code> → <code>.venv/Scripts/python.exe tools/muf-engine/inline_art.py</code></td><td>顺序固定；<b>inline_art 必须最后</b>（splice 会抹掉内联图，本机 python 无 Pillow，必须用 .venv）</td></tr>
+    <tr><td>闸门</td><td><code>sync_demo.py --check</code>（4/4）· <code>card_test</code> · <code>ui_test</code> · <code>arm_test</code> · <code>probe_*</code> · <code>headless</code> · <b><code>probe_ux</code>（新增）</b></td><td>反证器 <code>bash verify_fixes.sh</code> 必须<b>单独跑</b>，不能与其它闸门并发</td></tr>
+    <tr><td>出包</td><td><code>./.venv/Scripts/python.exe tools/release/build.py</code> → <code>node tools/release/smoke.js</code></td><td>出 <code>dist/index.html</code> + robots/_headers/SHA256</td></tr>
+    <tr><td>发布</td><td>Cloudflare 后台 → <code>muf-demo</code> → Create new deployment → 选 <code>dist</code></td><td>本机无 wrangler；⛔ 远端操作需你自己授权，我不代办</td></tr>
+    <tr><td>记录</td><td><code>CHANGELOG.md</code> 一条 + <code>.workbuddy/memory/YYYY-MM-DD.md</code> 一条</td><td>把这批改了什么、哪条断言挡住了什么写清楚</td></tr>
+  </tbody>
+</table>
+
+<div class="note">
+  <b>一个必须提前说的坑：</b>S2-9（主按钮改名）会撞上现有探针。我建议的顺序是 <b>S1 单独发 → S2-6/7/8/10/11 发 → S2-9 单独一个提交并发</b>，因为它同时牵动 <code>ui_test</code> / <code>probe_tutorial</code> / <code>probe_think</code> 的判据（这些探针很可能在读 <code>mainBtn.innerText</code>）。先 grep 全库 <code>'结束回合'</code>，把判据改成读「阶段字段」而不是读按钮文字，再动 UI——否则你会花半天在修探针而不是修游戏。
+</div>
+
+<h2>七、Phase 2 · 做完这 10 件之后值得做的九项</h2>
+<p>下面按 <b>ROI（观感提升 ÷ 成本）</b> 排序。前三项属于"再不做就浪费已有资产"的级别。</p>
+
+<table>
+  <thead><tr><th style="width:6%">序</th><th style="width:20%">项目</th><th style="width:40%">为什么值得做</th><th style="width:11%">成本</th><th style="width:23%">依赖 / 验收</th></tr></thead>
+  <tbody>
+    <tr>
+      <td class="c">A</td><td><b>新手教程重做</b>（最高优先级）</td>
+      <td>现有教程 3 步只讲「只有一颗按钮」和「右键看牌」，而游戏有 12 个术语、5 个阶段。<b>已有 <code>TUT_GOALS</code> 目标驱动框架和「教学 1/7」</b>，缺的是把 7 步排成一条真闭环：出单位 → 宣布进攻 → 摆人 → 分配格挡 → 打掉 3 点城防 → 赢。每步只允许一个动作、只出现一个新词、做错会被拦住并解释。</td>
+      <td class="c">2–3 天</td><td>依赖 S2 全部（尤其非法原因与新主按钮）；验收 = 找一个没玩过的人，不提示，8 分钟内打完教学关</td>
+    </tr>
+    <tr>
+      <td class="c">B</td><td><b>演出层 2.0：把「回合」演出来</b></td>
+      <td>演出层其实已经有 12 种动效（落位/升级/受击/飘字/gate-shake…），缺的是<b>节奏编排</b>：对方出牌 → 0.5s 停顿 → 目标高亮 → 结算飘字 → 0.3s 收尾。同一条时间线还能顺手解决「太快看不见」和「不知道自己被什么打了」。</td>
+      <td class="c">2 天</td><td>可与 A 并行；验收 = 录一段 30 秒对手回合，旁人能复述发生了什么</td>
+    </tr>
+    <tr>
+      <td class="c">C</td><td><b>8 套预组的「玩法标签」</b></td>
+      <td>VS 屏现在是空黑框 + 编号。给每套卡组打 2 个标签（锁链 / 亡语 / 护盾 / 增益 / 快攻）+ 3 张代表牌 + 难度星，选卡组才成为一次<b>决策</b>而不是抽签。数据都在预组文件里，纯展示。</td>
+      <td class="c">1 天</td><td>依赖 S3-12（图鉴已通）；验收 = 5 个陌生人各自选一套并说出理由</td>
+    </tr>
+    <tr>
+      <td class="c">D</td><td><b>设置面板</b>（音量 / 动画速度 / 字号 / 全屏）</td>
+      <td>现在 ☰ 里没有设置，长对局没有投降。而「动画速度」这一项是<b>演出与节奏问题的通用解</b>——快的玩家嫌慢、慢的玩家嫌看不见，一个 0.5×/1×/1.5× 滑杆两边都照顾。</td>
+      <td class="c">0.5 天</td><td>无依赖；顺手把「投降」「返回标题」的二次确认一起做</td>
+    </tr>
+    <tr>
+      <td class="c">E</td><td><b>音频</b>（先查有没有，再补）</td>
+      <td>我试玩全程<b>没有听到任何声音</b>，UI 里也没有任何音量入口——无法确认是"没有音频"还是"有但静音且不可调"。卡牌游戏的打击感有一半来自声音，这是观感里最便宜的一块。</td>
+      <td class="c">1–2 天</td><td>先确认现状；验收 = 出牌/受击/回合切换三类事件各有音效，且可静音</td>
+    </tr>
+    <tr>
+      <td class="c">F</td><td><b>移动端横屏适配</b></td>
+      <td>「发链接给朋友」是作品集的主要传播路径，手机占比最高。好消息是交互已经同时支持「HTML5 拖放 + 点击」两条路径，触控基本可用；坏消息是三区布局（7-5-7）在窄屏上必须重排。先用 CSS 缩放 + 横屏强制，能吃到 80% 收益。</td>
+      <td class="c">2–3 天</td><td>依赖 S3-14（兜底页先上）；验收 = 手机横屏能完整打完一局</td>
+    </tr>
+    <tr>
+      <td class="c">G</td><td><b>首屏性能分包</b></td>
+      <td>4.68MB 单文件 → 立绘外链 + 按阵营懒加载 + 强缓存。这不只是体验问题：<b>它决定了「在哪都能打开」这件事能不能成立</b>，也决定后续加卡池会不会越来越重。</td>
+      <td class="c">2 天</td><td>依赖 S3-15（骨架先上）；验收 = 首屏 HTML &lt; 400KB，FCP &lt; 400ms（本地）</td>
+    </tr>
+    <tr>
+      <td class="c">H</td><td><b>战绩与成就</b>（本地存档）</td>
+      <td>现在打完一局什么都不积累，「再来一局」没有理由。最低成本版：局数/胜场/各卡组胜率/最高光 combo，存在 <code>localStorage</code>，标题页做一块「战绩」。<b>顺带成为给评委看的说服材料。</b></td>
+      <td class="c">1 天</td><td>依赖 S3-13（统计字段已存在）；无需后端</td>
+    </tr>
+    <tr>
+      <td class="c">I</td><td><b>AI 难度三档 + 分享</b></td>
+      <td>VS 屏现在只有「? 人机 · 随机」，新手可能一上来被压死、老手嫌太软。三档难度（保守/标准/激进）能同时服务两种人。分享则是把卡组编辑器已有的导入导出升级成短码，让"我这套牌给你试试"成立。</td>
+      <td class="c">1.5 天</td><td>难度需要 <code>ai.js</code> 参数化；分享可用现成 JSON + base64 短码</td>
+    </tr>
+  </tbody>
+</table>
+
+<div class="win">
+  <b>如果只有一周时间做 Phase 2，我建议 A → D → C。</b>A（教程）决定"新人留不留"，D（设置）几乎白送且顺手解决节奏争议，C（预组标签）让已有的 8 套卡组第一次变成可见的内容。B 和 E 都在它们之后。
+</div>
+
+<h2>八、这一阶段明确「不做」的四件事</h2>
+<ol>
+  <li><b>不重构三区布局（7-5-7）。</b>它确实是学习成本的大头，但重构会动位置表（<code>layout()</code>）、拖放、所有探针——那是两周的工程，不是这批的目标。<b>先用标签与高亮把现有布局讲清楚</b>，等教程重做完再看要不要动。</li>
+  <li><b>不动数值、不加卡。</b>卡池 115 张已经够撑起作品集；在没有"引擎化后胜率模拟"的前提下改数值等于拆地基（项目铁律）。</li>
+  <li><b>不重跑 PDF。</b>按既有裁决，等统帅 Lv2/Lv3 美术补齐后一次性出。</li>
+  <li><b>不做账号 / 后端 / 云存档。</b>作品集阶段本地 <code>localStorage</code> 足够，引入后端会让"点开就能玩"这条优势消失。</li>
+</ol>
+
+<footer>
+  M-UNIVERSE'S FIGHT · 上手优化执行方案 v1 · 2026-10-24 · 配套文档：<code>过程记录/MUF-首次上手体验评估-v1.html</code>（v1.1 已含 3 处复核修订）
+</footer>
+
+</div>
+</body>
+</html>

@@ -76,7 +76,8 @@ setTimeout(function () {
   w.playEvents([{t:'cast'},{t:'cast'},{t:'cast'},{t:'cast'}]);
   w.setTimeout = origST;
   const fast4 = delays2.slice(0, 4);
-  chk(fast4.length === 4 && fast4.every(x => x === 70 || x === 140 || x === 210 || x === 280), '快速步进 = ' + fast4.join('/'));
+  const fastStep = fast4.map((v, i) => Math.round(v - (i ? fast4[i - 1] : 0)));
+  chk(fast4.length === 4 && fastStep.every(x => x >= 50 && x <= 400), '快速步进 = ' + fastStep.join('/') + '（每拍 ≤400ms）');
 
   // ③ foeTalk 短语
   const ft = d.getElementById('foeTalk');

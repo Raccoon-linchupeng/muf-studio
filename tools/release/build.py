@@ -2,7 +2,9 @@
 """构建发布物到 dist/（唯一发布入口）
 
 做三件事：
-  1. 读根目录 VERSION + git 短哈希 + 日期，生成 window.MUF_VERSION 注入 demo 副本；
+  1. 读根目录 VERSION + git 短哈希 + 日期，生成 window.MUF_VERSION 注入 demo 副本
+     （⭐ 2026-10-24：注入点从 `</body>` 前改为 `</head>` 前 —— UI 脚本是**立即执行**的
+        renderVersionStamp()，注入晚于它就永远读到 undefined，发布版会一直显示「DEV · 未发布」）；
   2. 复制 demo/index.html → dist/index.html（demo 本身已是自包含单文件）；
   3. 写 robots.txt（禁止索引）、_headers（Cloudflare noindex）、SHA256SUMS.txt。
 
@@ -39,6 +41,29 @@ def git(*args):
         return ''
 
 
+def safe_inject(html, stamp, nl):
+    """把 stamp 插到「安全位置」，返回 (新 html, 位置说明)；找不到安全点返回 (None, None)。
+
+    安全 = 注入点之前的 `<script` 与 `</script>` 数量相等（说明不在任何脚本内部）。
+    优先 head 结束标签（必须在 UI 脚本执行前）；
+    退化到 body 结束标签时取**最后一个**（字符串里的假标签通常出现在前面）。
+    """
+    if not html:
+        return None, None
+    candidates = []
+    i = html.find('</head>')
+    if i >= 0:
+        candidates.append((i, 'head 结束标签之前（保证 UI 脚本执行前已就绪）'))
+    j = html.rfind('</body>')
+    if j >= 0:
+        candidates.append((j, 'body 结束标签之前（无安全 head 点，退化兜底）'))
+    for idx, why in candidates:
+        head = html[:idx]
+        if head.count('<script') == head.count('</script>'):
+            return html[:idx] + stamp + nl + html[idx:], why
+    return None, None
+
+
 def main():
     out_dir = os.path.join(ROOT, 'dist')
     if '--out' in sys.argv:
@@ -64,10 +89,15 @@ def main():
     stamp = ('<script>window.MUF_VERSION=' +
              json.dumps(meta, ensure_ascii=False, separators=(',', ':')) +
              ';</script>')
-    if '</body>' not in html:
-        print('❌ demo 缺少 </body>，无法注入版本戳')
+    # ⭐ 注入点必须在任何脚本之前：ui_v2.js 末尾是立即执行的 renderVersionStamp()，
+    #   若注入在 body 结束标签之前（旧行为），它读到的是 undefined ⇒ 发布版永远显示「DEV · 未发布」。
+    # ⚠️ 同时必须防"假标签"：HTML 里若出现字符串形式的结束标签（注释、JS 字面量都算），
+    #   朴素 replace 会把 <script> 塞进另一段脚本内部，整包直接 SyntaxError。
+    #   所以每个候选点都要求"它之前的 <script> 已全部闭合"，且 </body> 取**最后**一个。
+    html, where = safe_inject(html, stamp, nl)
+    if html is None:
+        print('❌ 找不到安全的版本戳注入点（候选点都落在未闭合的 <script> 内部）')
         return 2
-    html = html.replace('</body>', stamp + nl + '</body>', 1)
 
     if not os.path.isdir(out_dir):
         os.makedirs(out_dir)
@@ -88,6 +118,7 @@ def main():
     print('✅ 发布构建完成')
     print('   版本   : v%s%s' % (version, ' (dirty)' if dirty else ''))
     print('   构建   : %s · %s' % (build, date))
+    print('   注入点 : %s' % where)
     print('   输出   : %s' % index)
     print('   体积   : %.2f MB' % (len(data) / 1048576.0))
     print('   SHA256 : %s' % sha)

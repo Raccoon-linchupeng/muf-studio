@@ -1,0 +1,1596 @@
+/* ============================================================================
+ * probe_ux.js · 「玩家可感知性」闸门（新增，2026-10-24）
+ * ----------------------------------------------------------------------------
+ * 为什么要单独一条闸门：
+ *   既有 card_test / ui_test / arm_test / probe_* 测的都是**引擎与结构**
+ *   （卡效果算得对、uid 唯一、位置合法、状态守恒）。而"高亮够不够亮、
+ *   点错有没有回声、文案说过头、按钮可见却点不动"这类**可感知性**缺陷，
+ *   在状态全对的前提下可以 100% 存活 —— 2026-10-24 的黑盒试玩就撞上 14 条。
+ *
+ * 判据铁律（别退化成 jsdom 那种"只看 class"的假绿）：
+ *   一律落在**玩家能看到的层**：getComputedStyle 的 visibility/opacity/
+ *   pointer-events、elementFromPoint 命中、innerText 可见文本、实际点击结果。
+ *
+ * 运行：
+ *   node tools/muf-engine/probe_ux.js            # 跑全部
+ *   node tools/muf-engine/probe_ux.js --only U10 # 只跑一条
+ *   需要本机 Edge（playwright-core + channel:'msedge'，不下载 chromium）
+ *
+ * 断言按批次累加：S1-1 先立 U1/U2/U3/U10，后续批次往里加，别删旧的。
+ * ========================================================================== */
+const path = require('path');
+const { chromium } = require('playwright-core');
+
+const DEMO = path.resolve(__dirname, 'demo', 'index.html');
+const targetArg = (() => {
+  const i = process.argv.indexOf('--target');
+  return i > 0 ? path.resolve(process.argv[i + 1]) : DEMO;
+})();
+const URL_BASE = 'file:///' + targetArg.replace(/\\/g, '/').replace(/'/g, '%27').replace(/ /g, '%20');
+
+const only = (() => {
+  const i = process.argv.indexOf('--only');
+  return i > 0 ? process.argv[i + 1] : null;
+})();
+
+/* ---------------------------------------------------------------- 工具 */
+const results = [];
+function record(id, name, ok, detail) {
+  results.push({ id, name, ok, detail: detail || '' });
+  console.log(`  ${ok ? '✅' : '❌'} ${id} ${name}${detail ? '  —— ' + detail : ''}`);
+}
+
+async function newPage(browser, url, opts) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...(opts || {}) });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', e => errs.push(String(e).slice(0, 200)));
+  await page.goto(url || URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1200);
+  return { ctx, page, errs };
+}
+
+// 当前"看得见"的所有 button（自身与所有祖先都要可见 —— 别只看自己）
+const VISIBLE_BTNS = () => {
+  const chainVisible = (el) => {
+    let p = el;
+    while (p && p !== document.body) {
+      const c = getComputedStyle(p);
+      if (c.display === 'none' || c.visibility === 'hidden' || +c.opacity < 0.1) return false;
+      p = p.parentElement;
+    }
+    return true;
+  };
+  const out = [];
+  document.querySelectorAll('button').forEach(b => {
+    const r = b.getBoundingClientRect();
+    if (r.width < 2 || r.height < 2) return;
+    if (!chainVisible(b)) return;
+    out.push({ id: b.id || '', text: (b.innerText || '').trim().slice(0, 20), rect: { x: r.x, y: r.y, w: r.width, h: r.height } });
+  });
+  return out;
+};
+
+// 可见文本：只统计"链上可见"的元素里的直接文本节点（隐藏界面里的文案不算）
+const VISIBLE_TEXT = () => {
+  const chainVisible = (el) => {
+    let p = el;
+    while (p && p !== document.body) {
+      const c = getComputedStyle(p);
+      if (c.display === 'none' || c.visibility === 'hidden' || +c.opacity < 0.1) return false;
+      p = p.parentElement;
+    }
+    return true;
+  };
+  let t = '';
+  document.querySelectorAll('body *').forEach(e => {
+    if (/^(SCRIPT|STYLE|NOSCRIPT)$/.test(e.tagName)) return;
+    if (!e.childNodes.length) return;
+    if (!chainVisible(e)) return;
+    Array.from(e.childNodes).forEach(n => { if (n.nodeType === 3) t += n.textContent; });
+  });
+  return t;
+};
+
+
+/* ---------------------------------------------------------------- 断言 */
+// U0 · 启动与首次交互全程零 JS 异常
+//   ⭐ 这条是血泪教训：S1-1 改标记时把 <hr> 挪进了 wrapper，导致
+//   insertBefore(btn, hr) 抛 NotFoundError，后半段 init 直接中断——
+//   而"开发痕迹不见了"反而被 U10 判成通过（因为它压根没渲染）。
+//   ⇒ 任何"看不见了"的通过，都必须同时证明"还在正常跑"。
+async function U0(browser) {
+  const { ctx, page, errs } = await newPage(browser);
+  await page.evaluate(() => { const b = Array.from(document.querySelectorAll('button')).find(x => x.innerText.trim() === '新手教程'); if (b) b.click(); });
+  await page.waitForTimeout(1600);
+  await page.evaluate(() => { const b = document.getElementById('opk'); if (b) b.click(); });
+  await page.waitForTimeout(800);
+  const gReady = await page.evaluate(() => !!(window.G && window.G.turn));
+  await ctx.close();
+  record('U0', '启动 + 进对局全程零 JS 异常，且引擎已接管', errs.length === 0 && gReady,
+    (errs.length ? '异常：' + errs.slice(0, 2).join('｜') : '') + (gReady ? '' : ' ｜ window.G 未就绪'));
+}
+
+// U1 · 首页每个可见按钮都有真实响应（换屏 / toast / 明确禁用）
+async function U1(browser) {
+  const { ctx, page } = await newPage(browser);
+  const buttons = await page.evaluate(() => {
+    const chainVisible = (el) => {
+      let p = el;
+      while (p && p !== document.body) {
+        const c = getComputedStyle(p);
+        if (c.display === 'none' || c.visibility === 'hidden' || +c.opacity < 0.1) return false;
+        p = p.parentElement;
+      }
+      return true;
+    };
+    return Array.from(document.querySelectorAll('#titleScreen button'))
+      .filter(b => { const r = b.getBoundingClientRect(); return r.width > 2 && chainVisible(b); })
+      .map(b => ({ id: b.id, text: (b.innerText || '').trim() }));
+  });
+  const bad = [];
+  for (const b of buttons) {
+    const before = await page.evaluate(() => Array.from(document.querySelectorAll('.fscreen.open,.vs-screen.open,#deckScreen.open')).map(e => e.id).join(','));
+    const clicked = await page.evaluate((id) => { const el = document.getElementById(id); if (!el) return false; el.click(); return true; }, b.id);
+    await page.waitForTimeout(700);
+    const after = await page.evaluate(() => ({
+      screens: Array.from(document.querySelectorAll('.fscreen.open,.vs-screen.open,#deckScreen.open')).map(e => e.id).join(','),
+      toast: (document.getElementById('toast') || {}).className || '',
+      toastTxt: ((document.getElementById('toast') || {}).innerText) || ''
+    }));
+    const responded = before !== after.screens || (/show/.test(after.toast) && after.toastTxt.trim()) || !clicked;
+    if (!responded) bad.push(`「${b.text || b.id}」点了没反应`);
+    await page.goto(URL_BASE, { waitUntil: 'load' }); await page.waitForTimeout(700);
+  }
+  await ctx.close();
+  record('U1', '首页每个可见按钮都有真实响应', bad.length === 0, bad.join('；') || `${buttons.length} 个按钮全部有响应（含 toast/换屏）`);
+}
+
+// U2 · 看得见就点得到：
+//   a) 当前界面里可见的按钮，中心点必须命中自己（否则 = 死按钮）
+//   b) 浮层打开时，浮层外的按钮不应该还能点到（否则 = 漏出来的幽灵按钮）
+//   ⚠️ 反例说明：牌桌按钮被"不透明标题屏"整块盖住 → 玩家看不见 → 不算缺陷（所以必须按 activeRoot 分层判）
+async function U2(browser) {
+  const { ctx, page } = await newPage(browser);
+  const res = await page.evaluate(() => {
+    const chainVisible = (el) => {
+      let p = el;
+      while (p && p !== document.body) {
+        const c = getComputedStyle(p);
+        if (c.display === 'none' || c.visibility === 'hidden' || +c.opacity < 0.1) return false;
+        p = p.parentElement;
+      }
+      return true;
+    };
+    const order = ['#endScreen.open', '#dexScreen.open', '#deckScreen.open', '#coachScreen.open', '.vs-screen.open', '#titleScreen.open'];
+    let active = null;
+    for (const s of order) { const e = document.querySelector(s); if (e) { active = e; break; } }
+    if (!active) active = document.querySelector('.stage') || document.body;
+    const dead = [], leaked = [];
+    document.querySelectorAll('button').forEach(b => {
+      const r = b.getBoundingClientRect();
+      if (r.width < 2 || !chainVisible(b)) return;
+      const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      const hit = top && (top === b || b.contains(top));
+      const inActive = active === b || active.contains(b);
+      const label = (b.id || (b.innerText || '').trim().slice(0, 12));
+      if (inActive && !hit) dead.push(label + ' ← 被 ' + (top ? top.tagName + '.' + String(top.className).slice(0, 20) : 'null') + ' 压住');
+      if (!inActive && hit) leaked.push(label);
+    });
+    return { dead, leaked, active: active.id || active.className };
+  });
+  await ctx.close();
+  const ok = res.dead.length === 0 && res.leaked.length === 0;
+  record('U2', '看得见的按钮都点得到，浮层外的按钮点不到', ok,
+    (res.dead.length ? '死按钮：' + res.dead.join('；') + ' ' : '') +
+    (res.leaked.length ? '泄漏：' + res.leaked.join('；') : '') ||
+    ('当前界面 ' + res.active + ' 全部可命中'));
+}
+
+// U3 · 关闭的浮层不占 Tab 序列（visibility/display 必须真的关掉）
+async function U3(browser) {
+  const { ctx, page } = await newPage(browser);
+  await page.evaluate(() => { const b = Array.from(document.querySelectorAll('button')).find(x => x.innerText.trim() === '新手教程'); b.click(); });
+  await page.waitForTimeout(1500);
+  const seq = [];
+  for (let i = 0; i < 16; i++) {
+    await page.keyboard.press('Tab');
+    seq.push(await page.evaluate(() => {
+      // ⚠️ 必须看**祖先链**的可见性：.fscreen 的 opacity:0 在于祖先，元素自身 opacity 仍是 1
+      const a = document.activeElement;
+      if (!a || a === document.body) return { tag: 'body', ok: true, label: 'body' };
+      let hiddenBy = '';
+      let p = a;
+      while (p && p !== document.body) {
+        const c = getComputedStyle(p);
+        if (c.display === 'none') { hiddenBy = 'display:none'; break; }
+        if (c.visibility === 'hidden') { hiddenBy = 'visibility:hidden'; break; }
+        if (+c.opacity < 0.1) { hiddenBy = 'opacity:0'; break; }
+        p = p.parentElement;
+      }
+      const r = a.getBoundingClientRect();
+      if (!r.width || !r.height) hiddenBy = hiddenBy || 'zero-size';
+      return { tag: a.tagName, id: a.id, label: (a.id || (a.innerText || '').trim().slice(0, 10)), ok: !hiddenBy, why: hiddenBy };
+    }));
+  }
+  const bad = seq.filter(s => !s.ok);
+  await ctx.close();
+  record('U3', '关闭的界面不进 Tab 序列（读屏/键盘不会被幽灵按钮劫持）', bad.length === 0,
+    bad.length ? bad.map(b => `${b.id || b.tag}（${b.why}）`).join('｜') : `${seq.length} 次 Tab 全部落在可见控件上`);
+}
+
+// U10 · 发布路径不得出现开发字样（可见文本层）
+async function U10(browser) {
+  const PAT = /开发预览|玩家不可见|\.xlsx|MUF-完整卡牌清单/;
+  const bad = [];
+  // ① 标题页 + 菜单
+  {
+    const { ctx, page } = await newPage(browser);
+    const t = await page.evaluate(VISIBLE_TEXT);
+    if (PAT.test(t)) bad.push('标题页可见文本命中');
+    // 打开菜单（对局内才有意义，先开一局）
+    await page.evaluate(() => { const b = Array.from(document.querySelectorAll('button')).find(x => x.innerText.trim() === '新手教程'); b.click(); });
+    await page.waitForTimeout(1500);
+    // ⭐ 2026-10-28 三教程：新手教程现在打开「选择层」→ 点第一张卡（初阵）进入教学局
+    if (await page.$('#tutSelect.open')) {
+      await page.evaluate(() => document.querySelector('.ts-card[data-pack="basics"]').click());
+      await page.waitForTimeout(1500);
+    }
+    if (await page.$('#menuBtn')) {
+      const vis = await page.evaluate(() => { const b = document.getElementById('menuBtn'); const r = b.getBoundingClientRect(); return getComputedStyle(b).visibility !== 'hidden' && r.width > 0; });
+      if (vis) { await page.click('#menuBtn'); await page.waitForTimeout(400); }
+    }
+    const t2 = await page.evaluate(VISIBLE_TEXT);
+    if (PAT.test(t2)) bad.push('对局菜单可见文本命中');
+    // ③ 卡牌详情脚注
+    await page.evaluate(() => { const b = document.getElementById('opk'); if (b) b.click(); });
+    await page.waitForTimeout(600);
+    const p2 = await page.evaluate(() => {
+      const z = Array.from(document.querySelectorAll('.hand > *'))[0];
+      if (!z) return null;
+      const r = z.getBoundingClientRect();
+      return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
+    });
+    if (p2) {
+      await page.mouse.click(p2.x, p2.y, { button: 'right' });
+      await page.waitForTimeout(700);
+      const t3 = await page.evaluate(VISIBLE_TEXT);
+      if (PAT.test(t3)) bad.push('卡牌详情页可见文本命中');
+    }
+    await ctx.close();
+  }
+  record('U10', '发布路径无开发字样（开发预览/玩家不可见/xlsx）', bad.length === 0, bad.join('；'));
+}
+
+// U35 · 晋升演出：升级必须"看得见、听得出、知道多了什么"
+//   ① 卡面挂 .promote（满级再加 .promote3）
+//   ② 出现「新能力：…」提示条，且**真的可见**（宽高>0、不被祖先 overflow 裁掉、在视口内）
+//   ③ 升级有专属音（振荡器数增加）——原来复用回合音，听不出是升级
+//   ④ 动画结束后 .promote/.promote3 必须摘掉（不能留在卡上）
+//   反证：删掉提示条创建 + SFX.play → ①②③ 红
+async function U35(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', e => errs.push(String(e).slice(0, 120)));
+  await page.addInitScript(() => {
+    window.__osc = 0;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const o = AC.prototype.createOscillator;
+    AC.prototype.createOscillator = function () { window.__osc++; return o.apply(this, arguments); };
+  });
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1400);
+  const uid = await page.evaluate(() => {
+    const D0 = window.MUF_PRECONS.decks;
+    startMatch(false, { mine: D0.filter(d => d.faction === 'SD')[0], foe: D0.filter(d => d.faction === 'GD')[0] });
+    const P = G.players[0];
+    G.opening = null; G.phase = 'action'; G.active = 0; G.token = 0;
+    P.energy = 99; P.hand = []; P.bench = [null, null, null, null, null, null, null];
+    const card = { uid: 9001, def: M.CMDR['CH-01'], cardId: 'CH-01', owner: 0, kind: 'commander' };
+    P.hand.push(card); M.humanPlayAI(G, P, card, []); render();
+    try { closeMullPick(); closeCmdPick(); } catch (e) { }
+    const u = M.benchUnits(P).find(x => x.isCommander);
+    return u ? u.uid : null;
+  });
+  await page.waitForTimeout(450);
+  const osc0 = await page.evaluate(() => window.__osc);
+  // Lv2
+  await page.evaluate((u) => {
+    const c = M.benchUnits(G.players[0]).find(x => x.isCommander); if (c) c.level = 2;
+    render(); oneEvent({ t: 'levelup', uid: u, lv: 2, name: '拉美西斯二世', owner: 0 });
+  }, uid);
+  await page.waitForTimeout(170);
+  const lv2 = await page.evaluate((u) => {
+    const el = document.querySelector('.cc[data-uid="' + u + '"]');
+    const n = document.querySelector('.lvupnote');
+    const r = n ? n.getBoundingClientRect() : null;
+    // 祖先链上有没有 overflow:hidden 把提示条裁掉
+    let clipped = false, p2 = n && n.parentElement;
+    while (p2 && p2 !== document.body) {
+      const cs = getComputedStyle(p2);
+      if (cs.overflow === 'hidden' || cs.overflowY === 'hidden') { clipped = true; break; }
+      p2 = p2.parentElement;
+    }
+    return {
+      hasPromote: !!el && el.classList.contains('promote'),
+      noteOk: !!n && n.textContent.indexOf('新能力：') === 0,
+      noteText: n ? n.textContent.slice(0, 6) : null,
+      noteW: r ? Math.round(r.width) : 0,
+      noteInView: r ? (r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight) : false,
+      clipped,
+      osc: window.__osc
+    };
+  }, uid);
+  // Lv3
+  await page.evaluate((u) => {
+    const c = M.benchUnits(G.players[0]).find(x => x.isCommander); if (c) c.level = 3;
+    render(); oneEvent({ t: 'levelup', uid: u, lv: 3, name: '拉美西斯二世', owner: 0 });
+  }, uid);
+  await page.waitForTimeout(170);
+  const lv3 = await page.evaluate((u) => {
+    const el = document.querySelector('.cc[data-uid="' + u + '"]');
+    return { has3: !!el && el.classList.contains('promote3'), noteMax: !!document.querySelector('.lvupnote.max') };
+  }, uid);
+  await page.waitForTimeout(1400);
+  const cleaned = await page.evaluate((u) => {
+    const el = document.querySelector('.cc[data-uid="' + u + '"]');
+    return { promote: !!el && el.classList.contains('promote'), promote3: !!el && el.classList.contains('promote3') };
+  }, uid);
+  await ctx.close();
+  const chk = {
+    promote: lv2.hasPromote === true,
+    note: lv2.noteOk === true && lv2.noteW > 40 && lv2.noteInView === true,
+    notClipped: lv2.clipped === false,
+    sound: lv2.osc > osc0,
+    lv3: lv3.has3 === true && lv3.noteMax === true,
+    cleaned: cleaned.promote === false && cleaned.promote3 === false,
+    noErr: errs.length === 0
+  };
+  const ok = Object.keys(chk).every(k => chk[k]);
+  record('U35', '晋升演出（金光 + 新能力提示 + 专属音 + 满级加强，且不残留在卡上）', ok,
+    ok ? `Lv2 挂 promote · 提示「${lv2.noteText}…」可见(${lv2.noteW}px，未裁切) · 音效 +${lv2.osc - osc0} 振荡器 · Lv3 有 promote3 · 动画后已摘除`
+      : `失败项=${JSON.stringify(chk)} lv2=${JSON.stringify(lv2)} lv3=${JSON.stringify(lv3)} cleaned=${JSON.stringify(cleaned)} errs=${errs.join('|')}`);
+}
+
+// U34 · 城邦图（2026-10-26 修：GATE 漏了 MZ ⇒ 镜庭对局显示上一张城门）
+//   ① 四个城邦分别开局，`.city.left img` 的 src 必须各不相同且等于 GATE[faction]
+//   ② 卡组列表缩略图：镜庭卡组必须带城门背景（原来只有编号大字）
+//   ③ 卡组编辑器第 1 步（选城邦）：镜庭卡必须有 gate 层（原来整层不渲染）
+//   反证：把 GATE.MZ 删掉 → ①③ 红
+async function U34(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', e => errs.push(String(e).slice(0, 120)));
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1400);
+  const facs = ['SD', 'GD', 'CB', 'MZ'];
+  const srcs = {};
+  for (const f of facs) {
+    await page.evaluate((ff) => {
+      const D0 = window.MUF_PRECONS.decks;
+      const d = D0.filter(x => x.faction === ff)[0];
+      startMatch(false, { mine: d, foe: D0.filter(x => x.faction !== ff)[0] });
+    }, f);
+    await page.waitForTimeout(650);
+    const got = await page.evaluate((ff) => {
+      const li = document.querySelector('.city.left img');
+      return {
+        src: li ? (li.getAttribute('src') || '') : null,
+        gateEq: !!(li && GATE[ff] && li.getAttribute('src') === GATE[ff]),
+        hidden: li ? li.style.visibility === 'hidden' : null
+      };
+    }, f);
+    srcs[f] = got;
+  }
+  const distinct = new Set(facs.map(f => srcs[f].src)).size === 4;
+  const allEq = facs.every(f => srcs[f].gateEq === true);
+  const noneHidden = facs.every(f => srcs[f].hidden === false);
+  // 卡组列表缩略图（镜庭）
+  await page.evaluate(() => {
+    document.getElementById('menuBtn').click();
+    document.getElementById('menuDecks').click();
+  });
+  await page.waitForTimeout(600);
+  const dk = await page.evaluate(() => {
+    const tiles = Array.from(document.querySelectorAll('#dkList .dk-tile'));
+    const mz = tiles.find(t => /镜庭/.test((t.querySelector('.nm') || {}).textContent || ''));
+    if (!mz) return { bad: 'no mz tile' };
+    const art = mz.querySelector('.art');
+    const st = art ? art.getAttribute('style') || '' : '';
+    return { hasGate: /data:image/.test(st), style: st.slice(0, 30) };
+  });
+  // 卡组编辑器第 1 步：镜庭卡必须有 gate 层
+  const ed = await page.evaluate(() => {
+    const nb = document.getElementById('dkNew'); if (nb) nb.click();
+    return new Promise(res => setTimeout(() => {
+      const cards = Array.from(document.querySelectorAll('.ed-city'));
+      const mz = cards.find(c => c.getAttribute('data-f') === 'MZ');
+      if (!mz) return res({ bad: 'no MZ card' });
+      const g = mz.querySelector('.gate');
+      res({ hasGate: !!g, bg: g ? /data:image/.test(g.getAttribute('style') || '') : false });
+    }, 400));
+  });
+  await ctx.close();
+  const ok = distinct && allEq && noneHidden
+    && !dk.bad && dk.hasGate === true
+    && !ed.bad && ed.hasGate === true && ed.bg === true
+    && errs.length === 0;
+  record('U34', '城邦图四城邦齐（镜庭不再沿用上一张 · 编辑器/缩略图也齐）', ok,
+    ok ? `4 城邦 src 互不相同且与 GATE 一致 · 缩略图 ✓ · 编辑器 gate 层 ✓`
+      : `srcs=${JSON.stringify(srcs)} dk=${JSON.stringify(dk)} ed=${JSON.stringify(ed)} errs=${errs.join('|')}`);
+}
+
+// U33 · BGM：每个城邦一条（2026-10-26 用户裁决）
+//   ① MUF_BGM 必须有 5 条（cb 赤壁 / sd 沙河 / gd 苍穹 / mz 镜庭 / home 首页）且都是内嵌音频
+//   ② 首页放 home；开一局按【我方主城邦】选曲，并**真的解码成功**
+//   ③ 换一个不同城邦的卡组 → 曲目必须跟着换（这是"每城邦一条"的核心）
+//   ④ 结算时下压（gain < 0.05），静音后 gain < 0.01 且 muted=true
+//   反证：删掉 startMatch 里的 BGM.play → ③ 红
+async function U33(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', e => errs.push(String(e).slice(0, 120)));
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1400);
+  const keys = await page.evaluate(() => Object.keys(window.MUF_BGM || {}));
+  const home = await page.evaluate(() => ({ cur: BGM.current(), playing: BGM.isPlaying() }));
+  // 开一局（默认预组）
+  await page.evaluate(() => document.getElementById('menuStart').click());
+  await page.waitForTimeout(450);
+  await page.evaluate(() => {
+    const t = document.querySelectorAll('#vsTiles .vs-tile')[0];
+    if (t) { if (t.onclick) t.onclick({ preventDefault() { }, stopPropagation() { } }); else t.click(); }
+  });
+  await page.waitForTimeout(350);
+  await page.evaluate(() => document.getElementById('vsGo').click());
+  await page.waitForTimeout(2400);
+  const m1 = await page.evaluate(() => ({
+    cur: BGM.current(), playing: BGM.isPlaying(),
+    faction: String(G.players[0].faction || '').toLowerCase(),
+    decoded: BGM.decoded(BGM.current()), gain: +BGM.gain().toFixed(3)
+  }));
+  // 换一个不同城邦的卡组
+  const m2 = await page.evaluate(() => {
+    const D = (window.MUF_PRECONS && window.MUF_PRECONS.decks) || [];
+    const other = D.filter(d => String(d.faction).toLowerCase() !== String(G.players[0].faction).toLowerCase())[0];
+    if (!other) return { bad: 'no other deck' };
+    startMatch(false, { mine: other, foe: D[0] });
+    return { want: String(other.faction).toLowerCase(), got: BGM.current() };
+  });
+  await page.waitForTimeout(1600);
+  const m3 = await page.evaluate(() => ({
+    cur: BGM.current(), faction: String(G.players[0].faction || '').toLowerCase(),
+    decoded: BGM.decoded(BGM.current())
+  }));
+  // 结算下压 + 静音
+  await page.evaluate(() => { previewEnd('win'); });
+  await page.waitForTimeout(900);
+  const ducked = await page.evaluate(() => +BGM.gain().toFixed(3));
+  const mute = await page.evaluate(() => {
+    const sl = document.getElementById('volSlider');
+    if (!sl) return { muted: false, bad: 'no slider' };
+    sl.value = 0;
+    sl.dispatchEvent(new Event('input', { bubbles: true }));
+    return { muted: BGM.muted(), pct: sl.value };
+  });
+  await page.waitForTimeout(600);
+  const mg = await page.evaluate(() => +BGM.gain().toFixed(3));
+  await ctx.close();
+  const chk = {
+    keys5: keys.length >= 5 && keys.indexOf('home') >= 0,
+    home: home.cur === 'home' && home.playing === true,
+    m1: m1.cur === m1.faction && m1.decoded === true && m1.gain > 0.012,
+    m2: m2.want === m2.got,
+    m3: m3.cur === m2.want && m3.faction === m2.want && m3.decoded === true,
+    duck: ducked < 0.05,
+    mute: mute.muted === true && mg < 0.01,
+    noErr: errs.length === 0
+  };
+  const ok = Object.keys(chk).every(function (k) { return chk[k]; });
+  record('U33', 'BGM 每城邦一条（选曲跟城邦走 · 结算下压 · 静音生效）', ok,
+    ok ? `5 条曲目 · 首页 ${home.cur} → 对局 ${m1.cur}(${m1.faction}) → 换城邦 ${m2.want} 跟上了 · 结算 gain ${ducked} · 静音 ${mg}「${mute.label}」`
+      : `失败项=${JSON.stringify(chk)} keys=${keys} home=${JSON.stringify(home)} m1=${JSON.stringify(m1)} m2=${JSON.stringify(m2)} m3=${JSON.stringify(m3)} duck=${ducked} mute=${JSON.stringify(mute)} mg=${mg} errs=${errs.join('|')}`);
+}
+
+// U32 · ③-D 出牌飞行：手牌飞出 → 落点，且**不污染位置表**
+//   ① 出单位时确实出现 .flyCard，且在 ~300ms 内自行消失（不留残影）
+//   ② 飞行体是纯装饰：**没有 data-uid**、`pointer-events:none`
+//   ③ 落点卡片的 rect 前后不变，且该 uid 在 DOM 里**只有一张**（副本不能变成第二张卡）
+//   反证：去掉 captureFly 调用 → 压根没有 .flyCard ⇒ 红
+async function U32(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', e => errs.push(String(e).slice(0, 120)));
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1100);
+  await page.evaluate(() => document.getElementById('menuStart').click());
+  await page.waitForTimeout(600);
+  await page.evaluate(() => {
+    const t = document.querySelectorAll('#vsTiles .vs-tile')[0];
+    if (t) { if (t.onclick) t.onclick({ preventDefault() { }, stopPropagation() { } }); else t.click(); }
+  });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.getElementById('vsGo').click());
+  await page.waitForTimeout(1400);
+  await page.evaluate(() => { const k = document.getElementById('opk'); if (k) k.click(); });
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => { const c = document.querySelector('#pkRow .pk-card'); if (c) c.click(); const ok = document.getElementById('pkOk'); if (ok) ok.click(); });
+  await page.waitForTimeout(1200);
+  // 进入选格位：点一张单位牌
+  const uid = await page.evaluate(() => {
+    const G = window.G, p0 = G.players[0], M = window.MUF;
+    p0.energyCap = 9; p0.energy = 9; render();
+    const c = p0.hand.find(x => x.def.type === '单位' && M.whyNot(G, p0, x) === null);
+    if (!c) return null;
+    const el = Array.from(document.querySelectorAll('#hand .hc')).find(e => +e.getAttribute('data-uid') === c.uid);
+    if (el) el.click();
+    return c.uid;
+  });
+  await page.waitForTimeout(350);
+  // 点空位 → 触发出牌 + 飞行
+  await page.evaluate(() => {
+    const free = Array.from(document.querySelectorAll('#myBench .niche')).find(x => !x.querySelector('.cc'));
+    if (free) free.click();
+  });
+  let seen = null;
+  try {
+    await page.waitForSelector('.flyCard', { timeout: 1600 });
+    seen = await page.evaluate(() => {
+      const n = document.querySelector('.flyCard');
+      const r = n.getBoundingClientRect();
+      return {
+        hasUid: n.hasAttribute('data-uid'),
+        pe: getComputedStyle(n).pointerEvents,
+        w: Math.round(r.width), h: Math.round(r.height),
+        bg: (n.style.backgroundImage || '').slice(0, 10)
+      };
+    });
+  } catch (e) { seen = null; }
+  const gone = await page.waitForFunction(() => !document.querySelector('.flyCard'), null, { timeout: 2000 }).then(() => true).catch(() => false);
+  const post = await page.evaluate(() => {
+    // ⚠️ 手牌那张的 uid 在上场后会被引擎换成新实例，所以不能用它找落点；
+    //    这里判的是**更强的不变量**：整屏 .cc 的 uid 不许重复，且飞行体里不能夹带 .cc
+    const uids = Array.from(document.querySelectorAll('.cc')).map(e => e.getAttribute('data-uid')).filter(Boolean);
+    return { ccCount: uids.length, dup: uids.length - new Set(uids).size, ccInFly: document.querySelectorAll('.flyCard .cc').length };
+  });
+  await ctx.close();
+  const ok = !!seen && seen.hasUid === false && seen.pe === 'none' && seen.w > 20 && seen.h > 20
+    && gone && post.dup === 0 && post.ccInFly === 0 && post.ccCount >= 1 && errs.length === 0;
+  record('U32', '出牌飞行（手牌→落点，纯装饰副本，不留残影、不重复占位）', ok,
+    ok ? `飞出 ${seen.w}×${seen.h} · 无 data-uid · pointer-events:none · 300ms 后清除 · 全屏 .cc uid 无重复`
+      : `seen=${JSON.stringify(seen)} gone=${gone} post=${JSON.stringify(post)} errs=${errs.join('|')}`);
+}
+
+// U31 · ③-C 打击感：城池震屏 + 红晕，**血量越低越强**
+//   判据：同一事件在"高血 / 低血"两种状态下的**实际 CSS 变量**
+//   ① amp 与 vig 在低血时更大（严格递增）② 震屏类挂上后会自动移除
+//   ③ 血量 ≤30% 时城池面板常驻搏动 ④ 阵亡会生成碎光环
+//   反证：把 severity 写死成常数 → ①② 不再递增 ⇒ 红
+async function U31(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1100);
+  await page.evaluate(() => document.getElementById('menuStart').click());
+  await page.waitForTimeout(600);
+  await page.evaluate(() => {
+    const t = document.querySelectorAll('#vsTiles .vs-tile')[0];
+    if (t) { if (t.onclick) t.onclick({ preventDefault() { }, stopPropagation() { } }); else t.click(); }
+  });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.getElementById('vsGo').click());
+  await page.waitForTimeout(1400);
+  await page.evaluate(() => { const k = document.getElementById('opk'); if (k) k.click(); });
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => { const c = document.querySelector('#pkRow .pk-card'); if (c) c.click(); const ok = document.getElementById('pkOk'); if (ok) ok.click(); });
+  await page.waitForTimeout(1200);
+  const probe = async (hpRatio) => await page.evaluate((ratio) => {
+    const G = window.G, p0 = G.players[0];
+    p0.cityHp = Math.max(1, Math.round(p0.maxCityHp * ratio));
+    render();
+    oneEvent({ t: 'city', idx: 0, n: 2 });
+    const st = document.querySelector('.stage');
+    const v = document.getElementById('dmgVig');
+    return {
+      amp: parseFloat(getComputedStyle(st).getPropertyValue('--shake-amp')) || 0,
+      vig: parseFloat(v ? getComputedStyle(v).getPropertyValue('--vig') : 0) || 0,
+      shaking: st.classList.contains('shaking'),
+      lowhp: document.querySelector('.city.left').classList.contains('lowhp')
+    };
+  }, hpRatio);
+  const hi = await probe(0.95);          // 近乎满血
+  await page.waitForTimeout(700);
+  const lo = await probe(0.12);          // 濒死
+  await page.waitForTimeout(700);
+  const cleaned = await page.evaluate(() => ({
+    shaking: document.querySelector('.stage').classList.contains('shaking'),
+    vig: document.getElementById('dmgVig').classList.contains('on')
+  }));
+  // 阵亡碎光：先真放一个单位进场，再让它"死"
+  const ring = await page.evaluate(() => {
+    const G = window.G, p0 = G.players[0], M = window.MUF;
+    p0.energy = 9; render();
+    const c = p0.hand.find(x => x.def.type === '单位' && M.whyNot(G, p0, x) === null);
+    if (c) {
+      const el = Array.from(document.querySelectorAll('#hand .hc')).find(e => +e.getAttribute('data-uid') === c.uid);
+      if (el) el.click();
+      const free = Array.from(document.querySelectorAll('#myBench .niche')).find(x => !x.querySelector('.cc'));
+      if (free) free.click();
+    }
+    const u = M.benchUnits(p0)[0];
+    if (!u) return -1;
+    const card = document.querySelector('.cc[data-uid="' + u.uid + '"]');
+    if (!card) return -2;
+    oneEvent({ t: 'die', u: { uid: u.uid } });
+    return document.querySelectorAll('.deathRing').length;
+  });
+  await page.waitForTimeout(200);
+  await page.waitForTimeout(600);
+  const ringGone = await page.evaluate(() => document.querySelectorAll('.deathRing').length);
+  await ctx.close();
+  const ok = hi.amp > 0 && lo.amp > hi.amp + 3
+    && lo.vig > hi.vig + 0.15
+    && hi.shaking && lo.shaking && !cleaned.shaking && !cleaned.vig
+    && !hi.lowhp && lo.lowhp
+    && ring >= 1 && ringGone === 0;
+  record('U31', '城池受损震屏：血量越低越强（幅度/红晕/低血脉搏/碎光）', ok,
+    ok ? `高血 amp ${hi.amp} vig ${hi.vig} → 濒死 amp ${lo.amp} vig ${lo.vig} · 低血脉搏 ✓ · 碎光 ${ring} 个（600ms 后 ${ringGone}）`
+      : `hi=${JSON.stringify(hi)} lo=${JSON.stringify(lo)} cleaned=${JSON.stringify(cleaned)} ring=${ring}/${ringGone}`);
+}
+
+// U30 · ③-B 事件时间轴：按类型给时长（原来一律 70ms/条）
+//   判据 = **真实墙钟间隔**：把 oneEvent 包一层记 performance.now()，再喂三条已知事件
+//   [city, hurt, die] ⇒ 间隔应 ≈ 480 / 170 / 420（±90ms），总长 ≈ 1.07s
+//   反证：EV_MS 改回一律 70 → 间隔 ≈70 ⇒ 红
+async function U30(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1100);
+  await page.evaluate(() => document.getElementById('menuStart').click());
+  await page.waitForTimeout(600);
+  await page.evaluate(() => {
+    const t = document.querySelectorAll('#vsTiles .vs-tile')[0];
+    if (t) { if (t.onclick) t.onclick({ preventDefault() { }, stopPropagation() { } }); else t.click(); }
+  });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.getElementById('vsGo').click());
+  await page.waitForTimeout(1400);
+  await page.evaluate(() => { const k = document.getElementById('opk'); if (k) k.click(); });
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => { const c = document.querySelector('#pkRow .pk-card'); if (c) c.click(); const ok = document.getElementById('pkOk'); if (ok) ok.click(); });
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => {
+    window.__t = [];
+    const orig = window.oneEvent;
+    window.oneEvent = function (e) { window.__t.push({ t: e && e.t, at: performance.now() }); return orig.apply(this, arguments); };
+    playEvents([{ t: 'city', idx: 1, n: 2 }, { t: 'hurt', uid: 1, n: 1, name: 'x', owner: 0 }, { t: 'die', u: { uid: 1 } }]);
+  });
+  await page.waitForTimeout(1500);
+  const r = await page.evaluate(() => {
+    const t = window.__t;
+    const gaps = [];
+    for (let i = 1; i < t.length; i++) gaps.push(Math.round(t[i].at - t[i - 1].at));
+    return { n: t.length, order: t.map(x => x.t), gaps };
+  });
+  await page.evaluate(() => { window.oneEvent = window.oneEvent.__orig || window.oneEvent; });
+  await ctx.close();
+  const near = (v, target, tol) => Math.abs(v - target) <= tol;
+  const ok = r.n === 3 && r.order.join(',') === 'city,hurt,die'
+    && r.gaps.length === 2 && near(r.gaps[0], 170, 90) && near(r.gaps[1], 420, 90);
+  record('U30', '事件时间轴按类型给时长（城池 480 / 受击 170 / 阵亡 420）', ok,
+    ok ? `实测间隔 ${r.gaps.join(' / ')}ms（期望 170 / 420）· 顺序 ${r.order.join('→')}`
+      : `n=${r.n} order=${r.order} gaps=${r.gaps.join('/')}`);
+}
+
+// U29 · 音效（③-A）：真的建了音频节点，且静音真的不建
+//   判据不是"调没调 SFX.play"，而是**AudioContext.prototype.createOscillator/createBufferSource 的调用次数**
+//   （包装原型计数器 ⇒ 只要代码没真的合成声音就抓不到增量）
+//   ① 点按钮 → 振荡器 +≥1  ② 城池受损/受击/阵亡 → 振荡器/噪声有增量  ③ 静音后增量必须为 0  ④ 取消静音后恢复
+//   反证：删掉 oneEvent 里的配音 → ② 增量 0 ⇒ 红
+async function U29(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  await page.addInitScript(() => {
+    window.__osc = 0; window.__buf = 0;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const o = AC.prototype.createOscillator, s = AC.prototype.createBufferSource;
+    AC.prototype.createOscillator = function () { window.__osc++; return o.apply(this, arguments); };
+    AC.prototype.createBufferSource = function () { window.__buf++; return s.apply(this, arguments); };
+  });
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1100);
+  await page.evaluate(() => document.getElementById('menuStart').click());
+  await page.waitForTimeout(600);
+  await page.evaluate(() => {
+    const t = document.querySelectorAll('#vsTiles .vs-tile')[0];
+    if (t) { if (t.onclick) t.onclick({ preventDefault() { }, stopPropagation() { } }); else t.click(); }
+  });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.getElementById('vsGo').click());
+  await page.waitForTimeout(1400);
+  await page.evaluate(() => { const k = document.getElementById('opk'); if (k) k.click(); });
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => { const c = document.querySelector('#pkRow .pk-card'); if (c) c.click(); const ok = document.getElementById('pkOk'); if (ok) ok.click(); });
+  await page.waitForTimeout(1200);
+  const a0 = await page.evaluate(() => window.__osc);
+  await page.click('#menuBtn'); await page.waitForTimeout(200);
+  await page.click('#menuBtn'); await page.waitForTimeout(200);
+  const a1 = await page.evaluate(() => ({ osc: window.__osc, buf: window.__buf }));
+  const clickOk = a1.osc >= a0 + 1;
+  await page.evaluate(() => { oneEvent({ t: 'city', idx: 1, n: 3 }); oneEvent({ t: 'hurt', uid: 1, n: 2, name: 'x', owner: 0 }); oneEvent({ t: 'die', u: { uid: 1 } }); });
+  await page.waitForTimeout(350);
+  const a2 = await page.evaluate(() => ({ osc: window.__osc, buf: window.__buf }));
+  const evOk = (a2.osc - a1.osc) >= 3 && (a2.buf - a1.buf) >= 1;
+  await page.evaluate(() => { SFX.setMuted(true); });
+  const m0 = await page.evaluate(() => window.__osc);
+  await page.evaluate(() => { oneEvent({ t: 'city', idx: 0, n: 5 }); oneEvent({ t: 'hurt', uid: 1, n: 1, name: 'x', owner: 0 }); });
+  await page.waitForTimeout(300);
+  const m1 = await page.evaluate(() => window.__osc);
+  const muteOk = (m1 - m0) === 0;
+  await page.evaluate(() => { SFX.setMuted(false); oneEvent({ t: 'city', idx: 0, n: 4 }); });
+  await page.waitForTimeout(250);
+  const r1 = await page.evaluate(() => window.__osc);
+  const unmuteOk = (r1 - m1) >= 1;
+  const label = await page.evaluate(() => {
+    const sl = document.getElementById('volSlider');
+    return sl ? ('滑杆 ' + sl.value) : null;
+  });
+  await ctx.close();
+  const ok = clickOk && evOk && muteOk && unmuteOk && !!label;
+  record('U29', '音效：真的合成（点按钮/城池/受击都有声，静音真的静音）', ok,
+    ok ? `按钮 +${a1.osc - a0} 振荡器 · 事件 +${a2.osc - a1.osc}/+${a2.buf - a1.buf} 噪声 · 静音增量 ${m1 - m0} · 恢复 +${r1 - m1} · 菜单「${label}」`
+      : `click=${clickOk}(${a1.osc - a0}) ev=${evOk}(${a2.osc - a1.osc}/${a2.buf - a1.buf}) mute=${muteOk}(${m1 - m0}) unmute=${unmuteOk}(${r1 - m1}) label=${label}`);
+}
+
+// U28 · 法术栈「指向谁」可视化（2026-10-26 方案 B）：悬停栈项 → 目标描金边 + 靶心角标
+//   ① 栈项带 data-tgt，悬停后目标元素拿到 .spell-target（金边 rgb(224,179,76)）+ ::after 靶心
+//   ② 移开后必须清干净（不然高亮会粘在场上）
+//   ③ **不许改变目标元素的位置/尺寸**（位置表铁律：一个单位整屏只有一个位置）
+//   ④ 没有 targets 的项（技能类）不报错、不高亮
+async function U28(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', e => errs.push(String(e).slice(0, 120)));
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1100);
+  await page.evaluate(() => document.getElementById('menuStart').click());
+  await page.waitForTimeout(600);
+  await page.evaluate(() => {
+    const t = document.querySelectorAll('#vsTiles .vs-tile')[0];
+    if (t) { if (t.onclick) t.onclick({ preventDefault() { }, stopPropagation() { } }); else t.click(); }
+  });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.getElementById('vsGo').click());
+  await page.waitForTimeout(1400);
+  await page.evaluate(() => { const k = document.getElementById('opk'); if (k) k.click(); });
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => { const c = document.querySelector('#pkRow .pk-card'); if (c) c.click(); const ok = document.getElementById('pkOk'); if (ok) ok.click(); });
+  await page.waitForTimeout(1200);
+  // ① 先放一个单位（这一步会触发一次异步 render，必须等它落定再继续）
+  const uid = await page.evaluate(() => {
+    const G = window.G, p0 = G.players[0], M = window.MUF;
+    p0.energyCap = 9; p0.energy = 9; render();
+    const c = p0.hand.find(x => x.def.type === '单位' && M.whyNot(G, p0, x) === null);
+    if (!c) return null;
+    const el = Array.from(document.querySelectorAll('#hand .hc')).find(e => +e.getAttribute('data-uid') === c.uid);
+    if (el) el.click();
+    const free = Array.from(document.querySelectorAll('#myBench .niche')).find(x => !x.querySelector('.cc'));
+    if (free) free.click();
+    return c.uid;
+  });
+  await page.waitForTimeout(500);                       // ⚠️ 等放置那一步的异步 render 结束，否则它会把高亮清掉
+  // ② 造两条栈项（1 条有目标 + 1 条无目标技能），悬停并量所有值（同步完成，避免中间插入 render）
+  const r = await page.evaluate((unitUid) => {
+    const G = window.G, p0 = G.players[0], M = window.MUF;
+    const unit = M.benchUnits(p0).filter(u => u.uid === unitUid)[0] || M.benchUnits(p0)[0];
+    if (!unit) return { bad: 'no unit' };
+    const spellId = Object.keys(M.CARD).find(k => M.CARD[k].type === '法术' && M.CARD[k].cost != null);
+    G.stack = [
+      { caster: p0, card: { cardId: spellId, def: M.CARD[spellId] }, targets: [unit] },
+      { caster: p0, skillName: '某某·攻击时', fn: function () { } }
+    ];
+    render();
+    const icons = Array.from(document.querySelectorAll('.stackicon'));
+    const withTgt = icons.filter(i => i.hasAttribute('data-tgt'));
+    const el = document.querySelector('.cc[data-uid="' + unit.uid + '"]');
+    if (!el) return { bad: 'no card el' };
+    const r0 = el.getBoundingClientRect();
+    withTgt[0].dispatchEvent(new MouseEvent('mouseenter'));
+    const marked = document.querySelectorAll('.cc.spell-target').length;
+    const cs = getComputedStyle(el);
+    const r1 = el.getBoundingClientRect();
+    const reticle = getComputedStyle(el, '::after').content !== 'none';
+    return {
+      icons: icons.length, withTgt: withTgt.length, marked,
+      hasCls: el.classList.contains('spell-target'),
+      outline: cs.outlineColor + ' ' + cs.outlineWidth, reticle,
+      sameRect: Math.round(r0.x) === Math.round(r1.x) && Math.round(r0.width) === Math.round(r1.width) && Math.round(r0.height) === Math.round(r1.height)
+    };
+  }, uid);
+  // ③ 移开 → 清零；悬停无目标项 → 不误高亮
+  const after = await page.evaluate(() => {
+    const ic = document.querySelector('.stackicon[data-tgt]');
+    ic.dispatchEvent(new MouseEvent('mouseleave'));
+    const a1 = document.querySelectorAll('.cc.spell-target').length;
+    const noTgt = Array.from(document.querySelectorAll('.stackicon')).find(i => !i.hasAttribute('data-tgt'));
+    if (noTgt) noTgt.dispatchEvent(new MouseEvent('mouseenter'));
+    return { after: a1, afterSkill: document.querySelectorAll('.cc.spell-target').length };
+  });
+  r.after = after.after; r.afterSkill = after.afterSkill;
+  await ctx.close();
+  const ok = !r.bad && r.icons === 2 && r.withTgt === 1 && r.marked === 1 && r.hasCls === true
+    && /224, 179, 76/.test(r.outline) && r.reticle === true && r.sameRect === true
+    && r.after === 0 && r.afterSkill === 0 && errs.length === 0;
+  record('U28', '法术栈悬停 → 目标描金边 + 靶心（且不挪位、移开即清）', ok,
+    ok ? `2 项中 1 项带目标 · 描边 ${r.outline} · 靶心 ✓ · 位置未变 · 移开清零 · 无目标项不误高亮`
+      : `r=${JSON.stringify(r)} errs=${errs.join('|')}`);
+}
+
+// U27 · 军营单列但"够大 + 名字可读"，且战场顶部给法术栈留够位置（2026-10-26 用户改判：2 列太丑，回单列）
+//   1440：7 格单列 / 格 ≥95×70 / 卡名宽 ≥50px / 战场 ≥520 / 战场顶部留白 ≥50（法术栈用地）
+//   1024：仍是单列
+async function U27(browser) {
+  async function probe(w, h) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h } });
+    const page = await ctx.newPage();
+    await page.goto(URL_BASE, { waitUntil: 'load' });
+    await page.waitForTimeout(1100);
+    await page.evaluate(() => document.getElementById('menuStart').click());
+    await page.waitForTimeout(600);
+    await page.evaluate(() => {
+      const t = document.querySelectorAll('#vsTiles .vs-tile')[0];
+      if (t) { if (t.onclick) t.onclick({ preventDefault() { }, stopPropagation() { } }); else t.click(); }
+    });
+    await page.waitForTimeout(400);
+    await page.evaluate(() => document.getElementById('vsGo').click());
+    await page.waitForTimeout(1400);
+    await page.evaluate(() => { const k = document.getElementById('opk'); if (k) k.click(); });
+    await page.waitForTimeout(1000);
+    await page.evaluate(() => { const c = document.querySelector('#pkRow .pk-card'); if (c) c.click(); const ok = document.getElementById('pkOk'); if (ok) ok.click(); });
+    await page.waitForTimeout(1200);
+    await page.evaluate(() => {
+      const G = window.G, p0 = G.players[0];
+      p0.energyCap = 9; p0.energy = 9; render();
+      const c = p0.hand.find(x => x.def.type === '单位' && window.MUF.whyNot(G, p0, x) === null);
+      if (!c) return;
+      const el = Array.from(document.querySelectorAll('#hand .hc')).find(e => +e.getAttribute('data-uid') === c.uid);
+      if (!el) return;
+      el.click();
+      const free = Array.from(document.querySelectorAll('#myBench .niche')).find(x => !x.querySelector('.cc'));
+      if (free) free.click();
+    });
+    await page.waitForTimeout(400);
+    const r = await page.evaluate(() => {
+      const ns = Array.from(document.querySelectorAll('#myBench .niche'));
+      const xs = Array.from(new Set(ns.map(n => Math.round(n.getBoundingClientRect().x))));
+      const nb = ns[0].getBoundingClientRect();
+      const nm = document.querySelector('#myBench .niche .cbar .nm');
+      const battle = document.querySelector('.battle');
+      const br = battle.getBoundingClientRect();
+      const cs = getComputedStyle(battle);
+      const ln = document.querySelector('.lane').getBoundingClientRect();
+      return {
+        n: ns.length, cols: xs.length,
+        w: Math.round(nb.width), h: Math.round(nb.height),
+        nameW: nm ? Math.round(nm.getBoundingClientRect().width) : 0,
+        nameTxt: nm ? nm.textContent : '',
+        battleW: Math.round(br.width), laneH: Math.round(ln.height),
+        stackPad: Math.round(parseFloat(cs.paddingTop))
+      };
+    });
+    await ctx.close();
+    return r;
+  }
+  const big = await probe(1440, 900);
+  const small = await probe(1024, 640);
+  const ok = big.n === 7 && big.cols === 1 && big.w >= 100 && big.h >= 72
+    && big.nameW >= 50 && big.battleW >= 520 && big.stackPad >= 50
+    && small.cols === 1;
+  record('U27', '军营单列 · 格 ≥95×70 + 卡名可读 + 战场顶部留白 ≥50', ok,
+    ok ? `1440：7 格单列 ${big.w}×${big.h} · 名宽 ${big.nameW}px「${big.nameTxt}」· 战场 ${big.battleW} · 顶部留白 ${big.stackPad}px｜1024：单列`
+      : `1440=${JSON.stringify(big)} 1024=${JSON.stringify(small)}`);
+}
+
+// U24 · 卡面效果文字：截断率不能超标（2026-10-26 用户选「变体一」11px/3 行）
+//   基线：115 张里被截 ≤ 20 张、被截卡平均隐藏 ≤ 30% 的文本
+//   （改之前是 61 张 / 40%；反证：把 clamp 改回 2 行 → 61 张 ⇒ 红）
+async function U24(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1300);
+  await page.evaluate(() => document.getElementById('menuDex').click());
+  await page.waitForTimeout(400);
+  await page.evaluate(() => { const t = Array.from(document.querySelectorAll('#dexTabs button')).find(x => /卡池/.test(x.textContent)); if (t) t.click(); });
+  await page.waitForTimeout(700);
+  const r = await page.evaluate(() => {
+    const rows = Array.from(document.querySelectorAll('#dexGrid .dex-card')).map(c => {
+      const e = c.querySelector('.heff'); if (!e) return null;
+      return { need: e.scrollHeight, have: e.clientHeight, clip: e.scrollHeight > e.clientHeight + 1 };
+    }).filter(Boolean);
+    const clipped = rows.filter(x => x.clip);
+    return {
+      total: rows.length, clipped: clipped.length,
+      hide: clipped.length ? clipped.reduce((a, x) => a + (x.need - x.have) / x.need, 0) / clipped.length * 100 : 0
+    };
+  });
+  await ctx.close();
+  const ok = r.total >= 100 && r.clipped <= 20 && r.hide <= 30;
+  record('U24', '卡面效果文字截断率（被截 ≤20 张 / 平均 ≤30%）', ok,
+    ok ? `${r.clipped}/${r.total} 被截 · 平均隐藏 ${r.hide.toFixed(0)}%`
+      : `${r.clipped}/${r.total} 被截 · 平均隐藏 ${r.hide.toFixed(0)}%（超基线）`);
+}
+
+// U22 · 窄屏兜底（S3-14）：<1000 宽 / <600 高 必须拦一层，且可"仍然打开"越过
+async function U22(browser) {
+  // ① 手机竖屏
+  const c1 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p1 = await c1.newPage();
+  await p1.goto(URL_BASE, { waitUntil: 'load' });
+  await p1.waitForTimeout(1200);
+  const a = await p1.evaluate(() => {
+    const g = document.getElementById('narrowGate');
+    return {
+      narrow: document.body.classList.contains('is-narrow'),
+      disp: g ? getComputedStyle(g).display : 'missing',
+      txt: g ? g.innerText : ''
+    };
+  });
+  await p1.evaluate(() => { const b = document.getElementById('ngGo'); if (b) b.click(); });
+  await p1.waitForTimeout(250);
+  const b2 = await p1.evaluate(() => {
+    const g = document.getElementById('narrowGate');
+    return { narrow: document.body.classList.contains('is-narrow'), disp: g ? getComputedStyle(g).display : 'missing' };
+  });
+  await c1.close();
+  // ② 1024×640 不该触发
+  const c2 = await browser.newContext({ viewport: { width: 1024, height: 640 } });
+  const p2 = await c2.newPage();
+  await p2.goto(URL_BASE, { waitUntil: 'load' });
+  await p2.waitForTimeout(1100);
+  const c = await p2.evaluate(() => {
+    const g = document.getElementById('narrowGate');
+    return { narrow: document.body.classList.contains('is-narrow'), disp: g ? getComputedStyle(g).display : 'missing' };
+  });
+  await c2.close();
+  const ok = a.narrow && a.disp === 'grid' && /1024/.test(a.txt)
+    && !b2.narrow && b2.disp === 'none'
+    && !c.narrow && c.disp === 'none';
+  record('U22', '窄屏兜底（<1000 宽拦截 / 可越过 / 1024 不误伤）', ok,
+    ok ? `390×844 → 拦截并可越过；1024×640 → 不触发` :
+      `390=${JSON.stringify(a)} 越过后=${JSON.stringify(b2)} 1024=${JSON.stringify(c)}`);
+}
+
+// U23 · 首屏骨架（S3-15）：骨架必须"早"（紧跟 <body>）+ 首帧后必须撤掉 + FCP 护栏
+async function U23(browser) {
+  const fs = require('fs');
+  let gap = -1;
+  try {
+    const raw = fs.readFileSync(targetArg, 'utf8');
+    const iBody = raw.indexOf('<body');
+    const iVeil = raw.indexOf('bootVeil');
+    gap = (iBody >= 0 && iVeil > iBody) ? (iVeil - iBody) : -1;
+  } catch (e) { gap = -1; }
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1300);
+  const m = await page.evaluate(() => ({
+    veil: !!document.getElementById('bootVeil'),
+    fcp: Math.round((performance.getEntriesByType('paint').find(e => e.name === 'first-contentful-paint') || {}).startTime || 0),
+    title: !!document.getElementById('menuStart')
+  }));
+  await ctx.close();
+  // 结构：骨架必须在 <body> 之后 2KB 内（= 早于那 4MB 数据脚本）；运行时：已撤掉；FCP < 900ms 作回归护栏
+  const ok = gap >= 0 && gap < 2048 && !m.veil && m.title && m.fcp > 0 && m.fcp < 900;
+  record('U23', '首屏骨架（早于数据脚本 + 首帧后撤掉 + FCP < 900ms）', ok,
+    ok ? `骨架距 <body> ${gap} 字节 · 已撤掉 · FCP ${m.fcp}ms` :
+      `gap=${gap} veil=${m.veil} title=${m.title} fcp=${m.fcp}`);
+}
+
+// U20 · 内容总览必须从首页可达（S3-12）
+//   断言：首页 5 颗按钮（含「卡牌图鉴」）→ 点开 #dexScreen → 4 个页签 + 规则条数 > 0 + 全卡池非空
+async function U20(browser) {
+  const { ctx, page } = await newPage(browser);
+  const home = await page.evaluate(() => {
+    const bs = Array.from(document.querySelectorAll('#titleScreen .title-btns button')).filter(b => b.offsetHeight > 0);
+    return { n: bs.length, hasDex: !!document.getElementById('menuDex'), labels: bs.map(b => b.innerText.trim()) };
+  });
+  const dex = await page.evaluate(async () => {
+    const b = document.getElementById('menuDex');
+    if (!b) return { open: false, why: '首页没有 #menuDex' };
+    b.click();
+    await new Promise(r => setTimeout(r, 300));
+    const scr = document.getElementById('dexScreen');
+    const tabs = Array.from(document.querySelectorAll('#dexTabs button'));
+    const out = { open: !!scr && scr.classList.contains('open'), tabs: tabs.map(t => t.textContent.trim()), pool: 0, rules: 0 };
+    out.rules = (document.getElementById('dexCount') || {}).textContent || '';
+    // 点「全卡池」看有没有卡
+    const pool = tabs.find(t => /卡池/.test(t.textContent));
+    if (pool) {
+      pool.click();
+      await new Promise(r => setTimeout(r, 400));
+      out.pool = document.querySelectorAll('#dexGrid .dex-card').length;      // 真实类名 = .dex-card
+      out.poolCount = (document.getElementById('dexCount') || {}).textContent || '';
+    }
+    return out;
+  });
+  await ctx.close();
+  const ok = home.n === 5 && home.hasDex && dex.open && dex.tabs.length === 4
+    && /\d+/.test(dex.rules) && dex.pool > 60 && /\d+ 张/.test(dex.poolCount || '');
+  record('U20', '内容总览从首页可达（5 按钮 + 4 页签 + 卡池非空）', ok,
+    ok ? `按钮 ${home.n} 颗（含卡牌图鉴）· 页签 ${dex.tabs.join('/')} · ${dex.rules} · ${dex.poolCount}`
+      : `按钮=${JSON.stringify(home.labels)} dex=${JSON.stringify(dex)}`);
+}
+
+// U21 · R4：玩家可见层不得出现「拍 N」（编号只许在 ☰ 开发视图）
+//   扫三处可见文本：首页 / 图鉴四页签 / 对局中
+async function U21(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1200);
+  const scan = () => page.evaluate(() => document.body.innerText || '');
+  const hits = [];
+  const chk = (where, txt) => {
+    const m = txt.match(/拍\s*[0-9０-９]/g) || [];
+    const w = txt.match(/拍位/g) || [];
+    if (m.length) hits.push(where + ':' + m.join(','));
+    if (w.length) hits.push(where + ':拍位');
+  };
+  chk('首页', await scan());
+  // 图鉴四个页签
+  await page.evaluate(() => { const b = document.getElementById('menuDex'); if (b) b.click(); });
+  await page.waitForTimeout(400);
+  const tabN = await page.evaluate(() => document.querySelectorAll('#dexTabs button').length);
+  for (let i = 0; i < tabN; i++) {
+    await page.evaluate((k) => { const t = document.querySelectorAll('#dexTabs button')[k]; if (t) t.click(); }, i);
+    await page.waitForTimeout(250);
+    chk('图鉴' + (i + 1), await scan());
+  }
+  await page.evaluate(() => { const b = document.getElementById('dexClose'); if (b) b.click(); });
+  // 对局中
+  await page.evaluate(() => document.getElementById('menuStart').click());
+  await page.waitForTimeout(600);
+  await page.evaluate(() => { const t = document.querySelectorAll('#vsTiles .vs-tile')[0]; if (t) { if (t.onclick) t.onclick({}); else t.click(); } });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.getElementById('vsGo').click());
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => { const k = document.getElementById('opk'); if (k) k.click(); });
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => { const c = document.querySelector('#pkRow .pk-card'); if (c) c.click(); const ok = document.getElementById('pkOk'); if (ok) ok.click(); });
+  await page.waitForTimeout(1200);
+  chk('对局', await scan());
+  await ctx.close();
+  record('U21', 'R4：玩家可见层无「拍 N」', hits.length === 0, hits.length ? hits.join(' ｜ ') : '首页 / 图鉴 4 页 / 对局 均 0 命中');
+}
+
+// U19 · 选格位：合法落点必须"亮到不用找"，点错必须给回声（S2-08）
+//   ① 点一张可出单位 → body.placing + 军营 7 格高亮（背景 alpha ≥ .3）+ 轨道压暗
+//   ② 点中央轨道（非法）→ toast 带「不能放」+ 轨道抖动
+//   反证：把 .niche.dropok 的背景改回 16% 且去掉 !important → alpha 不达标 ⇒ 红
+async function U19(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1100);
+  await page.evaluate(() => document.getElementById('menuStart').click());
+  await page.waitForTimeout(600);
+  await page.evaluate(() => {
+    const t = document.querySelectorAll('#vsTiles .vs-tile')[0];
+    if (t) { if (t.onclick) t.onclick({ preventDefault() { }, stopPropagation() { } }); else t.click(); }
+  });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.getElementById('vsGo').click());
+  await page.waitForTimeout(1400);
+  await page.evaluate(() => { const k = document.getElementById('opk'); if (k) k.click(); });
+  await page.waitForTimeout(1100);
+  await page.evaluate(() => { const c = document.querySelector('#pkRow .pk-card'); if (c) c.click(); const ok = document.getElementById('pkOk'); if (ok) ok.click(); });
+  await page.waitForTimeout(1200);
+  const sel = await page.evaluate(() => {
+    const G = window.G, p0 = G.players[0];
+    p0.energyCap = 9; p0.energy = 9; render();
+    // ⚠️ 必须挑**单位/统帅**卡：法术牌点下去进的是"选目标"，不会进"选格位"（U19 曾在 dist 上误判）
+    const inst = p0.hand.find(c => (c.def.type === '单位' || c.kind === 'commander') && window.MUF.whyNot(G, p0, c) === null);
+    if (!inst) return { ok: false, why: '手牌里没有可出的单位' };
+    const el = Array.from(document.querySelectorAll('#hand .hc')).find(e => +e.getAttribute('data-uid') === inst.uid);
+    if (!el) return { ok: false, why: '找不到该单位卡面' };
+    el.click();
+    const n = document.querySelector('.niche.dropok');
+    // ⚠️ 不能拿"普通格"做对比基准：选格位时自己的 7 格全都带 .dropok，取不到非高亮样本。
+    //    直接判"高亮色是不是金色且够亮"（金 224,179,76 / 旧的被 ensureStyles 压成 8,10,14）。
+    const rgb = (el) => {
+      const m = /rgba?\(([^)]+)\)/.exec(el ? getComputedStyle(el).backgroundColor : '');
+      if (!m) return { r: 0, g: 0, b: 0, a: 0 };
+      const q = m[1].split(',').map(parseFloat);
+      return { r: q[0], g: q[1], b: q[2], a: q.length > 3 ? q[3] : 1 };
+    };
+    const A = rgb(n);
+    return {
+      ok: true,
+      placing: document.body.classList.contains('placing'),
+      niches: document.querySelectorAll('.niche.dropok').length,
+      alpha: A.a,
+      gold: A.r,
+      laneOp: parseFloat(getComputedStyle(document.querySelector('.lane')).opacity)
+    };
+  });
+  const deny = await page.evaluate(() => {
+    const lane = document.querySelectorAll('.lane')[2];
+    lane.click();
+    const t = document.getElementById('toast');
+    return { txt: (t.innerText || '').trim(), shake: lane.classList.contains('shake') };
+  });
+  await page.waitForTimeout(450);
+  const place = await page.evaluate(() => {
+    const n = document.querySelector('.niche.dropok');
+    if (n) n.click();
+    const G = window.G;
+    return { benched: window.MUF.benchUnits(G.players[0]).length, placing: document.body.classList.contains('placing') };
+  });
+  await ctx.close();
+  const ok = sel.ok && sel.placing && sel.niches === 7 && sel.alpha >= 0.3 && sel.gold >= 180 && sel.laneOp < 1
+    && /不能放/.test(deny.txt) && deny.shake
+    && place.benched >= 1 && !place.placing;
+  record('U19', '选格位：落点亮到不用找 + 点错有回声 + 放对即退出', ok,
+    ok ? `7 格高亮 α=${sel.alpha} R=${sel.gold}（金色）· 轨道压暗到 ${sel.laneOp} · 点错「${deny.txt.slice(0, 12)}…」+ 抖动 · 放好后军营 ${place.benched} 个`
+      : `sel=${JSON.stringify(sel)} deny=${JSON.stringify(deny)} place=${JSON.stringify(place)}`);
+}
+
+// U6 · 非法操作只说一句人话（S2-07）
+//   ① UI：点一张打不出的牌，toast **不含「 / 」**、长度短、带明确原因词
+//   ② 引擎：whyNot 能返回**多种不同原因**（cost / stack / phase），不是永远同一句
+//   反证：把 UI 文案换回旧的「费用不足 / 阶段不符 / 目标不足」→ ① 红。
+async function U6(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1100);
+  await page.evaluate(() => document.getElementById('menuStart').click());
+  await page.waitForTimeout(600);
+  await page.evaluate(() => {
+    const t = document.querySelectorAll('#vsTiles .vs-tile')[0];
+    if (t) { if (t.onclick) t.onclick({ preventDefault() { }, stopPropagation() { } }); else t.click(); }
+  });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.getElementById('vsGo').click());
+  await page.waitForTimeout(1400);
+  await page.evaluate(() => { const k = document.getElementById('opk'); if (k) k.click(); });
+  await page.waitForTimeout(1100);
+  await page.evaluate(() => { const c = document.querySelector('#pkRow .pk-card'); if (c) c.click(); const ok = document.getElementById('pkOk'); if (ok) ok.click(); });
+  await page.waitForTimeout(1200);
+  const r = await page.evaluate(() => {
+    const G = window.G, p = G.players[0];
+    // ① UI：点第一张打不出的牌
+    const el = Array.from(document.querySelectorAll('#hand .hc')).find(e => e.classList.contains('dis'))
+      || document.querySelector('#hand .hc');
+    if (el) el.click();
+    const toastTxt = ((document.getElementById('toast') || {}).innerText || '').trim();
+    // ② 引擎：三种原因码
+    const unit = p.hand.find(c => c.def.type === '单位');
+    const codes = { cost: null, stack: null, phase: null };
+    const savedE = p.energy, savedStack = G.stack.length, savedCombat = G.combat;
+    p.energy = 0;
+    codes.cost = window.MUF.whyNot(G, p, p.hand[0]);
+    p.energy = 99;                       // ⚠️ 必须先排除"费用不足"（它短路在最前面），否则测不到 stack/phase
+    if (unit) {
+      G.stack.push({ fake: 1 });
+      codes.stack = window.MUF.whyNot(G, p, unit);
+      G.stack.length = savedStack;
+      G.combat = { beat: 5, att: 1, def: 0, attackers: [], blockers: {} };
+      codes.phase = window.MUF.whyNot(G, p, unit);
+      G.combat = savedCombat;
+    }
+    p.energy = savedE;
+    return { toastTxt, codes, hasUnit: !!unit };
+  });
+  await ctx.close();
+  const t = r.toastTxt;
+  const oneSentence = !/\s*\/\s*/.test(t) && t.length > 0 && t.length <= 18;
+  const named = /费用不足|军备值不足|缺目标|阶段不符|正在结算|已满级|条件未满足|无可反制|时机不符|弃牌堆为空|不可打出/.test(t);
+  const multi = r.codes.cost === 'cost' && r.codes.stack === 'stack' && r.codes.phase === 'phase';
+  const ok = oneSentence && named && multi;
+  record('U6', '非法操作只说一句人话（且原因分门别类）', ok,
+    ok ? `toast「${t}」· 原因码 cost/stack/phase 全对` :
+      `toast「${t}」· 单句=${oneSentence} 有因=${named} 多因=${JSON.stringify(r.codes)}`);
+}
+
+// U18 · 费用必须"看得见"（S2-06）
+//   ① 资源区有可见的「费用」二字 ② pips 圆点数 = 上限、亮灯数 = 当前值
+//   ③ 悬停提示是动态真值（不是写死的「3 / 6」）
+//   反证：把 renderPips 改回 new Array(cap).map(...)（稀疏数组）→ 点数恒 0 ⇒ 红
+async function U18(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1100);
+  await page.evaluate(() => document.getElementById('menuStart').click());
+  await page.waitForTimeout(600);
+  await page.evaluate(() => {
+    const t = document.querySelectorAll('#vsTiles .vs-tile')[0];
+    if (t) { if (t.onclick) t.onclick({ preventDefault() { }, stopPropagation() { } }); else t.click(); }
+  });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.getElementById('vsGo').click());
+  await page.waitForTimeout(1400);
+  await page.evaluate(() => { const k = document.getElementById('opk'); if (k) k.click(); });
+  await page.waitForTimeout(1100);
+  await page.evaluate(() => { const c = document.querySelector('#pkRow .pk-card'); if (c) c.click(); const ok = document.getElementById('pkOk'); if (ok) ok.click(); });
+  await page.waitForTimeout(1200);
+  const st = await page.evaluate(() => {
+    const G = window.G;
+    if (!G) return { bad: 'no G' };
+    const me = G.players[0];
+    me.energyCap = 6; me.energy = 4; render();          // 造 4/6
+    const box = document.getElementById('manaBox');
+    return {
+      dots: document.querySelectorAll('#pips i').length,
+      lit: document.querySelectorAll('#pips i.on').length,
+      capText: !!box && /费用/.test(box.innerText),
+      title: box ? box.title : '',
+      gem: (document.querySelector('.managem b') || {}).textContent
+    };
+  });
+  await ctx.close();
+  const ok = st.dots === 6 && st.lit === 4 && st.capText && /4 \/ 6/.test(st.title) && st.gem === '4/6';
+  record('U18', '费用可见（标签 + pips 点亮 + 悬停真值）', ok,
+    ok ? `6 点 / 亮 4 · 字面「费用」· title「${st.title}」` :
+      `dots=${st.dots} lit=${st.lit} 标签=${st.capText} gem=${st.gem} title=${st.title}`);
+}
+
+// U16 · 文案卫生：首页小字不许"同一件事说两遍"，也不许错别字（S1-4）
+//   判据：把 .ntech 按 · 切开，任意两段的最长公共子串 ≥4 字 ⇒ 判为重复
+//   （历史 bug：「胜负由引擎实时判定 · … · 胜负实时判定」——「实时判定」四字重复）
+async function U16(browser) {
+  const { ctx, page } = await newPage(browser);
+  const r = await page.evaluate(() => {
+    const el = document.querySelector('#titleScreen .ntech');
+    const txt = el ? el.innerText.trim() : '';
+    const segs = txt.split('·').map(s => s.trim()).filter(Boolean);
+    function lcs(a, b) {
+      let best = 0;
+      for (let i = 0; i < a.length; i++) {
+        for (let j = 0; j < b.length; j++) {
+          let k = 0;
+          while (a[i + k] && a[i + k] === b[j + k]) k++;
+          if (k > best) best = k;
+        }
+      }
+      return best;
+    }
+    let dup = '';
+    for (let i = 0; i < segs.length; i++) {
+      for (let j = i + 1; j < segs.length; j++) {
+        const n = lcs(segs[i], segs[j]);
+        if (n >= 4 && !dup) dup = `「${segs[i]}」与「${segs[j]}」重复 ${n} 字`;
+      }
+    }
+    return { txt, segs, dup, pai: /拍位/.test(document.body.innerText) };
+  });
+  await ctx.close();
+  const bad = [];
+  if (r.dup) bad.push(r.dup);
+  if (r.pai) bad.push('仍有错别字「拍位」');
+  record('U16', '首页文案卫生（无重复句 / 无「拍位」错字）', bad.length === 0,
+    bad.join('；') || `${r.segs.length} 段文案无重复：${r.segs.join(' · ')}`);
+}
+
+// U17 · 结算预览必须与真实结算同构（数据格不许空着）——S1-5
+async function U17(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  await page.goto(URL_BASE + '?dev=1', { waitUntil: 'load' });
+  await page.waitForTimeout(1100);
+  await page.evaluate(() => { const b = Array.from(document.querySelectorAll('button')).find(x => x.innerText.trim() === '新手教程'); if (b) b.click(); });
+  await page.waitForTimeout(1500);
+  await page.evaluate(() => { const b = document.getElementById('coachSkip'); if (b) b.click(); });
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => { const b = document.getElementById('menuBtn'); if (b) b.click(); });
+  await page.waitForTimeout(300);
+  const clicked = await page.evaluate(() => { const b = document.getElementById('devEndWinBtn'); if (!b) return false; b.click(); return true; });
+  await page.waitForTimeout(500);
+  const st = await page.evaluate(() => {
+    const cells = Array.from(document.querySelectorAll('#endStats .st'));
+    return {
+      open: document.getElementById('endScreen').classList.contains('open'),
+      n: cells.length,
+      empties: cells.filter(c => !((c.querySelector('b') || {}).textContent || '').trim()).length,
+      sub: (document.getElementById('endSub') || {}).textContent || '',
+      txt: (document.getElementById('endStats') || {}).innerText || ''
+    };
+  });
+  await ctx.close();
+  // ⭐ S3-13：不许再有「引擎判定 —」这种恒为占位的格子
+  const noPlaceholder = !/引擎判定/.test(st.txt) && !/—/.test(st.txt);
+  const ok = clicked && st.open && st.n >= 4 && st.empties === 0 && !!st.sub.trim() && noPlaceholder;
+  record('U17', '结算预览有完整数据格（不再是一张空屏）', ok,
+    ok ? `${st.n} 格数据全部非空 · 副标题「${st.sub.slice(0, 16)}」`
+      : `clicked=${clicked} open=${st.open} cells=${st.n} empty=${st.empties} 占位=${!noPlaceholder} sub="${st.sub}"`);
+}
+
+
+//   做法：先正常进到 tutor（08 决斗破阵，多候选），再把 pending.options 现场改成 1 个 / 0 个并重渲染，
+//        断言面板仍在、卡数对、按钮可用。反证：把 openCmdPick 改成只在 >1 时调用 → 本条红。
+async function U15(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  let ready = false;
+  for (let attempt = 0; attempt < 4 && !ready; attempt++) {
+    await page.goto(URL_BASE, { waitUntil: 'load' });
+    await page.waitForTimeout(1100);
+    await page.evaluate(() => document.getElementById('menuStart').click());
+    await page.waitForTimeout(600);
+    await page.evaluate(() => {
+      const t = document.querySelectorAll('#vsTiles .vs-tile')[7];
+      if (t) { if (t.onclick) t.onclick({ preventDefault() { }, stopPropagation() { } }); else t.click(); }
+    });
+    await page.waitForTimeout(400);
+    await page.evaluate(() => document.getElementById('vsGo').click());
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => { const x = document.getElementById('opk'); if (x) x.click(); });
+    await page.waitForTimeout(1300);
+    ready = await page.evaluate(() => { const b = document.getElementById('cmdPick'); return !!(b && b.classList.contains('open')); });
+  }
+  let one = null, zero = null;
+  if (ready) {
+    one = await page.evaluate(() => {
+      const G = window.G, box = document.getElementById('cmdPick');
+      if (!G || !G.pending || !box) return { open: false, cards: -1, on: -1, btn: '(面板缺失)', enabled: false };
+      G.pending.options = [G.pending.options[0]];
+      render();
+      const ok = document.getElementById('pkOk');
+      const b2 = document.getElementById('cmdPick');
+      return {
+        open: !!(b2 && b2.classList.contains('open')),
+        cards: document.querySelectorAll('#pkRow .pk-card').length,
+        on: document.querySelectorAll('#pkRow .pk-card.on').length,
+        btn: ok.textContent.trim(), enabled: !ok.disabled
+      };
+    });
+    zero = await page.evaluate(() => {
+      const G = window.G;
+      const b0 = document.getElementById('cmdPick');
+      if (!G || !G.pending || !b0) return { open: false, empty: false, btn: '(面板缺失)', enabled: false };
+      G.pending.options = [];
+      render();
+      const ok = document.getElementById('pkOk');
+      const b2 = document.getElementById('cmdPick');
+      return {
+        open: !!(b2 && b2.classList.contains('open')),
+        empty: !!document.querySelector('#pkRow .pk-empty'),
+        btn: ok.textContent.trim(), enabled: !ok.disabled
+      };
+    });
+  }
+  await ctx.close();
+  const ok = !!(one && zero && one.open && one.cards === 1 && one.on === 1 && one.enabled
+    && zero.open && zero.empty && zero.enabled && /抽 1 张/.test(zero.btn));
+  record('U15', '检索面板在 1/0 个候选时也出现（唯一候选默认选中、零候选给空态）', ok,
+    ok ? `1 个 → ${one.cards} 张卡（已默认选中）+ 「${one.btn}」；0 个 → 空态 + 「${zero.btn}」`
+      : `ready=${ready} one=${JSON.stringify(one)} zero=${JSON.stringify(zero)}`);
+}
+
+
+//   断言：面板打开 + 4 张卡 + 两颗按钮都可点 + 主按钮被接管（不再出现重复的「保留起手」）
+//   再各跑一次：点「全部重抽」/「保留起手」→ 战报各出现对应日志、手牌回到 4 张。
+// U14 · 起手换牌也必须是"看得清 4 张牌"的面板（机制仍是全有或全无）
+async function U14(browser) {
+  async function run(which) {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
+    await page.goto(URL_BASE, { waitUntil: 'load' });
+    await page.waitForTimeout(1100);
+    await page.evaluate(() => document.getElementById('menuStart').click());
+    await page.waitForTimeout(600);
+    await page.evaluate(() => {
+      const t = document.querySelectorAll('#vsTiles .vs-tile')[0];
+      if (t) { if (t.onclick) t.onclick({ preventDefault() { }, stopPropagation() { } }); else t.click(); }
+    });
+    await page.waitForTimeout(400);
+    await page.evaluate(() => document.getElementById('vsGo').click());
+    await page.waitForTimeout(1500);
+    const st = await page.evaluate(() => {
+      const box = document.getElementById('mullPick');
+      const cards = document.querySelectorAll('#mkRow .pk-card');
+      const k = document.getElementById('opk'), r = document.getElementById('opr');
+      const mb = document.getElementById('mainBtn');
+      const vis = el => { if (!el) return false; const rc = el.getBoundingClientRect(); return rc.width > 0 && getComputedStyle(el).visibility !== 'hidden'; };
+      // 主按钮上不能再出现「保留起手」（重复入口）
+      const mbTxt = (document.getElementById('mainBtnText') || {}).textContent || '';
+      return {
+        open: !!(box && box.classList.contains('open')),
+        cards: cards.length,
+        keep: !!(vis(k) && !k.disabled), redraw: !!(vis(r) && !r.disabled),
+        dupMain: /保留起手/.test(mbTxt), mainTxt: mbTxt
+      };
+    });
+    const clicked = await page.evaluate((w) => {
+      const el = document.getElementById(w === 'redraw' ? 'opr' : 'opk');
+      if (!el) return false;
+      el.click(); return true;
+    }, which);
+    if (!clicked) { await ctx.close(); return { ...st, hand: -1, log: '(没有 #opk/#opr：面板未建立)' }; }
+    await page.waitForTimeout(1500);
+    const after = await page.evaluate(() => {
+      const G = window.G;
+      return { hand: G.players[G.human].hand.length, log: G.log.filter(l => /重抽|保留起手/.test(l)).join(' ｜ ') };
+    });
+    await ctx.close();
+    return { ...st, ...after };
+  }
+  const a = await run('redraw');
+  const b = await run('keep');
+  // ⚠️ 不能再断言 hand===4：换牌结算后引擎会立刻跑「检索统帅」，手牌会变成 5。
+  //    精确判据用战报：「手牌 4，牌库 29」只可能来自换牌那一步。
+  const ok = a.open && a.cards === 4 && a.keep && a.redraw && !a.dupMain
+    && a.hand >= 4 && /全部重抽（4 张洗回/.test(a.log) && /手牌 4，牌库 29/.test(a.log)
+    && b.open && b.cards === 4 && b.hand >= 4 && /保留起手（不换牌）/.test(b.log);
+  record('U14', '起手换牌面板（4 张可见 + 两颗按钮 + 主按钮不重复）', ok,
+    ok ? `面板 ${a.cards} 张 · 重抽/保留各一局，战报均记「手牌 4，牌库 29」· 主按钮「${a.mainTxt}」`
+      : `open=${a.open} cards=${a.cards} keep=${a.keep} redraw=${a.redraw} dupMain=${a.dupMain} hand=${a.hand}/${b.hand} log=${a.log}`);
+}
+
+
+//   做法（单局内自证，避免两局牌序不同导致误判）：
+//     用跨阵营预组（08 决斗破阵 = 3 个不同统帅）开一局，选**最后一个**候选，然后断言
+//       ① 选中的那位确实进了手牌
+//       ② 第一个候选**没有**进手牌（若引擎仍取第一张，这条必红）
+//   反证：把引擎改回 deck.findIndex(commander) → 面板不出现 ⇒ 本条红。
+async function U13(browser) {
+  async function attempt() {
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await ctx.newPage();
+    await page.goto(URL_BASE, { waitUntil: 'load' });
+    await page.waitForTimeout(1100);
+    await page.evaluate(() => document.getElementById('menuStart').click());
+    await page.waitForTimeout(600);
+    await page.evaluate(() => {
+      const t = document.querySelectorAll('#vsTiles .vs-tile')[7];   // 08 决斗破阵（3 个不同统帅）
+      if (t) { if (t.onclick) t.onclick({ preventDefault() { }, stopPropagation() { } }); else t.click(); }
+    });
+    await page.waitForTimeout(400);
+    await page.evaluate(() => document.getElementById('vsGo').click());
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => { const b = document.getElementById('opk'); if (b) b.click(); });   // 保留起手
+    // 轮询等面板（或等确认已自动跳过）
+    let st = null;
+    for (let i = 0; i < 12; i++) {
+      await page.waitForTimeout(250);
+      st = await page.evaluate(() => {
+        const box = document.getElementById('cmdPick');
+        const G = window.G;
+        return {
+          open: !!(box && box.classList.contains('open')),
+          created: !!box,
+          cards: Array.from(document.querySelectorAll('#pkRow .pk-card')).map(z => z.getAttribute('data-name')),
+          stage: G && G.pending ? G.pending.stage : null,
+          nopt: (G && G.pending && G.pending.options) ? G.pending.options.length : 0
+        };
+      });
+      if (st.open || st.stage !== 'tutor') break;
+    }
+    let res = { ...st, hand: null, picked: '', first: (st.cards || [])[0] || '' };
+    if (st.open && st.cards.length >= 2) {
+      const k = st.cards.length - 1;
+      res.picked = st.cards[k];
+      await page.evaluate((i) => {
+        const c = document.querySelectorAll('#pkRow .pk-card')[i];
+        if (c) c.click();
+        document.getElementById('pkOk').click();
+      }, k);
+      await page.waitForTimeout(1100);
+      res.hand = await page.evaluate(() => {
+        const G = window.G;
+        return G ? G.players[G.human].hand.filter(c => c.kind === 'commander').map(c => c.def.name) : null;
+      });
+    }
+    await ctx.close();
+    return res;
+  }
+  // 起手可能抽走 2 位统帅 ⇒ 候选只剩 1 档（走自动路径）。这不是缺陷，换一局再验。
+  let res = null;
+  for (let i = 0; i < 4; i++) {
+    const r = await attempt();
+    if (r.open && r.cards && r.cards.length >= 2) { res = r; break; }
+    res = res || r;
+  }
+  const hand = (res && res.hand) || [];
+  const ok = !!(res && res.open && res.cards.length >= 2 && res.picked
+    && hand.indexOf(res.picked) >= 0 && hand.indexOf(res.first) < 0);
+  record('U13', '开局检索是玩家的选择（选最后一位 → 手牌是它、不是第一位）', ok,
+    ok ? `候选 ${res.cards.length} 档 → 选「${res.picked}」，手牌 ${JSON.stringify(hand)}（第一位「${res.first}」未入手）`
+      : `面板=${res && res.open} 候选=${JSON.stringify((res && res.cards) || [])} 选中=${res && res.picked} 手牌=${JSON.stringify(hand)}`);
+}
+
+
+
+async function U12(browser) {
+  const { ctx, page } = await newPage(browser);
+  const r = await page.evaluate(() => {
+    const b = document.getElementById('menuShop');
+    if (!b) return { ok: false, why: '没有 #menuShop' };
+    const badge = b.querySelector('.soon');
+    const cs = getComputedStyle(b);
+    const bcs = badge ? getComputedStyle(badge) : null;
+    const br = badge ? badge.getBoundingClientRect() : null;
+    const badgeVisible = !!(badge && br.width > 0 && bcs.visibility !== 'hidden' && +bcs.opacity > 0.1);
+    // 与可用按钮"看起来不一样"：虚线 / filter / 降透明度，三者有其二即算可辨
+    // ⚠️ 不能只认 opacity：`.title-btns button` 的入场动画终帧持有 opacity:1，会吃掉 opacity 弱化
+    const cues = [];
+    if (cs.borderTopStyle === 'dashed') cues.push('虚线');
+    if (cs.filter && cs.filter !== 'none') cues.push('filter');
+    if (+cs.opacity < 0.7) cues.push('opacity');
+    const distinct = cues.length >= 2;
+    return {
+      ok: badgeVisible && distinct,
+      txt: badge ? (badge.textContent || '').trim() : '',
+      op: cs.opacity,
+      cues: cues.join('+'),
+      why: !badgeVisible ? '角标不可见' : (!distinct ? '按钮没有视觉弱化（可辨线索只有 ' + (cues.join('+') || '无') + '）' : '')
+    };
+  });
+  if (r.ok) {
+    await page.evaluate(() => document.getElementById('menuShop').click());
+    await page.waitForTimeout(400);
+    const t = await page.evaluate(() => {
+      const el = document.getElementById('toast');
+      return { cls: el.className, txt: (el.innerText || '').trim() };
+    });
+    r.ok = /show/.test(t.cls) && /未开放|即将|不可用/.test(t.txt);
+    if (!r.ok) r.why = '点击没有给出解释：' + t.txt.slice(0, 20);
+    else r.why = `角标「${r.txt}」· 可辨线索 ${r.cues} · toast「${t.txt.slice(0, 22)}…」`;
+  }
+  await ctx.close();
+  record('U12', '未开放入口自带状态（角标 + 弱化 + 点击有解释）', r.ok, r.why);
+}
+
+
+async function U11(browser) {
+  const { ctx, page } = await newPage(browser);
+  const r = await page.evaluate(() => {
+    const btn = document.getElementById('menuBtn');
+    if (btn) btn.click();                      // 顺带验证"打开菜单会重新渲染"
+    const el = document.getElementById('verstamp');
+    return {
+      txt: el ? (el.textContent || '').trim() : '(缺失)',
+      hasMeta: !!window.MUF_VERSION,
+      meta: window.MUF_VERSION || null
+    };
+  });
+  await ctx.close();
+  let ok, detail;
+  if (r.hasMeta) {
+    ok = /^版本 v\d+\.\d+\.\d+/.test(r.txt) && !/DEV|未注入/.test(r.txt);
+    detail = '发布版 → ' + r.txt;
+  } else {
+    ok = /开发版/.test(r.txt) && !/DEV · 未发布/.test(r.txt);
+    detail = '开发版 → ' + r.txt;
+  }
+  record('U11', '版本戳说真话（真版本号 / 老实说不注入）', ok, detail);
+}
+
+
+(async () => {
+  const t0 = Date.now();
+  const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--allow-file-access-from-files'] });
+  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35 };
+  console.log('\n=== probe_ux · 可感知性闸门 ===');
+  console.log('目标：' + URL_BASE + '\n');
+  for (const [id, fn] of Object.entries(ALL)) {
+    if (only && only !== id) continue;
+    try { await fn(browser); }
+    catch (e) { record(id, '(执行异常)', false, String(e).slice(0, 160)); }
+  }
+  await browser.close();
+  const fail = results.filter(r => !r.ok);
+  console.log(`\n结果：${results.length - fail.length}/${results.length} 通过 · 耗时 ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+  if (fail.length) { console.log('❌ 未通过：' + fail.map(f => f.id).join(' ')); process.exit(1); }
+  console.log('✅ 全绿');
+})();

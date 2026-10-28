@@ -24,7 +24,8 @@ function declareAndToBeat3(g){ g.phase='action'; g.attacksLeft=1; g.token=0; g.a
   const st=g.stack.filter(x=>/织镜/.test(x.skillName||''));
   chk(ok&&st.length===1,'织镜 入栈（1 条，Lv1 ×1）');
   const tgt=M.allUnits(P).find(u=>u.cardId==='SD-23');
-  M.pass(g,g.players[g.active]);M.step(g,null);
+  // ⭐ 2026-10-28：栈要双方各过一次牌才结算
+  for (let i=0;i<4 && M.liveStack(g);i++){ M.pass(g,g.players[g.active]); M.step(g,null); }
   chk(tgt.atk>=1&&M.allUnits(P).find(u=>u.cardId==='SD-23').hp>=4,'织镜结算后目标获得加成');
   chk(P.weaveCount===1,'weaveCount 结算时 +1（='+P.weaveCount+'）');
 }

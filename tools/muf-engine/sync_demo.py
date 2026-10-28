@@ -23,7 +23,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 HTML = os.path.join(ROOT, 'demo', 'index.html')
-PARTS = ['data/slice_v1.js', 'core/engine.js', 'core/ai.js', 'data/precons_v1.js']
+PARTS = ['data/slice_v1.js', 'core/engine.js', 'core/ai.js', 'data/precons_v1.js', 'data/bgm_v1.js']
 
 # 标记块：<script>/*=== SYNC <相对路径> ===*/ …内容… /*=== /SYNC ===*/</script>
 # ⚠️ 换行必须写 `\r?\n`：index.html 是 CRLF，而正则里的字面 `\n` 匹配不到 `\r\n`

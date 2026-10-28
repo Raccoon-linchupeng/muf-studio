@@ -89,7 +89,7 @@ function domVsEngine() {
   const ghosts = cnt('.lane .cc.ghost');
   if (ghosts > 0 && !draftOK) bad.push('草稿残影 ' + ghosts + ' 张（pending=' + (pd && pd.type) + '）');
   // ④ 法术栈
-  const stackN = (g.stack || []).length, stackDom = cnt('#stackZone .stackcard');
+  const stackN = (g.stack || []).length, stackDom = cnt('#stackZone .stackicon');   // 方案 C 图标化（2026-10-21）
   if (stackN !== stackDom) bad.push('法术栈 DOM ' + stackDom + ' ≠ ' + stackN);
   if (stackN > 0 && !(d.getElementById('stackZone') || { classList: [] }).classList.contains('hot')) bad.push('栈非空未高亮');
   // ⑤ 状态光
@@ -122,6 +122,13 @@ function laneEl(i) { return d.querySelector('.lane[data-lane="' + (i + 1) + '"]'
 function stepRandom(r) {
   const g = w.G, pd = g.pending, p = g.players[g.human];
   const T = s => { trace.push(s); if (trace.length > 24) trace.shift(); };
+  // ⭐ 2026-10-21：开局检索阶段（U13 强制选择面板）—— 先选候选，再确认入手
+  if (g.opening && g.opening.stage === 'tutor') {
+    const cards0 = [...d.querySelectorAll('#cmdPick .pk-card')];
+    if (cards0.length && w.ui.cmdPick == null) { cards0[0].onclick(EV()); T('检索：选中候选'); return true; }
+    const okB = d.getElementById('pkOk');
+    if (okB && okB.onclick) { okB.onclick(EV()); T('检索：确认入手'); return true; }
+  }
   const op = d.getElementById('opk'); if (op && op.onclick) { op.onclick(EV()); T('opk'); return true; }
   if (pd && pd.type === 'attack') {
     const free = w.MUF.benchUnits(p).filter(u => w.ui.attackers[u.uid] == null);

@@ -43,6 +43,9 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   await wait(400);
   click(d.querySelector('#myBench .cc[data-uid="' + bu.uid + '"]'));
   await wait(400);
+  // ⭐ 2026-10-28：法术入栈后要双方各过一次牌才结算 → 二选一弹窗在结算时出现
+  for (let i = 0; i < 4 && M.liveStack(g); i++) { M.pass(g, g.players[g.active]); M.step(g, null); }
+  w.render();
   const box = d.getElementById('choiceBox');
   chk(!!box && box.classList.contains('open'), '一重映打出后弹窗出现（修复前：无弹窗 = 卡死）');
   const opts = [...d.querySelectorAll('#cpOpts button')];

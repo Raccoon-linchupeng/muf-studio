@@ -13,7 +13,9 @@
 - ⛔ PDF 不反复重跑；未要求不动 PDF。
 
 ## ⭐ 维护命令（照此执行，别发明新路径）
-- ⭐ **发布构建**：`./.venv/Scripts/python.exe tools/release/build.py` → `dist/index.html`（注入 `window.MUF_VERSION`，2.3MB）+ robots/_headers/SHA256；`node tools/release/smoke.js` 冒烟。构建戳显示在游戏内 ☰ 菜单底部。
+- ⭐ **体验修复日志（2026-10-24 起）**：`过程记录/MUF-游戏体验修复日志-v1.md` = 15 条上手问题的**唯一进度台账**；每完成一条必须同步四件事（§0 总览状态 + §2 追加一节 + §3 新发现 + CHANGELOG/memory）。改判写 §1，不改写历史。
+- ⭐ **可感知性闸门（2026-10-24 新增）**：`probe_ux.js`（U0/U1/U2/U3/U10/U11/U12）。跑法：`export NODE_PATH=<managed node_modules> && node tools/muf-engine/probe_ux.js [--only U12] [--target dist/index.html]`；依赖 `playwright-core` + 本机 Edge（`channel:'msedge'`，**不下载 chromium**）。⛔ 新断言必须做反证（构造坏版本变红），且判据要落在"玩家可见层"（祖先链可见性 / elementFromPoint / 可见文本），只看 class 必假绿。
+- ⭐ **发布构建**：`./.venv/Scripts/python.exe tools/release/build.py` → `dist/index.html`（注入 `window.MUF_VERSION`，**必须注入在 `</head>` 前**，否则 UI 立即执行的 `renderVersionStamp()` 读到 undefined）+ robots/_headers/SHA256；`node tools/release/smoke.js` 冒烟。构建戳显示在 ☰ 菜单底部。
 - ⚠️ **本机 python 无 Pillow**：`inline_art.py` 必须用 `.venv/Scripts/python.exe`（`.venv` 已 ignored）。`splice_ui_v2.py` 会重写 UI 块并**抹掉内联图**，之后必须跑 `inline_art.py`；三步顺序仍为 splice → sync → inline。
 - 主表：`./.venv/Scripts/python.exe tools/xlsx构建工具/rebuild.py`（openpyxl 在 .venv；系统 python 没有）；recalc 判据 = JSON status/total_errors；锁占用者是 WPS `et.exe` **绝不 kill**。
 - 改 `core/`/`data/` 后必跑 `python tools/muf-engine/sync_demo.py`（`--check` 只校验）。
@@ -23,6 +25,9 @@
 - 反证器：`bash verify_fixes.sh`（必须 bash）；**绝不能与其他闸门并发跑**（种 bug→还原，并发会读到中间态 ⇒ 假红）；跑完补跑一次 `sync_demo.py`。
 - 本机限制：node 不能起子进程；无头浏览器时好时坏不可依赖；`params.json`/`engine.js`/`demo/index.html` **现为 LF**（2026-10-17 实测 `\r` 计数 0，旧记录"CRLF"已过期）。
 - ✅ **私有仓已建（2026-10-19）**：`.git` 已存在，`main` 分支，基线 `99d9393` + tag `v0.0.1-import`（344 文件 / 39MB）。日常用 `git status` + 小步 commit；`.workbuddy/tmp/backup_*` 退为临时草稿。**远端已建并 push（2026-10-20）**：`github.com/Raccoon-linchupeng/muf-studio`（私有）；`main` 已推，tag `v0.0.1-import` → 基线 `99d9393`。
+## ⭐ 首次上手体验 15 条（2026-10-25/26 收口）
+台账 = `过程记录/MUF-游戏体验修复日志-v1.md`。**14 条完成 · #09 挂起（用户自行设计，勿照 v2 原型实现）· #10/#11 用户裁决不修**（数据与备选方案留在台账 §1）。闸门 `probe_ux` **19/19**（U0–U23），dist `bf87d2ca`。
+
 ## ⭐ 引擎铁律
 - 军营定长 7 槽 / 战场定长 5 槽（空槽 null）；数量判据只用 `M.benchCount/M.fieldCount`，不用 `.length`。
 - ⭐ **军营满（裁决 1，2026-10-19 落地）**：`pushBench(g,p,u,slot,opts)`；`opts.summon` → 溢出**消失**；`opts.replaceUid` → 替换指定单位；都不传才回落「最弱」。界面走 `#benchPick` 七选一，`needBenchPick()` 用 `M.cmdLv` 判「同名=升级不占格」。闸门 `probe_bench.js`。
@@ -41,13 +46,22 @@
 ## ⭐ 卡名
 镜庭 4–8 字、其余 3–8；专名只给高费强效果；L1 统帅真名 > L2 具名 > L3 无名（含全部衍生牌）；统帅称号 = `名称·称号`；同名 ≤3；统帅场上唯一。
 
+- ⛔ **玩家可见文案不得出现「拍 N」**（R4 · `07-史料与索引/MUF-交接文档-v2.md`）：编号只许留在 ☰ 开发视图；判据 = 玩家可见层 grep「拍 」命中 0。界面用游戏内说法（摆人出击 / 分配格挡 / 结束回合）。
+- ⛔ **界面不许用"加字"解决问题**（用户 2026-10-25 明确批评）：按钮/控件**不加副标题、不写元语言**（如「执行上方动作」）；分类靠**位置 + 形状**（金色胶囊 = 推进；方角按钮 = 动作），同一位置永远只做同一类事。
+
 ## ⭐ 路线
-1. **近期 = 作品集版 v1.0 ≥90%**（尺子 = `00-作品集总纲/作品集版v1.0-完成度自评表-v1.md` §〇 v1.6，**2026-10-18 重评 83.6%**；卡点 = 界面/对外/可交付）。现处第 6 步 Demo 完善（宿主 = 横版原型骨架，2026-10-15 定型）。
+1. **近期 = 作品集版 v1.0 ≥90%**（尺子 = `00-作品集总纲/作品集版v1.0-完成度自评表-v1.md` §〇 **v1.9，2026-10-27 重评 89.2%**；D 维 80→90：美术 115/115 全齐＋音效/BGM/演出三件套＋上手 15 条；**卡点只剩 F 维「部署刷新」——把 dist 部署一次即 90.4% 跨线**）。现处第 6 步 Demo 完善（宿主 = 横版原型骨架，2026-10-15 定型）。
 2. **远期 = Godot 发布版**；⛔ 铁律：先作品集 90%+ 再转 Godot。Godot 路线已论证（`00-作品集总纲/MUF-从作品集到发布级游戏-可行性分析-v1.html`）：数据/规格/测试三 layer 复用，内核重写为 GDScript + 双向对拍；形态建议 PvE roguelite。
 3. 内容扩展：以城邦横向扩（4 赛季→8 城邦）；8 城邦 ≈ 人工管理上限。
 
-## ⭐ 当前状态（2026-10-23 更新）
-引擎 v3.0 / demo v3.0（横版宿主 · 自包含 **4.5MB** · 内联图 128 处 · 外链 0）；卡池 103 常规 + 12 统帅（Lv1–Lv3）+ 12 军备。
+## ⭐ 当前状态（2026-10-27 更新）
+- **完成度 v1.9 = 89.2%**（D 维 90：美术 115/115、音效 8 个 + BGM 每城邦 + 音量滑杆、演出三件套、上手 15 条）；**跨线只差部署刷新**。
+- dist **7.32MB** `549246e4`（含 BGM 5 条内联）；`probe_ux` **28/28**（U0–U34）。
+- **修复工作流 SOP 已固化**（失误复盘 2026-10-27）：先取证→根因清单→复测症状→改 demo 必重建 dist→工具自证→记录只写事实。
+引擎 v3.0 / demo v3.0（横版宿主 · 自包含 **4.47MB** · 内联图 128 处 · 外链 0）；卡池 103 常规 + 12 统帅（Lv1–Lv3）+ 12 军备。
+**版本**：`VERSION` 仍为 **`0.1.0-alpha.1`**。用户在 2026-10-24 明确否决"美术齐了就升 0.2.0"——**0.2.0 留到下次真正够分量时再打，别重提**。
+**Git**：2026-10-24 推送 `649fc59..d6935f1`（4 个提交：art / engine / docs / chore-clean）。⚠️ 本机推 GitHub **必须走 Clash 代理 `127.0.0.1:7897`**（`git config --global http.https://github.com/.proxy`），直连 github.com:443 被 IP 层阻断。
+**线上**：`https://muf-demo.pages.dev` 仍为旧版（2.4MB / `0008ebc` / 10-20）。更新方式＝Cloudflare 后台 → `muf-demo` → Create new deployment → 选 `dist` 文件夹（本机无 wrangler / 无 CF token）。
 **2026-10-23 闸门**：`card_test` 163 · `ui_test` 全绿（含详情冒烟 103 张）· `arm_test` · `probe_dex` · `probe_cb17` · `probe_armdelay` · `probe_bench` · `probe_cmd_ui` · `probe_deckcfg` · `probe_vspick` —— **9 项全绿**。
 **教学关卡 v4 已落地**（目标驱动 TUT_GOALS / 正常对局+提示不接管 / 操作锁 / probe_tutorial 三场景）。
 绿：`card_test` **163/163** · `sim_scenarios` 3/3 · `arm_test` · `ui_test` 全绿 · `ui_stress` 20/20 · `headless` 600 崩溃 0 · `audit_proto` 0 问题 · `probe_tutorial` 3/3 · `sync --check` **4/4** · 反证 **69 案（66 红/0 绿/3 废弃）** · `probe_slice3` **硬失败 0**（含退出码，2026-10-18）。

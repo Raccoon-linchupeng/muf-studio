@@ -133,6 +133,11 @@
   }
   function buff(g, u, a, h, dur, silent) {
     if (!u) return;
+    // ⭐ 2026-10-28 防御：军备基石等特殊单位可能不走 mkUnit ⇒ temp/perm 缺失时补齐
+    //    （否则对它放增益法术直接 TypeError —— 教程三「武库」实测踩中）
+    if (!u.temp) u.temp = [];
+    if (!u.perm) u.perm = [];
+    if (!u.aura) u.aura = [];
     if (u.amp > 0) { a = ampVal(a, u.amp); h = ampVal(h, u.amp); }
     var b = { atk: a || 0, hp: h || 0 };
     if (dur === 'temp') u.temp.push(b); else u.perm.push(b);
@@ -1345,15 +1350,23 @@
     if (cost <= p.energy) { p.energy -= cost; return { src: 'energy', amount: cost }; }
     return null;
   }
-  function canPlay(g, p, c) {
+  /* ⭐ 2026-10-25（S2-07）：把「能不能打」拆成「为什么不能打」。
+     之前 UI 只能拿到一个布尔，只好把四种原因一起弹给玩家（"费用不足 / 阶段不符 / 目标不足"），
+     等于没说。现在判定链只写一遍，canPlay = whyNot(...) === null，UI 按返回码说一句人话。
+     ⚠️ 返回码是**稳定契约**：加新卡的特殊条件时，在这里加分支，别在 UI 里猜。 */
+  function whyNot(g, p, c) {
     var cost = costOf(c, p);
-    if (c.kind === 'arm') { if (cost > p.supply) return false; }
-    else if (cost > p.energy) return false;
+    if (c.kind === 'arm') {
+      if (cost > p.supply) return 'supply';
+      // ⭐ 2026-10-28 用户裁决：军备每个选项**每回合限用 1 次**（下回合恢复）
+      if (p.armUsedTurn && p.armUsedTurn[c.tier]) return 'armused';
+    }
+    else if (cost > p.energy) return 'cost';
     if (c.kind === 'commander') {
       var liveCmd = cmdUnit(p, c.cardId);
-      if (!liveCmd) return true;                       // 场上没有**同名**统帅 → 作为新统帅单位打出
-      if ((liveCmd.level || 1) >= CMD_MAX_LV) return false;
-      return upgradeReady(g, p, liveCmd);              // 同名才能升（异名不会走到这里）
+      if (!liveCmd) return null;                       // 场上没有**同名**统帅 → 作为新统帅单位打出
+      if ((liveCmd.level || 1) >= CMD_MAX_LV) return 'cmdmax';
+      return upgradeReady(g, p, liveCmd) ? null : 'upgrade';   // 同名才能升（异名不会走到这里）
     }
     // ⚠️ 与阶段无关的合法性检查 —— **放在"阶段限制"之前**，两个理由：
     //   ① 战斗中同样要过（否则会出现"能点、但没有合法目标、点了没反应"的假卡死）；
@@ -1362,32 +1375,31 @@
     if (gs) {
       var need = 0, have = 0;
       gs.forEach(function (x) { need += x.grp.n || 1; if (x.city) have++; else have += Math.min(x.pool.length, x.grp.n || 1); });
-      if (have < need) return false;
+      if (have < need) return 'target';
     }
     var isUnit = (c.def.type === '单位');
     if (isUnit) {
-      if (g.combat) return g.combat.beat === 2 && g.active === p.idx && (g.stack.length === 0);  // 只有拍 2 能打单位
-      return g.stack.length === 0;                                                                // 行动环节：栈空才能打单位
+      if (g.combat) return (g.combat.beat === 2 && g.active === p.idx && g.stack.length === 0) ? null : 'phase';
+      return g.stack.length === 0 ? null : 'stack';
     }
-    // 法术：先过"阶段限制"
+    // 法术：先过"阶段限制"（注意：这里**不能提前 return null**，后面还有卡牌特有条件要过）
     if (g.combat) {
       var spd = c.def.spell_speed;
-      if (!(spd === '瞬时' || spd === '同步')) return false;   // 战斗段只能打瞬时/同步
+      // ⭐ 2026-10-28：第 2 拍 = 防守方的完整行动段，行动法术也能打；其余战斗拍仍只放行瞬时/同步
+      var slowOK = (spd === '行动' && g.combat.beat === 2);
+      if (!(spd === '瞬时' || spd === '同步' || slowOK)) return 'phase';
     } else if (g.stack.length) {
-      // ⭐ 2026-10-12（切片 3）：行动环节**栈非空 = 响应窗口**。
-      // ⭐ 2026-10-18 用户裁决 2：**瞬时「任意时刻」可打**（立即结算、不入栈）——
-      //    旧版这里只放行【同步】，等于把 Burst 降级成 Fast。现在只挡【行动】。
-      if (c.def.spell_speed === '行动') return false;
+      if (c.def.spell_speed === '行动') return 'stack';
     }
-    // MZ-24 千重之限：必须有可挡的东西（栈非空才谈得上"反制"）
-    if ((c.id || c.cardId) === 'MZ-24' && !g.stack.length) return false;
-    if (c.id === 'SD-04' && !p.diedThisTurn) return false;
-    if (c.id === 'SD-21' && !p.diedThisTurn) return false;
-    if (c.id === 'SD-13' && !p.discard.some(function (x) { return x.kind === 'commander'; })) return false;
-    if (c.id === 'SD-16' && !foeUnits(g, p).length) return false;
-    if (c.id === 'SD-06' && !aliveUnits(p).length) return false;
-    return true;
+    if ((c.id || c.cardId) === 'MZ-24' && !g.stack.length) return 'needstack';   // 千重之限：没有可反制的
+    if (c.id === 'SD-04' && !p.diedThisTurn) return 'died';
+    if (c.id === 'SD-21' && !p.diedThisTurn) return 'died';
+    if (c.id === 'SD-13' && !p.discard.some(function (x) { return x.kind === 'commander'; })) return 'discard';
+    if (c.id === 'SD-16' && !foeUnits(g, p).length) return 'noFoeUnit';
+    if (c.id === 'SD-06' && !aliveUnits(p).length) return 'noAllyUnit';
+    return null;
   }
+  function canPlay(g, p, c) { return whyNot(g, p, c) === null; }
   // 军备选项牌转成"卡实例"
   function armInst(p, tier) {
     var a = ARM[p.faction + '-' + tier]; if (!a) return null;
@@ -1457,7 +1469,12 @@
     opts = opts || {};
     if (!canPlay(g, p, c)) return false;
     var cost = costOf(c, p);
-    if (c.kind === 'arm') p.supply -= cost; else p.energy -= cost;
+    if (c.kind === 'arm') {
+      p.supply -= cost;
+      // ⭐ 每档每回合 1 次：打上本回合已用标记（doTurnStart 清零）
+      p.armUsedTurn = p.armUsedTurn || {};
+      p.armUsedTurn[c.tier] = 1;
+    } else p.energy -= cost;
     g.passCount = 0;
 
     // 指挥官
@@ -1517,7 +1534,8 @@
     }
 
     // 法术 / 军备法术
-    log(g, 'P' + (p.idx + 1) + ' 打出' + (c.kind === 'arm' ? '军备选项' : '法术') + '【' + c.def.name + '】（' + (c.def.spell_speed || '—') + '）');
+    var SPD_CN = { '行动': '慢速', '同步': '快速', '瞬时': '瞬发' };
+    log(g, 'P' + (p.idx + 1) + ' 打出' + (c.kind === 'arm' ? '军备选项' : '法术') + '【' + c.def.name + '】（' + (SPD_CN[c.def.spell_speed] || '—') + '）');
     // ⭐ 切片 3：法术打出的计数与钩子
     //   MZ-05 数重之眼（我方打出法术 → +1/+0）· MZ-08 叠影术士（回合结束检查本回合有无打法）
     //   MZ-22 往返之映（本回合已打出过的法术）· 军备 MZ-3 远见之镜（本牌局第 6 次）· MC-02 Lv3
@@ -1536,12 +1554,16 @@
       if (g.combat && g.combat.beat === 7) g.combat.pass7 = 0;
       resolveSpell(g, p, c, tgtList); p.discard.push(c); applyAuras(g); return 'instant';
     }
-    if (speed === '行动' && (g.stack.length || g.combat)) { log(g, '  → 栈非空或战斗中，行动法术打不出'); return false; }
+    if (speed === '行动' && (g.stack.length || (g.combat && g.combat.beat !== 2))) {
+      log(g, '  → 栈非空或战斗段（拍 2 以外），行动法术打不出'); return false;
+    }
     g.stack.push({ caster: p, card: c, targets: tgtList });
     if (g.combat) g.combat.afterStack = g.combat.beat;      // 战斗段：结算后回到当前这一拍
     // ⭐ 拍 7：只要有人还愿意追加，过牌计数就归零 → 打断"连续过牌"，战斗不结算
     if (g.combat && g.combat.beat === 7) g.combat.pass7 = 0;
-    g.stackPass = 0; g.stackCaster = p.idx; g.active = 1 - p.idx;
+    // ⭐ 2026-10-28 用户裁决：法术打出**不交权**，只有「过牌」才把机会交给对方；
+    //    栈在双方都过牌后结算（见 step 的 stackPass>=2）。
+    g.stackPass = 0; g.stackCaster = p.idx;
     log(g, '  → 进入法术栈（栈深 ' + g.stack.length + '）');
     return 'stack';
   }
@@ -1888,7 +1910,7 @@
   function orderPlayers(g) { return g.token === 0 ? [g.players[0], g.players[1]] : [g.players[1], g.players[0]]; }
   function doTurnStart(g) {
     // ⭐ 「本回合」计数归零（MZ-08 叠影术士 / MZ-22 往返之映 都按"本回合"读）
-    g.players.forEach(function (p) { p.spellPlayedTurn = 0; p.spellIdsThisTurn = []; });
+    g.players.forEach(function (p) { p.spellPlayedTurn = 0; p.spellIdsThisTurn = []; p.armUsedTurn = {}; });
     log(g, '【B1】结算所有「回合开始时」效果（先手方先）');
     orderPlayers(g).forEach(function (p) {
       // ⭐ 「下个回合开始时」的延迟效果（CB-05 一炬连舟 / CB-12 隆中之对）：**本回合登记的，此刻才求值**
@@ -2030,15 +2052,56 @@
       return;
     }
     if (op.stage === 'tutor') {
-      if (g.human >= 0 && !op.humanPicked) { g.pending = { type: 'opening', stage: 'tutor' }; return; }
+      // ⭐ 2026-10-24（用户拍板）：检索从「系统取牌库第一张」改为**玩家可选**。
+      //   候选 = 牌库里还剩的统帅，按**名字去重**（同名 ×N 视为一个选项：同名牌之间无差别）。
+      //   · 多候选 → 弹面板等你选（pending 带 options）
+      //   · 唯一候选 → 仍然走 pending，但带 auto:true，由 UI 直接提示并自动提交（不弹面板）
+      //   · 无候选 → 退化为普通抽 1 张（原行为）
+      if (g.human >= 0 && !op.humanPicked) {
+        var hp = g.players[g.human];
+        var hopts = commanderOptions(hp);
+        g.pending = { type: 'opening', stage: 'tutor', options: hopts, auto: hopts.length === 1 };
+        return;
+      }
       g.players.forEach(function (p) {
-        var idx = p.deck.findIndex(function (c) { return c.kind === 'commander'; });
-        if (idx >= 0) { var cc = p.deck.splice(idx, 1)[0]; shuf(p.deck, g.rng); pushHand(g, p, cc); log(g, '【起手·P' + (p.idx + 1) + '】第 1 回合开始时定向检索统帅【' + cc.def.name + '】（替代当回合抽牌）→ 起手 ' + p.hand.length + ' 张，牌库 ' + p.deck.length); }
-        else { draw(p, g, true); log(g, '【起手·P' + (p.idx + 1) + '】牌库无统帅可检索 → 改为普通抽 1 张'); }
+        var opts = commanderOptions(p);
+        if (!opts.length) { draw(p, g, true); log(g, '【起手·P' + (p.idx + 1) + '】牌库无统帅可检索 → 改为普通抽 1 张'); return; }
+        var pick = (p.idx === g.human && op.humanChoice) ? op.humanChoice : aiTutorPick(p, opts);
+        var idx = p.deck.findIndex(function (c) { return c.kind === 'commander' && c.def.name === pick; });
+        if (idx < 0) idx = p.deck.findIndex(function (c) { return c.kind === 'commander'; });   // 兜底：名字失效时退回第一张
+        var cc = p.deck.splice(idx, 1)[0];
+        shuf(p.deck, g.rng);
+        pushHand(g, p, cc);
+        log(g, '【起手·P' + (p.idx + 1) + '】第 1 回合开始时定向检索统帅【' + cc.def.name + '】（替代当回合抽牌）→ 起手 ' + p.hand.length + ' 张，牌库 ' + p.deck.length);
       });
       g.opening = null;
       return;
     }
+  }
+  // 牌库里可检索的统帅（按名字去重，保留牌库顺序；同名多张只记 count）
+  function commanderOptions(p) {
+    var seen = {}, out = [];
+    p.deck.forEach(function (c) {
+      if (c.kind !== 'commander') return;
+      var nm = c.def.name;
+      if (seen[nm]) { seen[nm].count++; return; }
+      seen[nm] = { name: nm, defId: c.def.id, cost: c.def.cost || 0, count: 1 };
+      out.push(seen[nm]);
+    });
+    return out;
+  }
+  // AI 选统帅（与人类同一套判据，可解释）：
+  //   ① 手里已有同名统帅 → 选同名（走升级路线，机制上更强）
+  //   ② 否则选费用最低的（早期能打出去；同费按牌库顺序，保持稳定）
+  function aiTutorPick(p, opts) {
+    opts = opts || commanderOptions(p);
+    if (!opts.length) return '';
+    var inHand = {};
+    p.hand.forEach(function (c) { if (c.kind === 'commander') inHand[c.def.name] = 1; });
+    for (var i = 0; i < opts.length; i++) if (inHand[opts[i].name]) return opts[i].name;
+    var best = opts[0];
+    for (var j = 1; j < opts.length; j++) if (opts[j].cost < best.cost) best = opts[j];
+    return best.name;
   }
   function step(g, ai) {
     if (g.opening) { stepOpening(g, ai); return; }
@@ -2053,7 +2116,7 @@
     if (liveStack(g)) {
       // ⭐ 2026-10-10 用户定稿：**一次过牌即结算**（不再是"双方连续过牌"）。
       //    ⇒ 打出一张同步后，对手一过牌就结算；你不能再跟第二张（除非对手也追加了）。
-      if (g.stackPass >= 1) {
+      if (g.stackPass >= 2) {                       // ⭐ 2026-10-28：连续两次过牌才结算（双方各一次）
         // ⭐ 2026-10-11 修：栈的结算**只管栈**。战斗是否结算由「该拍的结算条件」决定
         //    （拍 7 = 连续两次过牌，见 stepCombat case 7）—— 不再在这里"顺手"把战斗也结算掉。
         //    修前：`settleCombat = (beat===7 && atkPassed)` → 拍 7 只要有人在栈上过牌，
@@ -2141,7 +2204,10 @@
     g.pending = null;
     if (g.combat) {
       var cb = g.combat;
-      if (cb.beat === 2 && p.idx === cb.def.idx) { cb.defPassed = true; g.active = cb.att.idx; }   // 用掉拍 2 的那次行动
+      // ⭐ 2026-10-28：拍 2 只有「单位/统帅」才用掉那次行动；法术不交权，可以继续打
+      if (cb.beat === 2 && p.idx === cb.def.idx && (r === 'unit' || r === 'commander')) {
+        cb.defPassed = true; g.active = cb.att.idx;
+      }
       return;
     }
     if (r === 'unit' || r === 'commander') endAction(g);
@@ -2205,10 +2271,12 @@
       checkWin(g);
       return true;
     },
-    humanOpening: function (g, choice) {               // 确认开局的当前阶段
+    humanOpening: function (g, choice, arg) {               // 确认开局的当前阶段
       if (!g.opening) return false;
       // 换牌阶段：choice = 'keep'（保留起手）| 'redraw'（全部重抽）；默认 redraw
       if (g.opening.stage === 'mulligan') g.opening.humanChoice = (choice === 'keep') ? 'keep' : 'redraw';
+      // 检索阶段：choice = 'pick' + arg=统帅名（玩家选择）；兼容旧调用 'keep' → 交给默认挑法
+      else if (g.opening.stage === 'tutor') g.opening.humanChoice = (choice === 'pick' && arg) ? arg : null;
       g.opening.humanPicked = true; g.pending = null;
       return true;
     },
@@ -2313,7 +2381,7 @@
     },
     damage: damage, damageCity: damageCity, summon: summon, debuff: debuff, buff: buff, grantKw: grantKw,
     ARM: ARM, CARD: CARD, CMDR: CMDR, RULE: R, CITY: CITY, FNAME: FNAME,
-    newGame: newGame, log: log, checkWin: checkWin,
+    newGame: newGame, log: log, checkWin: checkWin, whyNot: whyNot,
     validateDeck: function (faction, ids) { return validateDeck(faction, ids); },   // ⭐ 卡组合法性校验（样例卡组/测试用）
     validateCommanders: function (faction, ids) { return validateCommanders(faction, ids); },   // ⭐ 统帅合法性（跨城邦 ≤2、≥1 主城邦）
   };

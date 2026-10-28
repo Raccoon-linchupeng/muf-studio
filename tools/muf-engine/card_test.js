@@ -538,7 +538,7 @@ C('KW-无双·溢出', '【无双】被格挡时，**溢出伤害打城池**（8
   var att = spawn(s, s.P, 'GD-05');                 // 8/3 无疾步
   var blk = spawn(s, s.O, 'SD-23');                 // 1/4
   // ⚠️ 尼刻的加冕是**行动法术** → 只"进栈"，必须**结算**才生效（我第一版漏了结算，关键词根本没挂上）
-  cast(s, s.P, 'GD-15', [att]); M.pass(s.g, s.O); M.step(s.g, null);
+  cast(s, s.P, 'GD-15', [att]); flushD(s);          // ⭐ 2026-10-28：栈要双方各过牌一次才结算
   var got = M.hasKw(att, '无双');
   var city0 = s.O.cityHp;
   duel(s, att, blk);
@@ -551,13 +551,13 @@ C('KW-无双·格挡者被移除', '【无双 + 格挡者被移除】→ **整�
   var s = scene('GD');
   var att = spawn(s, s.P, 'GD-05');                 // 8/3
   var blk = spawn(s, s.O, 'SD-01');                 // 1/2 —— 会被坎新风（战场 2 伤）打死
-  cast(s, s.P, 'GD-15', [att]); M.pass(s.g, s.O); M.step(s.g, null);
+  cast(s, s.P, 'GD-15', [att]); flushD(s);          // ⭐ 2026-10-28：栈要双方各过牌一次才结算
   var got = M.hasKw(att, '无双');                   // ⭐ 必须真的挂上，否则这条只是在测"格挡失效"
   var g = toBeat7(s, att, blk);
   var city0 = s.O.cityHp;
   var kan = give(s, s.P, 'SD-16');                  // 坎新风（同步）
   M.humanPlayAI(g, s.P, kan, []);                   // 进栈
-  M.pass(g, s.O); M.step(g, null);                  // 对手过牌 → **只结算栈**（坎新风打死格挡者）
+  flushD(s);                                        // ⭐ 2026-10-28：双方各过牌一次 → 结算栈
   settleFight(s);                                   // 拍 7：还要过完这一轮窗口，战斗才结算
   return [got && blk.hp <= 0 && (city0 - s.O.cityHp) === 8,
           '无双=' + got + '；格挡者 HP ' + blk.hp + '（应 0）；城池 ' + city0 + '→' + s.O.cityHp
@@ -809,7 +809,7 @@ C('KW-拍5法术', '拍 5 分配格挡时，防守方能打【同步】法术；
   return [beatBefore === 5 && played === true && inStack === 1 && !!g.combat && g.combat.beat === 5,
           '打前拍=' + beatBefore + '｜法术打出=' + played + '｜入栈 ' + inStack + ' 张｜结算后拍=' + (g.combat ? g.combat.beat : '战斗已结束 ✗')];
 });
-C('KW-拍7法术', '拍 7 进攻方打【同步】法术 → 对手一过牌**只结算"栈"**，**回到拍 7 仍可继续行动**；要连续两次过牌才结算战斗（法术先打死格挡者 → 格挡失效 → 整份冲城池）', function () {
+C('KW-拍7法术', '拍 7 进攻方打【同步】法术 → **双方各过一次牌**才结算栈；法术先打死格挡者 → 格挡失效 → 整份冲城池', function () {
   var s = scene('GD');
   var att = spawn(s, s.P, 'GD-02');           // 3/2
   var blk = spawn(s, s.O, 'SD-01');           // 1/2 —— 正好被坎新风（战场单位 2 伤）打死
@@ -818,21 +818,20 @@ C('KW-拍7法术', '拍 7 进攻方打【同步】法术 → 对手一过牌**�
   var sp = give(s, s.P, 'SD-16');             // 坎新风 4 费【同步】
   var played = asPlayer(s.P, function () { return M.humanPlayAI(g, s.P, sp, []); });
   var inStack = g.stack.length;
-  M.pass(g, s.O); M.step(g, null);            // ⭐ 对手「一次过牌」→ 只把**栈**结算掉
+  M.pass(g, s.O); M.step(g, null);            // 第 1 次过牌：**不结算**（新版：两次才结算）
+  var holding = g.stack.length === 1;
+  M.pass(g, s.P); M.step(g, null);            // 第 2 次过牌 → 结算栈
   var stackGone = g.stack.length === 0;
-  var stillFighting = !!g.combat && g.combat.beat === 7;      // ⭐ 本次修复的重点：战斗**没**被顺手结算
-  var pass7 = g.combat ? g.combat.pass7 : -1;                 // 栈上那次过牌也要计入 = 1
   var blkDead = !blk || blk.hp <= 0;
-  M.pass(g, s.P); M.step(g, null);            // 攻方再过牌 → 连续两次 → 结算
+  settleFight(s);                             // 收掉拍 7 的窗口 → 战斗结算
   var settled = g.combat === null;
-  return [beat0 === 7 && played === true && inStack === 1 && stackGone && stillFighting && pass7 === 1 && blkDead && settled && (city0 - s.O.cityHp) === 3,
-          '打前拍=' + beat0 + '｜入栈 ' + inStack + ' 张 → 对手过牌后：栈深 ' + g.stack.length
-          + '、战斗=' + (stillFighting ? '仍在拍 7 ✓（修复点）' : '被顺手结算 ✗')
-          + '、pass7=' + pass7 + '、格挡者' + (blkDead ? '已死 ✓' : '还活着 ✗')
-          + '｜攻方再过牌后：战斗=' + (settled ? '已结算 ✓' : '仍在 ✗')
+  return [beat0 === 7 && played === true && inStack === 1 && holding && stackGone && blkDead && settled && (city0 - s.O.cityHp) === 3,
+          '打前拍=' + beat0 + '｜入栈 ' + inStack + ' 张 → 第 1 次过牌后栈深 ' + (holding ? 1 : 0) + '（应仍为 1：两次才结算）'
+          + '｜第 2 次过牌后栈深 ' + (stackGone ? 0 : g.stack.length) + '、格挡者' + (blkDead ? '已死 ✓' : '还活着 ✗')
+          + '｜战斗' + (settled ? '已结算 ✓' : '仍在 ✗')
           + '｜城池 ' + city0 + '→' + s.O.cityHp + '（应 −3 = 法术先打死格挡者 → 格挡失效）'];
 });
-C('KW-栈·一次过牌', '打出一张【同步】后，**对手一过牌就结算**（不是"双方连续过牌"）—— 你不能再跟第二张', function () {
+C('KW-栈·两次过牌', '打出一张【同步】后，**双方各过一次牌**才结算（2026-10-28 新规则）', function () {
   var s = scene('GD');
   var g = s.g;
   g.phase = 'action'; g.active = s.P.idx; g.token = s.P.idx; g.passCount = 0;
@@ -841,11 +840,12 @@ C('KW-栈·一次过牌', '打出一张【同步】后，**对手一过牌就结
   var c1 = give(s, s.P, 'SD-16');
   var played = asPlayer(s.P, function () { return M.humanPlayAI(g, s.P, c1, []); });
   var before = g.stack.length;                // 应为 1
-  M.pass(g, s.O);                             // ⭐ 对手「一次过牌」
-  M.step(g, null);                            // → 应当立刻结算完
+  M.pass(g, s.O); M.step(g, null);            // 第 1 次过牌 → 不结算
+  var mid = g.stack.length;                   // 应为 1
+  M.pass(g, s.P); M.step(g, null);            // 第 2 次过牌 → 结算
   var after = g.stack.length;                 // 应为 0
-  return [played === true && before === 1 && after === 0,
-          '入栈 ' + before + ' 张 → 对手一过牌 → 栈深 ' + after + '（0 = 一次过牌即结算）'];
+  return [played === true && before === 1 && mid === 1 && after === 0,
+          '入栈 ' + before + ' 张 → 第 1 次过牌后 ' + mid + '（应 1）→ 第 2 次过牌后 ' + after + '（应 0）'];
 });
 C('KW-卡面关键词落地', '**卡面写的每一个关键词，落地后都必须真的在单位上**（【法术护盾×N】还要有正确层数）', function () {
   // ⭐ 这类 bug 最致命：卡面写了、界面也显示，但**单位身上没有** → 效果是"静默失效"，跑一万局都不报错。
@@ -879,9 +879,9 @@ C('KW-法术护盾②', '法术护盾完全挡下 1 次法术伤害（消耗 1 �
   var s = scene('GD');
   var u = spawn(s, s.O, 'GD-23');                    // 3/4 护盾×1
   s.g.active = s.P.idx; s.g.token = s.P.idx;
-  cast(s, s.P, 'GD-04', [u]); M.pass(s.g, s.O); M.step(s.g, null);   // 阿尔忒弥斯的箭：3 点法术伤害
+  cast(s, s.P, 'GD-04', [u]); flushD(s);          // 阿尔忒弥斯的箭：3 点法术伤害（⭐ 双方各过牌才结算）
   var hp1 = u.hp, sh1 = u.shield;
-  cast(s, s.P, 'GD-04', [u]); M.pass(s.g, s.O); M.step(s.g, null);
+  cast(s, s.P, 'GD-04', [u]); flushD(s);
   var hp2 = u.hp, sh2 = u.shield;
   return [hp1 === 4 && sh1 === 0 && hp2 === 1 && sh2 === 0,
           '第 1 发：HP ' + hp1 + '（应 4，被盾完全挡住）盾剩 ' + sh1 + '；第 2 发：HP ' + hp2 + '（应 1 = 4−3）'];
@@ -1235,7 +1235,7 @@ C('切片3·反制', 'MZ-24 千重之限：把**它响应的那一张**（栈顶
   var oppPlayed = M.humanPlayAI(s.g, s.O, c, [mine]);
   var stacked = (s.g.stack.length === 1);
   var mz = cast(s, s.P, 'MZ-24', []);                       // 反制它
-  M.pass(s.g, s.g.players[s.g.active]); M.step(s.g, null);
+  flushD(s);                                                // ⭐ 双方各过牌一次才结算
   return [cold && oppPlayed && stacked && mz && (mine.hp === h0) && (s.g.stack.length === 0),
     '空栈打不出=' + cold + '｜对方法术入栈=' + stacked + '｜我方法术生效=' + mz
     + '｜结算后 ' + mine.name + ' ' + h0 + '→' + mine.hp + '（应不变 = 那张被整张抹掉）｜栈深=' + s.g.stack.length];

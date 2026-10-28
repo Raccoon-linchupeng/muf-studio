@@ -264,6 +264,11 @@ function domVsEngine() {
   }
   return bad;
 }
+// ⭐ 2026-10-24：起手换牌改成面板后，面板只在"牌桌可见"时弹出（标题屏挡着不弹）。
+//   而 H 之前靠"启动时的背景局"驱动，标题屏一直开着 ⇒ 面板不出现 ⇒ 0 步卡死。
+//   这里先像玩家一样真的开一局（startMatch 内部会关掉标题屏并推进一帧）。
+w.startMatch();
+
 let plays = 0, endTurn = -1, endWin = null, ghost = null;
 try {
   for (let i = 0; i < 3000; i++) {
@@ -272,6 +277,14 @@ try {
     if (b4.length) { ghost = '第 ' + plays + ' 步【动作前】：' + b4.join('；'); break; }
     const opBtn = d.getElementById('opk');
     if (opBtn && opBtn.onclick) { opBtn.onclick(); plays++; continue; }
+    // ⭐ 2026-10-24：开局检索改为玩家可选 —— 面板里点第一张再确认（真玩家路径）
+    const pk = d.getElementById('cmdPick');
+    if (pk && pk.classList.contains('open')) {
+      const c0 = d.querySelector('#pkRow .pk-card');
+      const ok = d.getElementById('pkOk');
+      if (c0) c0.click();
+      if (ok && !ok.disabled && ok.onclick) { ok.onclick(); plays++; continue; }
+    }
     const mb = d.getElementById('mainBtn');
     if (!mb || mb.disabled || !mb.onclick) break;
     mb.onclick(); plays++;
@@ -344,6 +357,15 @@ try {
     let acted = false;
     const opB = d.getElementById('opk');
     if (opB && opB.onclick) { opB.onclick(); acted = true; }
+    if (!acted) {
+      const pk = d.getElementById('cmdPick');
+      if (pk && pk.classList.contains('open')) {
+        const c0 = d.querySelector('#pkRow .pk-card');
+        const ok = d.getElementById('pkOk');
+        if (c0) c0.click();
+        if (ok && !ok.disabled && ok.onclick) { ok.onclick(); acted = true; iSteps++; }
+      }
+    }
     if (!acted && pd && pd.type === 'attack' && Object.keys(w.ui.attackers || {}).length === 0) {
       const u = w.MUF.benchUnits(p)[0];
       const src = u && d.querySelector('#myBench .niche[data-niche="' + (w.MUF.benchSlotOf(p, u) + 1) + '"] .cc');
@@ -417,7 +439,11 @@ try {
 
   const vs = d.getElementById('verstamp');
   if (!vs) fail('【信息面板】版本戳 #verstamp 没有渲染');
-  else if (!/版本 .*(DEV|v\d)/.test(vs.textContent.trim())) fail('【信息面板】版本戳内容异常：「' + vs.textContent.trim() + '」');
+  // ⭐ 2026-10-24 S1-2：宿主是 demo（未经 build.py 注入），合法内容只有两种：
+  //   ① 注入了真版本戳 → 「版本 v0.1.0-alpha.1 · 日期 · sha」
+  //   ② 未注入（开发构建）→ 「版本 开发版 · 未注入版本戳」（诚实说明，不再冒充 DEV 发布态）
+  //   发布版必须走 ①，由 probe_ux U11 在 dist 上单独把关。
+  else if (!/版本 (v\d+\.\d+\.\d+|开发版)/.test(vs.textContent.trim())) fail('【信息面板】版本戳内容异常：「' + vs.textContent.trim() + '」');
   if (typeof w.toggleDrawer !== 'function') fail('【信息面板】战报抽屉入口 toggleDrawer 不存在');
   else {
     w.toggleDrawer(true);

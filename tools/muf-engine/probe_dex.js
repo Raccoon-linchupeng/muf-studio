@@ -1,6 +1,6 @@
 /* 内容总览（原卡牌图鉴）回归探针 · 2026-10-19
  * 判据：
- *  ① 首页按钮 = 4（卡牌图鉴已撤下）
+ *  ① 首页按钮 = 5（2026-10-25 S3-12 恢复「卡牌图鉴」入口）
  *  ② 卡组配置有「内容总览」入口 → 打开规则入门页（rule-card ≥ 12）
  *  ③ 四个页签齐全：关键词条目（通用6+阵营3）+ 边界 3 条；军备 12 张；全卡池 115 张
  *  ④ 全卡池搜索「锁链」命中 >0 且 < 全量；统帅筛选 = 12
@@ -20,8 +20,8 @@ const click=el=>{if(!el)return;el.dispatchEvent(new w.MouseEvent('click',{bubble
 
 // ① 首页按钮
 const homeBtns=[...d.querySelectorAll('.title-btns .home-btn,.title-btns .go')].filter(b=>b.id!=='skipCoachBtn');
-chk(homeBtns.length===4,'首页按钮 = 4（'+homeBtns.map(b=>b.textContent).join('/')+'）');
-chk(!d.getElementById('menuDex'),'首页不再有「卡牌图鉴」');
+chk(homeBtns.length===5,'首页按钮 = 5（'+homeBtns.map(b=>b.textContent).join('/')+'）');
+chk(!!d.getElementById('menuDex'),'首页有「卡牌图鉴」入口（S3-12 恢复）');
 
 // ② 卡组配置 → 内容总览
 click(d.getElementById('menuDecks'));await wait(80);
