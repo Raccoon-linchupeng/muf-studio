@@ -1,0 +1,15 @@
+const R = 'E:/Desktop/M-UNIVERSE\'S FIGHT/tools/muf-engine/';
+require(R + 'data/slice_v1.js'); require(R + 'core/engine.js');
+const M = globalThis.MUF;
+const g = M.newGame({ p0: 'SD', p1: 'CB', human: 0, ai1: 'random', build: 'precon', seed: 11 });
+g.opening = null; g.pending = { type: 'action' }; g.active = 0; g.token = 0; g.phase = 'action'; g.attacksLeft = 1;
+g.players.forEach(p => { p.energy = 99; p.supply = 3; p.hand = []; p.deck = []; p.bench = [null, null, null, null, null, null, null]; p.field = []; });
+const P = g.players[0];
+const u1 = { uid: 301, owner: 0, cardId: 'SD-05', name: 'A', atk: 4, hp: 4, hpCur: 4, maxHp: 4, baseAtk: 4, baseMaxHp: 4, slot: 0, zone: 'bench', level: 1, perm: [], temp: [], aura: [], keywords: new Set() };
+const u2 = { uid: 302, owner: 0, cardId: 'SD-05', name: 'B', atk: 4, hp: 4, hpCur: 4, maxHp: 4, baseAtk: 4, baseMaxHp: 4, slot: 1, zone: 'bench', level: 1, perm: [], temp: [], aura: [], keywords: new Set() };
+u1.def = Object.assign({}, M.CARD['SD-05'], { cost: 3 });
+u2.def = Object.assign({}, M.CARD['SD-05'], { cost: 5 });
+P.bench[0] = u1; P.bench[1] = u2;
+console.log('benchUnits=' + M.benchUnits(P).length + ' aliveUnits=' + M.aliveUnits(P).length);
+const s = M.strongest(P);
+console.log('strongest=' + (s ? s.uid + ' ' + s.name : 'undefined'));

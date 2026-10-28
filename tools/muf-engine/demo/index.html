@@ -1529,7 +1529,7 @@ body.is-narrow #narrowGate{display:grid}
   // 但打 `defer` 标记 —— 拍 4–6 期间 resolveStack 会跳过它，直到拍 7 的栈结算（见 stepCombat case 7）。
   var DEFER_ATTACK = { 'CB-24': 1 };              // CB-24 火计船（CC-02 黄盖在 commitAttack 里单独处理）
   function pushFireSkill(g, p, u) {
-    g.stack.push({ caster: p, defer: true, skillName: u.name + '·火攻', fn: function (gg) { fireAttack(gg, u); } });
+    g.stack.push({ caster: p, defer: true, src: u, skillName: u.name + '·火攻', fn: function (gg) { fireAttack(gg, u); } });
   }
   function fireAttack(g, src) {
     var p = g.players[src.owner], d = g.players[1 - src.owner], bk = null;
@@ -1611,7 +1611,14 @@ body.is-narrow #narrowGate{display:grid}
     var us = aliveUnits(p).filter(function (u) { return opts.onlyCmd ? u.isCommander : (opts.nonCmd ? !u.isCommander : true); });
     if (opts.filter) us = us.filter(opts.filter);          // ⭐ 额外筛选（如织镜要**排除千镜织华自己**，见 `weaveMirror`）
     if (!us.length) return null;
-    return us.slice().sort(function (a, b) { return (b.atk - a.atk) || (b.hp - a.hp); })[0];
+    // ⭐ 2026-10-29 用户裁决：并列时按 费用高 → 统帅优先 → 位置从左到右 决出唯一目标
+    return us.slice().sort(function (a, b) {
+      return (b.atk - a.atk) || (b.hp - a.hp)
+        || (((CARD[b.cardId] || CMDR[b.cardId] || {}).cost || 0) - ((CARD[a.cardId] || CMDR[a.cardId] || {}).cost || 0))
+        || ((b.isCommander ? 1 : 0) - (a.isCommander ? 1 : 0))
+        || ((a.slot != null ? a.slot : 99) - (b.slot != null ? b.slot : 99))
+        || (a.uid - b.uid);
+    })[0];
   }
   function foeUnits(g, p, f) { return aliveUnits(g.players[1 - p.idx]).filter(f || function () { return true; }); }
 
@@ -2395,7 +2402,12 @@ body.is-narrow #narrowGate{display:grid}
     while (g.stack.length) {
       var top = g.stack.pop();
       if (top.defer && !force) { held.unshift(top); continue; }     // 拍 4–6：推迟，原序保留在栈上
-      var prev = CAST_BY; CAST_BY = top.caster ? top.caster.idx : -1;   // 技能也算「法术伤害」的施放者（供 MC-02）
+      var prev = CAST_BY; CAST_BY = top.caster ? top.caster.idx : -1;   // 技能也算「法术伤害」的施放者（
+      // ⭐ 2026-10-29 用户裁决：**所有来自单位的技能**，结算前原单位阵亡 → 结算时失效
+      if (top.src && !alive(top.src)) {
+        log(g, '  ⟵ 技能【' + top.skillName + '】的原单位已阵亡 → 失效');
+        CAST_BY = prev; continue;
+      } //（原注释续：供 MC-02 的"法术伤害 +1"要知道施放者）
       if (top.fn) { log(g, '  ⟵ 结算技能【' + top.skillName + '】'); top.fn(g); CAST_BY = prev; continue; }
       log(g, '  ⟵ 结算法术【' + top.card.def.name + '】');
       resolveSpell(g, top.caster, top.card, top.targets);
@@ -2531,7 +2543,7 @@ body.is-narrow #narrowGate{display:grid}
       var tr = TRIG[u.cardId];
       if (!tr || !tr.attack) return;
       if (DEFER_ATTACK[u.cardId]) { pushFireSkill(g, p, u); n++; return; }   // CB-24 火计船
-      (function (uu, tt) { g.stack.push({ caster: p, skillName: uu.name + '·攻击时', fn: function (gg) { tt.attack(gg, uu); } }); })(u, tr);
+      (function (uu, tt) { g.stack.push({ caster: p, src: uu, skillName: uu.name + '·攻击时', fn: function (gg) { tt.attack(gg, uu); } }); })(u, tr);
       n++;
     });
     // ⭐ 2026-10-19 裁决：**有名字的技能一律进法术栈** —— 织镜之前在这里被"直接执行"，绕过了拍 4。
@@ -2542,7 +2554,7 @@ body.is-narrow #narrowGate{display:grid}
       var t = (mc.level >= 2) ? 2 : 1;
       for (var i = 0; i < t; i++) {
         (function (mmc) {
-          g.stack.push({ caster: p, skillName: mmc.name + '·织镜', fn: function (gg) {
+          g.stack.push({ caster: p, src: mmc, skillName: mmc.name + '·织镜', fn: function (gg) {
             weaveMirror(gg, mmc);
             g.players[mmc.owner].weaveCount = (g.players[mmc.owner].weaveCount || 0) + 1;
           } });
@@ -2577,7 +2589,7 @@ body.is-narrow #narrowGate{display:grid}
       var b = pr.blockerUid ? findUnit(cb.def, pr.blockerUid) : null;
       if (!b) return;
       var t = TRIG[b.cardId];
-      if (t && t.block) { (function (bb, tt) { g.stack.push({ caster: cb.def, skillName: bb.name + '·格挡时', fn: function (gg) { tt.block(gg, bb); } }); })(b, t); n++; }
+      if (t && t.block) { (function (bb, tt) { g.stack.push({ caster: cb.def, src: bb, skillName: bb.name + '·格挡时', fn: function (gg) { tt.block(gg, bb); } }); })(b, t); n++; }
     });
     log(g, '  → 确认防守（拍 6）' + (n ? '：' + n + ' 个「格挡时」技能进入法术栈' : ''));
     // ⭐ 2026-10-12 定案：「确认防守（拍 6）」= **防守方的一次过牌**（它结束了防守方这一段、把机会交给进攻方）。
