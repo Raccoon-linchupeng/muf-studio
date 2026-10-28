@@ -10,6 +10,23 @@ require('./data/slice_v1.js');
 require('./core/engine.js');
 require('./core/ai.js');
 var M = globalThis.MUF, AI = globalThis.MUF_AI;
+// ⭐ 2026-10-29：whyNot 增加 turn 检查后，用例直调 humanPlayAI/humanSupply 会因「非行动方」被拒。
+//    用例本意是"该玩家行动"，故包一层：调用期间临时把 active 切到出牌者（仅测试豁免，
+//    真实的 turn 规则由 probe_rules 断言覆盖）。
+(function () {
+  var _hpa = M.humanPlayAI;
+  M.humanPlayAI = function (g, p, c, t, slot, opts) {
+    var a0 = g.active; g.active = p.idx;
+    try { return _hpa(g, p, c, t, slot, opts); } finally { g.active = a0; }
+  };
+  var _sup = M.humanSupply;
+  M.humanSupply = function (g, tier, t) {
+    var p = g.players[g.human >= 0 ? g.human : 0];
+    var a0 = g.active; if (g) g.active = p.idx;
+    try { var r = _sup(g, tier, t); return r; } finally { if (g) g.active = a0; }
+  };
+})();
+
 
 // ---------------- 场景工具 ----------------
 function scene(fac, oppFac, cmdId) {
@@ -21,13 +38,19 @@ function scene(fac, oppFac, cmdId) {
   [P, O].forEach(function (p) { p.energy = 0; p.hand = []; p.bench = []; p.deck = []; p.discard = []; });
   P.energy = 99; P.supply = 0;      // 只有我方有能量；军备值默认 0（避免 AI 顺手打选项牌污染状态）
   g.opening = null;                 // 测试自己接管状态，跳过可交互的开局阶段
+  P.gRef = g; O.gRef = g;           // ⭐ 2026-10-29：asPlayer 翻转 active 用（whyNot 的 turn 检查）
   return { g: g, P: P, O: O };
 }
 function give(s, who, id) {
   var c = { uid: (Math.random() * 1e7 | 0), def: M.CARD[id], cardId: id, owner: who.idx, kind: 'regular' };
   who.hand.push(c); return c;
 }
-function asPlayer(who, fn) { var e = who.energy; who.energy = 99; try { return fn(); } finally { who.energy = e; } }
+function asPlayer(who, fn) {
+  var e = who.energy; who.energy = 99;
+  var g = who.gRef, a0 = g ? g.active : who.idx;   // ⭐ 2026-10-29：whyNow 有 turn 检查 → 切 active
+  if (g) g.active = who.idx;
+  try { return fn(); } finally { if (g) g.active = a0; who.energy = e; }
+}
 function cast(s, who, id, targets) { var c = give(s, who, id); return asPlayer(who, function () { return M.humanPlayAI(s.g, who, c, targets || []); }); }
 function spawn(s, who, id) { var c = give(s, who, id); asPlayer(who, function () { M.humanPlayAI(s.g, who, c, []); }); return who.bench.filter(function (u) { return u && u.cardId === id; }).pop(); }
 function flush(s) { var n = 0; while (s.g.stack.length && n++ < 30) M.step(s.g, AI); }

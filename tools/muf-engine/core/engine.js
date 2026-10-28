@@ -1362,6 +1362,9 @@
      等于没说。现在判定链只写一遍，canPlay = whyNot(...) === null，UI 按返回码说一句人话。
      ⚠️ 返回码是**稳定契约**：加新卡的特殊条件时，在这里加分支，别在 UI 里猜。 */
   function whyNot(g, p, c) {
+    // ⭐ 2026-10-29 用户裁决：只有行动方（g.active）能打牌——非行动方一律 'turn'。
+    //    （反应窗口里对手过牌后你会自然成为行动方；这条同时堵住「对手行动段打军备/单位/法术」的洞）
+    if (g.active !== p.idx) return 'turn';
     var cost = costOf(c, p);
     if (c.kind === 'arm') {
       if (cost > p.supply) return 'supply';
