@@ -1118,6 +1118,11 @@ function renderLanes(a, b) {
         node.onclick = function (e) { e.stopPropagation(); onFoeClick(u); };
         node.ondragover = function (e) { if (e.preventDefault) e.preventDefault(); };
         node.ondrop = function (e) { if (e.preventDefault) e.preventDefault(); e.stopPropagation(); onLaneDrop(laneIdx); };
+        if (chalPick() != null) {                            // ⭐ 决斗拖拽：敌方单位可拖入我方战场
+          node.draggable = true;
+          node.ondragstart = function (e) { ui.dragFoe = u.uid; if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'foe'); } };
+          node.ondragend = function () { ui.dragFoe = null; };
+        }
       })(foe, d1.querySelector('.cc'), i);
     }
     if (my) {
@@ -1210,6 +1215,11 @@ function onLaneClick(lane) {
 }
 function onLaneDrop(lane) {
   var pd = G.pending; if (!pd) return;
+  if (ui.dragFoe != null) {                              // ⭐ 决斗拖拽落点：敌方单位落入我方战场
+    var fu = ui.dragFoe; ui.dragFoe = null;
+    designateChallenge(fu);
+    return;
+  }
   if (ui.placeUnit && !ui.drag) { denyPlacement(lane); return; }
   var uid = ui.drag;
   if (uid != null) {
@@ -1253,6 +1263,14 @@ function renderBench(el, p, isMine) {
           bar.className = 'cmdprog' + (up.ok ? ' ok' : '');
           bar.innerHTML = '<span>Lv' + up.next + '：' + escAttr(up.text) + '</span><b>' + escAttr(up.prog) + '</b>';
           nEl.appendChild(bar);
+        }
+      }
+      if (!mineBench && chalPick() != null) {                 // ⭐ 决斗拖拽：敌方军营单位也可拖
+        var fcard = nEl.querySelector('.cc');
+        if (fcard) {
+          fcard.draggable = true;
+          fcard.ondragstart = function (e) { ui.dragFoe = u.uid; if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'foe'); } };
+          fcard.ondragend = function () { ui.dragFoe = null; };
         }
       }
       if (mineBench) {
@@ -1740,7 +1758,7 @@ function renderGuide(a, b) {
       + (none
         ? '没有可出击的单位。按「取消进攻」回到行动环节（<b>本回合放弃攻击机会</b>，不返还）。'
         : '<b>把军营里的单位拖到某条轨</b>＝上阵到那一轨（轨位就是打击顺序）；点单位＝先占一条空轨、再点轨道可改；'
-          + '已上阵 <b>' + k + '</b> / ' + RN.FIELD + '。一个都不选直接「确认出击」＝全派。' + '带【决斗】的单位上阵后，<b>点一个敌方单位</b>（军营/战场均可）＝指定它来格挡。') + stk + '</span>';
+          + '已上阵 <b>' + k + '</b> / ' + RN.FIELD + '。一个都不选直接「确认出击」＝全派。' + '带【决斗】的单位上阵后，<b>把一个敌方单位拖进我方战场</b>（军营/战场均可，也可点击指定）＝指定它来格挡。') + stk + '</span>';
     setMainBtn(none ? {
       text: '取消进攻', cls: 'gold', disabled: false,
       act: function () { human(function () { return M.humanCancelAttack(G); }); }
@@ -1840,6 +1858,22 @@ function onMyUnitClick(u) {
     return;
   }
   ui.sel = (ui.sel && ui.sel.uid === u.uid) ? null : u;
+  render();
+}
+/* ⭐ 2026-10-29 决斗拖拽：拍 3 已上阵的【决斗】攻击者 → 把敌方单位（军营/战场均可）
+      拖进我方战场（任意轨位）＝指定它来挡；与点击路径共用同一份 ui.challenges。 */
+function chalPick() {
+  if (!G || !G.pending || G.pending.type !== 'attack' || G.active !== G.human) return null;
+  var atk = Object.keys(ui.attackers || {}).map(Number).filter(function (auid) {
+    var uu = w2unit(auid); return uu && M.hasKw(uu, '决斗') && !(ui.challenges || {})[auid];
+  });
+  return atk.length ? atk[0] : null;
+}
+function designateChallenge(foeUid) {
+  var pick = chalPick();
+  if (pick == null) { toast('<span class="tag">决斗</span>没有可指定的【决斗】攻击者（或已全部指定）', 2200); return; }
+  ui.challenges = ui.challenges || {}; ui.challenges[pick] = foeUid;
+  toast('<span class="tag">决斗</span>已指定该单位来挡（确认出击后锁定）', 1800);
   render();
 }
 function onFoeClick(u) {
