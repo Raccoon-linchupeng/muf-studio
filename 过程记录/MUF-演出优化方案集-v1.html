@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MUF · 游戏演出优化方案集 v1（含现有演出再审）</title>
+<style>
+:root{
+  --bg:#0b0d11; --panel:#141821; --panel2:#1a1f2a; --line:#2a3240;
+  --ink:#e9e4d8; --ink2:#a8b0c0; --ink3:#6f7a8c;
+  --gold:#e0b34c; --gold2:#f0d69a; --red:#ef6057; --blue:#5fa4f2; --green:#5fc48c; --purple:#9a7be8;
+  --mono:"SF Mono",Consolas,"Cascadia Mono",monospace;
+  --serif:Georgia,"Songti SC","KaiTi",serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font:14px/1.75 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;}
+.wrap{max-width:1120px;margin:0 auto;padding:0 22px 90px}
+header{border-bottom:1px solid var(--line);padding:38px 0 26px;margin-bottom:26px}
+h1{font-family:var(--serif);font-size:30px;letter-spacing:.06em;margin:0 0 8px;color:var(--gold2);font-weight:400}
+.sub{color:var(--ink3);font-size:12.5px;letter-spacing:.08em}
+h2{font-family:var(--serif);font-size:21px;color:var(--gold);font-weight:400;letter-spacing:.1em;
+  margin:52px 0 6px;padding-bottom:9px;border-bottom:1px solid var(--line)}
+h3{font-size:15.5px;color:var(--gold2);font-weight:500;margin:30px 0 8px;letter-spacing:.04em}
+h4{font-size:13.5px;color:var(--ink);font-weight:500;margin:20px 0 6px}
+p{margin:0 0 11px;color:var(--ink2)}
+code{font-family:var(--mono);font-size:12px;background:#0d1016;border:1px solid var(--line);
+  border-radius:4px;padding:1px 5px;color:#c9d4e4}
+.lead{color:var(--ink);font-size:14.5px;line-height:1.85}
+table{width:100%;border-collapse:collapse;margin:14px 0;font-size:12.5px}
+th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{background:var(--panel2);color:var(--gold2);font-weight:500;letter-spacing:.06em}
+td{color:var(--ink2)}
+tr:nth-child(even) td{background:rgba(255,255,255,.015)}
+.tag{display:inline-block;font-size:10.5px;padding:1px 7px;border-radius:99px;letter-spacing:.08em;
+  border:1px solid;line-height:1.6;white-space:nowrap}
+.t-ok{color:var(--green);border-color:rgba(95,196,140,.5);background:rgba(95,196,140,.1)}
+.t-warn{color:var(--gold);border-color:rgba(224,179,76,.5);background:rgba(224,179,76,.1)}
+.t-bad{color:var(--red);border-color:rgba(239,96,87,.5);background:rgba(239,96,87,.1)}
+.t-info{color:var(--blue);border-color:rgba(95,164,242,.5);background:rgba(95,164,242,.1)}
+.t-dead{color:var(--ink3);border-color:var(--line);background:rgba(255,255,255,.03)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:16px 0}
+.card.warn{border-color:rgba(224,179,76,.42);background:linear-gradient(180deg,rgba(224,179,76,.05),transparent)}
+.card.bad{border-color:rgba(239,96,87,.42);background:linear-gradient(180deg,rgba(239,96,87,.05),transparent)}
+.card.good{border-color:rgba(95,196,140,.38);background:linear-gradient(180deg,rgba(95,196,140,.05),transparent)}
+/* ---- stage / demo ---- */
+.stage{position:relative;background:radial-gradient(120% 100% at 50% 0%,#151b26,#080b0f 72%);
+  border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.stage-bar{display:flex;align-items:center;gap:8px;padding:9px 12px;border-bottom:1px solid var(--line);
+  background:rgba(0,0,0,.28);flex-wrap:wrap}
+.stage-bar .ttl{font-family:var(--serif);font-size:12.5px;color:var(--gold2);letter-spacing:.14em;margin-right:auto}
+.btn{font:inherit;font-size:12px;padding:5px 12px;border-radius:6px;cursor:pointer;
+  border:1px solid var(--line);background:#12161d;color:var(--ink2);transition:.15s;letter-spacing:.06em}
+.btn:hover{border-color:var(--gold);color:var(--gold2)}
+.btn.on{border-color:var(--gold);background:rgba(224,179,76,.16);color:var(--gold2)}
+.btn.pri{background:linear-gradient(180deg,#e8bb5c,#bd8a2e);color:#241a05;border:none;font-weight:700}
+.stage-body{position:relative;padding:16px}
+.hint{font-size:11.5px;color:var(--ink3);padding:0 12px 10px;line-height:1.7}
+.rowbtns{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.sep{width:1px;height:18px;background:var(--line);margin:0 4px}
+kbd{font-family:var(--mono);font-size:11px;color:var(--gold2)}
+.note{font-size:12px;color:var(--ink3);border-left:2px solid var(--line);padding-left:11px;margin:10px 0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media(max-width:860px){.grid2,.grid3{grid-template-columns:1fr}}
+/* mini card */
+.mc{width:86px;height:118px;border-radius:8px;background:linear-gradient(180deg,#2c2417,#161109);
+  border:1.5px solid #6e5a24;position:relative;overflow:hidden;flex:0 0 auto;
+  box-shadow:0 6px 14px rgba(0,0,0,.55)}
+.mc .ha{position:absolute;inset:0;background:linear-gradient(160deg,#3a3418,#121723);
+  background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.03) 0 6px,transparent 6px 12px)}
+.mc .nm{position:absolute;left:0;right:0;bottom:0;font-family:var(--serif);font-size:10.5px;
+  text-align:center;padding:3px 2px;background:linear-gradient(180deg,transparent,rgba(8,11,17,.86) 45%);color:#e9e4d8}
+.mc .stp{position:absolute;top:4px;font:700 10.5px/1 var(--mono);padding:2px 4px;border-radius:6px;height:16px;min-width:20px}
+.mc .stp.a{left:4px;color:#ffe4ab;background:#4a3813;border:1px solid #c49333}
+.mc .stp.h{right:4px;color:#ffd6d1;background:#5a2420;border:1px solid #bb564e}
+.mc.foe{border-color:#b3553a}
+.mc.cmd{border-color:var(--gold)}
+.fl{position:relative;display:flex;align-items:center;justify-content:center;gap:0;min-height:170px}
+.dmgnum{position:absolute;font:700 24px/1 var(--mono);color:#ff8a82;text-shadow:0 2px 7px #000;z-index:12;pointer-events:none}
+/* timeline */
+.track{position:relative;height:34px;background:rgba(255,255,255,.03);border:1px solid var(--line);border-radius:6px;margin-top:6px}
+.seg{position:absolute;top:3px;bottom:3px;border-radius:4px;font-size:10px;color:#080b0f;
+  display:flex;align-items:center;justify-content:center;overflow:hidden;white-space:nowrap;cursor:default;
+  font-family:var(--mono);letter-spacing:0}
+.seg.cur{outline:2px solid #fff;outline-offset:1px;z-index:3}
+.head{position:absolute;top:-2px;bottom:-2px;width:2px;background:#fff;z-index:5;display:none;box-shadow:0 0 8px #fff}
+.now{font:12px/1.6 var(--mono);color:var(--gold2);min-height:22px;margin-top:8px}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:11px;color:var(--ink3);margin-top:8px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.slider{display:flex;align-items:center;gap:9px;font-size:12px;color:var(--ink2)}
+input[type=range]{accent-color:var(--gold);width:130px}
+ol.q{list-style:none;padding:0;margin:14px 0}
+ol.q>li{border-left:2px solid var(--line);padding:2px 0 2px 14px;margin-bottom:18px}
+ol.q>li>b{display:block;color:var(--gold2);font-weight:500;font-size:14px;margin-bottom:3px}
+.verdict{display:inline-block;font-size:11px;padding:2px 9px;border-radius:6px;border:1px solid var(--line);color:var(--ink3);margin-left:8px}
+.detail[open] summary{color:var(--gold2)}
+summary{cursor:pointer;color:var(--ink);font-size:13px;outline:none}
+summary::marker{color:var(--gold)}
+.topline{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}
+.kpi{flex:1 1 150px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.kpi b{display:block;font:500 22px/1.2 var(--mono);color:var(--gold2)}
+.kpi span{font-size:11.5px;color:var(--ink3);letter-spacing:.06em}
+.footnote{margin-top:50px;padding-top:16px;border-top:1px solid var(--line);font-size:11.5px;color:var(--ink3)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>MUF · 游戏演出优化方案集 v1</h1>
+  <div class="sub">2026-10-29 · 含「现有演出再审」· 每个问题配 2–3 个方案 · 方案均可现场预览</div>
+  <p class="lead" style="margin-top:14px;max-width:820px">
+    这份文档做两件事：<b>① 先把现有演出重新审一遍</b>（人机思考延迟到底覆盖了哪些入口、攻防结算到底是不是太快），
+    <b>② 再把每个问题摊开给多个可选方案</b>，并且大部分方案可以直接在这个页面里播放预览。
+    所有数值取自现行代码 <code>tools/muf-engine/ui/ui_v2.js</code> 与 <code>core/engine.js</code>，行号随文标注。
+  </p>
+</header>
+
+<div class="topline">
+  <div class="kpi"><b>5 / 10</b><span>该有思考延迟的入口里，实际有延迟的</span></div>
+  <div class="kpi"><b>2 处</b><span>确认防守 / 取消进攻 —— 高潮环节零停顿</span></div>
+  <div class="kpi"><b>34%</b><span>战斗结算时长被「单位回营」吃掉，而它没动画</span></div>
+  <div class="kpi"><b>因果倒置</b><span>UI 事件串序 ≠ 引擎规则结算序</span></div>
+</div>
+
+<!-- ============================================================ -->
+<h2>一、现有演出再审</h2>
+
+<h3>1.1 人机思考延迟：覆盖度审计</h3>
+<p>
+  项目里有<b>两套</b>时间戳不同的等待机制，很多人（包括过去的记录）以为只有一套：
+</p>
+<ul>
+  <li><code>withThink(ms, fn, slow)</code>（<code>ui_v2.js:609</code>）——<b>动作前</b>延迟：点按钮 → 立刻显示「等待对手…」→ 延时后才真正执行 fn。好处是<b>点击即刻有反馈</b>。</li>
+  <li><code>advance(fromSnap, aiDelayMs)</code>（<code>:584</code>）——<b>动作后</b>延迟：先把玩家动作画上屏 → 延时 → 再跑 AI → 再放演出。语义更正确。</li>
+</ul>
+<p>把两个机制的<b>全部调用点</b>逐条查出来后，得到下表：</p>
+
+<table>
+<thead><tr><th style="width:20%">时机（界面入口）</th><th style="width:12%">有无延迟</th><th style="width:14%">毫秒</th><th style="width:12%">慢放</th><th>评价</th></tr></thead>
+<tbody>
+<tr><td><b>宣布进攻</b> <code>#goAtk</code><br><span style="font-size:11px;color:var(--ink3)">:1782</span></td>
+    <td><span class="tag t-ok">有</span></td><td>1400</td><td><span class="tag t-ok">开</span></td>
+    <td>✅ 唯一「延迟 + 慢放」都正确的入口。</td></tr>
+<tr><td><b>确认出击</b>（摆人完成）<br><span style="font-size:11px;color:var(--ink3)">:1749</span></td>
+    <td><span class="tag t-ok">有</span></td><td>1600</td><td><span class="tag t-bad">未开</span></td>
+    <td>⚠️ 传了延迟却没传第三个参数 ⇒ 紧接着的「对手分配格挡」是<b>全速</b>播完的。</td></tr>
+<tr><td><b>确认防守</b>（格挡完成）<br><span style="font-size:11px;color:var(--ink3)">:1730</span></td>
+    <td><span class="tag t-bad">无</span></td><td>—</td><td><span class="tag t-bad">无</span></td>
+    <td>❌ <b>最缺的一个</b>。这是整局的情绪最高点（战斗结算），却没有任何停顿——代价仅是 <code>act</code> 没包 <code>withThink</code>。</td></tr>
+<tr><td><b>取消进攻</b><br><span style="font-size:11px;color:var(--ink3)">:1746</span></td>
+    <td><span class="tag t-bad">无</span></td><td>—</td><td>—</td>
+    <td>⚠️ 同样是「把主动权交出去」，和确认出击不是一个待遇。</td></tr>
+<tr><td><b>结束行动</b>（战前）<br><span style="font-size:11px;color:var(--ink3)">:1761</span></td>
+    <td><span class="tag t-ok">有</span></td><td>1400</td><td><span class="tag t-bad">未开</span></td><td>同上，缺慢放。</td></tr>
+<tr><td><b>过 牌</b><br><span style="font-size:11px;color:var(--ink3)">:1769</span></td>
+    <td><span class="tag t-ok">有</span></td><td>1000</td><td><span class="tag t-bad">未开</span></td><td>同上，缺慢放。</td></tr>
+<tr><td><b>结束回合</b><br><span style="font-size:11px;color:var(--ink3)">:1784</span></td>
+    <td><span class="tag t-ok">有</span></td><td>2200</td><td><span class="tag t-ok">开</span></td><td>✅ 正确。</td></tr>
+<tr><td><b>打单位 / 打法术</b></td>
+    <td><span class="tag t-info">应当无</span></td><td>—</td><td>—</td>
+    <td>✅ 自己回合不该卡，这是对的设计。</td></tr>
+<tr><td><b>用军备</b> <code>humanSupply</code><br><span style="font-size:11px;color:var(--ink3)">:1489 / :4701</span></td>
+    <td><span class="tag t-dead">死通道</span></td><td>900</td><td>—</td>
+    <td>❌ 传了 <code>aiDelayMs=900</code>，但 <code>advance():586</code> 要求 <code>G.active !== G.human</code> 才算 wait——而用军备是在<b>自己的行动环节</b>，active 恒等于 human ⇒ <b>wait 恒为 0，这 900ms 从未生效过</b>。</td></tr>
+<tr><td><b>起手 keep / 全部重抽</b><br><span style="font-size:11px;color:var(--ink3)">:871 / :872</span></td>
+    <td><span class="tag t-bad">无</span></td><td>—</td><td>—</td>
+    <td>⚠️ 「全部重抽」是开局最戏剧的一下，目前只有一句 toast。</td></tr>
+</tbody>
+</table>
+
+<div class="card bad">
+<h4>① 结论：延迟不是"都有"，而是"想起才加"</h4>
+<p>
+  <b>10 个入口里 5 个有延迟，其中只有 2 个同时开了慢放。</b>最该有的两个位置——<b>确认防守</b>（战斗结算）与<b>起手重抽</b>——完全没有。
+  而且存在<b>一条从未生效的死通道</b>（军备的 900ms）：它说明"加了参数 ≠ 加了演出"，这条链路没有任何测试会发现它失效，
+  因为它在语法上、类型上、call log 上全都正常，只是运行时恒等于 0。这是最该警惕的一类 bug。
+</p>
+</div>
+
+<div class="card warn">
+<h4>② 隐蔽的一致性问题：教学模式下延迟被整体短路</h4>
+<p><code>withThink():612</code> 有一行：
+<code>if (/jsdom/… || winner!==null || TUT.on) { fn(); return; }</code> ——
+<b>教学局里全部延迟为 0</b>。给教学提速本身合理，但副作用是：<b>新手在教学里学到的节奏，和真实对局的节奏是两种游戏</b>。
+等他第一次进普通对局，会觉得"怎么突然变慢了 / 怎么突然变不确定了"。建议教学里保留一个 40% 的缩短版，而不是归零。
+</p>
+</div>
+
+<div class="card">
+<h4>③ 还有一个语义问题：<code>withThink</code> 显示「等待对手」时，你自己的动作还没执行</h4>
+<p>
+  以「确认出击」为例：你点了按钮 → 立刻显示「等待对手…」→ 1.6–2.4 秒后 <b>你的出击才被提交</b>。
+  所以这批延迟在语义上更像"<b>行动后的余韵</b>"而不是"对手在思考"，两者被共用了同一个 UI。
+  这不是 bug（2026-10-20 的注释里明确权衡过），但意味着：<b>对手真正做决定的那一刻（格挡），屏幕上并没有任何"他在想"的指示</b>。
+  修法见 §2.3 方案 B。
+</p>
+</div>
+
+<!-- ---------------------------------------------------------- -->
+<h3>1.2 攻防结算节奏：是不是太快？</h3>
+<p>
+  先回答字面问题：<b>单看时长，不算离谱。</b>下面这个模拟器用的是现行代码里<b>真实的</b> <code>EV_MS</code> 数据——
+  <code>hurt 170 / heal 170 / die 420 / city 480 / move 260</code>（<code>ui_v2.js:2175</code>）。
+  一场「3 打 2 +1 穿城」的总演出时长约 <b>2.3 秒</b>。作为对照，炉石一次完整攻击约 1.3–2.0 秒，LoR 一次战斗约 3–5 秒。<b>所以在时间维度上它处于正常区间。</b>
+</p>
+<p><b>但它读起来依然"快得看不清"，原因是另外三件事——下面这个模拟器把这三点全做出来了。</b></p>
+
+<div class="stage">
+  <div class="stage-bar">
+    <span class="ttl">结算节奏模拟器（真实 EV_MS 数据）</span>
+    <div class="slider">速度
+      <input type="range" id="tlSpeed" min="20" max="150" value="100" step="5">
+      <span id="tlSpeedV" style="font-family:var(--mono);color:var(--gold2);width:40px">1.0x</span>
+    </div>
+    <span class="sep"></span>
+    <select id="tlScene" class="btn" style="padding:5px 8px">
+      <option value="a">场景：3 打 2 + 1 穿城（含疾步）</option>
+      <option value="b">场景：4 打 4 全格挡</option>
+      <option value="c">场景：2 打 0 直冲城池</option>
+    </select>
+    <span class="sep"></span>
+    <button class="btn pri" id="tlPlay">▶ 播放</button>
+    <button class="btn" id="tlReset">复位</button>
+  </div>
+  <div class="stage-body">
+    <div style="font-size:12px;color:var(--ink3);margin-bottom:2px">
+      <span class="tag t-bad">现状</span> UI 实际串序 —— 由 <code>diffEvents</code> 按「快照插入序」单趟产出（<code>ui_v2.js:2144</code>）
+    </div>
+    <div class="track" id="trA"><div class="head" id="hdA"></div></div>
+    <div class="now" id="nowA">—</div>
+    <div style="font-size:12px;color:var(--ink3);margin:16px 0 2px">
+      <span class="tag t-info">规则真实顺序</span> 引擎 <code>resolveCombat</code>（<code>engine.js:1855</code>）：先制段 → 普通段（均从左到右）→ 攻城 → 回营
+    </div>
+    <div class="track" id="trB"><div class="head" id="hdB"></div></div>
+    <div class="now" id="nowB">—</div>
+    <div class="legend">
+      <span><i style="background:#85B7EB"></i>移动 / 回营 move 260</span>
+      <span><i style="background:#EF9F27"></i>受击 hurt 170</span>
+      <span><i style="background:#5DCAA5"></i>治疗 heal 170</span>
+      <span><i style="background:#F09595"></i>阵亡 die 420</span>
+      <span><i style="background:#E24B4A"></i>城池 city 480</span>
+    </div>
+  </div>
+  <div class="hint">
+    两条轨道用<b>同一组事件、同一份时长</b>，唯一差别是<b>播放顺序</b>。播放时注意：现状轨是「我方全部先走，敌方死者后到，最后城池」；
+    规则轨是「按赛道从左到右，一对打完再下一对」。↓ 把观察到的三处错位写在下面。
+  </div>
+</div>
+
+<div class="card bad">
+<h4>发现 A：UI 的串序不是规则的串序，而且因果是反的</h4>
+<p>
+  <code>snapState</code> 按「我方军营 → 我方战场 → 敌方军营 → 敌方战场」插入快照（<code>:2132</code>），
+  <code>diffEvents</code> 用<b>一趟</b>循环遍历它 ⇒ 事件按这个顺序排。
+  而引擎 <code>resolveCombat</code> 的顺序是「伤害 → 攻城 → 回营」。
+  两者相减的结果是——
+</p>
+<p style="color:var(--gold2)">
+  <b>玩家先看到自己的单位全部"回家"，然后才看到敌人倒下，最后才看到城池掉血。</b>
+</p>
+<p>这不是审美问题，是因果链读物使人误解：先发生的（死）被放在后发生的（回家）之后。</p>
+</div>
+
+<div class="card bad">
+<h4>发现 B：34% 的结算时长被一个"没有动画"的事件吃掉</h4>
+<p>
+  上表场景里 <code>move</code>（回营）累计约 <b>780ms / 2270ms ≈ 34%</b>。
+  而 <code>oneEvent</code> 里 move 唯一的演出是<b>目标格子的光晕</b> <code>.arrive-slot</code>——
+  因为真正该在这里播放的 <code>@retreatOut</code>（单位返回军营的动画）<b>从未接线</b>（见清单 §12.1）。
+  也就是说：<b>战斗高潮的三分之一时间，被一段什么都没播的空隙占了。</b>把它填上或改短，是纯赚。
+</p>
+</div>
+
+<div class="card bad">
+<h4>发现 C：整套架构丢失了"谁打谁"，所以再慢也读不出来</h4>
+<p>
+  <code>diffEvents</code> 是<b>逐单位</b>做差：它知道"A2 掉了 3 血"、"B2 没了"，但<b>不知道这两件事是同一刀造成的</b>。
+  于是本该是「A2 和 B2 对砍」的一件事，被拆成两条互不相干的 li 条目，分别在不同时刻、不同位置播。
+  这也直接导致了下一个发现 ↓
+</p>
+</div>
+
+<div class="card warn">
+<h4>发现 D：<code>attack</code> 音效从来没有在攻击时响过</h4>
+<p>
+  <code>oneEvent</code> 里：<code>e.t==='move' → SFX.play(e.to==='field' ? 'attack' : 'card')</code>。
+  也就是「attack」这个名字符合直觉地<b>只在单位"上阵"时响</b>；真正的攻击结算中，单位是从战场回军营，播的是 <code>card</code>，
+  <b>战斗本身只剩下 hurt（受击蜂鸣）和 die（下滑音）两种声音</b>。一次刀刀见血的对砍，听感上和"中了一发法术"没有区别。
+</p>
+</div>
+
+<div class="card">
+<h4>小结：答案是「不快，但没编排」</h4>
+<p class="lead">
+  把时长再拉长 50%，它依然读不清——因为没有<b>分段</b>（先制段 / 普通段完全不可见）、没有<b>配对</b>（砍同一刀的两个单位被拆开）、
+  没有<b>空间顺序</b>（不按赛道从左到右）、没有<b>起手准备</b>（进入结算零停顿）。
+  修这四个结构点，比单纯调 <code>EV_MS</code> 有效得多。
+</p>
+</div>
+
+<!-- ============================================================ -->
+<h2>二、优化方案集</h2>
+<p class="lead" style="max-width:820px">
+  下面每个问题给 2–3 个方案。标注：<span class="tag t-ok">低成本</span> = 半天到一天内可做完；
+  <span class="tag t-warn">中</span> = 1–3 天；<span class="tag t-bad">重</span> = 需要动演出层管道。
+  方案都可以在这里直接播放对比。
+</p>
+
+<h3>Q1 · 打架这一刻没有"演"</h3>
+<p><b>问题</b>：卡牌游戏唯一的情绪内核是"我的东西打到你的东西"。现在它只表现为"数字变了 + 飘个字"。
+证据很硬：<code>.collide</code> 只有一条静态渐变横条（<code>demo/index.html:147</code>），攻击路径上没有任何 transform。</p>
+
+<div class="stage">
+  <div class="stage-bar">
+    <span class="ttl">Q1 · 攻击演出三方案对比</span>
+    <div class="rowbtns">
+      <button class="btn on" data-q1="none">现状（无演出）</button>
+      <button class="btn" data-q1="A">方案 A 位移撞击</button>
+      <button class="btn" data-q1="B">方案 B 轨道推近</button>
+      <button class="btn" data-q1="C">方案 C 形变 + 粒子</button>
+    </div>
+    <span class="sep"></span>
+    <div class="slider">慢放<input type="range" id="q1Speed" min="20" max="100" value="55" step="5"><span id="q1SpeedV" style="font-family:var(--mono);color:var(--gold2);width:38px">0.6x</span></div>
+    <button class="btn pri" id="q1Play">▶ 打击</button>
+  </div>
+  <div class="stage-body">
+    <div id="q1Arena" class="fl" style="min-height:200px">
+      <div id="q1Atk" class="mc"><div class="ha"></div><span class="stp a">4</span><span class="stp h">3</span><div class="nm">攻击者</div></div>
+      <div id="q1Fx" style="position:absolute;inset:0;pointer-events:none;z-index:9"></div>
+      <div id="q1Def" class="mc foe" style="margin-left:70px"><div class="ha"></div><span class="stp a">3</span><span class="stp h">2</span><div class="nm">格挡者</div></div>
+    </div>
+  </div>
+  <div class="hint" id="q1Desc">
+    现状：只是两个数字变化 + 一条连线。没有任何"接触"发生。
+  </div>
+</div>
+
+<details open>
+<summary>三个方案的详细说明</summary>
+<table>
+<thead><tr><th style="width:14%">方案</th><th style="width:10%">成本</th><th>怎么做</th><th style="width:26%">取舍</th></tr></thead>
+<tbody>
+<tr><td><b>A · 位移撞击</b><br><span class="tag t-ok">推荐</span></td><td><span class="tag t-ok">低成本</span></td>
+<td>攻击单位向中缝 <code>translate</code> 前冲 120ms（<code>cubic-bezier(.2,.7,.3,1)</code>）→ 撞击帧：目标 <code>translate</code> 后退 + 微旋 6°、中缝白闪 60ms、<code>shakeScreen(0.25)</code> → 200ms 弹回原位。全程 ~420ms，正好塞进 <code>hurt</code> 的 170ms 之后。</td>
+<td>最符合卡牌游戏惯例（炉石/LoR 都是这套），不改布局，纯 transform。唯一风险：<b>要遵守"位置表唯一"铁律</b>——只做临时 transform 并在动画结束清除，绝不用 absolute 重排。</td></tr>
+<tr><td><b>B · 轨道推近</b></td><td><span class="tag t-warn">中</span></td>
+<td>结算前把当前赛道 <code>scale(1.06)</code>、其余四轨与两侧军营 <code>opacity .55</code> 暗下去，形成"镜头聚焦"；打击结束再恢复。相当于给游戏加了一个<b>廉价相机</b>。</td>
+<td>戏剧性最强，能顺便解决"棋盘信息太密、不知道看哪"的老问题。但<b>全/局部 dim 的取舍需要实测</b>——暗太多会让玩家看不到全局血量。建议做 0.55 而非 0.3。</td></tr>
+<tr><td><b>C · 形变 + 粒子</b></td><td><span class="tag t-warn">中</span></td>
+<td>受击单位 <code>scale(1.18,.82)</code> 挤压再回弹（squash-and-stretch）+ 中缝生成 6–10 个小碎块粒子做 260ms 飞散 + 一圈 shockwave 环。</td>
+<td>最有"打击感"，也最容易过火。性格上更适合赤壁/沙河，不太适合镜庭。<b>建议只做大伤害触发</b>（见 Q2），小事化了。</td></tr>
+</tbody>
+</table>
+<p class="note"><b>我的建议：</b>A 打底（每次交锋都演），C 只留给大伤害。B 单独作为一种"结算模式"开关，在结算时长 β 打开。三者不互斥。</p>
+</details>
+
+<h3>Q2 · 伤害没有体量感</h3>
+<p><b>问题</b>：打 1 点和打 8 点，除了数字本身视觉<b>完全一样</b>——<code>floatOn</code> 固定 24px（<code>:4652</code>），只有城池伤害是 30px。
+一枚擦伤和一记重锤用同一个反馈，玩家的情绪就没有刻度。这是全项目性价比最高的一刀。</p>
+
+<div class="stage">
+  <div class="stage-bar">
+    <span class="ttl">Q2 · 伤害分级反馈</span>
+    <div class="slider">伤害值
+      <input type="range" id="q2Dmg" min="1" max="12" value="2" step="1">
+      <span id="q2DmgV" style="font-family:var(--mono);color:var(--gold2);width:26px">2</span>
+    </div>
+    <div class="slider">剩余血量%
+      <input type="range" id="q2Hp" min="5" max="100" value="80" step="5">
+      <span id="q2HpV" style="font-family:var(--mono);color:var(--gold2);width:34px">80%</span>
+    </div>
+    <button class="btn pri" id="q2Play">▶ 同时播放两套</button>
+  </div>
+  <div class="stage-body">
+    <div class="grid2">
+      <div>
+        <div style="font-size:12px;color:var(--ink3);margin-bottom:6px"><span class="tag t-bad">现状</span> 固定 24px，与伤害值无关</div>
+        <div class="fl" style="border:1px dashed var(--line);border-radius:8px;min-height:150px;background:rgba(255,255,255,.015)">
+          <div id="q2CardA" class="mc"><div class="ha"></div><span class="stp a">3</span><span class="stp h">2</span><div class="nm">受击单位</div></div>
+          <div id="q2FxOld" style="position:absolute;inset:0;pointer-events:none"></div>
+        </div>
+      </div>
+      <div>
+        <div style="font-size:12px;color:var(--ink3);margin-bottom:6px"><span class="tag t-ok">建议</span> 字号 / 时长 / 震屏 / 红晕 / 音效五档联动</div>
+        <div class="fl" style="border:1px dashed var(--line);border-radius:8px;min-height:150px;background:rgba(255,255,255,.015)">
+          <div id="q2CardB" class="mc"><div class="ha"></div><span class="stp a">3</span><span class="stp h">2</span><div class="nm">受击单位</div></div>
+          <div id="q2FxNew" style="position:absolute;inset:0;pointer-events:none"></div>
+        </div>
+      </div>
+    </div>
+    <div class="now" id="q2Note" style="margin-top:12px">调整两个滑块，然后点「同时播放两套」。</div>
+  </div>
+  <div class="hint">建议方案：<code>sev = 伤害 / 目标最大生命</code>，再叠一层<b>剩余血量</b>（越低越狠，与现有城池震屏同一套公式）。下面是建议的五档表。</div>
+</div>
+
+<table>
+<thead><tr><th style="width:16%">档位</th><th style="width:12%">判据 sev</th><th>表现</th></tr></thead>
+<tbody>
+<tr><td>轻微</td><td>&lt; 0.2</td><td>字号 18px，几乎不震，红晕 0.08</td></tr>
+<tr><td>普通</td><td>0.2–0.4</td><td>24px（= 现在），震 0.15，红晕 0.2</td></tr>
+<tr><td>沉重</td><td>0.4–0.7</td><td>32px，停留 +120ms，震 0.4，红晕 0.42，<b>追加低频"重击"音</b></td></tr>
+<tr><td>致命一击</td><td>击杀</td><td>在沉重基础上增加：卡面瞬间反白一帧 + 更长的碎光环 + 专属重击音效</td></tr>
+<tr><td>城池被破</td><td>cityHp → 0</td><td>全屏红晕 1.0 压住 0.6s + 最强震屏 + BGM 骤停，然后才进结算屏</td></tr>
+</tbody>
+</table>
+
+<h3>Q3 · 战斗结算没有戏剧结构（承接 §1.2）</h3>
+<p><b>问题</b>：见上文三条发现。<code>diffEvents</code> 的逐单位差分<b>在原理上无法</b>表达"谁打谁"和"先制段 vs 普通段"——这是差分重放架构的固有代价。</p>
+
+<div class="card">
+<h4>根子上的取舍：差分重放 vs 显式事件队列</h4>
+<table>
+<thead><tr><th style="width:22%">路线</th><th style="width:12%">成本</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td><b>路线 1 · 修补差分层</b><br><span class="tag t-ok">推荐先做</span></td><td><span class="tag t-warn">中</span></td>
+<td>不动引擎。让 <code>snapState</code> 额外记录<b>战斗上下文</b>（谁在哪个赛道、属于哪个 BattlePair、是否有疾步），<code>diffEvents</code> 产出的事件带 <code>lane</code> / <code>pairId</code> / <code>phase</code> 三个字段，然后按「phase → lane」排序再播。<br>✅ 不动引擎、不动 163 项卡测；❌ 拿不到"这次提升了多少技能点了"这类纯中间态信息。</td></tr>
+<tr><td><b>路线 2 · 引擎发显式事件</b></td><td><span class="tag t-bad">重</span></td>
+<td>让 <code>resolveCombat</code> 往 <code>g.fxQueue</code> 推 <code>{type:'strike', lane, attacker, blocker, dmg, phase}</code>，UI 直接消费。<br>✅ 信息完整、顺序天然正确，将来做"旧对战回放 / spectator"也靠它；❌ 要碰 <code>core/engine.js</code>，回归面大。<b>远期接 Godot 时迟早要做</b>。</td></tr>
+</tbody>
+</table>
+<p class="note">真要做建议<b>先走路线 1</b>：它能在不碰引擎的前提下解决 80% 的问题，而且它要求的那套「给事件带上 lane/pair 字段」的表结构，将来切路线 2 时可以原样复用，不是白做。</p>
+</div>
+
+<details open>
+<summary>具体方案（在路线 1 下）</summary>
+<table>
+<thead><tr><th style="width:14%">方案</th><th style="width:10%">成本</th><th>怎么做</th></tr></thead>
+<tbody>
+<tr><td><b>α · 四拍结构</b><br><span class="tag t-ok">推荐</span></td><td><span class="tag t-warn">中</span></td>
+<td>把一次战斗切成四个可见的"拍"，每拍开头给一条小标题（复用现有 <code>banner</code> 的轻量版）：<br>
+<b>① 交锋</b>（0ms，全 settle 前的定格 240ms，让双方转入防线）<b>→ ② 先制段</b>（仅疾步单位，金色徽记闪一下）<b>→ ③ 普通段</b>（按赛道 1→5 逐对结算）<b>→ ④ 攻城 / 回营</b>。<br>
+这样「疾步」这个机制第一次<b>在游戏里被看见</b>——规则文档写了两年，玩家至今感知不到。</td></tr>
+<tr><td><b>β · 配对化演绎</b></td><td><span class="tag t-warn">中</span></td>
+<td>同一 <code>pairId</code> 的两条 hurt/die 合成一次"双向交换"：两个单位同时对冲（Q1 方案 A），伤害数字<b>同时</b>弹出，死者<b>随后</b>一起倒。把 4 个事件压成 1 个可读的画面。</td></tr>
+<tr><td><b>γ · 顺序修正 + 缩短回营</b></td><td><span class="tag t-ok">低成本</span></td>
+<td>纯排序收益，不改任何视觉：<br>
+① 事件按「phase → lane」排序而非快照插入序；<br>
+② 把回营的 <code>move</code> 从"每个单位 260ms"改成"<b>拍末一次性</b>"（全场 260ms），立省 34% 的时长；<br>
+③ 顺势把从未接线的 <code>@retreatOut</code> 接上——呼声一次就回本。<br>
+<b>这一条是全部方案里 ROI 最高的：半天，且几乎零风险。</b></td></tr>
+</tbody>
+</table>
+</details>
+
+<h3>Q4 · 对手回合基本是黑箱</h3>
+<p><b>问题</b>：AI 内部结算不可见；<code>playEvents</code> 只播前 24 条；技能类入栈无 <code>targets</code> 所以不标目标。
+轮到你时画面已经变了，你得去读战报才知道刚才发生了什么。而卡牌游戏的戏剧性有一半在"看对手怎么打我"。</p>
+
+<div class="stage">
+  <div class="stage-bar">
+    <span class="ttl">Q4 · 对手行动导演化</span>
+    <div class="rowbtns">
+      <button class="btn on" data-q4="old">现状</button>
+      <button class="btn" data-q4="A">方案 A 慢放常态</button>
+      <button class="btn" data-q4="B">方案 B 行动字幕 + 焦点</button>
+    </div>
+    <button class="btn pri" id="q4Play">▶ 模拟对手回合</button>
+  </div>
+  <div class="stage-body" style="min-height:190px">
+    <div id="q4Stage" style="position:relative;min-height:170px">
+      <div id="q4Sub" style="position:absolute;left:50%;top:0;transform:translateX(-50%);font-family:var(--serif);
+        font-size:15px;color:var(--gold2);letter-spacing:.1em;opacity:0;transition:.25s;text-align:center;
+        background:rgba(12,10,8,.86);border:1px solid rgba(224,179,76,.4);border-radius:99px;padding:5px 16px;z-index:20"></div>
+      <div id="q4Board" class="fl" style="padding-top:40px">
+        <div class="mc foe" id="q4C1"><div class="ha"></div><span class="stp a">3</span><span class="stp h">4</span><div class="nm">敌方 A</div></div>
+        <div class="mc foe" id="q4C2" style="margin-left:14px"><div class="ha"></div><span class="stp a">2</span><span class="stp h">3</span><div class="nm">敌方 B</div></div>
+        <div class="mc" id="q4C3" style="margin-left:14px"><div class="ha"></div><span class="stp a">2</span><span class="stp h">5</span><div class="nm">我方单位</div></div>
+        <div id="q4Fx" style="position:absolute;inset:0;pointer-events:none;z-index:9"></div>
+      </div>
+      <div id="q4Log" style="position:absolute;left:8px;bottom:2px;font:11.5px/1.9 var(--mono);color:var(--ink3);max-width:70%"></div>
+    </div>
+  </div>
+  <div class="hint">三者差别：<b>现状</b>一连串事件在 0.4 秒内糊完；<b>A</b> 每个动作有呼吸；<b>B</b> 在 A 的基础上加"焦点暗场 + 一句人话字幕"。</div>
+</div>
+
+<table>
+<thead><tr><th style="width:14%">方案</th><th style="width:10%">成本</th><th>怎么做</th><th style="width:24%">取舍</th></tr></thead>
+<tbody>
+<tr><td><b>A · 慢放常态化</b><br><span class="tag t-ok">推荐</span></td><td><span class="tag t-ok">低成本</span></td>
+<td>把 <code>ui.slowReplay</code> 从"一次性隐藏 flag"改成对手回合<b>默认开启</b>（<code>advance</code> 里只要 <code>G.active !== G.human</code> 就置 true），
+补一个「» 快进」按钮 + 双击跳过。零件<b>全都现成</b>，只差一个默认开关。</td>
+<td>唯一的阻力是"会不会拖慢节奏"。解法：提供<b>三档速度</b>（1x / 2x / 立即）存 localStorage，让玩家自己定。默认给 1.5x。</td></tr>
+<tr><td><b>B · 行动字幕 + 焦点</b></td><td><span class="tag t-warn">中</span></td>
+<td>把已有的 <code>foeTalk</code>（<code>:2225</code>）升级：不再只是一句通用短语，
+而是从事件反推具体动作（「镜庭让 织魄者 上阵」「对你的 铁卫 造成 4 点伤害」），配合<b>焦点暗场</b>把相关单位以外的区域压暗 0.4，0.9s 恢复。</td>
+<td>戏剧性最好，但要小心变成"每步都弹幕"打断流畅感。建议<b>只在高伤害 / 阵亡 / 上阵统帅 / 城池受伤时触发</b>，普通上阵不弹。</td></tr>
+</tbody>
+</table>
+
+<h3>Q5 · 抽牌 / 起手换牌没有任何过渡</h3>
+<p><b>问题</b>：抽牌是"卡直接出现在手上"；起手「全部重抽」这么戏剧的一下只有一句 toast（<code>:872</code>）。</p>
+<div class="grid3">
+  <div class="card"><h4>方案 A · 从中点抽入 <span class="tag t-ok">低成本</span></h4>
+    <p>新卡从牌库位置以 220ms 滑入手上，同时现有手牌重排 160ms。零件可直接复用 <code>flyCardTo</code>。</p></div>
+  <div class="card"><h4>方案 B · 重抽仪式 <span class="tag t-ok">低成本</span></h4>
+    <p>「全部重抽」时：4 张牌扇形抽走（<code>rotate + translateY</code>）→ 牌库滚一下（<code>rotateY</code>）→ 新 4 张扇形铺开。给 600ms。</p></div>
+  <div class="card"><h4>方案 C · 濒危感提示 <span class="tag t-warn">中</span></h4>
+    <p>牌库 ≤3 张时抽牌附带警示光 + 音效；疲劳/抽空时整个牌库出现裂纹。属于"紧张感"而非"手感"。</p></div>
+</div>
+
+<h3>Q6 · 胜负结算：情绪最高点最朴素</h3>
+<p><b>问题</b>：整场情绪最高点只有一张静态卡 + 一段 jingle，规格跟标题屏"按钮错峰升起"差不多。</p>
+<div class="grid2">
+  <div class="card"><h4>方案 A · 最后一击先行 <span class="tag t-ok">推荐</span></h4>
+    <p>不要在 <code>winner</code> 一出就弹结算屏。让最后一击的演出（城池破 / 单位全灭）<b>先演完</b>：
+      城池墙体的碎裂 + 全屏红晕 + BGM 骤停 0.8s 的静默，<b>然后</b>才淡入结算屏。静默那一下比任何音效都响。</p></div>
+  <div class="card"><h4>方案 B · 结算数据逐格落下 <span class="tag t-ok">低成本</span></h4>
+    <p>现有 2×2 的四个数据格改为<b>错峰落位</b>（复用 <code>cardRise</code> 那一套，delay 0.1s 递增），
+      并把「本局打出」换成更有情绪的「造成伤害 / 击杀数」。数字用 <code>countUp</code> 从 0 滚上去。</p></div>
+</div>
+
+<h3>Q7 · 三条从未接线的资产</h3>
+<p><code>@seal</code>（盖印）、<code>@retreatOut</code>（回营）、<code>@flash</code>（城池红闪）写了但从没调用过。这不是技术债，是<b>流程信号</b>：写的时候没顺势接上，后来就忘了。</p>
+<table>
+<thead><tr><th style="width:16%">资产</th><th style="width:12%">处置</th><th>理由</th></tr></thead>
+<tbody>
+<tr><td><code>@retreatOut</code></td><td><span class="tag t-ok">接线，别删</span></td><td>正好是 Q3 方案 γ 缺的那半截——战斗结束时单位回营目前是"凭空位移"。接上后战斗结尾才成立。</td></tr>
+<tr><td><code>@seal</code></td><td><span class="tag t-warn">改造后接线</span></td><td>原设计是宣布阶段时盖「第 N 拍」，但阶段编号已被禁止出现在玩家可见文案里。改造成"<b>阶段转换的仪式戳印</b>"（如「出 击」「防 守」），配合 Q3 方案 α 的四拍结构使用。</td></tr>
+<tr><td><code>@flash</code></td><td><span class="tag t-dead">删除</span></td><td>功能被 <code>gate-shake</code> + <code>#dmgVig</code> 覆盖且更好。留着只会让人以为是已实现功能。</td></tr>
+</tbody>
+</table>
+<p class="note">顺手也建议清掉 <code>.infoico</code> / <code>.speedtag</code> / <code>.lane-hot</code> 三条已废弃的多余 CSS——它们对"灭漏蚊——演出是否完成"的判断有同等危害。</p>
+
+<!-- ============================================================ -->
+<h2>三、建议的实施顺序</h2>
+<table>
+<thead><tr><th style="width:8%">批次</th><th style="width:34%">内容</th><th style="width:12%">成本</th><th style="width:22%">验收判据</th><th style="width:24%">为什么在这个位置</th></tr></thead>
+<tbody>
+<tr><td><b>B1</b></td><td>Q2 伤害分档 + Q3γ 顺序修正与回营压缩 + Q7 接 <code>retreatOut</code></td><td><span class="tag t-ok">约 1 天</span></td>
+<td>录像对比同一局面：一眼看出这一刀重不重；回营不再占 34% 时长</td>
+<td>全是不碰引擎、不改数值、几乎零风险的改动，但<b>立刻能感觉到区别</b>。做完你就知道我这套判断准不准。</td></tr>
+<tr><td><b>B2</b></td><td>Q1 方案 A（交锋位移）+ 给全部交出主动权的入口补思考延迟（重点：确认防守）</td><td><span class="tag t-ok">1–2 天</span></td>
+<td>「确认防守」后有 ≥800ms 的停顿且 5 条回应路线时间一致</td>
+<td>把"看到结果"变成"看到过程"——唯一一次质变。延迟则是本次审计里最明确的缺陷。</td></tr>
+<tr><td><b>B3</b></td><td>Q4 方案 A + Q6 方案 A/B</td><td><span class="tag t-ok">约 1 天</span></td>
+<td>不看战报也能说出对手刚才做了什么</td>
+<td>零件全都现成，只差开关与串联。</td></tr>
+<tr><td><b>B4</b></td><td>Q3 方案 α/β（四拍结构 + 配对化），走路线 1</td><td><span class="tag t-warn">2–3 天</span></td>
+<td>玩家能说出"刚才那一下是疾步先手"</td>
+<td>需要给 diffEvents 加字段排序，是演出层唯一的结构性改动。<b>建议放在最后</b>，因为它会重写 B1 已经改过的那段编排。</td></tr>
+<tr><td>—</td><td>Q1 方案 B（轨道推近）/ C（粒子）、Q5 抽洗牌</td><td><span class="tag t-warn">可选</span></td><td>—</td><td>锦上添花，且都需要真人 Bureau 实测才能定参数，不急。</td></tr>
+</tbody>
+</table>
+
+<div class="card good">
+<h4>一句总账</h4>
+<p class="lead">
+  B1+B2+B3 合计约 <b>3–4 天</b>，全部在 UI 层完成，<b>不碰引擎、不动 163 项卡测、不改任何数值</b>。
+  换来的是从"看清发生了什么"到"看得爽"的跨越。若要做完全的戏剧结构（B4），再给 2–3 天，
+  并且建议在 B4 之前不要把 <code>EV_MS</code> 调太死——结构定了，时长才好定。
+</p>
+</div>
+
+<div class="footnote">
+  数据与行号取自 2026-10-29 的 <code>tools/muf-engine/ui/ui_v2.js</code>（4986 行）、<code>core/engine.js</code>、<code>demo/index.html</code>。<br>
+  本页所有预览为<b>独立重制的示意实现</b>（纯 CSS / DOM transform），用于判断方向，不含游戏真实资源，也未改动任何游戏代码。<br>
+  配套清单文档：<code>tools/muf-engine/MUF-演出与特效总表-v1.md</code>。
+</div>
+
+</div>
+
+<script>
+/* ========== 通用 ========== */
+function el(id){return document.getElementById(id)}
+const EV_MS={hurt:170,heal:170,die:420,city:480,cast:300,move:260,levelup:320,spawn:90};
+const C={move:'#85B7EB',hurt:'#EF9F27',heal:'#5DCAA5',die:'#F09595',city:'#E24B4A'};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+/* ========== 1. 结算节奏模拟器 ========== */
+const SCENES={
+  a:{name:'3 打 2 + 1 穿城（含疾步）',lanes:[
+      {atk:'铁卫 A',atkHp:5,atkAtk:3,quick:true,blocked:true,blk:'敌 · 长枪兵',blkHp:2,blkAtk:2},
+      {atk:'弓手 B',atkHp:4,atkAtk:4,quick:false,blocked:true,blk:'敌 · 盾卫',blkHp:3,blkAtk:3},
+      {atk:'骑兵 C',atkHp:4,atkAtk:5,quick:false,blocked:false}
+  ]},
+  b:{name:'4 打 4 全格挡',lanes:[
+      {atk:'单位 A',atkHp:4,atkAtk:2,quick:false,blocked:true,blk:'敌 A',blkHp:3,blkAtk:2},
+      {atk:'单位 B',atkHp:5,atkAtk:3,quick:false,blocked:true,blk:'敌 B',blkHp:4,blkAtk:3},
+      {atk:'单位 C',atkHp:3,atkAtk:2,quick:true,blocked:true,blk:'敌 C',blkHp:2,blkAtk:2},
+      {atk:'单位 D',atkHp:6,atkAtk:4,quick:false,blocked:true,blk:'敌 D',blkHp:5,blkAtk:4}
+  ]},
+  c:{name:'2 打 0 直冲城池',lanes:[
+      {atk:'重锤 X',atkHp:6,atkAtk:6,quick:false,blocked:false},
+      {atk:'轻骑 Y',atkHp:3,atkAtk:4,quick:false,blocked:false}
+  ]}
+};
+
+/* 规则真实顺序：先制段→普通段（均左→右）→攻城→回营 */
+function buildRules(s){
+  const ev=[];
+  const lanes=s.lanes.map((L,i)=>({...L,i,alive:true,need:true}));
+  lanes.forEach(L=>{L.blkAlive=L.blocked;L.blkKilled=false});
+  // ① 先制段
+  lanes.forEach(L=>{
+    if(!L.quick||!L.blocked||!L.blkAlive)return;
+    ev.push({t:'hurt',lbl:'先制段 · 赛道'+(L.i+1)+'：'+L.atk+' → '+L.blk+' −'+L.atkAtk});
+    if(L.atkAtk>=L.blkHp){L.blkAlive=false;L.blkKilled=true;ev[ev.length-1]={t:'die',lbl:'先制段 · 赛道'+(L.i+1)+'：'+L.blk+' 被击杀'};}
+  });
+  // ② 普通段
+  lanes.forEach(L=>{
+    if(L.quick||!L.blocked||!L.blkAlive)return;
+    ev.push({t:'hurt',lbl:'普通段 · 赛道'+(L.i+1)+'：'+L.atk+' ⇄ '+L.blk});
+    if(L.atkAtk>=L.blkHp){L.blkAlive=false;L.blkKilled=true;}
+    if(L.blkAtk>=L.atkHp){L.alive=false;}
+  });
+  // ③ 攻城（每个未格挡者一次，合计一记）
+  const unblocked=lanes.filter(L=>!L.blocked||(!L.blkAlive&&!L.blkKilled));
+  let city=0;unblocked.forEach(L=>{city+=L.atkAtk});
+  if(city>0)ev.push({t:'city',lbl:'攻城：'+unblocked.map(L=>L.atk).join(' + ')+' → 城池 −'+city});
+  // ④ 回营
+  const back=lanes.filter(L=>L.alive||L.blkAlive).length;
+  if(back)ev.push({t:'move',lbl:'存活单位返回军营（共 '+back+' 个）'});
+  return ev;
+}
+
+/* UI 现状串序：快照插入序 = 我方军营→我方战场→敌方军营→敌方战场，单趟产出；再 city；再 levelup */
+function buildCurrent(s){
+  const ev=[];
+  const lanes=s.lanes.map((L,i)=>({...L,i}));
+  // 我方（战场单位）逐个：先看有没有受伤，再看有没有回营
+  lanes.forEach(L=>{
+    let hurt=0;
+    if(!L.quick&&L.blocked){hurt=L.blkAtk;}
+    if(hurt>0)ev.push({t:'hurt',lbl:'我方 '+L.atk+' 受创 −'+hurt});
+    ev.push({t:'move',lbl:'我方 '+L.atk+' 回到军营'});
+  });
+  // 敌方逐个：死亡或受伤
+  lanes.forEach(L=>{
+    if(!L.blocked)return;
+    const killed=(L.quick&&L.atkAtk>=L.blkHp)||(!L.quick&&L.atkAtk>=L.blkHp);
+    if(killed)ev.push({t:'die',lbl:'敌方 '+L.blk+' 阵亡'});
+    else ev.push({t:'hurt',lbl:'敌方 '+L.blk+' 受创 −'+L.atkAtk});
+  });
+  const unblocked=lanes.filter(L=>!L.blocked);
+  if(unblocked.length){const c=unblocked.reduce((a,L)=>a+L.atkAtk,0);
+    ev.push({t:'city',lbl:'城池 −'+c});}
+  return ev;
+}
+
+function layout(trackId,headId,evs,total){
+  const tr=el(trackId),hd=el(headId);
+  tr.querySelectorAll('.seg').forEach(n=>n.remove());
+  const W=tr.clientWidth;let d=0;
+  evs.forEach((e,i)=>{
+    const ms=EV_MS[e.t]||200;
+    const b=document.createElement('div');
+    b.className='seg';b.dataset.i=i;
+    b.style.left=(d/total*W)+'px';
+    b.style.width=Math.max(4,(ms/total*W)-2)+'px';
+    b.style.background=C[e.t]||'#888';
+    b.title=e.lbl+'  ('+ms+'ms)';
+    tr.appendChild(b);
+    d+=ms;
+  });
+  hd.style.display='none';
+}
+
+let tlTotal=0,tlEvsA=[],tlEvsB=[],tlPlaying=false;
+
+function tlRender(){
+  const s=SCENES[el('tlScene').value];
+  tlEvsA=buildCurrent(s);tlEvsB=buildRules(s);
+  const sum=evs=>evs.reduce((a,e)=>a+(EV_MS[e.t]||200),0);
+  tlTotal=Math.max(sum(tlEvsA),sum(tlEvsB));
+  layout('trA','hdA',tlEvsA,tlTotal);
+  layout('trB','hdB',tlEvsB,tlTotal);
+  el('nowA').textContent='—  共 '+tlEvsA.length+' 条事件 / '+sum(tlEvsA)+'ms';
+  el('nowB').textContent='—  共 '+tlEvsB.length+' 条事件 / '+sum(tlEvsB)+'ms';
+}
+
+async function tlPlayOnce(){
+  const rate=(+el('tlSpeed').value)/100;
+  const run=(evs,trId,hdId,nowId)=>new Promise(async res=>{
+    const tr=el(trId),hd=el(hdId),now=el(nowId);
+    const segs=[...tr.querySelectorAll('.seg')];const W=tr.clientWidth;
+    hd.style.display='block';
+    let d=0;
+    for(let i=0;i<evs.length;i++){
+      const e=evs[i],ms=EV_MS[e.t]||200;
+      segs.forEach(s=>s.classList.remove('cur'));
+      if(segs[i])segs[i].classList.add('cur');
+      now.textContent='▸ '+e.lbl+'   ('+ms+'ms)';
+      hd.style.left=(d/tlTotal*W)+'px';
+      const t0=performance.now();
+      await new Promise(r=>setTimeout(r,ms/rate));
+      // 播放头匀速推进
+      d+=ms;
+    }
+    hd.style.display='none';now.textContent='✓ 播完 · 共 '+ Math.round(tlTotal/rate)+'ms（含慢放折算）';
+    segs.forEach(s=>s.classList.remove('cur'));
+    res();
+  });
+  await Promise.all([run(tlEvsA,'trA','hdA','nowA'),run(tlEvsB,'trB','hdB','nowB')]);
+  tlPlaying=false;el('tlPlay').textContent='▶ 播放';
+}
+
+el('tlScene').onchange=tlRender;
+el('tlReset').onclick=()=>{tlPlaying=false;el('tlPlay').textContent='▶ 播放';tlRender()};
+el('tlPlay').onclick=()=>{if(tlPlaying)return;tlPlaying=true;el('tlPlay').textContent='● 播放中';tlPlayOnce()};
+el('tlSpeed').oninput=()=>{el('tlSpeedV').textContent=(el('tlSpeed').value/100).toFixed(1)+'x'};
+new ResizeObserver(()=>{if(!tlPlaying)tlRender()}).observe(document.body);
+tlRender();
+
+/* ========== Q1 攻击演出三方案 ========== */
+const Q1={
+  none:{d:'现状：只是两个数字变化 + 一条静态连线（<code>.collide</code>）。没有任何“接触”发生。'},
+  A:{d:'方案 A · 位移撞击：攻击者向中缝前冲 120ms → 撞击帧（白闪 + 受击者后退旋 6° + 轻震屏）→ 200ms 弹回。最符合卡牌游戏惯例，纯 transform 不改布局。'},
+  B:{d:'方案 B · 轨道推近：结算时当前赛道 <code>scale(1.06)</code>、其余区域暗到 0.55，形成“镜头聚焦”。戏剧性最强，顺便解决“棋盘信息太密不知道看哪”的老问题。'},
+  C:{d:'方案 C · 形变 + 粒子：受击单位 squash-and-stretch + 中缝碎块粒子 + shockwave 环。最有打击感也最容易过火，建议只在大伤害时触发。'}
+};
+let q1Mode='none';
+document.querySelectorAll('[data-q1]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('[data-q1]').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');q1Mode=b.dataset.q1;el('q1Desc').innerHTML=Q1[q1Mode].d;
+});
+el('q1Speed').oninput=()=>{el('q1SpeedV').textContent=(el('q1Speed').value/100).toFixed(1)+'x'};
+
+function flash(mode){
+  const fx=el('q1Fx');fx.innerHTML='';
+  const w=document.createElement('div');
+  w.style.cssText='position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:120px;height:120px;border-radius:50%;'+
+    'background:radial-gradient(circle,rgba(255,255,255,.95),rgba(224,179,76,.35) 45%,transparent 70%);opacity:0';
+  fx.appendChild(w);
+  w.animate([{opacity:0},{opacity:1,offset:.15},{opacity:0}],{duration:mode==='C'?320:220,easing:'ease-out'});
+  setTimeout(()=>w.remove(),400);
+}
+function particles(){
+  const fx=el('q1Fx');
+  for(let i=0;i<9;i++){
+    const p=document.createElement('div');
+    p.style.cssText='position:absolute;left:50%;top:50%;width:5px;height:5px;border-radius:1px;background:#f0d69a;'+
+      'box-shadow:0 0 6px rgba(224,179,76,.9)';
+    fx.appendChild(p);
+    const ang=(Math.random()*Math.PI)-Math.PI, dist=38+Math.random()*44;
+    p.animate([{transform:'translate(-50%,-50%) scale(1)',opacity:1},
+      {transform:'translate('+(Math.cos(ang)*dist-2)+'px,'+(Math.sin(ang)*dist-2)+'px) scale(.2)',opacity:0}],
+      {duration:260+Math.random()*140,easing:'cubic-bezier(.2,.7,.3,1)'});
+    setTimeout(()=>p.remove(),460);
+  }
+  const r=document.createElement('div');
+  r.style.cssText='position:absolute;left:50%;top:50%;width:20px;height:20px;border:2px solid rgba(240,214,154,.9);border-radius:50%;transform:translate(-50%,-50%)';
+  fx.appendChild(r);
+  r.animate([{width:'20px',height:'20px',opacity:.95},{width:'130px',height:'130px',opacity:0}],{duration:420,easing:'ease-out'});
+  setTimeout(()=>r.remove(),460);
+}
+function arenaShake(amp){
+  const a=el('q1Arena');const dur=140+220*amp;
+  a.animate([{transform:'translate(0,0)'},{transform:'translate('+(-8*amp)+'px,'+(4*amp)+'px)'},
+    {transform:'translate('+(8*amp)+'px,'+(-5*amp)+'px)'},{transform:'translate('+(-5*amp)+'px,0)'},{transform:'translate(0,0)'}],
+    {duration:dur,easing:'cubic-bezier(.36,.07,.19,.97)'});
+}
+el('q1Play').onclick=async()=>{
+  const rate=el('q1Speed').value/100, m=q1Mode;
+  const atk=el('q1Atk'),def=el('q1Def');
+  const t=ms=>sleep(ms/rate);
+  if(m==='none'){
+    const d=document.createElement('div');d.className='dmgnum';d.textContent='−4';
+    def.appendChild(d);d.animate([{opacity:0,transform:'translate(-50%,6px)'},{opacity:1,offset:.2},{opacity:0,transform:'translate(-50%,-30px)'}],
+      {duration:1000/rate,easing:'ease-out'});setTimeout(()=>d.remove(),1100/rate);
+    return;
+  }
+  if(m==='B'){ // 推近
+    const others=[atk,def];
+    el('q1Arena').animate([{filter:'brightness(1)'},{filter:'brightness(1.08)'}],{duration:600/rate});
+  }
+  if(m==='A'||m==='B'||m==='C'){
+    const push=m==='C'?26:54;
+    await Promise.all([
+      atk.animate([{transform:'translateX(0)'},{transform:'translateX('+push+'px)'},{transform:'translateX(0)'}],
+        {duration:m==='C'?260:420,easing:'cubic-bezier(.2,.7,.3,1)'}).finished.catch(()=>{})
+    ]);
+    // 撞击帧
+    flash(m);
+    if(m==='C'){particles();}
+    if(m!=='C'){
+      def.animate([{transform:'translateX(0) rotate(0)'},{transform:'translateX(14px) rotate(6deg)',offset:.28},{transform:'translateX(-2px) rotate(-1deg)',offset:.7},{transform:'translateX(0) rotate(0)'}],
+        {duration:m==='B'?420:400,easing:'cubic-bezier(.3,.9,.4,1)'});
+    }else{
+      def.animate([{transform:'scale(1,1)'},{transform:'scale(1.18,.82)',offset:.3},{transform:'scale(.96,1.05)',offset:.65},{transform:'scale(1,1)'}],
+        {duration:340,easing:'ease-out'});
+    }
+    arenaShake(m==='A'?0.35:m==='B'?0.45:0.6);
+    const d=document.createElement('div');d.className='dmgnum';d.textContent='−4';
+    d.style.fontSize=(m==='C'?30:24)+'px';
+    def.appendChild(d);
+    d.animate([{opacity:0,transform:'translate(-50%,6px)'},{opacity:1,offset:.2},{opacity:0,transform:'translate(-50%,-30px)'}],
+      {duration:1000/rate,easing:'ease-out'});
+    setTimeout(()=>d.remove(),1100/rate);
+  }
+};
+
+/* ========== Q2 伤害分级 ========== */
+el('q2Dmg').oninput=()=>el('q2DmgV').textContent=el('q2Dmg').value;
+el('q2Hp').oninput=()=>el('q2HpV').textContent=el('q2Hp').value+'%';
+function tierOf(sev){
+  if(sev<0.2)return{n:'轻微',size:18,hold:0,shake:.08,vig:.08,dur:900};
+  if(sev<0.4)return{n:'普通',size:24,hold:0,shake:.15,vig:.20,dur:1000};
+  if(sev<0.7)return{n:'沉重',size:32,hold:120,shake:.40,vig:.42,dur:1250};
+  return{n:'致命',size:40,hold:220,shake:.62,vig:.62,dur:1500};
+}
+el('q2Play').onclick=()=>{
+  const dmg=+el('q2Dmg').value, hpPct=+el('q2Hp').value;
+  const maxHp=10, sev=Math.min(1,dmg/maxHp)*(0.55+0.45*(1-hpPct/100));
+  const tier=tierOf(sev);
+  el('q2Note').innerHTML='伤害 '+dmg+' / 剩余 '+hpPct+'% ⇒ sev = <b style="color:var(--gold2)">'+sev.toFixed(2)+
+    '</b> → 档位「<b style="color:var(--red)">'+tier.n+'</b>」（字号 '+tier.size+'px · 停留 +'+tier.hold+'ms · 震 '+tier.shake+' · 红晕 '+tier.vig+'）';
+  // 现状
+  const o=el('q2FxOld'),ca=el('q2CardA');o.innerHTML='';
+  const d1=document.createElement('div');d1.className='dmgnum';d1.textContent='−'+dmg;
+  ca.appendChild(d1);
+  d1.animate([{opacity:0,transform:'translate(-50%,6px)'},{opacity:1,offset:.2},{opacity:0,transform:'translate(-50%,-30px)'}],
+    {duration:1000,easing:'ease-out'});setTimeout(()=>d1.remove(),1100);
+  // 建议
+  const n=el('q2FxNew'),cb=el('q2CardB');n.innerHTML='';
+  const vig=document.createElement('div');
+  vig.style.cssText='position:absolute;inset:-20px;pointer-events:none;background:radial-gradient(120% 100% at 50% 50%,transparent 55%,rgba(196,42,30,'+tier.vig+') 100%);opacity:0;transition:opacity .16s';
+  n.appendChild(vig);setTimeout(()=>vig.style.opacity='1',10);
+  setTimeout(()=>vig.style.opacity='0',300+tier.hold);
+  const amp=3+9*tier.shake;
+  cb.animate([{transform:'translate(0,0)'},{transform:'translate('+(-amp)+'px,'+(amp*.5)+'px)'},{transform:'translate('+amp+'px,'+(-amp*.6)+'px)'},
+    {transform:'translate('+(-amp*.7)+'px,0)'},{transform:'translate(0,0)'}],
+    {duration:Math.round(140+220*tier.shake),easing:'cubic-bezier(.36,.07,.19,.97)'});
+  if(sev>=0.4){
+    cb.animate([{filter:'brightness(1)'},{filter:'brightness(2.4) saturate(.2)',offset:.12},{filter:'brightness(1)'}],{duration:180});
+  }
+  const d2=document.createElement('div');d2.className='dmgnum';d2.textContent='−'+dmg;
+  d2.style.cssText='font-size:'+tier.size+'px;text-shadow:0 0 '+(6+14*tier.shake)+'px rgba(255,90,60,.9),0 2px 7px #000';
+  cb.appendChild(d2);
+  d2.animate([{opacity:0,transform:'translate(-50%,6px) scale(.7)'},{opacity:1,transform:'translate(-50%,-6px) scale(1.2)',offset:.18},
+    {opacity:1,transform:'translate(-50%,-14px) scale(1)',offset:.55},{opacity:0,transform:'translate(-50%,-34px) scale(.9)'}],
+    {duration:tier.dur,easing:'ease-out'});
+  setTimeout(()=>d2.remove(),tier.dur+80);
+  if(sev>=0.7){
+    const r=document.createElement('div');
+    r.style.cssText='position:absolute;left:50%;top:50%;width:20px;height:20px;border:2px solid rgba(240,214,154,.9);border-radius:50%;transform:translate(-50%,-50%)';
+    n.appendChild(r);
+    r.animate([{width:'20px',height:'20px',opacity:.95},{width:'150px',height:'150px',opacity:0}],{duration:520,easing:'ease-out'});
+    setTimeout(()=>r.remove(),560);
+  }
+};
+
+/* ========== Q4 对手回合导演化 ========== */
+const Q4SCRIPTS=[
+  {t:'move',who:'q4C1',txt:'对手让 织魄者 上阵'},
+  {t:'cast',who:'q4C2',txt:'对手施放 织镜'},
+  {t:'hurt',who:'q4C3',txt:'你的 铁卫 受到 4 点伤害',n:4},
+  {t:'city',who:null,txt:'你的城池受到 6 点伤害',n:6}
+];
+let q4Mode='old';
+document.querySelectorAll('[data-q4]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('[data-q4]').forEach(x=>x.classList.remove('on'));
+  b.classList.add('on');q4Mode=b.dataset.q4;
+});
+el('q4Play').onclick=async()=>{
+  const stage=el('q4Stage'),sub=el('q4Sub'),fx=el('q4Fx'),log=el('q4Log');
+  fx.innerHTML='';log.innerHTML='';
+  const slow=(q4Mode==='old')?400:(q4Mode==='A'?1500:1700);
+  for(const st of Q4SCRIPTS){
+    const target=st.who?el(st.who):null;
+    const cards=[el('q4C1'),el('q4C2'),el('q4C3')];
+    if(q4Mode==='B'){
+      cards.forEach(c=>{c.style.transition='opacity .3s,filter .3s';
+        c.style.opacity=target&&c.id!==target.id?'0.35':'1';c.style.filter=target&&c.id!==target.id?'grayscale(.7)':'none';});
+      sub.textContent=st.txt;sub.style.opacity='1';
+      if(target){target.animate([{transform:'scale(1)'},{transform:'scale(1.1)'},{transform:'scale(1)'}],{duration:520,easing:'ease-out'})}
+    }
+    if(st.t==='hurt'||st.t==='city'){
+      const host=target||el('q4C3');
+      const d=document.createElement('div');d.className='dmgnum';d.textContent='−'+st.n;
+      if(st.t==='city')d.style.cssText='font-size:30px;color:#ff6b5e';
+      host.appendChild(d);
+      d.animate([{opacity:0,transform:'translate(-50%,6px)'},{opacity:1,offset:.2},{opacity:0,transform:'translate(-50%,-30px)'}],{duration:900,easing:'ease-out'});
+      setTimeout(()=>d.remove(),1000);
+    }
+    log.innerHTML+='<div style="opacity:.85">· '+st.txt+'</div>';
+    await sleep(slow);
+  }
+  cards_reset();
+  sub.style.opacity='0';
+  log.innerHTML+='<div style="color:var(--gold2)">✓ 对手回合结束 · 用时 ~'+(slow*Q4SCRIPTS.length/1000).toFixed(1)+'s</div>';
+};
+function cards_reset(){
+  [el('q4C1'),el('q4C2'),el('q4C3')].forEach(c=>{c.style.opacity='1';c.style.filter='none'});
+}
+</script>
+</body>
+</html>

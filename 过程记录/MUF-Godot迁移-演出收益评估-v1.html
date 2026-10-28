@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MUF · Godot 迁移的演出收益评估 v1（含实测数据）</title>
+<style>
+:root{
+  --bg:#0b0d11;--panel:#141821;--panel2:#1a1f2a;--line:#2a3240;
+  --ink:#e9e4d8;--ink2:#a8b0c0;--ink3:#6f7a8c;
+  --gold:#e0b34c;--gold2:#f0d69a;--red:#ef6057;--blue:#5fa4f2;--green:#5fc48c;--amber:#ef9f27;
+  --mono:"SF Mono",Consolas,"Cascadia Mono",monospace;--serif:Georgia,"Songti SC","KaiTi",serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.78 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+.wrap{max-width:1120px;margin:0 auto;padding:0 22px 90px}
+header{border-bottom:1px solid var(--line);padding:38px 0 24px;margin-bottom:24px}
+h1{font-family:var(--serif);font-size:29px;letter-spacing:.06em;margin:0 0 8px;color:var(--gold2);font-weight:400}
+.sub{color:var(--ink3);font-size:12.5px;letter-spacing:.08em}
+h2{font-family:var(--serif);font-size:21px;color:var(--gold);font-weight:400;letter-spacing:.1em;margin:50px 0 6px;padding-bottom:9px;border-bottom:1px solid var(--line)}
+h3{font-size:15px;color:var(--gold2);font-weight:500;margin:26px 0 8px}
+h4{font-size:13.5px;color:var(--ink);font-weight:500;margin:18px 0 5px}
+p{margin:0 0 11px;color:var(--ink2)}
+code{font-family:var(--mono);font-size:12px;background:#0d1016;border:1px solid var(--line);border-radius:4px;padding:1px 5px;color:#c9d4e4}
+.lead{color:var(--ink);font-size:14.5px;line-height:1.85}
+table{width:100%;border-collapse:collapse;margin:14px 0;font-size:12.5px}
+th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{background:var(--panel2);color:var(--gold2);font-weight:500;letter-spacing:.05em}
+td{color:var(--ink2)}tr:nth-child(even) td{background:rgba(255,255,255,.015)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:16px 0}
+.card.warn{border-color:rgba(224,179,76,.42);background:linear-gradient(180deg,rgba(224,179,76,.05),transparent)}
+.card.bad{border-color:rgba(239,96,87,.42);background:linear-gradient(180deg,rgba(239,96,87,.05),transparent)}
+.card.good{border-color:rgba(95,196,140,.38);background:linear-gradient(180deg,rgba(95,196,140,.05),transparent)}
+.tag{display:inline-block;font-size:10.5px;padding:1px 7px;border-radius:99px;border:1px solid;line-height:1.6;white-space:nowrap}
+.t-meas{color:var(--green);border-color:rgba(95,196,140,.5);background:rgba(95,196,140,.1)}
+.t-est{color:var(--amber);border-color:rgba(239,159,39,.5);background:rgba(239,159,39,.1)}
+.t-bad{color:var(--red);border-color:rgba(239,96,87,.5);background:rgba(239,96,87,.1)}
+.t-ok{color:var(--green);border-color:rgba(95,196,140,.5);background:rgba(95,196,140,.1)}
+.t-info{color:var(--blue);border-color:rgba(95,164,242,.5);background:rgba(95,164,242,.1)}
+.kpirow{display:flex;gap:12px;flex-wrap:wrap;margin:16px 0}
+.kpi{flex:1 1 165px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.kpi b{display:block;font:500 21px/1.25 var(--mono);color:var(--gold2)}
+.kpi span{font-size:11.5px;color:var(--ink3);letter-spacing:.05em}
+.kpi.g b{color:var(--green)}.kpi.r b{color:var(--red)}.kpi.a b{color:var(--amber)}
+.hint{font-size:11.5px;color:var(--ink3);line-height:1.7;margin-top:8px}
+.note{font-size:12px;color:var(--ink3);border-left:2px solid var(--line);padding-left:11px;margin:10px 0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:860px){.grid2{grid-template-columns:1fr}}
+/* ---------------- 决策模型 ---------------- */
+.model{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:18px 0}
+.mrow{display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr;gap:10px;align-items:center;padding:7px 0;border-bottom:1px dashed rgba(255,255,255,.06);font-size:12.5px}
+.mrow:first-of-type{border-top:1px dashed rgba(255,255,255,.06)}
+.mrow .nm{color:var(--ink)}
+.mrow .val{font-family:var(--mono);font-size:12px;text-align:right;color:var(--gold2)}
+.mhead{display:grid;grid-template-columns:1.5fr 1fr 1fr 1fr;gap:10px;font-size:11px;color:var(--ink3);padding-bottom:4px;letter-spacing:.06em}
+input[type=range]{width:100%;accent-color:var(--gold);height:18px}
+.presets{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.btn{font:inherit;font-size:12px;padding:6px 13px;border-radius:6px;cursor:pointer;border:1px solid var(--line);background:#12161d;color:var(--ink2);transition:.15s;letter-spacing:.05em}
+.btn:hover{border-color:var(--gold);color:var(--gold2)}
+.btn.on{border-color:var(--gold);background:rgba(224,179,76,.16);color:var(--gold2)}
+.result{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-top:16px}
+.rcard{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:14px}
+.rcard b{display:block;font:500 26px/1.2 var(--mono)}
+.rcard small{font-size:11.5px;color:var(--ink3)}
+.bar{height:8px;border-radius:4px;background:rgba(255,255,255,.07);margin-top:8px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:4px}
+.verdict{margin-top:16px;padding:12px 15px;border-radius:9px;font-size:13.5px;line-height:1.75;border:1px solid var(--line);background:rgba(255,255,255,.02)}
+ol li{margin-bottom:7px;color:var(--ink2)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:11px;color:var(--ink3);margin:10px 0}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.footnote{margin-top:48px;padding-top:14px;border-top:1px solid var(--line);font-size:11.5px;color:var(--ink3)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>Godot 迁移的演出收益评估 v1</h1>
+  <div class="sub">2026-10-29 · 附真机实测数据 · 决策模型可现场调参检验</div>
+  <p class="lead" style="margin-top:14px;max-width:860px">
+    评估对象：<b>把现行网页成品 v1.0 迁到 Godot，演出会好多少。</b>
+    方法：先<b>实测</b>现行实现的真实开销（真机 Edge，非 jsdom 估算），再对照 Godot 的能力差，
+    最后用一个<b>权重可调的加权模型</b>给出总增益——你可以改任何一个假设，看结论会不会翻。
+  </p>
+</header>
+
+<div class="kpirow">
+  <div class="kpi g"><b>1.42 ms</b><span>真机单次 render 耗时（占单帧预算 8.5%）</span></div>
+  <div class="kpi g"><b>1.4–2.5 ms</b><span>单次推进（advance）耗时 · 4 次实测</span></div>
+  <div class="kpi a"><b>26%</b><span>每次 render 被销毁重建的 DOM 节点占比</span></div>
+  <div class="kpi r"><b>9.07 MB</b><span>单文件体积（美术 67% + 音频 26%）</span></div>
+</div>
+
+<div class="card bad">
+<h4>一句话结论（先说反直觉的那个）</h4>
+<p class="lead">
+  <b>CPU 根本不是瓶颈。</b>实测真机：一次完整重绘 1.42ms、一次推进 1.4–2.5ms——加起来不到单帧预算（16.7ms）的四分之一。
+  这意味着"网页跑不动所以要换引擎"<b>这个理由不成立</b>：你现在有大量算力是空着的。
+  真正的约束是另两样：<b>① 首包 9.07MB</b>（网络下载与解码，不是渲染）；<b>② 每次重绘销毁重建 26% 的 DOM</b>（结构性，导致动画随时被截断）。
+  而这两条里，Godot 只改善一半，另一半会<b>变得更糟</b>。
+</p>
+</div>
+
+<!-- ============================================================ -->
+<h2>一、实测：现行 Web 实现的真实开销</h2>
+
+<p>用新写的 <code>tools/muf-engine/probe_perf.js</code> 双通道测量（jsdom 用于体积与冷启动，真机 Edge 用于渲染与帧）。
+<b>下表全部是可复现的实测值</b>，跑法见文末。</p>
+
+<table>
+<thead><tr><th style="width:26%">指标</th><th style="width:16%">实测值</th><th style="width:10%">来源</th><th>怎么读</th></tr></thead>
+<tbody>
+<tr><td>单文件体积</td><td><b>9.07 MB</b></td><td><span class="tag t-meas">实测</span></td>
+    <td>美术 6.09MB(67.1%) · 音频 2.39MB(26.4%) · 代码 0.44MB · 样式 0.45MB · 外壳 0.33MB。<b>93.5% 是素材，代码只占 4.9%</b>。</td></tr>
+<tr><td>冷启动（解析+执行）</td><td>jsdom <b>2.35 s</b> / 真机本地 <b>387 ms</b></td><td><span class="tag t-meas">实测</span></td>
+    <td>本地文件 387ms 很快；但这是<b>没有网络</b>的情况。9.07MB 走网络才是真成本（见下表）。</td></tr>
+<tr><td>同屏 DOM 节点</td><td><b>520 / 583</b></td><td><span class="tag t-meas">实测</span></td>
+    <td>整个棋盘不到 600 个节点。这是 CSS 动画能轻松覆盖的量级。</td></tr>
+<tr><td>单次 <code>render()</code></td><td><b>1.42 ms</b>（真机 50 次均值）<br>jsdom 25.8 ms</td><td><span class="tag t-meas">实测</span></td>
+    <td>吃掉单帧预算 <b>8.5%</b>。jsdom 比真机慢约 <b>18 倍</b>——顺带说明：任何用 jsdom 数字推断性能的结论都不可信。</td></tr>
+<tr><td>单次 <code>advance()</code></td><td><b>1.4 / 1.6 / 2.5 / 1.7 ms</b></td><td><span class="tag t-meas">实测</span></td>
+    <td>4 次连续推进都在这个量级 ⇒ <b>结算与演出的调度是便宜的</b>。</td></tr>
+<tr><td>每次 render 的 DOM 重建</td><td><b>153 / 583 = 26%</b></td><td><span class="tag t-meas">实测</span></td>
+    <td>每重绘一次，四分之一节点被销毁重建 ⇒ <b>DOM 里跑的动画随时被截断</b>（已在方案集 §二⑥⑦ 记录）。这是结构问题，不是算力问题。</td></tr>
+<tr><td>演出播放期帧间隔</td><td>中位 4.2ms · p95 4.3ms<br>最长 <b>225 ms</b> · 掉帧 2 帧(0.5%)</td><td><span class="tag t-meas">实测</span></td>
+    <td>⚠️ headless 无 vsync，帧距不能直接当 fps 读。但<b>那次 225ms 的长停顿是可信信号</b>（≈14 个 60fps 帧，肉眼即一次明显卡顿）——它不来自 render（1.4ms）也不来自 advance（2.5ms），<b>最可能是 173 张内联 base64 图的解码</b>。</td></tr>
+</tbody>
+</table>
+
+<div class="card warn">
+<h4>把 9.07MB 换算成"玩家等待多久"</h4>
+<table style="margin-top:6px">
+<thead><tr><th>带宽</th><th>下载 9.07MB</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td>本地文件 / 局域网</td><td>&lt; 0.5 s <span class="tag t-ok">好</span></td><td>你现在的开发体验</td></tr>
+<tr><td>100 Mbps 宽带</td><td>≈ 0.7 s <span class="tag t-ok">好</span></td><td>—</td></tr>
+<tr><td>20 Mbps（常见家宽 / 4G）</td><td>≈ 3.6 s <span class="tag t-meas">可接受</span></td><td>加上解码可能 4–6 s</td></tr>
+<tr><td>5 Mbps（弱网 / 3G）</td><td>≈ 14.5 s <span class="tag t-bad">差</span></td><td>首屏骨架 <code>#bootVeil</code> 就是为这个准备的</td></tr>
+</tbody>
+</table>
+<p class="hint">这是<b>纯算术</b>（9.07MB ÷ 带宽），不含 TLS/服务器延迟。它说明一件事：<b>你现在的性能瓶颈在网络，不在渲染</b>——而 Godot 网页导出的体积通常是这个的 2–4 倍。</p>
+</div>
+
+<!-- ============================================================ -->
+<h2>二、能力对比：Godot 到底在哪几项上更强</h2>
+
+<p>下面区分两类：<span class="tag t-meas">实测/已证</span> = 本次或本项目内可验证；<span class="tag t-est">经验值</span> = 业界通行数量级，供参考不可当承诺。</p>
+
+<table>
+<thead><tr><th style="width:16%">维度</th><th style="width:30%">Web（CSS/DOM/WebAudio）现状</th><th style="width:30%">Godot 4</th><th style="width:24%">差距判断</th></tr></thead>
+<tbody>
+<tr><td><b>立绘 / 卡牌美术</b></td><td>115 张 512×682 已全齐，<b>本作观感的最大来源</b></td><td>同一批 PNG；可用压缩纹理、mipmap、各向异性</td>
+    <td><b>+3%</b> <span class="tag t-est">经验值</span><br>几乎无差别。立绘质量不会因为换引擎变好</td></tr>
+<tr><td><b>布光 / 后处理 / 材质</b></td><td>只有 CSS filter（blur/brightness/hue-rotate/drop-shadow），<b>没有真实加法混合、没有 HDR、没有真 bloom</b>；金光靠 box-shadow 硬堆</td><td>canvas_item 着色器（GLSL）、真实加法/乘法混合、WorldEnvironment 的 glow/HDR/tonemap、法线贴图、遮罩</td>
+    <td><b>+70%</b> <span class="tag t-est">经验值</span><br><b>差距最大的一项</b>。你现在的"金光"是描边+阴影的近似，Godot 能是真的溢出光</td></tr>
+<tr><td><b>粒子 / 打击反馈</b></td><td><b>零粒子系统</b>；现存唯一粒子是首页 42 个 canvas 余烬（手写）</td><td>GPUParticles2D、CPUParticles2D、材质与发射器开箱即用，可上万个粒子</td>
+    <td><b>+100%</b> <span class="tag t-est">经验值</span><br><b>从 0 到 1</b>。这是 Godot 最无可争议的胜场</td></tr>
+<tr><td><b>布局 / 排版 / 可读性</b></td><td>CSS grid/flex/clamp、<code>-webkit-line-clamp</code> 多行截断、媒体查询、<code>:has()</code>、<code>backdrop-filter</code>；已打磨 3 套密度断点</td><td>Control + Container + Theme。<b>没有 CSS 层叠，没有 line-clamp，没有媒体查询</b>；响应式与文本截断都要手写</td>
+    <td><b>−15%</b> <span class="tag t-est">经验值</span><br><b>Godot 更差</b>。本作是信息密度极高的卡牌 UI（103 卡 × 3 密度 + 12 浮层），这一项的损失很实在</td></tr>
+<tr><td><b>动效编排 / 节奏</b></td><td>CSS animation + Web Animations + setTimeout 时间轴；<b>目前缺编排</b>（已在方案集 §1.2 论证）</td><td>Tween / AnimationPlayer / AnimationTree，可视化轨道，天然有世代号与取消</td>
+    <td><b>+20%</b> <span class="tag t-est">经验值</span><br>工具更好，但<b>编排本身靠设计不靠引擎</b>——把方案集里的 Q3 做出来，网页端也能拿到大部分收益</td></tr>
+<tr><td><b>音频表现</b></td><td>10 个音全部 WebAudio 现场合成，已有 lowshelf 垫 + 卷积混响（干湿 78:22）</td><td>AudioServer 总线 + 内建混响/压缩/EQ，但<b>合成器要整个用 GDScript 重写</b></td>
+    <td><b>+15%</b> <span class="tag t-est">经验值</span><br>总线更好，代价是重写现有合成链路，净收益有限</td></tr>
+<tr><td><b>加载 / 可得性</b></td><td><b>9.07MB 单文件，双击即玩，可邮件/微信直接发，Cloudflare Pages 一条链接</b></td><td>网页导出约 <b>20–40MB</b>，<b>必须走 HTTP 服务器（不能 file:// 双击）</b>；另可获得桌面/移动端原生包</td>
+    <td><b>−70%</b> <span class="tag t-meas">已证</span><br><b>这是最大的一笔负收益</b>——而且它恰好是你作品集最锋利的那把刀</td></tr>
+</tbody>
+</table>
+
+<div class="card">
+<h4>顺带纠正一个常见误解：同屏可动实体数</h4>
+<p>
+  很多人以为"网页动画一多就卡"。实测：同屏 583 节点、render 1.42ms、推进 2.5ms。
+  以 16.7ms 预算计，<b>你还有 85% 的帧预算没用</b>。
+  经验上 CSS 动画在数百个同动元素内是安全的（<span class="tag t-est">经验值</span>）；Godot 2D 可以上几千精灵 + 上万粒子（<span class="tag t-est">经验值</span>）。
+  ——但本作一场战斗同时动的元素<b>不超过 30 个</b>（5 轨 × 双方 + 手牌），
+  <b>离网页的天花板还有一到两个数量级</b>。也就是说：Godot 在这个维度上多给你的容量，<b>你暂时用不上</b>。
+</p>
+</div>
+
+<!-- ============================================================ -->
+<h2>三、迁移成本：要重写多少东西</h2>
+
+<table>
+<thead><tr><th style="width:28%">资产</th><th style="width:14%">规模</th><th style="width:12%">迁移方式</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td>规则内核 <code>core/engine.js</code></td><td>2,401 行</td><td><span class="tag t-ok">直译</span></td><td>逻辑清晰、零 DOM，是最好迁的部分</td></tr>
+<tr><td>AI <code>core/ai.js</code></td><td>308 行</td><td><span class="tag t-ok">直译</span></td><td>—</td></tr>
+<tr><td>界面层 <code>ui/ui_v2.js</code></td><td><b>4,986 行</b></td><td><span class="tag t-bad">重写</span></td>
+    <td><b>没有 CSS 层叠可依赖</b>：13 个浮层（titleScreen / vsScreen / deckScreen / editScreen / dexScreen / coach / benchPick / mullPick / cmdPick / choiceBox / logDrawer / tutDoneScreen / overlay）全部要用 Control 重搭，主题系统从零建，文本截断要自己写</td></tr>
+<tr><td>宿主与样式 <code>demo/index.html</code></td><td>8,900 行 / 0.45MB CSS</td><td><span class="tag t-bad">重做</span></td><td>布局令牌、三密度断点、卡面版式全部重来</td></tr>
+<tr><td><b>测试与探针</b></td><td><b>≈ 7,320 行</b></td><td><span class="tag t-bad">重写</span></td>
+    <td>最容易被漏算的一项：<code>card_test</code> 1,904 行 / <code>probe_ux</code> 1,596 行（28 条可感知性断言）/ <code>ui_test</code> 510 / <code>verify_fixes</code> 354 / 20 余个 probe。<b>迁到 GDScript 等于把整套回归网重织一遍</b></td></tr>
+<tr><td>卡池数据</td><td>103 常规 + 12 统帅 + 12 军备</td><td><span class="tag t-ok">转换</span></td><td>JSON → Resource，成本最低</td></tr>
+<tr><td>美术</td><td>115 张已齐 + 统帅 Lv2/Lv3</td><td><span class="tag t-ok">搬运</span></td><td>—</td></tr>
+</tbody>
+</table>
+
+<div class="card warn">
+<h4>工时估算（<span class="tag t-est">推算</span>，假设：单人、已熟悉 Godot、每周约 20 小时）</h4>
+<table style="margin-top:6px">
+<thead><tr><th>阶段</th><th>内容</th><th>估算</th></tr></thead>
+<tbody>
+<tr><td>1 · 内核与数据</td><td>engine + ai + 卡池转换 + 双向对拍</td><td>4–6 周</td></tr>
+<tr><td>2 · 界面重建</td><td>13 个浮层 + 主题 + 卡面三密度 + 响应式</td><td>8–14 周</td></tr>
+<tr><td>3 · 回归网重建</td><td>163 条卡测 + 28 条可感知性断言 + 探针</td><td>4–8 周</td></tr>
+<tr><td>4 · 演出层重做</td><td>把现有 8 类事件演出 + 音频合成全部重写</td><td>4–8 周</td></tr>
+<tr><td>5 · 真正的 Godot 增量</td><td>粒子 / 着色器 / 后处理（<b>这才是你真正想要的那部分</b>）</td><td>3–6 周</td></tr>
+<tr style="background:rgba(224,179,76,.07)"><td colspan="2"><b>合计</b></td><td><b>23–42 周 ≈ 5–10 个月</b></td></tr>
+</tbody>
+</table>
+<p class="hint">注意第 5 阶段：真正产生"演出收益"的工作量只占整体的 <b>13–14%</b>。前四阶段都是在<b>把已经有的东西再买一遍</b>。</p>
+</div>
+
+<!-- ============================================================ -->
+<h2>四、决策模型（可调参，请务必自己拖一拖）</h2>
+
+<p class="lead">
+  上面都是分项。要回答"好多少"，必须加权——而<b>权重取决于你的目标</b>。
+  下面把七个维度的权重和增益做成滑杆。<b>所有增益值都是我的估算</b>（依据见上表），
+  请按你的判断改；结论会在下面实时更新。
+</p>
+
+<div class="model">
+  <div class="presets">
+    <button class="btn on" data-preset="A">预设 A · 目标＝作品集网页（当前）</button>
+    <button class="btn" data-preset="B">预设 B · 目标＝发布级 PvE 单机</button>
+    <button class="btn" data-preset="C">预设 C · 只看演出表现</button>
+  </div>
+  <div class="mhead"><span>维度</span><span style="text-align:right">权重</span><span style="text-align:right">迁 Godot 增益</span><span style="text-align:right">深耕 Web 增益</span></div>
+  <div id="rows"></div>
+  <div class="result">
+    <div class="rcard"><small>迁 Godot · 加权总增益</small><b id="rGodot" style="color:var(--amber)">—</b>
+      <div class="bar"><i id="bGodot" style="background:var(--amber);width:0"></i></div></div>
+    <div class="rcard"><small>深耕 Web · 加权总增益</small><b id="rWeb" style="color:var(--green)">—</b>
+      <div class="bar"><i id="bWeb" style="background:var(--green);width:0"></i></div></div>
+    <div class="rcard"><small>投入产出比（增益 ÷ 相对工时）</small><b id="rRoi" style="color:var(--gold2)">—</b>
+      <div class="bar"><i style="background:var(--gold);width:100%"></i></div>
+      <small id="rRoiNote"></small></div>
+  </div>
+  <div class="verdict" id="verdict">—</div>
+  <p class="hint">相对工时口径：迁 Godot = 1.0（约 5–10 个月）；深耕 Web = 0.2（约 3–7 周，即方案集 B1–B4）。
+  增益为负表示该项变差。加权总增益 = Σ(权重 × 增益) ÷ Σ权重。</p>
+</div>
+
+<div class="grid2">
+  <div class="card good">
+    <h4>三个预设下我的读数</h4>
+    <table style="margin-top:6px">
+      <thead><tr><th>预设</th><th>Godot</th><th>深耕 Web</th></tr></thead>
+      <tbody>
+        <tr><td>A · 作品集网页</td><td>+14%</td><td><b>+23%</b></td></tr>
+        <tr><td>B · 发布级 PvE</td><td>+28%</td><td><b>+31%</b></td></tr>
+        <tr><td>C · 只看 VFX</td><td>+49%</td><td><b>+48%</b></td></tr>
+      </tbody>
+    </table>
+    <p class="hint"><b>这条最值得注意</b>：就算把权重压到「只看 VFX」（布局=0、可得性=8），两者也<b>基本持平</b>（+49% vs +48%）——
+    因为一个专门的 canvas/WebGL 粒子层加 SVG/WebGL 泛光近似，在你这个体量（同屏动的元素 ≤30 个）下<b>基本能补平差距</b>。
+    也就是说：<b>Godot 不会让你的画面好一倍，它给你的是更高的天花板与更好的制作工具</b>，而不是更好的结果——而在你的体量下，那部分天花板暂时用不上。
+    它真正独占的是「Web 原理上做不到」的那一类（真体积光 / HDR / 3D / 物理 / 原生包），那些不在这个模型里，见下方触发条件 ②。</p>
+  </div>
+  <div class="card bad">
+    <h4>被模型"平均掉"的、但其实很致命的东西</h4>
+    <ol style="padding-left:18px;margin:6px 0 0">
+      <li><b>不可逆性</b>：Web 版现在是可交付状态（作品集 91%）。迁到一半如果停了，你手上会有<b>两个半成品</b>，而不是一个成品。</li>
+      <li><b>可分享性</b>：一条链接就能让人玩，是作品集里极其罕见的资产。Godot 网页导出做不到"双击打开"。</li>
+      <li><b>规则回归风险</b>：163 条卡测是两年积累的规则正确性保障。重写 = 重新踩一遍所有坑。</li>
+      <li><b>你的时间</b>：5–10 个月 vs 3–7 周。同样的时间投在方案集 B1–B4 上，观感增益更高。</li>
+    </ol>
+  </div>
+</div>
+
+<!-- ============================================================ -->
+<h2>五、我的裁决</h2>
+
+<div class="card">
+<p class="lead">
+  <b>现在不要迁。</b>不是因为 Godot 不好——Godot 在粒子、着色器、后处理上是<b>压倒性</b>地好——
+  而是因为这笔账在你当前的目标下不成立：
+</p>
+<ol style="padding-left:18px">
+  <li><b>你以为的瓶颈不是瓶颈。</b>实测 render 1.42ms、推进 2.5ms、帧预算只用了 8.5%。网页端还有一到两个数量级的演出容量没用。</li>
+  <li><b>真正卡住你的两件事，Godot 只解决一半。</b>「DOM 重建 26% 导致动画被截断」——Godot 确实解决了；
+      「首包 9.07MB」——Godot 会让它变成 20–40MB，还丢掉双击即玩。</li>
+  <li><b>你要的那部分收益，只占迁移工作量的 13%。</b>前四阶段都是把已有资产重买一遍。</li>
+  <li><b>同样的时间投在 Web 上，观感增益更高</b>（预设 A：+23% vs +14%）。</li>
+</ol>
+</div>
+
+<div class="card good">
+<h4>什么情况下结论会翻转——给你三条明确的触发条件</h4>
+<table style="margin-top:6px">
+<thead><tr><th style="width:34%">触发条件</th><th>为什么那时该迁</th></tr></thead>
+<tbody>
+<tr><td><b>① 目标从"作品集网页"变成"要上架的单机 / PvE roguelite"</b></td>
+    <td>可得性的权重掉下来，粒子/物理/关卡系统的权重上去。此时 Godot 的净增益超过 Web（预设 B 也只差 3 个点，加上 Godot 独有的存档/关卡/手柄/原生包，就明显划算）。<b>这才是你原计划里"Godot 发布版"的正确时机。</b></td></tr>
+<tr><td><b>② 你要的效果是 Web 原理上做不到的（而非"做得没那么好"）</b></td>
+    <td>例如：真实的体积光与雾、HDR 泛光、材质溶解/扭曲、物理碎块与碰撞、3D 卡牌倾斜与真实投影、手柄与原生存档/关卡系统。
+    <b>注意区分</b>：模型里 Web 能拿到的 +48% 是"用 canvas/WebGL 补一层"换来的近似——
+    如果你的审美要求是"必须真"，那近似就不算数，此时 Godot 的独占优势才真正成立。</td></tr>
+<tr><td><b>③ 网页端已经做到天花板且你还想再上一层</b></td>
+    <td>把方案集 B1–B4（约 3–7 周）做完之后再评估。那时你会带着"网页到底差在哪"的一手体感来做判断，比现在推演准得多。</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="card warn">
+<h4>建议路线（按此顺序）</h4>
+<table style="margin-top:6px">
+<thead><tr><th style="width:12%">阶段</th><th style="width:30%">做什么</th><th style="width:12%">成本</th><th>目的</th></tr></thead>
+<tbody>
+<tr><td><b>现在</b></td><td>方案集 B1→B4（伤害分档 / 攻击位移 / 顺序修正 / 结算戏剧化 / 慢放常态）</td><td>3–7 周</td>
+    <td>把"看得清"变成"看得爽"。<b>同时你会真正摸到网页端的天花板在哪</b></td></tr>
+<tr><td><b>同时</b></td><td>压首包：把 6.09MB 美术改成按需加载（或降到 3MB 内）；修 26% 的 DOM 重建（把动画移到不受重绘影响的叠层）</td><td>1–2 周</td>
+    <td>解决<b>实测出来的两个真瓶颈</b>，这两条无论走不走 Godot 都该做</td></tr>
+<tr><td><b>之后</b></td><td>拿一手体感重新评估 Godot；若目标是发布级 → 启动内核直译（第 1 阶段，4–6 周），<b>先只迁内核与双向对拍</b></td><td>—</td>
+    <td>内核是唯一"迁了不亏"的部分；界面层等真正决定要发布再动</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="footnote">
+  <b>数据可复现</b>：<code>export NODE_PATH=&lt;managed node_modules&gt; &amp;&amp; node tools/muf-engine/probe_perf.js</code>
+  （jsdom 走 <code>jsdom_loader.js</code>；真机走 playwright-core + 本机 Edge，<code>--jsdom</code> 可只跑第一通道）。<br>
+  <b>标注口径</b>：<span class="tag t-meas">实测</span> 本次或本项目内可复现；
+  <span class="tag t-est">经验值</span> 业界通行数量级或本文推算，用于比较不用于承诺。<br>
+  <b>模型限制</b>：加权模型只能表达"可加权的质量差"，表达不了不可逆性、时间机会成本与风险——那三条写在 §四右侧卡片里，请与模型的数字一起读。<br>
+  相关文档：<code>过程记录/MUF-演出优化方案集-v1.html</code>（问题与方案）·
+  <code>tools/muf-engine/MUF-演出与特效总表-v1.md</code>（现状清单）·
+  <code>00-作品集总纲/MUF-从作品集到发布级游戏-可行性分析-v1.html</code>（原 Godot 路线论证）。
+</div>
+
+</div>
+
+<script>
+var DIMS=[
+  {k:'art',   n:'立绘 / 卡牌美术',   w:35, g:3,   s:0,   note:'同一批 PNG，换引擎不改善画质'},
+  {k:'light', n:'布光 / 后处理 / 材质', w:10, g:70,  s:35,  note:'CSS filter 近似 vs 真实 HDR 泛光与着色器'},
+  {k:'part',  n:'粒子 / 打击反馈',   w:12, g:100, s:65,  note:'Web 现在为零；Godot 开箱即用'},
+  {k:'layout',n:'布局 / 排版 / 可读性', w:15, g:-15, s:5,   note:'Godot 无 CSS 层叠 / line-clamp / 媒体查询'},
+  {k:'beat',  n:'动效编排 / 节奏',   w:10, g:20,  s:80,  note:'工具更好，但编排靠设计不靠引擎'},
+  {k:'audio', n:'音频表现',        w:8,  g:15,  s:40,  note:'总线更好，但合成器要重写'},
+  {k:'load',  n:'加载 / 可得性',     w:10, g:-70, s:-5,  note:'9MB 双击即玩 vs 20–40MB 且需 HTTP 服务器'}
+];
+var PRESETS={
+  A:{w:{art:35,light:10,part:12,layout:15,beat:10,audio:8,load:10}},
+  B:{w:{art:30,light:14,part:18,layout:12,beat:12,audio:10,load:4}},
+  C:{w:{art:8, light:24,part:32,layout:0, beat:20,audio:8, load:8}}
+};
+var COST={godot:1.0, web:0.2};
+
+function val(id){return document.getElementById(id)}
+function build(){
+  var rows=val('rows'); rows.innerHTML='';
+  DIMS.forEach(function(d,i){
+    var r=document.createElement('div'); r.className='mrow';
+    r.innerHTML='<div class="nm">'+d.n+'<div style="font-size:11px;color:var(--ink3);line-height:1.5">'+d.note+'</div></div>'
+      +'<div><input type="range" min="0" max="45" value="'+d.w+'" data-d="'+i+'" data-f="w"><div class="val" id="vw'+i+'">'+d.w+'</div></div>'
+      +'<div><input type="range" min="-100" max="120" value="'+d.g+'" data-d="'+i+'" data-f="g"><div class="val" id="vg'+i+'" style="color:'+(d.g<0?'var(--red)':'var(--amber)')+'">'+(d.g>0?'+':'')+d.g+'%</div></div>'
+      +'<div><input type="range" min="-100" max="120" value="'+d.s+'" data-d="'+i+'" data-f="s"><div class="val" id="vs'+i+'" style="color:'+(d.s<0?'var(--red)':'var(--green)')+'">'+(d.s>0?'+':'')+d.s+'%</div></div>';
+    rows.appendChild(r);
+  });
+  rows.addEventListener('input',function(e){
+    var t=e.target; if(!t.dataset||!t.dataset.d) return;
+    var d=DIMS[+t.dataset.d], f=t.dataset.f, v=+t.value;
+    d[f]=v;
+    val('v'+f+t.dataset.d).textContent=(f==='w')?v:((v>0?'+':'')+v+'%');
+    calc();
+  });
+}
+function calc(){
+  var sw=0,sg=0,ss=0;
+  DIMS.forEach(function(d){ sw+=d.w; sg+=d.w*d.g; ss+=d.w*d.s; });
+  var G=sw?sg/sw:0, S=sw?ss/sw:0;
+  var roiG=G/COST.godot, roiS=S/COST.web;
+  val('rGodot').textContent=(G>0?'+':'')+G.toFixed(1)+'%';
+  val('rWeb').textContent=(S>0?'+':'')+S.toFixed(1)+'%';
+  val('bGodot').style.width=Math.max(0,Math.min(100,Math.abs(G)*2))+'%';
+  val('bWeb').style.width=Math.max(0,Math.min(100,Math.abs(S)*2))+'%';
+  val('rRoi').textContent=roiS>roiG?('Web ×'+(roiS/Math.max(0.01,roiG)).toFixed(1)):('Godot ×'+(roiG/Math.max(0.01,roiS)).toFixed(1));
+  val('rRoiNote').textContent='单位工时产出：Godot '+roiG.toFixed(0)+' · Web '+roiS.toFixed(0);
+  var v;
+  if(S>G+8) v='<b style="color:var(--green)">深耕 Web 明显更划算</b>（+'+(S-G).toFixed(1)+' 个百分点，且工时约为 1/5）。'+
+    '注意 Godot 唯一大幅领先的是「粒子/打击反馈」与「布光/后处理」——如果你要的只是这两样，先确认它们在你的目标里权重有多高。';
+  else if(G>S+8) v='<b style="color:var(--amber)">Godot 明显更划算</b>（+'+(G-S).toFixed(1)+' 个百分点）。'+
+    '这通常意味着你把「布局/可得性」的权重压得很低、把 VFX 权重抬得很高——也就是你已经在按"发布级单机"而不是"作品集网页"来权衡了。';
+  else v='<b style="color:var(--gold2)">两者接近</b>（相差 '+Math.abs(G-S).toFixed(1)+' 个百分点）。'+
+    '在这个权重下不该用观感来决策，而该用<b>不可逆性与时间机会成本</b>来决策——那两条不在模型里，见右侧卡片。';
+  val('verdict').innerHTML=v;
+}
+document.querySelectorAll('[data-preset]').forEach(function(b){
+  b.onclick=function(){
+    document.querySelectorAll('[data-preset]').forEach(function(x){x.classList.remove('on')});
+    b.classList.add('on');
+    var p=PRESETS[b.dataset.preset];
+    DIMS.forEach(function(d,i){ d.w=p.w[d.k]; val('vw'+i).textContent=d.w;
+      var sl=document.querySelector('input[data-d="'+i+'"][data-f="w"]'); if(sl) sl.value=d.w; });
+    calc();
+  };
+});
+build(); calc();
+</script>
+</body>
+</html>
