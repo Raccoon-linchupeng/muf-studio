@@ -41,6 +41,10 @@
 - jsdom 不算样式表：显隐/层级必须断言 `getComputedStyle`（display/opacity/pointer-events）。
 - 闸门只覆盖卡效果层，系统规则多处零覆盖 ⇒ 「全绿」≠ 规则对。
 - `params.json` 引擎根本不读（`R`/`CITY` 硬编码在 `engine.js`）⇒ 改它无效。
+- ⛔⛔ **重型闸门必须串行跑**：`probe_ux`(3min) / `probe_tutorial` / `ui_stress`(jsdom) 并发 ⇒ jsdom 连第 0 步都走不完，报「uid 重复 / pending=opening / 0 步」的**假红**。看到疑似回归，先隔离重跑 + 基线比对，别急着归因。
+- ⛔⛔ **做"回退基线"不要 `git checkout -- <源文件>`**（多会话并行时会冲掉别人的未提交改动）。正解：构建产物 `demo/index.html` 临时另存 → 生成基线 → 用副本还原；或走支持 `--target` 的闸门指向临时副本。
+- 判「元素可见」的新招：`.dmgnum` 这类带 `pointer-events:none` 的元素 `elementFromPoint` 永远打不到 ⇒ 取样期临时置 `auto`、取完还原，用「命中顺序=绘制顺序」一次测出**裁切**与**遮挡**。见 U36。
+- 新闸门务必带**对照组**（同城事件换一个宿主再测一遍）：对照也不达标 = 量具坏了，不是修好了。
 
 ## 美术
 - 常规 103/103 + 军备 12/12 **全齐**；统帅 Lv1 12 张有图未接线，Lv2 8/12、Lv3 4/12。
@@ -66,4 +70,7 @@
 - 线上 `https://muf-demo.pages.dev`；更新 = Cloudflare 后台传 `dist` 文件夹（本机无 wrangler/CF token）。
 - 教学关卡 v4（目标驱动 TUT_GOALS）；卡组配置 P1 + P2 四步编辑器已上线（闸门 `probe_deckcfg.js` / `probe_deckedit.js`）。
 - 首次上手 15 条：14 完成 · #09 挂起（用户自行设计，勿照 v2 原型）· #10/#11 裁决不修。
-- 常规闸门：`card_test` 163 · `ui_test` · `arm_test` · `sim_scenarios` · `ui_stress` 20 · `headless` 600 · `probe_tutorial` 3 · 其余 probe_* 。
+- 常规闸门：`card_test` · `ui_test` · `arm_test` · `sim_scenarios` · `ui_stress` 30 · `headless` 300 · `probe_tutorial` 5 · `probe_ux` 30（U0–U36）· 其余 probe_* 。
+- ⚠️ 2026-10-29 起 `card_test`(9 红) / `arm_test`(抛异常) / `sim_scenarios`(2/3) / `probe_tutorial`(C 红) 处于**规则迁移半成品**状态，跑之前先看 `.workbuddy/memory/2026-10-29.md`，别当成自己的回归。
+- 多会话并行时：改完尽快提交并只在自己那份文件上动手；临时脚本用完即删，别留在已被 `commit` 的位置。
+- 演出审计素材：`tools/muf-engine/MUF-演出与特效总表-v1.md`（含 §12 二审增补 S1–S5）+ `过程记录/MUF-演出优化方案集-v1.html`（Q1–Q7 + 结算节奏模拟器）+ `过程记录/MUF-Godot迁移-演出收益评估-v1.html`。**21 条问题的优先级排序只在 10-29 的对话里**（P0 四条：飘字被裁〔已修〕/ 结算顺序倒置 / 确认防守零延迟 / `retreatOut` 未接线），下次开工前照这个序推进。
