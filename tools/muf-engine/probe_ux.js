@@ -2374,6 +2374,123 @@ async function U48(browser) {
 }
 
 /* ==========================================================================
+ * U49 · 未被格挡者冲城：扑向城门 → 撞门上爆开 → 城门才掉血
+ * --------------------------------------------------------------------------
+ * 背景：没被格挡的攻击者打城池时，原来只有**城池自己在抖 + 一个数字** ⇒ 看不出是谁冲过去的。
+ * 判据（玩家可见的位移 / 爆光落点 / 数字时机）：
+ *   ① 抄到的"未被格挡者"必须是这张卡、且归属正确
+ *   ② 它会**扑出去**（位移 ≥40px —— 明显大于对撞的 26px，说明是真冲城而不是原地抖）
+ *   ③ 爆光必须落在**城门身上**（爆光中心要落在城墙矩形向外扩 60px 的范围内），不是两张卡中间
+ *   ④ 城池伤害数字必须在**撞上之后**才出现
+ * 反证：把 city 分支里的 chargeCity 换成直接 landCity() → ②③红、④退化成"无延迟" → 红
+ * ========================================================================== */
+async function U49(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', e => errs.push(String(e).slice(0, 120)));
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => document.getElementById('menuStart').click());
+  await page.waitForTimeout(600);
+  await page.evaluate(() => { const t = document.querySelectorAll('#vsTiles .vs-tile')[0]; if (t) (t.onclick ? t.onclick({ preventDefault() { }, stopPropagation() { } }) : t.click()); });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.getElementById('vsGo').click());
+  await page.waitForTimeout(1400);
+  await page.evaluate(() => { const k = document.getElementById('opk'); if (k) k.click(); });
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => { const c = document.querySelector('#pkRow .pk-card'); if (c) c.click(); const ok = document.getElementById('pkOk'); if (ok) ok.click(); });
+  await page.waitForTimeout(1200);
+
+  const res = await page.evaluate(async () => {
+    const M = window.MUF, g = window.G, P = g.players[0], O = g.players[1];
+    [P, O].forEach(p => { p.bench = []; p.field = []; p.hand = []; });
+    g.opening = null; g.phase = 'action'; g.active = 0;
+    P.energy = 99; O.energy = 99;
+    const UNIT = Object.keys(M.CARD).filter(id => M.CARD[id].type === '单位');
+    function put(p, id, idx) {
+      const c = { uid: 94000 + idx, def: M.CARD[id], cardId: id, owner: p.idx, kind: 'regular' };
+      p.hand.push(c); const a0 = g.active; g.active = p.idx;
+      M.humanPlayAI(g, p, c, []); g.active = a0;
+      return p.bench.filter(Boolean).pop();
+    }
+    const A = put(P, UNIT[0], 1);
+    if (!A) return { bad: '没造出单位' };
+    P.bench = []; P.field = [A]; A.zone = 'field';
+    O.bench = []; O.field = [];
+    A.hp = 6; A.maxHp = 6; A.atk = 4;
+    // 没被格挡：pairs 为空，attackers 只有 A ⇒ 它冲的是敌方城池（idx 1 = .city.right）
+    g.combat = { beat: 5, att: P, def: O, pairs: [], attackers: [A] };
+    render();
+    await new Promise(r => setTimeout(r, 300));
+    if (!elByUid(A.uid)) return { bad: '战场没画出这张卡' };
+    const cityEl = document.querySelector('.city.right');
+    if (!cityEl) return { bad: '找不到敌方城池' };
+
+    const cbi = captureCombatNow();
+    const unOk = !!cbi && !!cbi.unblocked && cbi.unblocked[A.uid] === 0 && !cbi.pairOf;
+
+    const b = snapState();
+    O.cityHp -= 4;
+    g.combat = null;
+    const a = snapState();
+
+    function disp(el) {
+      if (!el) return 0;
+      const t = getComputedStyle(el).transform;
+      let m = t && t.match(/matrix\(([^)]+)\)/);
+      if (m) { const p = m[1].split(',').map(Number); return Math.hypot(p[4], p[5]); }
+      m = t && t.match(/matrix3d\(([^)]+)\)/);
+      if (m) { const p = m[1].split(',').map(Number); return Math.hypot(p[12], p[13]); }
+      return 0;
+    }
+
+    let maxMove = 0, moveAt = -1, burstAt = -1, numAt = -1, burstPt = null;
+    const t0 = performance.now();
+    let stop = false;
+    (function loop() {
+      if (stop) return;
+      const d = disp(elByUid(A.uid));
+      if (d > maxMove) maxMove = d;
+      if (moveAt < 0 && d >= 8) moveAt = Math.round(performance.now() - t0);
+      const hb = document.querySelector('.castburst.hit');
+      if (hb) {
+        if (burstAt < 0) {
+          burstAt = Math.round(performance.now() - t0);
+          const r = hb.getBoundingClientRect();
+          burstPt = [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)];
+        }
+      }
+      if (numAt < 0 && document.querySelector('.dmgnum.city')) numAt = Math.round(performance.now() - t0);
+      if (performance.now() - t0 < 700) requestAnimationFrame(loop); else stop = true;
+    })();
+    renderAndPlay(b, a, true, null, { [A.uid]: 0 });
+    await new Promise(r => setTimeout(r, 1000));
+    stop = true;
+
+    const er = cityEl.getBoundingClientRect();
+    const onCity = !!burstPt && burstPt[0] > er.left - 60 && burstPt[0] < er.right + 60 &&
+      burstPt[1] > er.top - 60 && burstPt[1] < er.bottom + 60;
+    return {
+      unOk: unOk, maxMove: Math.round(maxMove), moveAt: moveAt, burstAt: burstAt,
+      numAt: numAt, onCity: onCity, burstPt: burstPt,
+      cityRect: [Math.round(er.left), Math.round(er.top), Math.round(er.width), Math.round(er.height)]
+    };
+  });
+
+  await ctx.close();
+  const r = res || {};
+  const c1 = r.unOk === true;
+  const c2 = (r.maxMove || 0) >= 40;
+  const c3 = r.onCity === true;
+  const c4 = r.moveAt >= 0 && r.numAt >= 0 && r.numAt >= r.moveAt;
+  const ok = !r.bad && c1 && c2 && c3 && c4 && errs.length === 0;
+  record('U49', '未被格挡者冲城：扑向城门 → 撞门上爆开 → 城门才掉血', ok,
+    ok ? `未格挡者抄对了 ✓ ｜ 冲出 ${r.maxMove}px（${r.moveAt}ms）｜ 爆光落在城门 ✓（${r.burstPt}）｜ 城门数字 ${r.numAt}ms`
+      : (r.bad || `未格挡者=${r.unOk} 位移=${r.maxMove}(${r.moveAt}ms) 爆光=${r.burstAt}ms 落点在城门=${r.onCity} 数字=${r.numAt}ms errs=${errs.length}`));
+}
+
+/* ==========================================================================
  * U42 · 新一批演出能作废上一批没播完的（generation token）
  *   背景：playEvents 用一串 setTimeout 排队，原来的定时器无法取消 ⇒ 连续两批演出会
  *         **叠在一起播**（老事件打到新画面上）。演出变长（先演后画）后这个概率明显上升。
@@ -2440,7 +2557,7 @@ async function U43(browser) {
 (async () => {
   const t0 = Date.now();
   const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--allow-file-access-from-files'] });
-  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46, U47, U48 };
+  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46, U47, U48, U49 };
   console.log('\n=== probe_ux · 可感知性闸门 ===');
   console.log('目标：' + URL_BASE + '\n');
   for (const [id, fn] of Object.entries(ALL)) {

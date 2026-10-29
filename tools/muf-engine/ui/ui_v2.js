@@ -648,14 +648,15 @@ function playRetreat(retList, deadUids, done) {
  *    理由：jsdom 里没有真正的动画，"演出窗口"没有存在意义，只会制造不一致；
  *    真实浏览器里的行为由 probe_ux U37 断言（它是真机 Edge）。 */
 function isJsdomEnv() { return /jsdom/i.test(navigator.userAgent); }
-function renderAndPlay(b, a, deferOK, pairOf) {
+function renderAndPlay(b, a, deferOK, pairOf, unblocked) {
   var ev = (b && a) ? diffEvents(b, a) : [];
   var settled = !!(b && a && b.combat && !a.combat);          // 战前有战斗、战后没了
   var toField = ev.some(isGoToField);
   /* ⭐ 演出上下文：一次搬完，避免参数列表越加越长
-   *   flyFrom（S3e）：上阵飞行起点 —— ⛔ 必须在 render() 之前抓，render 之后军营格子就空了
-   *   pairOf （S4a）：对位配对表 —— 谁撞谁（`M.run` 之前抄的，跑完就没了） */
-  var ctx = { flyFrom: captureDeployFrom(ev), pairOf: pairOf || null };
+   *   flyFrom  （S3e）：上阵飞行起点 —— ⛔ 必须在 render() 之前抓，render 之后军营格子就空了
+   *   pairOf   （S4a）：对位配对表 —— 谁撞谁（`M.run` 之前抄的，跑完就没了）
+   *   unblocked（S4c）：没被格挡的进攻者 —— 冲城的是这批 */
+  var ctx = { flyFrom: captureDeployFrom(ev), pairOf: pairOf || null, unblocked: unblocked || null };
   if (deferOK && !isJsdomEnv() && settled && !toField) {
     var deadUids = ev.filter(function (e) { return e.t === 'die'; }).map(function (e) { return e.uid; });
     playEvents(ev.filter(notReturnHome), function () {
@@ -671,11 +672,11 @@ function renderAndPlay(b, a, deferOK, pairOf) {
 function advance(fromSnap, aiDelayMs) {
   var b = fromSnap || (G ? snapState() : null);
   var wait = (aiDelayMs && G && G.winner === null && G.active !== G.human) ? aiDelayMs : 0;
-  // ⛔ S4a：配对表必须在 M.run **之前**抄（跑完 G.combat 就是 null 了）
-  var po = capturePairsNow();
+  // ⛔ S4a/S4c：配对表与"谁没被格挡"必须在 M.run **之前**抄（跑完 G.combat 就是 null 了）
+  var cbi = captureCombatNow();
   if (G && G.winner === null && !wait) M.run(G, (TUT.on && TUT.ai) ? TUT.ai : AI);
   var a = G ? snapState() : null;
-  renderAndPlay(b, a, !wait, po);                 // ⭐ wait>0 时不推迟（保住人机抢跑修复）
+  renderAndPlay(b, a, !wait, cbi && cbi.pairOf, cbi && cbi.unblocked);   // ⭐ wait>0 时不推迟（保住人机抢跑修复）
   if (!wait) return;
   ui.think = true; thinkChip(true); thinkDim(true);
   var mt0 = document.getElementById('mainBtnText');
@@ -685,10 +686,10 @@ function advance(fromSnap, aiDelayMs) {
     ui.think = false; thinkChip(false); thinkDim(false);
     if (mt0) mt0.textContent = old0;
     var b2 = G ? snapState() : null;
-    var po2 = capturePairsNow();
+    var cbi2 = captureCombatNow();
     M.run(G, (TUT.on && TUT.ai) ? TUT.ai : AI);
     var a2 = G ? snapState() : null;
-    renderAndPlay(b2, a2, true, po2);   // ⭐ 这里没有"玩家动作先上屏"的约束，可以放心先演后画
+    renderAndPlay(b2, a2, true, cbi2 && cbi2.pairOf, cbi2 && cbi2.unblocked);   // ⭐ 这里没有"玩家动作先上屏"的约束，可以放心先演后画
     ui._pulse = true;
   }, wait + Math.random() * wait * 0.35);
 }
@@ -2336,20 +2337,29 @@ function snapState() {
  *   就已经把 `G.combat.pairs` 摆好了（attackerUid / blockerUid）⇒ 在这里抄一份即可，
  *   **一行引擎规则都不用改**。
  *   ⚠️ 必须在 `M.run` 之前抄：跑完之后 `G.combat` 已经是 null。
- *   ⚠️ 做成**双向**表：一对卡互砍，两个方向都要能查到对面是谁。 */
-function capturePairsNow() {
+ *   ⚠️ 做成**双向**表：一对卡互砍，两个方向都要能查到对面是谁。
+ *   ⭐ S4c：顺带把「**没被格挡**的进攻者」也记下来 —— 它们是冲城的那批，演出要单独处理
+ *      （它们没有"对面那张卡"，打的是城）。 */
+function captureCombatNow() {
   try {
-    if (!G || !G.combat || !G.combat.pairs || !G.combat.pairs.length) return null;
-    var pm = {}, n = 0;
-    G.combat.pairs.forEach(function (pr) {
+    if (!G || !G.combat) return null;
+    var pm = {}, un = {}, n = 0, m = 0;
+    (G.combat.pairs || []).forEach(function (pr) {
       if (!pr || pr.blockerUid == null || pr.attackerUid == null) return;
       pm[pr.attackerUid] = pr.blockerUid;
       pm[pr.blockerUid] = pr.attackerUid;
       n++;
     });
-    return n ? pm : null;
+    (G.combat.attackers || []).forEach(function (u) {
+      if (!u || u.uid == null) return;
+      if (pm[u.uid] != null) return;                      // 有格挡者 ⇒ 打的是单位，不是城
+      un[u.uid] = u.owner; m++;
+    });
+    if (!n && !m) return null;
+    return { pairOf: n ? pm : null, unblocked: m ? un : null };
   } catch (e) { return null; }
 }
+function capturePairsNow() { var r = captureCombatNow(); return r ? r.pairOf : null; }
 /* ⭐ S4a —— 对撞：出手方前冲 → 接触爆光 → 伤害数字才出现 → 弹回
  *   ⛔ 只用 animation 里的 transform（`.cc.striking` + CSS 变量 `--lx/--ly`），
  *      不动 layout、不改任何判定；类名在 250ms 后强制摘掉，绝不留位移残留。
@@ -2411,6 +2421,42 @@ function hurtFx(hurtEl, n, atkEl) {
     hurtEl.classList.add('hurt-hit');
     fxTimers.push(setTimeout(function () { hurtEl.classList.remove('hurt-hit'); }, HURT_MS + 60));
   } catch (e) { }
+}
+/* ⭐ S4c —— 冲城：没被格挡的攻击者真的扑向对面城门，撞在门上，城门才掉血
+ *   原来"漏过去的那个人"打城池只有城池自己在抖 + 一个数字，**看不出是谁冲过去的**。
+ *   ⛔ 只动 transform；`--lx/--ly` 用"剩余跑道"算（`#battle` 是 `overflow:hidden`，
+ *      卡一旦被推出战场边界就会被裁 ⇒ 冲到边界前 90% 就收，绝不撞墙）。
+ *   ⚠️ 冲不过去的那段距离由**城门上的爆光**补上（爆光挂 body 层，不受战场裁切影响）。 */
+var CHARGE_HIT = 130;
+function chargeCity(cardEl, cityEl, onHit) {
+  var done = false;
+  function fin() { if (done) return; done = true; if (onHit) { try { onHit(); } catch (e) { } } }
+  try {
+    if (!cardEl || !cityEl) return fin();
+    var cr = cardEl.getBoundingClientRect(), er = cityEl.getBoundingClientRect();
+    if (!cr.width || !er.width) return fin();
+    var dx = (er.left + er.width / 2) - (cr.left + cr.width / 2);
+    var sx = dx >= 0 ? 1 : -1;
+    // 跑道：卡朝城门那一侧到战场边界还剩多少（留 6px 余量，绝不越界被裁）
+    var bt = $('#battle');
+    var room = 140;
+    if (bt) {
+      var br = bt.getBoundingClientRect();
+      room = sx > 0 ? (br.right - (cr.left + cr.width) - 6) : ((cr.left - br.left) - 6);
+    }
+    var px = Math.max(30, Math.min(140, Math.round(room * 0.9)));
+    cardEl.style.setProperty('--lx', (sx * px) + 'px');
+    cardEl.style.setProperty('--ly', '0px');
+    cardEl.classList.remove('striking', 'hurt-hit');
+    void cardEl.offsetWidth;
+    cardEl.classList.add('striking');
+    fxTimers.push(setTimeout(function () { cardEl.classList.remove('striking'); }, STRIKE_MS + 140));
+    try { SFX.play('attack'); } catch (err) { }
+    // 爆光落在"城门朝战场那一侧的边缘"，不在两张卡中间
+    var hx = sx > 0 ? (er.left + er.width * 0.12) : (er.left + er.width * 0.88);
+    var hy = er.top + er.height * 0.46;
+    fxTimers.push(setTimeout(function () { impactAt(hx, hy); fin(); }, CHARGE_HIT));
+  } catch (e) { fin(); }
 }
 /* 接触点爆光：**挂 body 层 + position:fixed**（与 `floatOn` 同一套做法）
  *   ⛔ 2026-10-30 实测教训：先挂在 `#battle` 里（z-index:60，绝对定位，坐标也对）**根本画不出来** ——
@@ -2572,7 +2618,7 @@ function oneEvent(e, ctx) {
   // ⭐ ③-A 音效：按事件类型配音（绝不参与判定，play 内部全部 try/catch）
   // ⚠️ S4a：hurt 的音效**下移到落地那一刻**（对撞时在接触点响，见下面 hurt 分支）
   if (e.t === 'die') SFX.play('die');
-  else if (e.t === 'city') SFX.play('city');
+  // ⚠️ S4c：city 的音效**下移到撞上城门那一刻**（见下面 city 分支的 landCity）
   else if (e.t === 'cast') SFX.play('card');
   else if (e.t === 'move') SFX.play(e.to === 'field' ? 'attack' : 'card');
   else if (e.t === 'spawn') {
@@ -2617,16 +2663,37 @@ function oneEvent(e, ctx) {
   if (e.t === 'city') {
     var c = (e.idx === G.human) ? $('.city.left') : $('.city.right');
     if (!c) return;
-    c.classList.remove('gate-shake'); void c.offsetWidth; c.classList.add('gate-shake');
-    setTimeout(function () { c.classList.remove('gate-shake'); }, 560);
-    // ⭐ ③-C：血量越低，震得越狠（severity 由"受损后的剩余比例"决定）
-    (function () {
-      var pp = G.players[e.idx] || {};
-      var pct = pp.maxCityHp ? (pp.cityHp / pp.maxCityHp) : 0.5;
-      shakeScreen(1 - pct);
-    })();
-    floatOn(c, '−' + e.n, 'city');
-    feedAdd((e.idx === G.human ? '你的' : '敌方的') + '城池受到 <b class="d">' + e.n + '</b> 点伤害');
+    /* ⭐ S4c：先让"漏过去的那批"扑向城门，撞上门之后城门才掉血。
+     *   ⛔ 找不到卡（元素已被重建 / 纯 Overwhelm 溅射没有冲城单位）就照旧直接落地。 */
+    var landCity = function () {
+      c.classList.remove('gate-shake'); void c.offsetWidth; c.classList.add('gate-shake');
+      setTimeout(function () { c.classList.remove('gate-shake'); }, 560);
+      // ⭐ ③-C：血量越低，震得越狠（severity 由"受损后的剩余比例"决定）
+      (function () {
+        var pp = G.players[e.idx] || {};
+        var pct = pp.maxCityHp ? (pp.cityHp / pp.maxCityHp) : 0.5;
+        shakeScreen(1 - pct);
+      })();
+      try { SFX.play('city'); } catch (err) { }
+      floatOn(c, '−' + e.n, 'city');
+      feedAdd((e.idx === G.human ? '你的' : '敌方的') + '城池受到 <b class="d">' + e.n + '</b> 点伤害');
+    };
+    var chargers = [];
+    if (ctx.unblocked) {
+      Object.keys(ctx.unblocked).forEach(function (k) {
+        if (+ctx.unblocked[k] === e.idx) return;          // 自己人不会打自己的城
+        var el = elByUid(+k);
+        if (el) chargers.push(el);
+      });
+    }
+    if (!chargers.length) { landCity(); return; }
+    var left = chargers.length, landed = false;
+    chargers.forEach(function (el) {
+      chargeCity(el, c, function () {
+        left--;
+        if (left <= 0 && !landed) { landed = true; landCity(); }
+      });
+    });
     return;
   }
   if (e.t === 'die') {
