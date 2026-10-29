@@ -2436,7 +2436,7 @@ function ensureStyles() {
   st.id = 'mufUiExtra';
   st.textContent = [
     /* ⭐ 2026-10-21 卡面统一排版：关键词行（名称正上方居中）+ 底部三段条 + 图鉴右栏 */
-    '.kwrow{position:absolute;left:0;right:0;bottom:5px;z-index:6;display:flex;justify-content:center;gap:4px;pointer-events:none}',
+    '.kwrow{position:absolute;left:0;right:0;bottom:14px;z-index:6;display:flex;justify-content:center;gap:4px;pointer-events:none}',
     '.kwrow i{width:17px;height:17px;border-radius:50%;display:grid;place-items:center;background:rgba(8,12,18,.78);border:1px solid rgba(226,200,140,.55);box-shadow:0 1px 3px rgba(0,0,0,.55);color:#f2dca8}',
     '.kwrow i svg{width:11px;height:11px}',
     '.cc .kwrow{bottom:3px;gap:3px}',
@@ -2494,7 +2494,8 @@ function ensureStyles() {
     '.armusedmark{position:absolute;inset:0;display:grid;place-items:center;background:rgba(6,9,13,.62);color:#c9c1ae;'
       +'font:11px var(--ui,sans-serif);letter-spacing:.16em;z-index:5;border-radius:6px}',
     '.armcard[disabled] .armtag{color:#8d8b84;border-color:#3a3630}',
-    '.kwrow i.hascnt{width:auto;min-width:17px;border-radius:99px;padding:0 5px;gap:2px;display:flex;align-items:center}',
+    '.kwrow i.hascnt{width:auto;min-width:17px;border-radius:99px;padding:0 4px;gap:1px;display:flex;align-items:center}',
+    '.kwrow i .shn{font:700 9px/1 var(--ui,sans-serif);color:#f2dca8}',
     '.kwrow i .shn{font:700 9px/1 var(--ui,sans-serif);color:#f2dca8}',
     '.kwrow i.hascnt svg{width:10px;height:10px}',
     '#foeTalk{position:absolute;left:50%;top:40px;transform:translateX(-50%);z-index:60;'
