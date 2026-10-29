@@ -294,7 +294,21 @@ function cmdTitle(n) { var s = String(n == null ? '' : n), i = s.indexOf('·'); 
  *  - 旧版是流元素（会从 .ha flex:1 里抢高度 ⇒ 立绘越来越小），现在是绝对定位悬浮
  *  - 用户裁决：不放文字胶囊、不用 +N 折叠，直接用小图标（KWICON） */
 function kwRow(kws, extra) {
-  var items = (kws || []).map(function (k) {
+  // ⛔ 2026-10-28 修：数据把「法术护盾 ×1」拆成 ["法术护盾","×1"] 两个元素，
+  //    旧逻辑把 "×1" 也当关键词渲染 ⇒ kwIcon("×1") 回退成**无双箭头** ⇒ 手牌上多出一个假徽章
+  //    （实测 SD-24 / GD-14 / GD-23 / MZ-12 四张全中）。现在把 ×N 解析成层数，并入护盾徽章。
+  var count = 0;
+  var list = [];
+  (kws || []).forEach(function (k) {
+    var m = /^×\s*(\d+)$/.exec(String(k));
+    if (m) { count = +m[1]; return; }
+    list.push(k);
+  });
+  var items = list.map(function (k) {
+    if (k === '法术护盾' && count > 0) {
+      return '<i class="' + kwCls(k) + ' hascnt" title="法术护盾：剩 ' + count + ' 层">'
+        + kwIcon(k) + '<b class="shn">×' + count + '</b></i>';
+    }
     return '<i class="' + kwCls(k) + '" title="' + escAttr(k) + '">' + kwIcon(k) + '</i>';
   });
   if (extra) items.push(extra);
@@ -342,7 +356,7 @@ function unitViewOf(u) {
 
 /* ---------------- 游戏状态 ---------------- */
 var G = null;
-var ui = { sel: null, pickAtk: null, attackers: {}, pairs: {}, spell: null, armTier: null, spec: null, tgt: [], tmap: {}, busy: false, placeUnit: null, drag: null };
+var ui = { sel: null, pickAtk: null, attackers: {}, pairs: {}, spell: null, armTier: null, spec: null, tgt: [], tmap: {}, busy: false, placeUnit: null, drag: null, fxGen: 0, fxBusy: false };
 var CFG = { human: 'SD', foe: 'CB', ai: 'greedy', seed: 0 };
 // ⭐ 2026-10-18 S1：8 套预组（源 = data/precons_v1.json → make_precons_js.py → 内联块）
 var PRECONS = (globalThis.MUF_PRECONS && globalThis.MUF_PRECONS.decks) || [];
@@ -581,13 +595,83 @@ var SFX = (function () {
  *    旧版是「M.run(AI) → render」⇒ 玩家动作从来没被单独画出来，加延迟就变成"AI 先动"。
  *    现在支持 aiDelayMs：先把玩家动作画上屏（0 延迟），显示"对手思考中"，延时后才跑 AI。
  *    ⚠️ 不传 aiDelayMs 时行为与旧版完全一致（163 项卡测都走这条链路，默认必须同步）。 */
+/* ⭐ 2026-10-30 演出改造 S2 ——「先演后画」
+ *   ⛔ 原来：跑 → render() 画终态 → playEvents() 倒回去讲。
+ *      而引擎 resolveCombat 第 ⑤ 步已经把存活单位搬回军营 ⇒ render 画出来时它们就在军营，
+ *      于是伤害/阵亡只能打在【军营的卡】上 —— 战斗看起来发生在军营里。
+ *   ✅ 现在：结算批把这个顺序反过来 —— 先播「过程」（卡还真实摆在战场上），
+ *      播完才 render()（扣血 + 亡者移除 + 幸存回营），最后播「收兵」。
+ *      因为 oneEvent 用 elByUid(uid) 找卡，只要 render 没跑，找到的就是战场上的那张卡。
+ *      ⇒ 不需要任何装饰副本：卡在哪儿就在哪儿演。
+ *   ⛔ 安全边界：只在 wait === 0 时启用。wait > 0 那条路径是 2026-10-21
+ *      「打军备时人机抢跑」的修复（玩家动作必须先 0 延迟上屏，再让 AI 想），
+ *      那条路径必须照旧立刻 render，绝不能推迟。
+ */
+/* ⚠️ 判据不能只看 `move(field→bench)`：若"摆人上战场"和"结算"塌进同一批，
+ *    单位 bench→field→bench 的净变化为零 ⇒ **压根不会有回营事件**。
+ *    所以改用快照里的 combat：战前有战斗、战后没了 ⇒ 这一批就是结算批。
+ * ⚠️ 但同一批里若还有"摆人上战场"（bench→field），说明这批之前画面上还没把它们画到战场，
+ *    这时推迟 render 反而会让战斗演在军营里 ⇒ 这种塌批只能照旧先画。 */
+function isGoToField(e) { return e.t === 'move' && e.to === 'field'; }
+function isReturnHome(e) { return e.t === 'move' && e.from === 'field'; }
+function notReturnHome(e) { return !isReturnHome(e); }
+
+/* ⭐ 2026-10-30 S3 —— 回营：合并成一拍 + 接通 @retreatOut
+ *   原来：每个单位各一条 move 事件、各 260ms（实测 3 个单位 = 780ms，占结算时长 38.6%）。
+ *        而且此时 render 已经画完，单位早站在军营里了 ⇒ move 只能让军营格子闪一下，**零信息**。
+ *   现在：趁卡还在战场上，全体**同时**做一次撤离（`.cc.retreat` + `.retreat-mine/-foe`，CSS 早已写好，
+ *        含 ±46px 方向变量，只是从未接线），播完才 render —— 军营里才出现它们。
+ *   ⚠️ 阵亡的单位不参与撤离，而是在同一拍里直接隐去（否则战场上会留着"已经死了却还站着"的卡）。 */
+var RETREAT_MS = 700;                                   // 与 .cc.retreat 的 animation:retreatOut .7s 对齐
+function playRetreat(retList, deadUids, done) {
+  var fin = function () { if (done) { try { done(); } catch (e) { } } };
+  // 已阵亡的：直接隐去（render 之后它们本就不在了，这里只是别让它们"站着不动")
+  (deadUids || []).forEach(function (uid) {
+    var el = elByUid(uid);
+    if (el) { el.style.transition = 'opacity .22s'; el.style.opacity = '0'; }
+  });
+  var any = false;
+  (retList || []).forEach(function (e) {
+    var el = elByUid(e.uid);
+    if (el) {
+      el.classList.add('retreat', e.owner === G.human ? 'retreat-mine' : 'retreat-foe');
+      any = true;
+    }
+    try { feedAdd(tagOf(e.owner) + ' <b>' + escAttr(e.name) + '</b> 回到军营'); } catch (err) { }
+  });
+  if (!any) return fin();
+  setTimeout(fin, RETREAT_MS);
+}
+/* ⛔ 2026-10-30：先演后画期间，DOM 显示的是**战前**状态而引擎已是战后 —— 这是故意的演出窗口，
+ *    但它会撞上 ui_test 的核心不变量「画面必须与引擎状态一致」。
+ *    处理方式沿用本项目既有约定（同 withThink:612）：**jsdom 下不启用**。
+ *    理由：jsdom 里没有真正的动画，"演出窗口"没有存在意义，只会制造不一致；
+ *    真实浏览器里的行为由 probe_ux U37 断言（它是真机 Edge）。 */
+function isJsdomEnv() { return /jsdom/i.test(navigator.userAgent); }
+function renderAndPlay(b, a, deferOK) {
+  var ev = (b && a) ? diffEvents(b, a) : [];
+  var settled = !!(b && a && b.combat && !a.combat);          // 战前有战斗、战后没了
+  var toField = ev.some(isGoToField);
+  // ⛔ S3e：上阵的飞行起点必须在这之前抓（render 之后就没了）
+  var flyFrom = captureDeployFrom(ev);
+  if (deferOK && !isJsdomEnv() && settled && !toField) {
+    var deadUids = ev.filter(function (e) { return e.t === 'die'; }).map(function (e) { return e.uid; });
+    playEvents(ev.filter(notReturnHome), function () {
+      playRetreat(ev.filter(isReturnHome), deadUids, function () {
+        render();                                 // 最后才画：HP 更新 + 幸存回营 + 亡者移除
+      });
+    }, flyFrom);
+  } else {
+    render();
+    playEvents(ev, null, flyFrom);
+  }
+}
 function advance(fromSnap, aiDelayMs) {
   var b = fromSnap || (G ? snapState() : null);
   var wait = (aiDelayMs && G && G.winner === null && G.active !== G.human) ? aiDelayMs : 0;
   if (G && G.winner === null && !wait) M.run(G, (TUT.on && TUT.ai) ? TUT.ai : AI);
   var a = G ? snapState() : null;
-  render();
-  if (b && a) playEvents(diffEvents(b, a));
+  renderAndPlay(b, a, !wait);                     // ⭐ wait>0 时不推迟（保住人机抢跑修复）
   if (!wait) return;
   ui.think = true; thinkChip(true); thinkDim(true);
   var mt0 = document.getElementById('mainBtnText');
@@ -599,8 +683,7 @@ function advance(fromSnap, aiDelayMs) {
     var b2 = G ? snapState() : null;
     M.run(G, (TUT.on && TUT.ai) ? TUT.ai : AI);
     var a2 = G ? snapState() : null;
-    render();
-    if (b2 && a2) playEvents(diffEvents(b2, a2));
+    renderAndPlay(b2, a2, true);        // ⭐ 这里没有"玩家动作先上屏"的约束，可以放心先演后画
     ui._pulse = true;
   }, wait + Math.random() * wait * 0.35);
 }
@@ -684,7 +767,7 @@ function startMatch(noAdvance, opts) {
     BGM.play(BGM_FACTION[fk] ? fk : 'home');
   } catch (e) { }
   if (deck && foe) toast('<span class="tag">卡组</span>' + deck.name + '　vs　' + foe.name, 2600);
-  ui = { sel: null, pickAtk: null, attackers: {}, pairs: {}, spell: null, spec: null, tgt: [], tmap: {}, busy: false, placeUnit: null, drag: null };
+  ui = { sel: null, pickAtk: null, attackers: {}, pairs: {}, spell: null, spec: null, tgt: [], tmap: {}, busy: false, placeUnit: null, drag: null, fxGen: 0, fxBusy: false };
   $('#titleScreen').classList.remove('open');
   $('#coachScreen').classList.remove('open');
   $('#endScreen').classList.remove('open', 'win', 'lose');
@@ -1518,7 +1601,11 @@ function renderArm(p) {
  *      "AI 内部结算"那段照样看不见 ⇒ 那部分由**战报（History）**补，两边合起来才完整。 */
 /* ⭐ ③-D 出牌飞行：从手牌位置飞向落点，300ms 飞完自己销毁
  *   ⛔ 铁律：飞行体是**纯装饰副本** —— 没有 data-uid、pointer-events:none、不参与任何位置判定；
- *      落点元素本身一动不动（位置表仍然是唯一位置表）。 */
+ *      落点元素本身一动不动（位置表仍然是唯一位置表）。
+ *   ⭐ S3e：加 from/hideDest/dur 三个参数，把同一套飞行复用到「军营 → 战场」。
+ *      hideDest：「确认出击」时 render 已经先把卡画到战场上了，不隐藏落点就会
+ *                出现**同一张卡的两份**（落点一份 + 飞行体一份）。 */
+var FLY_MS = 300;
 function captureFly(uid) {
   try {
     var hc = document.querySelector('#hand .hc[data-uid="' + uid + '"]');
@@ -1531,14 +1618,15 @@ function captureFly(uid) {
     };
   } catch (e) { ui._flyFrom = null; }
 }
-function flyCardTo(destEl) {
+function flyCardTo(destEl, from, hideDest, durMs) {
   try {
-    var from = ui._flyFrom; ui._flyFrom = null;
-    if (!from || !destEl) return;
-    if (!destEl.getBoundingClientRect) return;
-    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (from === undefined) { from = ui._flyFrom; ui._flyFrom = null; }
+    if (!from || !destEl) return false;
+    if (!destEl.getBoundingClientRect) return false;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
     var dr = destEl.getBoundingClientRect();
-    if (!dr.width || !dr.height) return;
+    if (!dr.width || !dr.height) return false;
+    var dur = durMs || FLY_MS;
     var n = document.createElement('div');
     n.className = 'flyCard';
     n.style.left = from.x + 'px';
@@ -1549,14 +1637,46 @@ function flyCardTo(destEl) {
     document.body.appendChild(n);
     var dx = dr.left - from.x, dy = dr.top - from.y;
     var sx = dr.width / from.w, sy = dr.height / from.h;
+    /* ⛔ 落点先隐形、落地再显形；两处兜底（动画结束 + 定时器）走**同一个幂等** reveal。
+     *    绝不能留下永久 opacity:0 的卡（那等于丢卡）；而 render() 重建 DOM 时 inline 样式
+     *    本来就会消失，所以任何一次重绘都等于自动恢复 —— 安全性有双保险。 */
+    var shown = false;
+    function reveal() {
+      if (shown) return; shown = true;
+      try { if (destEl.style && destEl.style.opacity === '0') destEl.style.opacity = ''; } catch (e) { }
+    }
+    if (hideDest) destEl.style.opacity = '0';
     var a = n.animate([
       { transform: 'translate(0,0) scale(1)', opacity: 1, offset: 0 },
       { transform: 'translate(' + (dx * 0.55) + 'px,' + (dy * 0.55 - 30) + 'px) scale(' + (1 + (sx - 1) * 0.5).toFixed(3) + ',' + (1 + (sy - 1) * 0.5).toFixed(3) + ')', opacity: 1, offset: 0.62 },
       { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + sx.toFixed(3) + ',' + sy.toFixed(3) + ')', opacity: 0.85, offset: 1 }
-    ], { duration: 300, easing: 'cubic-bezier(.32,.72,.3,1)', fill: 'forwards' });
-    a.onfinish = function () { if (n.parentNode) n.parentNode.removeChild(n); };
-    setTimeout(function () { if (n.parentNode) n.parentNode.removeChild(n); }, 700);   // 兜底
-  } catch (e) { }
+    ], { duration: dur, easing: 'cubic-bezier(.32,.72,.3,1)', fill: 'forwards' });
+    a.onfinish = function () { if (n.parentNode) n.parentNode.removeChild(n); reveal(); };
+    setTimeout(function () { if (n.parentNode) n.parentNode.removeChild(n); reveal(); }, dur + 400);   // 兜底
+    return true;
+  } catch (e) { return false; }
+}
+
+/* ⭐ S3e —— 上阵（军营 → 战场）的飞行起点
+ *   ⛔ 必须在 render() **之前**抓：render 之后军营格子已经空了，卡的原位置永远拿不回来。
+ *   ⛔ 起点只用**卡面美术**（与出牌飞行一致，纯装饰矩形）；拿不到美术就不飞 ⇒
+ *      回落到原来的格子闪光，绝不飞一个空盒子。
+ *   ⚠️ 只认 move(bench→field)：那是"摆人出击/确认出击"的位移。
+ *      spawn（手牌打出的新单位）走 captureFly/_flyFrom 那条老路，不在这里抢。 */
+function captureDeployFrom(ev) {
+  var map = {};
+  (ev || []).forEach(function (e) {
+    if (!e || e.t !== 'move' || e.from !== 'bench' || e.to !== 'field') return;
+    var el = elByUid(e.uid);
+    if (!el) return;
+    var r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    var img = el.querySelector('.ca img') || el.querySelector('img');
+    var src = img ? img.getAttribute('src') : null;
+    if (!src) return;
+    map[e.uid] = { x: r.left, y: r.top, w: r.width, h: r.height, src: src };
+  });
+  return map;
 }
 
 /* ⭐ ③-C 打击感：城池受损时震屏 + 红晕，**血量越低越强**
@@ -1643,9 +1763,11 @@ function renderStack() {
         var who = it.caster ? (it.caster.idx === G.human ? '我方' : '敌方') : '';
         var eff = card ? (card.def.effect || '') : '';
         var sp = card ? speedLabel(card.def.spell_speed) : (it.skillName ? '技' : '');
+        // ⭐ 2026-10-29：技能（无卡面）优先用技能图标图；缺图才回退名字首字
+        var skImg = (card ? '' : skillIcon(nm));
         var circle = img
           ? '<img src="' + img + '" alt="">'
-          : '<span class="sk">' + escAttr(nm.slice(0, 1)) + '</span>';
+          : (skImg ? '<img src="' + skImg + '" alt="">' : '<span class="sk">' + escAttr(nm.slice(0, 1)) + '</span>');
         var tgu = (it.targets || []).map(function (t) { return (t && t.uid != null) ? t.uid : null; })
           .filter(function (x) { return x != null; });
         return '<div class="stackicon' + (i === 0 ? ' first' : '') + (card ? ' hascard' : '') + '"'
@@ -1746,7 +1868,10 @@ function renderGuide(a, b) {
     g.innerHTML = '<span class="beat">分配格挡</span><span class="todo">把军营里的单位<b>拖到来袭者那条轨</b>＝配对格挡（也可以点来袭者 → 再点你的单位）；再点一次取消。<b>不挡＝整份冲城</b>' + stk + '</span>';
     setMainBtn({
       text: '确认防守', cls: 'gold', disabled: false,
-      act: function () { human(function () { return M.humanCommitBlock(G, buildPairs()); }); }
+      // ⭐ 2026-10-30 S3d：这是全回合的情绪峰值（一次 6 单位大交换就在这一下之后），
+      //    原来却是**唯一一个零延迟**的主动作 —— 延迟全给了「结束回合」那种平淡动作。
+      //    现在补上思考延迟 + 开慢放（结算逐动作 1.9 倍速播，看得清谁先出手）。
+      act: withThink(1200, function () { human(function () { return M.humanCommitBlock(G, buildPairs()); }); }, true)
     });
     return;
   }
@@ -2022,8 +2147,33 @@ var KWICON = {
   '法术护盾': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/></svg>',
   '无双': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 12h13M12 6l6 6-6 6"/></svg>',
   '不屈': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 20s-7-4.5-7-9a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 4.5-7 9-7 9z"/></svg>',
-  '无法行动': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M6 6l12 12"/></svg>'
+  '无法行动': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><path d="M6 6l12 12"/></svg>',
+  // ⭐ 2026-10-28 补：阵营关键词原本没有图标 ⇒ 图鉴里回退成「基」「增」首字块
+  '基石': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M3 20h18"/><path d="M4 20v-5h7v5M11 20v-5h9v5"/><path d="M8 15v-4h5v4"/></svg>',
+  '增幅': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4v-4h4v-4h4V8h4"/><path d="M16 8h4v4"/></svg>'
 };
+/* ⭐ 2026-10-28 命名技能图标（它们不是关键词、没有卡面，但在图鉴里应当有与关键词同款的图形） */
+var SKICON = {
+  '火攻': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 21c3.6 0 6.2-2.5 6.2-5.8 0-4.2-4.2-6.6-4.2-9.8 0 2.2-3 3.2-3 6.2 0-2-2.2-3.2-2.2-5.2-2 2-3 4.8-3 7.8C5.8 18.5 8.4 21 12 21z"/></svg>',
+  '织镜': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="1.6"/><path d="M9.5 3v18M14.5 3v18M5 9h14M5 15h14"/></svg>',
+  '呼唤你的名字': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></svg>',
+  '天赐神力': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 2.5l1.7 4.6 4.6 1.7-4.6 1.7L12 15.1l-1.7-4.6L5.7 8.8l4.6-1.7z"/><path d="M12 16.5V22M8.6 22h6.8" stroke-linecap="round"/></svg>',
+  '铭刻': '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l3.5-.9 9.6-9.6-2.6-2.6-9.6 9.6z"/><path d="M15 4l2.6 2.6M7 16.5l2 2"/></svg>'
+};
+/* ⭐ 2026-10-29 技能图标（出图后裁成 128×128 入栈用）：键 = 技能名（不含「XX·」前缀） */
+var SKILL_ART = {
+  '火攻': 'art/skill/huogong.jpg',
+  '织镜': 'art/skill/zhijing.jpg',
+  '天赐神力': 'art/skill/tianci.jpg',
+  '呼唤你的名字': 'art/skill/hujiao.jpg'
+};
+function skillIcon(name) {
+  var k = String(name || '');
+  var p = k.indexOf('·');
+  if (p >= 0) k = k.slice(p + 1);            // "黄盖·火攻" → "火攻"
+  return SKILL_ART[k] || '';
+}
+
 var KWDETAIL = {
   '疾步': '进攻结算时，此单位先于普通单位造成伤害；若快速单位消灭了格挡者，溢出伤害直冲城池。',
   '决斗': '出战时可强制将一个敌方单位拉到自己对位，由你决定谁挡谁。',
@@ -2163,7 +2313,7 @@ function openArmDetail(tier) {
 var _lastBanner = null;
 
 function snapState() {
-  var m = { u: {}, city: [0, 0], stack: (G.stack || []).length };
+  var m = { u: {}, city: [0, 0], stack: (G.stack || []).length, combat: !!(G && G.combat) };
   G.players.forEach(function (p) {
     m.city[p.idx] = p.cityHp;
     M.benchUnits(p).concat(M.fieldUnits(p)).forEach(function (u) {
@@ -2180,7 +2330,9 @@ function diffEvents(b, a) {
   var ev = [];
   Object.keys(b.u).forEach(function (k) {
     var u0 = b.u[k], u1 = a.u[k];
-    if (!u1) { ev.push({ t: 'die', u: u0 }); return; }
+    // ⭐ 2026-10-30 修：die 事件必须带 uid。原来只 push 了 u（快照条目里**没有 uid**，uid 只存在于键名上）
+    //    ⇒ oneEvent 里 `elByUid(e.u.uid)` 永远是 undefined ⇒ **阵亡金环（deathRing）从来没播过**。
+    if (!u1) { ev.push({ t: 'die', uid: +k, u: u0 }); return; }
     if (u1.hp < u0.hp) ev.push({ t: 'hurt', uid: +k, n: u0.hp - u1.hp, name: u0.name, owner: u0.owner });
     else if (u1.hp > u0.hp) ev.push({ t: 'heal', uid: +k, n: u1.hp - u0.hp, name: u0.name, owner: u0.owner });   // ⭐ buff/回复可见化
     if (u1.zone !== u0.zone) ev.push({ t: 'move', uid: +k, to: u1.zone, from: u0.zone, name: u0.name, owner: u0.owner });
@@ -2208,26 +2360,56 @@ function elByUid(uid) { return document.querySelector('.cc[data-uid="' + uid + '
  *             ③ 音效在 oneEvent 里同步触发 ⇒ 声画天然对齐，不需要额外对表
  *   慢放（对手回合逐动作）在基础时长上 ×1.9 + 抖动，保持"对手在思考"的节奏感。 */
 var EV_MS = { hurt: 170, heal: 170, die: 420, city: 480, cast: 300, move: 260, levelup: 320, spawn: 90 };
+var DEPLOY_MS = 110;   // ⭐ S3e 上阵飞行的**间隔**（原来 move 一律 260ms ⇒ 4 个单位 = 1040ms 纯格子闪光）
+var DEPLOY_FLY_MS = 260;   // 上阵飞行本身的时长（比出牌 300ms 略快，一串人上阵才有"涌出去"的感觉）
 function evGap(e, slow) {
   var base = EV_MS[(e && e.t) || ''] || 200;
+  if (e && e.t === 'move' && e.from === 'bench' && e.to === 'field') base = DEPLOY_MS;
   return slow ? Math.round(base * 1.9 + Math.random() * 120) : base;
 }
-function playEvents(ev) {
-  if (!ev || !ev.length) return;
+/* ⭐ 2026-10-30 演出改造 S1：两处硬门槛
+ *   ① 上限 24 → MAX_FX：一次「完整形态」（栈 2 层 + 3 对位 + 冲城 + 收兵）事件数会超过 24，
+ *      原来的 `ev.slice(0, 24)` 会**静默丢弃**后面的事件（表现为"后面的演出莫名其妙不播"）。
+ *   ② generation token：新一批演出开始时，作废上一批**还没播到**的定时器。
+ *      原先的定时器无法取消 ⇒ 连续两批演出会叠在一起播（老事件打到新画面上）。
+ *   ⛔ 依然不改任何判定：整个 oneEvent 仍在 try/catch 内，且演出不写 g。 */
+var MAX_FX = 64;                                   // 单批最多播多少条事件（防极端局面拖住画面）
+var fxTimers = [];                                 // 当前这批的定时器，便于整体取消
+function fxCancelAll() {
+  for (var i = 0; i < fxTimers.length; i++) clearTimeout(fxTimers[i]);
+  fxTimers = [];
+}
+function playEvents(ev, done, flyFrom) {
+  if (!ev || !ev.length) { if (done) { try { done(); } catch (e) { } } return; }
   var slow = !!ui.slowReplay; ui.slowReplay = false;             // β：对手回合逐动作节拍（一次性消费）
-  var n = 0, d = 0;
-  ev.slice(0, 24).forEach(function (e) {
+  fxCancelAll();                                                 // ② 作废上一批未播完的
+  var gen = (ui.fxGen = (ui.fxGen || 0) + 1);
+  var list = ev.slice(0, MAX_FX);
+  var d = 0;
+  ui.fxBusy = true;
+  list.forEach(function (e) {
     d += evGap(e, slow);
     var dd = d;
-    setTimeout(function () {
+    var t = setTimeout(function () {
+      if (gen !== ui.fxGen) return;                              // 已被更新的批次作废
       try {
         if (slow) { foeTalkFor(e); glowNameplate(); }
-        oneEvent(e);
+        oneEvent(e, flyFrom);
       } catch (err) { /* 演出绝不参与判定：出错就静默跳过 */ }
     }, dd);
-    n++;
+    fxTimers.push(t);
   });
+  // 本批播完解锁（+80ms 余量，让最后一条的 CSS 动画起步）
+  var tEnd = setTimeout(function () {
+    if (gen === ui.fxGen) {
+      ui.fxBusy = false; fxTimers = [];
+      if (done) { try { done(); } catch (e) { /* 演出回调出错也不能影响对局 */ } }
+    }
+  }, d + 80);
+  fxTimers.push(tEnd);
 }
+/* 供后续阶段使用：演出是否正在进行（先演后画期间要靠它挡住提前 render） */
+function fxBusy() { return !!ui.fxBusy; }
 /* 对话式战报短语（β）：按事件类型给对手动作配一句话 */
 function foeTalkFor(e) {
   if (e.t === 'move') { foeTalk(e.to === 'field' ? '对手上阵单位' : '对手调度军营'); return; }
@@ -2272,7 +2454,7 @@ function glowNameplate() {                                       // 对手名牌
   clearTimeout(t._g);
   t._g = setTimeout(function () { t.classList.remove('foe-glow'); }, 1100);
 }
-function oneEvent(e) {
+function oneEvent(e, flyFrom) {
   if (!G) return;
   // ⭐ ③-A 音效：按事件类型配音（绝不参与判定，play 内部全部 try/catch）
   if (e.t === 'hurt') SFX.play('hurt');
@@ -2289,12 +2471,14 @@ function oneEvent(e) {
     }
   }
   if (e.t === 'die') {
-    var de = elByUid(e.u && e.u.uid);
+    var de = elByUid(e.uid != null ? e.uid : (e.u && e.u.uid));
     if (de) deathRingAt(de);
   }
   if (e.t === 'hurt') {
     var el = elByUid(e.uid);
-    if (el) floatOn(el.parentNode || el, '−' + e.n);
+    if (el) floatOn(el.parentNode || el, '−' + e.n, sevClass(e.n));
+    // ⭐ S3c：重击额外给一次轻微震屏（4 点起），让"这一下很重"不只靠字号表达
+    if (e.n >= 4) { try { shakeScreen(e.n >= 7 ? 0.30 : 0.16); } catch (err) { } }
     feedAdd(tagOf(e.owner) + ' <b>' + escAttr(e.name) + '</b> 受到 <b class="d">' + e.n + '</b> 点伤害');
     return;
   }
@@ -2343,9 +2527,18 @@ function oneEvent(e) {
     return;
   }
   if (e.t === 'move') {
-    var el2 = elByUid(e.uid); if (!el2) return;
-    var slot = el2.closest('.niche');
-    if (slot) { slot.classList.add('arrive-slot'); setTimeout(function () { slot.classList.remove('arrive-slot'); }, 620); }
+    var el2 = elByUid(e.uid);
+    /* ⭐ S3e：上阵不再是"格子闪一下"（零位移 ⇒ 看起来是瞬移），改成真的从军营飞过去落位。
+     *   复用出牌飞行那一套（纯装饰矩形，无 data-uid）；落点卡先隐形，落地再显形。
+     *   ⚠️ 拿不到美术/被 prefers-reduced-motion 拦下时 flyCardTo 返回 false ⇒ 回落成格子闪光。 */
+    var flew = false;
+    if (el2 && e.from === 'bench' && e.to === 'field' && flyFrom && flyFrom[e.uid]) {
+      flew = flyCardTo(el2, flyFrom[e.uid], true, DEPLOY_FLY_MS);
+    }
+    if (!flew && el2) {
+      var slot = el2.closest('.niche');
+      if (slot) { slot.classList.add('arrive-slot'); setTimeout(function () { slot.classList.remove('arrive-slot'); }, 620); }
+    }
     if (e.to === 'bench' && e.from === 'field') feedAdd(tagOf(e.owner) + ' <b>' + escAttr(e.name) + '</b> 回到军营');
     else if (e.to === 'field' && e.from === 'bench') feedAdd(tagOf(e.owner) + ' <b>' + escAttr(e.name) + '</b> 上阵');
     return;
@@ -2551,6 +2744,12 @@ function ensureStyles() {
     '@keyframes castPopSoft{0%{transform:scale(1)}35%{transform:scale(1.14);filter:brightness(1.6) drop-shadow(0 0 14px rgba(240,220,174,.9))}100%{transform:scale(1)}}',
     '.dmgnum.lv{color:#f0dcae;font-size:18px;text-shadow:0 0 12px rgba(224,179,76,.9)}',
     '.dmgnum.heal{color:#9fd89f;font-size:15px;text-shadow:0 0 10px rgba(140,220,140,.8)}',
+    /* ⭐ 2026-10-30 S3c：伤害分档 —— 原来 2 点和 8 点视觉完全等价（都是 24px 同色），
+       玩家读不出"这一下有多重"。按伤害量分四档：字号 + 描边光 + 颜色由浅到重。 */
+    '.dmgnum.sev1{font-size:17px;color:#ffb9b1;text-shadow:0 1px 5px #000}',
+    '.dmgnum.sev2{font-size:24px;color:#ff8a82;text-shadow:0 2px 7px #000}',
+    '.dmgnum.sev3{font-size:31px;color:#ff7065;text-shadow:0 0 10px rgba(255,90,70,.75),0 2px 8px #000}',
+    '.dmgnum.sev4{font-size:40px;color:#ff5446;text-shadow:0 0 16px rgba(255,60,50,.9),0 3px 10px #000;letter-spacing:.02em}',
     /* 教学关卡高亮 */
     '.tut-glow{outline:1.5px solid rgba(214,178,96,.6)!important;outline-offset:2px;animation:tutPulse 2.2s ease-in-out infinite}',
     '@keyframes tutPulse{0%,100%{outline-color:rgba(214,178,96,.6)}50%{outline-color:rgba(214,178,96,.28)}}',
@@ -2601,6 +2800,15 @@ function ensureStyles() {
     '.rule-card p strong{color:#d8d1c2}',
     '.kw-item{display:flex;gap:10px;background:#12171e;border:1px solid #262d38;border-left:2px solid #d9b46b;border-radius:6px;padding:9px 11px;margin-bottom:7px;align-items:flex-start}',
     '.kw-item .kicon{width:26px;height:26px;flex:0 0 auto;display:grid;place-items:center;color:#f0d69a}',
+    /* ⭐ 2026-10-28 边界节：命名技能 / 衍生法术 芯片（图标或卡图缩略 + 名字） */
+    '.skchips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}',
+    '.skchip{display:inline-flex;align-items:center;gap:6px;padding:5px 10px 5px 6px;border-radius:20px;'
+      + 'border:1px solid rgba(224,179,76,.3);background:rgba(224,179,76,.06)}',
+    '.skchip .kicon{width:20px;height:20px;flex:0 0 auto;display:grid;place-items:center;color:#f0d69a}',
+    '.skchip .kicon svg{width:20px;height:20px}',
+    '.skchip b{font:500 12.5px/1 var(--ui,sans-serif);color:#e8e2d6;font-weight:500;letter-spacing:.02em}',
+    '.skchip .skthumb{width:20px;height:26px;border-radius:3px;object-fit:cover;border:1px solid rgba(224,179,76,.45)}',
+    '.skchip .skthumb.sq{width:22px;height:22px;border-radius:4px}',
     '.kw-item .kicon svg{width:20px;height:20px}',
     '.kw-item b{font-size:12.5px;color:#e8e2d5;font-weight:400}',
     '.kw-item .kd{font-size:11px;color:#a9a294;line-height:1.6;margin-top:2px}',
@@ -3995,6 +4203,7 @@ var DEX_KW = {
   derived: ['连锁', '夜观天象', '天降陨星', '跻身神列', '镜花水月'],
   armSkill: '铭刻（沙河军备 3 档「铭于丰碑」）'
 };
+var DERIVED_ID = { '连锁': 'CB-25', '夜观天象': 'CB-26', '天降陨星': 'CB-27', '跻身神列': 'GD-25', '镜花水月': 'MZ-25' };
 var DEX_FACNAME = { SD: '沙河王座', GD: '苍穹神域', CB: '赤壁', MZ: '镜庭' };
 var DEXF = { q: '', type: 'all', fac: 'all' };   // 全卡池筛选状态（跨页签保留）
 
@@ -4016,7 +4225,12 @@ function dexRenderRules(body) {
 }
 function dexKwCount(n) {
   var c = 0;
-  Object.keys(M.CARD).forEach(function (id) { if ((M.CARD[id].keywords_list || []).indexOf(n) >= 0) c++; });
+  Object.keys(M.CARD).forEach(function (id) {
+    var l = M.CARD[id].keywords_list || [];
+    for (var i = 0; i < l.length; i++) {
+      if (String(l[i]).indexOf(n) >= 0) { c++; return; }      // ⭐ 与 kwIcon/kwCls 同款包含匹配（锁链法术 → 锁链）
+    }
+  });
   return c;
 }
 function dexRenderKw(body) {
@@ -4027,20 +4241,37 @@ function dexRenderKw(body) {
   var html = '<div class="dex-sec"><h4>通用关键词（全城邦共享）</h4>' +
     DEX_KW.common.map(function (k) {
       return '<div class="kw-item">' + icon(k.n) + '<div><b>' + k.n + '</b><div class="kd">' + k.def + '</div></div>' +
-        '<span class="kc">' + dexKwCount(k.n) + ' 张卡</span></div>';
+        '<span class="kc">' + (dexKwCount(k.n) ? dexKwCount(k.n) + ' 张卡' : '阵营机制') + '</span></div>';
     }).join('') + '</div>';
   html += '<div class="dex-sec"><h4>阵营关键词（城邦专属）</h4>' +
     DEX_KW.faction.map(function (k) {
       var fm = facMeta(k.fac);
       return '<div class="kw-item fac" style="--fac:' + fm.c + '">' + icon(k.n) + '<div><b>' + k.n + ' · ' + fm.n +
         '</b><div class="kd">' + k.def + '</div><div class="kd" style="color:#8d8b84">跨界政策：' + k.cross + '</div></div>' +
-        '<span class="kc">' + dexKwCount(k.n) + ' 张卡</span></div>';
+        '<span class="kc">' + (dexKwCount(k.n) ? dexKwCount(k.n) + ' 张卡' : '阵营机制') + '</span></div>';
     }).join('') + '</div>';
+  // ⭐ 2026-10-28：边界节三项都配图 —— 命名技能用 SKICON，衍生法术用**真卡立绘缩略**（它们本身就是实体卡）
+  var chip = function (nm, iconHtml) {
+    return '<span class="skchip">' + (iconHtml || '') + '<b>' + nm + '</b></span>';
+  };
+  var namedChips = DEX_KW.named.map(function (nm) {
+    // ⭐ 2026-10-29：有技能图的用图（火攻/织镜/天赐神力/呼唤你的名字），没有的仍用线稿图标
+    if (SKILL_ART[nm]) return chip(nm, '<img class="skthumb sq" src="' + SKILL_ART[nm] + '" alt="">');
+    return chip(nm, '<span class="kicon">' + (SKICON[nm] || KWICON['无双']) + '</span>');
+  }).join('');
+  var derivedChips = DEX_KW.derived.map(function (nm) {
+    var cid = (window.DERIVED_ID || {})[nm];
+    var img = cid && ART[cid] ? '<img class="skthumb" src="' + ART[cid] + '" alt="">' : '';
+    return chip(nm, img);
+  }).join('');
   html += '<div class="dex-sec"><h4>边界：这些「看起来像关键词」的东西不是</h4>' +
     '<div class="rule-card"><b>判据</b><p>' + DEX_KW.boundary + '</p></div>' +
-    '<div class="kw-item"><div><b>命名技能</b><div class="kd">' + DEX_KW.named.join(' / ') + ' —— 绑定在特定统帅 / 卡牌上的技能。</div></div></div>' +
-    '<div class="kw-item"><div><b>衍生法术</b><div class="kd">' + DEX_KW.derived.join(' / ') + ' —— 由效果生成、可进手牌的法术。</div></div></div>' +
-    '<div class="kw-item"><div><b>军备档位技</b><div class="kd">' + DEX_KW.armSkill + '</div></div></div></div>';
+    '<div class="kw-item"><div style="flex:1;min-width:0"><b>命名技能</b><div class="kd">绑定在特定统帅 / 卡牌上的技能。</div>' +
+    '<div class="skchips">' + namedChips + '</div></div></div>' +
+    '<div class="kw-item"><div style="flex:1;min-width:0"><b>衍生法术</b><div class="kd">由效果生成、可进手牌的法术（本身是实体卡）。</div>' +
+    '<div class="skchips">' + derivedChips + '</div></div></div>' +
+    '<div class="kw-item"><div style="flex:1;min-width:0"><b>军备档位技</b><div class="kd">绑在军备档位上的技能。</div>' +
+    '<div class="skchips">' + chip('铭刻', '<span class="kicon">' + SKICON['铭刻'] + '</span>') + '</div></div></div></div>';
   document.getElementById('dexCount').textContent = '关键词 ' + (DEX_KW.common.length + DEX_KW.faction.length) + ' 个';
   body.innerHTML = html;
 }
@@ -4615,7 +4846,19 @@ function tutBootBasics(G) {
   o.energyCap = 1; o.energy = 1;
   for (var di = 0; di < 8; di++) { p.deck.push(tutCard('SD-23', p.idx)); o.deck.push(tutCard('CB-01', o.idx)); }
   p.hand = [tutCard('CH-01', p.idx), tutCard('SD-01', p.idx), tutCard('SD-20', p.idx), tutCard('SD-23', p.idx)];
-  var e1 = tutCard('CB-06', o.idx); o.hand.push(e1); M.humanPlayAI(G, o, e1, []); o.hand = [];
+  tutPlaceForAI(G, o, 'CB-06');                              // 哑巴对手（丹杨兵）
+}
+/* ⭐ 2026-10-29 修：开局替 AI 摆单位时 `whyNot` 会因「不是它的回合」返回 'turn' ⇒ 静默失败
+ *   （教程一的哑巴对手 CB-06 上不了场 ⇒ 对手永远不过牌而是不攻击 ⇒ 格挡步死掉）。
+ *   这里临时把行动权交给它、摆完再还回去。 */
+function tutPlaceForAI(G, o, cardId) {
+  var e = tutCard(cardId, o.idx);
+  var prev = G.active;
+  o.hand.push(e);
+  G.active = o.idx;
+  try { M.humanPlayAI(G, o, e, []); } catch (err) { }
+  G.active = prev;
+  o.hand = o.hand.filter(function (c) { return c !== e; });
 }
 /* ⭐ 2026-10-28 教程二「升华」开局脚本：手牌 = CH-01×3，能量拉满，无对手干扰 */
 function tutBootAscend(G) {
@@ -4639,7 +4882,7 @@ function tutBootArmory(G) {
   o.supply = 0;
   for (var dj = 0; dj < 8; dj++) { p.deck.push(tutCard('SD-23', p.idx)); o.deck.push(tutCard('CB-01', o.idx)); }
   p.hand = [tutCard('SD-11', p.idx), tutCard('SD-22', p.idx)];
-  var e1 = tutCard('CB-06', o.idx); o.hand.push(e1); M.humanPlayAI(G, o, e1, []); o.hand = [];
+  tutPlaceForAI(G, o, 'CB-06');
 }
 function startTutorial(packId) {
   var pack = TUT_PACKS[packId || 'basics'] || TUT_PACKS.basics;
@@ -4697,6 +4940,14 @@ function banner(txt) {
  *     · 起点落在目标卡面内部，整段上浮轨迹都留在可见区
  *   ⚠️ 坐标一律走 getBoundingClientRect —— 与 .lvupnote 同一套做法（避开祖先 transform 的影响）
  */
+/* ⭐ S3c：伤害分档 —— 2 点与 8 点视觉等价是"打牌没手感"的直接原因之一。
+ *   分档口径：1 轻微 / 2–3 普通 / 4–6 沉重 / 7+ 致命。字号 17→24→31→40px，颜色由浅到重。 */
+function sevClass(n) {
+  if (n >= 7) return 'sev4';
+  if (n >= 4) return 'sev3';
+  if (n >= 2) return 'sev2';
+  return 'sev1';
+}
 function floatOn(el, txt, cls) {
   if (!el) return;
   var r = el.getBoundingClientRect();

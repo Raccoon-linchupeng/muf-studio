@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MUF · 战斗 / 法术演出对照小样（先演后画）</title>
+<style>
+:root{
+  --bg:#f7f5f1; --panel:#fffdfa; --ink:#26221d; --ink2:#5b544a; --ink3:#8c857a;
+  --line:#e3ddd2; --line2:#f1ece3;
+  --gold:#a8842c; --goldbg:#fdf6e8;
+  --mono:"SFMono-Regular",Consolas,monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.7}
+.wrap{max-width:1000px;margin:0 auto;padding:26px 20px 70px}
+h1{font-size:23px;margin:0 0 4px;font-weight:650}
+.sub{color:var(--ink3);font-size:12.5px;margin-bottom:16px}
+.modes{display:flex;gap:7px;margin-bottom:12px;flex-wrap:wrap;align-items:center}
+.modes button{font:inherit;font-size:12.5px;padding:7px 14px;border-radius:8px;border:1px solid var(--line);background:var(--line2);color:var(--ink2);cursor:pointer;letter-spacing:.02em}
+.modes button.on{background:var(--ink);border-color:var(--ink);color:#fff;font-weight:600}
+.modes .sp{flex:1}
+.modes .play{background:var(--gold);border-color:var(--gold);color:#2c2210;font-weight:700}
+.modes .grp{font-size:11px;color:var(--ink3);letter-spacing:.06em;align-self:center;margin-right:2px}
+.caption{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:8px;padding:12px 16px;margin-bottom:13px;font-size:13.5px}
+.caption b{color:var(--gold)}
+.caption .tagline{font-size:15px;font-weight:650;display:block;margin-bottom:3px}
+
+.board{position:relative;width:960px;height:420px;background:linear-gradient(180deg,#efe9dd,#e6dfd1);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:12px}
+.zonebox{position:absolute;border:1px dashed #c9c0ae;border-radius:7px}
+.zonebox .zl{position:absolute;top:-9px;left:6px;background:#efe9dd;padding:0 5px;font-size:10.5px;color:var(--ink3);letter-spacing:.06em}
+.slot{position:absolute;border:1px solid rgba(140,120,80,.28);border-radius:6px;background:rgba(0,0,0,.05)}
+.city{position:absolute;width:150px;height:44px;border-radius:7px;display:flex;align-items:center;justify-content:space-between;padding:0 12px;color:#f2e9d6;font-weight:700;font-size:13px;letter-spacing:.06em}
+.city.mine{background:linear-gradient(180deg,#40699c,#2c4d78)}
+.city.foe{background:linear-gradient(180deg,#a04b3c,#7d3729)}
+.city.hit{animation:cityhit .5s}
+@keyframes cityhit{0%{transform:translate(0,0)}20%{transform:translate(-5px,0)}40%{transform:translate(4px,0)}60%{transform:translate(-3px,0)}100%{transform:translate(0,0)}}
+
+.card{position:absolute;width:140px;height:44px;border-radius:7px;display:flex;flex-direction:column;justify-content:center;padding:2px 8px;
+  color:#f4efe4;font-size:12px;font-weight:600;box-shadow:0 2px 5px rgba(0,0,0,.22);border:1px solid rgba(255,255,255,.18);
+  transition:left .34s cubic-bezier(.3,.7,.3,1), top .34s cubic-bezier(.3,.7,.3,1), transform .22s ease, opacity .3s, filter .3s}
+.card .nm{font-size:11.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .st{font-family:var(--mono);font-size:10.5px;opacity:.92;letter-spacing:.04em;display:flex;gap:8px}
+.card.mine{background:linear-gradient(180deg,#4a7cb5,#31557f)}
+.card.foe{background:linear-gradient(180deg,#b05646,#833c2e)}
+.card .hpbar{position:absolute;left:6px;right:6px;bottom:3px;height:3px;border-radius:2px;background:rgba(0,0,0,.35);overflow:hidden}
+.card .hpbar i{display:block;height:100%;background:#7fd39a;transition:width .3s}
+.card.dying{animation:dieflip .45s forwards}
+@keyframes dieflip{0%{transform:rotate(0) scale(1);opacity:1}100%{transform:rotate(-78deg) translateY(14px) scale(.85);opacity:0;filter:grayscale(1)}}
+.card.strike-mine{animation:strikeM .42s}
+.card.strike-foe{animation:strikeF .42s}
+@keyframes strikeM{0%{transform:translateX(0)}45%{transform:translateX(52px) scale(1.04)}100%{transform:translateX(0)}}
+@keyframes strikeF{0%{transform:translateX(0)}45%{transform:translateX(-52px) scale(1.04)}100%{transform:translateX(0)}}
+.card.hurtfx{animation:hurtfx .34s}
+@keyframes hurtfx{0%{filter:brightness(1)}25%{filter:brightness(2.4) saturate(.3)}100%{filter:brightness(1)}}
+.card.spellhit{animation:spellhit .46s}
+@keyframes spellhit{0%{box-shadow:0 0 0 0 rgba(150,90,220,.95)}60%{box-shadow:0 0 0 9px rgba(150,90,220,.35)}100%{box-shadow:0 0 0 14px rgba(150,90,220,0)}}
+.card.bufffx{animation:bufffx .5s}
+@keyframes bufffx{0%{box-shadow:0 0 0 0 rgba(224,179,76,.95)}60%{box-shadow:0 0 0 10px rgba(224,179,76,.4)}100%{box-shadow:0 0 0 16px rgba(224,179,76,0)}}
+.card.rush{animation:rush .5s}
+@keyframes rush{0%{transform:translateX(0)}50%{transform:translateX(150px)}100%{transform:translateX(0)}}
+.card.retreat{animation:retreatOut .38s forwards}
+@keyframes retreatOut{0%{opacity:1;transform:translateX(0) scale(1)}100%{opacity:.25;transform:translateX(-30px) scale(.9)}}
+.slot.flash{animation:slotflash .4s}
+@keyframes slotflash{0%{box-shadow:0 0 0 0 rgba(224,179,76,.9)}100%{box-shadow:0 0 0 12px rgba(224,179,76,0)}}
+
+.dmg{position:absolute;font-family:var(--mono);font-weight:800;font-size:20px;color:#ff9c8e;text-shadow:0 2px 7px #000;pointer-events:none;z-index:20;animation:floatup .95s forwards}
+.dmg.heal{color:#9fe0b4;font-size:17px}
+.dmg.buff{color:#f2d089;font-size:17px}
+@keyframes floatup{0%{opacity:0;transform:translate(-50%,6px)}18%{opacity:1}100%{opacity:0;transform:translate(-50%,-32px)}}
+
+.link{position:absolute;height:3px;background:linear-gradient(90deg,rgba(224,179,76,.15),rgba(224,179,76,.95),rgba(224,179,76,.15));border-radius:2px;z-index:5;opacity:0;transition:opacity .2s}
+.link.on{opacity:1}
+.impact{position:absolute;width:26px;height:26px;border-radius:50%;background:radial-gradient(circle,#fff6d8,rgba(240,200,120,.1) 70%);z-index:18;opacity:0}
+.impact.go{animation:imp .42s}
+@keyframes imp{0%{opacity:1;transform:scale(.3)}100%{opacity:0;transform:scale(2.6)}}
+.orb{position:absolute;width:18px;height:18px;border-radius:50%;z-index:19;
+  background:radial-gradient(circle at 35% 32%,#fff,#b07ce8 45%,rgba(120,60,190,.15) 75%);
+  box-shadow:0 0 14px 4px rgba(150,90,220,.55);transition:left .34s ease-in, top .34s ease-in}
+
+/* 法术栈 */
+.stackwrap{position:absolute;left:250px;top:8px;width:460px;height:40px;display:none;align-items:center;gap:8px;z-index:22}
+.stackwrap.on{display:flex}
+.stackwrap .lb2{font-size:10.5px;color:#6b6357;letter-spacing:.06em;white-space:nowrap}
+.sitem{height:34px;border-radius:6px;padding:0 10px;display:flex;align-items:center;gap:6px;font-size:11px;font-weight:600;color:#2c2620;
+  border:1px solid rgba(0,0,0,.18);opacity:.35;transition:opacity .2s, transform .2s}
+.sitem.on{opacity:1;transform:translateY(-2px)}
+.sitem.done{opacity:.15}
+.sitem.dmg{background:linear-gradient(180deg,#e6d6f7,#cdb2ea)}
+.sitem.buff{background:linear-gradient(180deg,#f7e9c8,#e8cf95)}
+.sitem .ord{font-family:var(--mono);font-size:10px;background:rgba(0,0,0,.22);color:#fff;border-radius:8px;padding:1px 6px}
+.orb.buff{background:radial-gradient(circle at 35% 32%,#fff,#f0c674 45%,rgba(190,140,50,.15) 75%);box-shadow:0 0 14px 4px rgba(224,179,76,.5)}
+.orb.dmg{background:radial-gradient(circle at 35% 32%,#fff,#b07ce8 45%,rgba(120,60,190,.15) 75%);box-shadow:0 0 14px 4px rgba(150,90,220,.55)}
+
+.lower{display:grid;grid-template-columns:1fr 300px;gap:14px}
+@media(max-width:900px){.lower{grid-template-columns:1fr}.board{width:100%}}
+.tl{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:12px 14px}
+.tl h4{margin:0 0 8px;font-size:12px;letter-spacing:.07em;color:var(--ink2);text-transform:uppercase}
+.tlrow{display:flex;align-items:center;gap:9px;margin-bottom:5px;font-size:12px;opacity:.35;transition:opacity .2s}
+.tlrow.on{opacity:1}.tlrow.done{opacity:.6}
+.tlrow .b{height:20px;border-radius:4px;color:#fff;font-size:10.5px;font-weight:600;display:flex;align-items:center;padding:0 8px;white-space:nowrap}
+.tlrow .lb{color:var(--ink2)}
+.feed{background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:12px 14px;height:230px;overflow:hidden}
+.feed h4{margin:0 0 8px;font-size:12px;letter-spacing:.07em;color:var(--ink2);text-transform:uppercase}
+.feed .ln{font-size:11.5px;color:var(--ink3);border-left:2px solid var(--line);padding-left:8px;margin-bottom:5px;opacity:0;animation:feedin .3s forwards}
+@keyframes feedin{from{opacity:0;transform:translateX(-6px)}to{opacity:1;transform:none}}
+.feed .ln b{color:var(--ink2)}
+.hint{font-size:12px;color:var(--ink3);margin-top:10px}
+.hint code{background:var(--line2)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>战斗 / 法术演出对照小样 · 先演后画</h1>
+<div class="sub">同一场景、同一时间轴，切换模式点「播放」看差别</div>
+
+<div class="modes">
+  <span class="grp">战斗</span>
+  <button class="m on" data-m="now">① 现状</button>
+  <button class="m" data-m="a">② 甲 先演后画</button>
+  <button class="m" data-m="b">③ 乙 完整</button>
+  <button class="m" data-m="full">⑥ 完整形态</button>
+  <span class="grp" style="margin-left:10px">法术</span>
+  <button class="m" data-m="snow">④ 现状</button>
+  <button class="m" data-m="snew">⑤ 改后</button>
+  <span class="sp"></span>
+  <button class="play" id="play">▶ 播放</button>
+</div>
+
+<div class="caption" id="cap"></div>
+<div class="board" id="board"></div>
+
+<div class="lower">
+  <div class="tl"><h4>时间轴</h4><div id="tl"></div></div>
+  <div class="feed"><h4>战报（现在唯一在动的东西）</h4><div id="feed"></div></div>
+</div>
+
+<div class="hint" id="hint"></div>
+
+</div>
+
+<script>
+var BOARD = document.getElementById('board');
+var MODE = 'now';
+
+/* ============ 场景 A：战斗 ============ */
+var U = [
+  {id:'a1', name:'负石者',    atk:3, hp:4, max:4, side:'mine', lane:0, bench:0},
+  {id:'a2', name:'青铜门闩',  atk:2, hp:4, max:4, side:'mine', lane:1, bench:1},
+  {id:'a3', name:'永恒之墙',  atk:3, hp:5, max:5, side:'mine', lane:2, bench:2},
+  {id:'b1', name:'纪年者',    atk:2, hp:3, max:3, side:'foe',  lane:0, bench:0},
+  {id:'b2', name:'尼罗河盾列',atk:3, hp:2, max:2, side:'foe',  lane:1, bench:1}
+];
+/* ============ 场景 B：法术（AOE 打 2 个我方单位）============ */
+var S = [
+  {id:'m1', name:'负石者',   atk:2, hp:4, max:4, side:'mine', lane:0, bench:0},
+  {id:'m2', name:'青铜门闩', atk:3, hp:4, max:4, side:'mine', lane:0, bench:1},
+  {id:'m3', name:'永恒之墙', atk:5, hp:5, max:5, side:'mine', lane:0, bench:2}
+];
+
+function pos(u, where){
+  if (where === 'bench') return { x: u.side === 'mine' ? 24 : 798, y: 74 + u.bench * 46 };
+  return { x: u.side === 'mine' ? 330 : 500, y: 74 + u.lane * 70 };
+}
+
+var PLANS = {
+  now: {
+    kind:'combat',
+    title:'战斗 · 现状：战斗发生在<b>军营</b>里',
+    desc:'<code>render()</code> 先画终态 ⇒ 幸存单位<b>一上来就已经在军营</b>，伤害飘字打在军营卡上，战场上一次都没打过。画面上唯一在动的是<b>战报文字</b>。',
+    beats:[
+      {t:'瞬移', c:'#8a8277', ms:0,   lb:'单位直接出现在军营 —— 战场空了'},
+      {t:'hurt', c:'#c0392b', ms:170, lb:'负石者 −2（飘在<b>军营卡</b>上）'},
+      {t:'hurt', c:'#c0392b', ms:260, lb:'门闩 −3（飘在<b>军营卡</b>上）'},
+      {t:'die',  c:'#6d4c8f', ms:420, lb:'纪年者 阵亡（卡已不在战场 → 翻转常不播）'},
+      {t:'move', c:'#8a8277', ms:260, lb:'回营：军营格子闪一下 ×3'},
+      {t:'city', c:'#a8761a', ms:480, lb:'敌方城池 −3'}
+    ]
+  },
+  a: {
+    kind:'combat',
+    title:'战斗 · 甲：<b>先演后画</b>',
+    desc:'结算批先<b>不</b> <code>render()</code>：卡还真实摆在战场上，伤害、阵亡都演在<b>这张卡自己身上</b>；演完才 <code>render()</code>（扣血 + 幸存回营），最后播一次收兵。<b>没有副本。</b>',
+    beats:[
+      {t:'hurt',    c:'#c0392b', ms:170, lb:'负石者 −2（<b>战场上</b>这张卡）'},
+      {t:'hurt',    c:'#c0392b', ms:170, lb:'门闩 −3（<b>战场上</b>这张卡）'},
+      {t:'die',     c:'#6d4c8f', ms:420, lb:'纪年者 阵亡：<b>翻转真的播出来了</b>'},
+      {t:'die',     c:'#6d4c8f', ms:420, lb:'尼罗河盾列 阵亡'},
+      {t:'city',    c:'#a8761a', ms:480, lb:'敌方城池 −3'},
+      {t:'render',  c:'#7a7268', ms:120, lb:'此刻才画：HP 更新 + 幸存回营'},
+      {t:'retreat', c:'#2e7d4f', ms:360, lb:'收兵一拍（接通 @retreatOut）'}
+    ]
+  },
+  b: {
+    kind:'combat',
+    title:'战斗 · 乙：完整战斗演出',
+    desc:'甲之上补齐"每一种变化都在卡上看得见"：对位连线 → <b>对撞</b>（真实卡相向前冲）→ 受击特效 + 扣血 → 阵亡 → 未被格挡者<b>冲城</b> → 收兵。',
+    beats:[
+      {t:'pause',   c:'#b3aa9c', ms:200, lb:'结算前一顿'},
+      {t:'link',    c:'#8d6bb0', ms:180, lb:'对位连线亮起'},
+      {t:'strike',  c:'#2f6096', ms:380, lb:'轨1 对撞：负石者 ↔ 纪年者'},
+      {t:'hurt',    c:'#c0392b', ms:170, lb:'纪年者 −3 ｜ 负石者 −2'},
+      {t:'die',     c:'#6d4c8f', ms:420, lb:'纪年者 阵亡（金环 + 翻转）'},
+      {t:'strike',  c:'#2f6096', ms:380, lb:'轨2 对撞：门闩 ↔ 尼罗河盾列'},
+      {t:'hurt',    c:'#c0392b', ms:170, lb:'盾列 −2 ｜ 门闩 −3'},
+      {t:'die',     c:'#6d4c8f', ms:420, lb:'尼罗河盾列 阵亡'},
+      {t:'rush',    c:'#2f6096', ms:380, lb:'轨3 永恒之墙 <b>未被格挡 → 冲城</b>'},
+      {t:'city',    c:'#a8761a', ms:480, lb:'敌方城池 −3'},
+      {t:'render',  c:'#7a7268', ms:120, lb:'此刻才画：HP 更新 + 幸存回营'},
+      {t:'retreat', c:'#2e7d4f', ms:360, lb:'收兵一拍'}
+    ]
+  },
+  snow: {
+    kind:'spell',
+    title:'法术 · 现状：只在战场中央炸一次通用爆光',
+    desc:'任何法术都只有 <code>cast</code> 一条事件 ⇒ 中央一次 <code>.castburst</code>，<b>与目标毫无关系</b>。目标卡上没有任何"被法术命中"的反馈，只有战报两行字。<br>且 <code>diffEvents</code> 只比 hp/zone/level —— <b>攻击力变化根本没有飘字</b>。',
+    beats:[
+      {t:'cast', c:'#7a7268', ms:300, lb:'战场中央一次通用爆光（不分类型、不分目标）'},
+      {t:'hurt', c:'#c0392b', ms:170, lb:'负石者 −2（只有飘字，无命中特效）'},
+      {t:'hurt', c:'#c0392b', ms:170, lb:'门闩 −2（只有飘字，无命中特效）'},
+      {t:'feed', c:'#b3aa9c', ms:200, lb:'战报两行 —— 画面上真正"在动"的只有这个'}
+    ]
+  },
+  full: {
+    kind:'combat',
+    title:'<b>完整形态</b>：战斗阶段 · 法术栈（伤害 + 增益）→ 战斗 → 收兵',
+    desc:'拍 7 进攻方追加法术后双方过牌 ⇒ <b>先结算法术栈（LIFO：后进先出）</b>，再结算战斗伤害，最后收兵。<br>'
+      + '栈里两层：<b>① 敌方的伤害法术</b>（后放 ⇒ 先结算）、<b>② 我方的增益法术</b>（先放 ⇒ 后结算）。<br>'
+      + '⚠️ MUF 关键差异：格挡者若在战斗伤害前被法术移除 ⇒ <b>格挡失效，该攻击直接冲城</b>（LoR 相反）。',
+    beats:[
+      {t:'pause',   c:'#b3aa9c', ms:200, lb:'双方过牌 → 开始结算'},
+      {t:'stack',   c:'#8d6bb0', ms:260, lb:'法术栈亮相：后进先出（①先、②后）'},
+      {t:'orb',     c:'#8d6bb0', ms:340, lb:'① 敌方伤害法术：法术球 → 青铜门闩'},
+      {t:'hit',     c:'#8d6bb0', ms:200, lb:'门闩 命中特效'},
+      {t:'hurt',    c:'#c0392b', ms:170, lb:'门闩 −2（4→2）<b>此时仍在战场上</b>'},
+      {t:'orb',     c:'#a8842c', ms:340, lb:'② 我方增益法术：金球 → 永恒之墙'},
+      {t:'buff',    c:'#a8842c', ms:260, lb:'永恒之墙 金色脉冲 + <b>+2/+0</b>（3→5）'},
+      {t:'stack空', c:'#7a7268', ms:160, lb:'栈结算完毕 → 进入战斗伤害'},
+      {t:'link',    c:'#8d6bb0', ms:180, lb:'对位连线'},
+      {t:'strike',  c:'#2f6096', ms:380, lb:'轨1 对撞：负石者 ↔ 纪年者'},
+      {t:'hurt',    c:'#c0392b', ms:170, lb:'纪年者 −3 ｜ 负石者 −2'},
+      {t:'die',     c:'#6d4c8f', ms:420, lb:'纪年者 阵亡'},
+      {t:'strike',  c:'#2f6096', ms:380, lb:'轨2 对撞：门闩(2血) ↔ 尼罗河盾列'},
+      {t:'hurt',    c:'#c0392b', ms:170, lb:'盾列 −2 ｜ 门闩 −3 → <b>门闩也阵亡</b>'},
+      {t:'die',     c:'#6d4c8f', ms:420, lb:'双方各倒一个'},
+      {t:'rush',    c:'#2f6096', ms:380, lb:'轨3 永恒之墙（已 +2 攻）未被格挡 → <b>冲城 5</b>'},
+      {t:'city',    c:'#a8761a', ms:480, lb:'敌方城池 −5'},
+      {t:'render',  c:'#7a7268', ms:120, lb:'此刻才画：HP 更新 + 幸存回营'},
+      {t:'retreat', c:'#2e7d4f', ms:360, lb:'收兵一拍'}
+    ]
+  },
+  snew: {
+    kind:'spell',
+    title:'法术 · 改后：施法 → <b>逐目标轨迹</b> → 命中特效 → 扣血',
+    desc:'法术球从施法侧飞出，<b>按 <code>dmgOrder</code>（军营行左→右）逐个命中</b>：每个目标自己闪一下紫光 + 冲击 + 飘字。伤害红 / 治疗绿 / 增益金，<b>攻击力变化也补上飘字</b>（现在完全没有）。',
+    beats:[
+      {t:'pause',   c:'#b3aa9c', ms:180, lb:'施法前一顿'},
+      {t:'cast',    c:'#8d6bb0', ms:260, lb:'施法：敌方侧起手 + 法术球生成'},
+      {t:'orb',     c:'#8d6bb0', ms:340, lb:'法术球 → 飞向 负石者（<code>dmgOrder</code> 第 1 个）'},
+      {t:'hit',     c:'#8d6bb0', ms:200, lb:'负石者：命中特效 + 冲击'},
+      {t:'hurt',    c:'#c0392b', ms:170, lb:'负石者 −2（4→2）'},
+      {t:'orb',     c:'#8d6bb0', ms:340, lb:'法术球 → 飞向 门闩（第 2 个，<b>依次</b>不是同时）'},
+      {t:'hit',     c:'#8d6bb0', ms:200, lb:'门闩：命中特效 + 冲击'},
+      {t:'hurt',    c:'#c0392b', ms:170, lb:'门闩 −2（4→2）'},
+      {t:'buff',    c:'#a8842c', ms:260, lb:'（示意）增益类：金色脉冲 + <b>+1/+1</b> 飘字 —— 现在 atk 变化没有飘字'}
+    ]
+  }
+};
+var HINTS = {
+  combat:'战斗场景：轨1 负石者 3/4 ↔ 纪年者 2/3 ｜ 轨2 青铜门闩 2/4 ↔ 尼罗河盾列 3/2 ｜ 轨3 永恒之墙 3/5 <b>未被格挡</b>。<br>结果：纪年者 −3 阵亡 ｜ 盾列 −2 阵亡 ｜ 门闩 −3（4→1）｜ 永恒之墙 冲城 −3 ｜ 存活三人收兵。',
+  spell:'法术场景：敌方打出多目标法术，对 <b>2 个我方单位各 2 点</b>。<br>⚠️ 实测发现：<code>unitRank</code> 是「军营行 → 战场行」、且<b>非战斗时机单位都在军营</b> ⇒ 这类 AOE <b>必然命中军营里的单位</b>。所以法术演出主要发生在<b>军营的卡</b>上 —— 那张卡本来就在那儿，就在它身上演。',
+  full:'完整场景（拍 7）：轨1 负石者 3/4 ↔ 纪年者 2/3 ｜ 轨2 青铜门闩 2/4 ↔ 尼罗河盾列 3/2 ｜ 轨3 永恒之墙 3/5 未被格挡。<br>'
+    + '栈（后进先出）：<b>① 敌方伤害法术 2 点 → 门闩</b>（后放，先结算）｜ <b>② 我方增益 +2/+0 → 永恒之墙</b>（先放，后结算）。<br>'
+    + '结果：门闩 4→2 → 战斗中被盾列反击 −3 → <b>阵亡</b>；纪年者 −3 阵亡；永恒之墙 攻 3+2=<b>5</b> 冲城 −5；存活：负石者(2)、永恒之墙(5) 收兵。'
+};
+
+var NODES = {};
+var cityHp = { mine:28, foe:22 };
+
+function buildBoard(kind){
+  BOARD.innerHTML = ''; NODES = {};
+  cityHp = { mine:28, foe:22 };
+  var z = [
+    {l:'我方城池', x:16, y:56, w:158, h:56}, {l:'敌方城池', x:786, y:56, w:158, h:56},
+    {l:'我方军营', x:16, y:124, w:158, h:280}, {l:'敌方军营', x:786, y:124, w:158, h:280},
+    {l:'战　场', x:190, y:56, w:580, h:348}
+  ];
+  z.forEach(function(o){
+    var d=document.createElement('div'); d.className='zonebox';
+    d.style.cssText='left:'+o.x+'px;top:'+o.y+'px;width:'+o.w+'px;height:'+o.h+'px';
+    d.innerHTML='<span class="zl">'+o.l+'</span>'; BOARD.appendChild(d);
+  });
+  for (var s=0;s<2;s++) for (var i=0;i<3;i++){
+    var sl=document.createElement('div'); sl.className='slot';
+    sl.style.cssText='left:'+(s?810:24)+'px;top:'+(128+i*46)+'px;width:140px;height:40px';
+    sl.setAttribute('data-slot',(s?'foe':'mine')+i); BOARD.appendChild(sl);
+  }
+  var sw=document.createElement('div'); sw.className='stackwrap'; sw.id='stackwrap';
+  sw.innerHTML='<span class="lb2">法术栈</span>'
+    + '<div class="sitem dmg" id="si1"><span class="ord">①先结算</span><span>敌方·造成 2 点伤害 → 门闩</span></div>'
+    + '<div class="sitem buff" id="si2"><span class="ord">②后结算</span><span>我方·+2/+0 → 永恒之墙</span></div>'
+    + '<span class="lb2" style="opacity:.7">后进先出</span>';
+  BOARD.appendChild(sw);
+  var cm=document.createElement('div'); cm.className='city mine'; cm.id='cityMine';
+  cm.style.cssText='left:24px;top:64px'; cm.innerHTML='<span>我方城池</span><span id="hpMine">28</span>'; BOARD.appendChild(cm);
+  var cf=document.createElement('div'); cf.className='city foe'; cf.id='cityFoe';
+  cf.style.cssText='left:786px;top:64px'; cf.innerHTML='<span id="hpFoe">22</span><span>敌方城池</span>'; BOARD.appendChild(cf);
+
+  var list = (kind === 'spell') ? S : U;
+  list.forEach(function(u){
+    var p = pos(u, kind === 'spell' ? 'bench' : 'field');
+    var d = document.createElement('div'); d.className='card '+u.side;
+    d.style.left=p.x+'px'; d.style.top=p.y+'px';
+    d.innerHTML='<div class="nm">'+u.name+'</div><div class="st"><span>⚔<b class="atk">'+u.atk+'</b></span><span>❤<b class="hp">'+u.hp+'</b>/'+u.max+'</span></div>'
+      +'<div class="hpbar"><i style="width:'+(u.hp/u.max*100)+'%"></i></div>';
+    BOARD.appendChild(d); NODES[u.id]=d;
+  });
+}
+function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+function flash(u, txt, cls){
+  var el = NODES[u.id]; if (!el) return;
+  var x = parseFloat(el.style.left), y = parseFloat(el.style.top);
+  var d = document.createElement('div'); d.className='dmg'+(cls?' '+cls:''); d.textContent=txt;
+  d.style.left=(x+70)+'px'; d.style.top=(y+6)+'px';
+  BOARD.appendChild(d); setTimeout(function(){ d.remove(); },1000);
+}
+function flashCity(txt){
+  var c=document.getElementById('cityFoe'); var r=c.getBoundingClientRect(), b=BOARD.getBoundingClientRect();
+  var d=document.createElement('div'); d.className='dmg'; d.textContent=txt;
+  d.style.left=(r.left-b.left+75)+'px'; d.style.top=(r.top-b.top+4)+'px';
+  BOARD.appendChild(d); setTimeout(function(){d.remove();},1000);
+}
+function setHp(u,hp){ var el=NODES[u.id]; if(!el)return;
+  el.querySelector('.hp').textContent=hp; el.querySelector('.hpbar i').style.width=Math.max(0,hp/u.max*100)+'%'; }
+function setAtk(u,a){ var el=NODES[u.id]; if(!el)return; el.querySelector('.atk').textContent=a; }
+function moveTo(u,where,anim){ var el=NODES[u.id], p=pos(u,where);
+  if(!anim) el.style.transition='none';
+  el.style.left=p.x+'px'; el.style.top=p.y+'px';
+  if(!anim){ void el.offsetWidth; el.style.transition=''; } }
+function impact(u1,u2){ var e1=NODES[u1.id],e2=NODES[u2.id];
+  var x1=parseFloat(e1.style.left),x2=parseFloat(e2.style.left),y=parseFloat(e1.style.top)+20;
+  var d=document.createElement('div'); d.className='impact'; d.style.left=((x1+x2)/2+58)+'px'; d.style.top=y+'px';
+  BOARD.appendChild(d); void d.offsetWidth; d.classList.add('go'); setTimeout(function(){d.remove();},500); }
+function impactAt(u){ var e=NODES[u.id]; var x=parseFloat(e.style.left),y=parseFloat(e.style.top)+20;
+  var d=document.createElement('div'); d.className='impact'; d.style.left=(x+62)+'px'; d.style.top=y+'px';
+  BOARD.appendChild(d); void d.offsetWidth; d.classList.add('go'); setTimeout(function(){d.remove();},500); }
+function link(u1,u2,on){ var id='lk_'+u1.id+u2.id; var el=document.getElementById(id);
+  if(!el){ el=document.createElement('div'); el.className='link'; el.id=id;
+    var e1=NODES[u1.id],e2=NODES[u2.id];
+    var x1=parseFloat(e1.style.left),x2=parseFloat(e2.style.left),y=parseFloat(e1.style.top)+20;
+    el.style.left=(x1+140)+'px'; el.style.top=y+'px'; el.style.width=Math.max(10,x2-x1-140)+'px'; BOARD.appendChild(el); }
+  el.classList.toggle('on', !!on); }
+function feed(t){ var f=document.getElementById('feed');
+  var d=document.createElement('div'); d.className='ln'; d.innerHTML=t; f.appendChild(d); f.scrollTop=f.scrollHeight; }
+function tlMark(i){ Array.prototype.forEach.call(document.querySelectorAll('.tlrow'), function(r,k){
+  r.classList.toggle('on', k===i); r.classList.toggle('done', k<i); }); }
+
+/* 法术球：从施法侧飞到目标 */
+function orbTo(u, kind){
+  var el=NODES[u.id]; var tx=parseFloat(el.style.left)+61, ty=parseFloat(el.style.top)+13;
+  var from = (kind === 'buff') ? {x:'300px', y:'80px'} : {x:'760px', y:'80px'};
+  var o=document.createElement('div'); o.className='orb'+(kind?' '+kind:'');
+  o.style.left=from.x; o.style.top=from.y;
+  BOARD.appendChild(o); void o.offsetWidth;
+  o.style.left=(tx-9)+'px'; o.style.top=(ty-9)+'px';
+  setTimeout(function(){ o.remove(); }, 400);
+}
+
+async function playCombat(mode){
+  var A=U[0],B=U[1],C=U[2],X=U[3],Y=U[4];
+  if (mode==='now'){
+    [[A,2],[B,1],[C,5]].forEach(function(o){ moveTo(o[0],'bench',false); });
+    tlMark(0); feed('战斗结算'); await sleep(140);
+    tlMark(1); flash(A,'−2'); setHp(A,2); feed('我方 <b>负石者</b> 受到 <b>2</b> 点伤害'); await sleep(220);
+    tlMark(2); flash(B,'−3'); setHp(B,1); feed('我方 <b>青铜门闩</b> 受到 <b>3</b> 点伤害'); await sleep(220);
+    tlMark(3); feed('敌方 <b>纪年者</b> 阵亡'); await sleep(300);
+    tlMark(4); ['mine0','mine1','mine2'].forEach(function(k){
+      var s=document.querySelector('[data-slot="'+k+'"]'); s.classList.add('flash'); setTimeout(function(){s.classList.remove('flash');},450); });
+    feed('敌方 <b>尼罗河盾列</b> 阵亡'); await sleep(520);
+    tlMark(5); cityHp.foe-=3; document.getElementById('hpFoe').textContent=cityHp.foe;
+    document.getElementById('cityFoe').classList.add('hit'); flashCity('−3');
+    feed('敌方城池受到 <b>3</b> 点伤害'); await sleep(650);
+    document.getElementById('cityFoe').classList.remove('hit');
+  }
+  if (mode==='a'){
+    tlMark(0); flash(A,'−2'); setHp(A,2); feed('我方 <b>负石者</b> 受到 <b>2</b> 点伤害'); await sleep(240);
+    tlMark(1); flash(B,'−3'); setHp(B,1); feed('我方 <b>青铜门闩</b> 受到 <b>3</b> 点伤害'); await sleep(240);
+    tlMark(2); NODES[X.id].classList.add('dying'); feed('敌方 <b>纪年者</b> 阵亡'); await sleep(470); NODES[X.id].remove();
+    tlMark(3); NODES[Y.id].classList.add('dying'); feed('敌方 <b>尼罗河盾列</b> 阵亡'); await sleep(470); NODES[Y.id].remove();
+    tlMark(4); cityHp.foe-=3; document.getElementById('hpFoe').textContent=cityHp.foe;
+    document.getElementById('cityFoe').classList.add('hit'); flashCity('−3');
+    feed('敌方城池受到 <b>3</b> 点伤害'); await sleep(650);
+    document.getElementById('cityFoe').classList.remove('hit');
+    tlMark(5); feed('—— render()：HP 更新 + 幸存单位返回军营 ——'); await sleep(220);
+    tlMark(6); [A,B,C].forEach(function(u){ moveTo(u,'bench',true); NODES[u.id].classList.add('retreat'); });
+    feed('存活单位返回军营'); await sleep(720);
+  }
+  if (mode==='b'){
+    tlMark(0); await sleep(230);
+    tlMark(1); link(A,X,true); link(B,Y,true); await sleep(210);
+    tlMark(2); NODES[A.id].classList.add('strike-mine'); NODES[X.id].classList.add('strike-foe');
+    await sleep(200); impact(A,X); await sleep(220);
+    NODES[A.id].classList.remove('strike-mine'); NODES[X.id].classList.remove('strike-foe');
+    tlMark(3); NODES[X.id].classList.add('hurtfx'); flash(X,'−3'); setHp(X,0);
+    NODES[A.id].classList.add('hurtfx'); flash(A,'−2'); setHp(A,2);
+    feed('我方 <b>负石者</b> 受到 <b>2</b> 点伤害'); feed('敌方 <b>纪年者</b> 受到 <b>3</b> 点伤害'); await sleep(280);
+    tlMark(4); NODES[X.id].classList.add('dying'); link(A,X,false); feed('敌方 <b>纪年者</b> 阵亡'); await sleep(470); NODES[X.id].remove();
+    tlMark(5); NODES[B.id].classList.add('strike-mine'); NODES[Y.id].classList.add('strike-foe');
+    await sleep(200); impact(B,Y); await sleep(220);
+    NODES[B.id].classList.remove('strike-mine'); NODES[Y.id].classList.remove('strike-foe');
+    tlMark(6); NODES[Y.id].classList.add('hurtfx'); flash(Y,'−2'); setHp(Y,0);
+    NODES[B.id].classList.add('hurtfx'); flash(B,'−3'); setHp(B,1);
+    feed('我方 <b>青铜门闩</b> 受到 <b>3</b> 点伤害'); feed('敌方 <b>尼罗河盾列</b> 受到 <b>2</b> 点伤害'); await sleep(280);
+    tlMark(7); NODES[Y.id].classList.add('dying'); link(B,Y,false); feed('敌方 <b>尼罗河盾列</b> 阵亡'); await sleep(470); NODES[Y.id].remove();
+    tlMark(8); NODES[C.id].classList.add('rush'); feed('我方 <b>永恒之墙</b> 未被格挡 → 冲城'); await sleep(540);
+    NODES[C.id].classList.remove('rush');
+    tlMark(9); cityHp.foe-=3; document.getElementById('hpFoe').textContent=cityHp.foe;
+    document.getElementById('cityFoe').classList.add('hit'); flashCity('−3');
+    feed('敌方城池受到 <b>3</b> 点伤害'); await sleep(650);
+    document.getElementById('cityFoe').classList.remove('hit');
+    tlMark(10); feed('—— render()：HP 更新 + 幸存单位返回军营 ——'); await sleep(220);
+    tlMark(11); [A,B,C].forEach(function(u){ moveTo(u,'bench',true); NODES[u.id].classList.add('retreat'); });
+    feed('存活单位返回军营'); await sleep(720);
+  }
+}
+
+async function playSpell(mode){
+  var M1=S[0], M2=S[1], M3=S[2];
+  if (mode==='snow'){
+    tlMark(0); feed('敌方施放法术'); await sleep(320);
+    tlMark(1); flash(M1,'−2'); setHp(M1,2); feed('我方 <b>负石者</b> 受到 <b>2</b> 点伤害'); await sleep(230);
+    tlMark(2); flash(M2,'−2'); setHp(M2,2); feed('我方 <b>青铜门闩</b> 受到 <b>2</b> 点伤害'); await sleep(230);
+    tlMark(3); feed('（画面上没有"被法术命中"的任何反馈）'); await sleep(300);
+  }
+  if (mode==='snew'){
+    tlMark(0); await sleep(210);
+    tlMark(1); feed('敌方施放法术：<b>对 2 个我方单位各 2 点</b>'); await sleep(300);
+    tlMark(2); orbTo(M1); await sleep(360);
+    tlMark(3); NODES[M1.id].classList.add('spellhit'); impactAt(M1); await sleep(240);
+    tlMark(4); flash(M1,'−2'); setHp(M1,2); feed('我方 <b>负石者</b> 受到 <b>2</b> 点伤害'); await sleep(260);
+    NODES[M1.id].classList.remove('spellhit');
+    tlMark(5); orbTo(M2); await sleep(360);
+    tlMark(6); NODES[M2.id].classList.add('spellhit'); impactAt(M2); await sleep(240);
+    tlMark(7); flash(M2,'−2'); setHp(M2,2); feed('我方 <b>青铜门闩</b> 受到 <b>2</b> 点伤害'); await sleep(260);
+    NODES[M2.id].classList.remove('spellhit');
+    tlMark(8);
+    NODES[M3.id].classList.add('bufffx'); setAtk(M3,6); flash(M3,'+1/+1','buff');
+    feed('（示意）增益类：金色脉冲 + <b>+1/+1</b> 飘字 —— <b>攻击力变化现在完全没有飘字</b>');
+    await sleep(700); NODES[M3.id].classList.remove('bufffx');
+  }
+}
+
+async function playFull(){
+  var A=U[0],B=U[1],C=U[2],X=U[3],Y=U[4];
+  var si1=document.getElementById('si1'), si2=document.getElementById('si2');
+  tlMark(0); await sleep(230);
+  tlMark(1); si1.classList.add('on'); feed('法术栈结算：<b>后进先出</b>'); await sleep(300);
+  // ① 敌方伤害法术 → 门闩
+  tlMark(2); orbTo(B,'dmg'); await sleep(360);
+  tlMark(3); NODES[B.id].classList.add('spellhit'); impactAt(B); await sleep(230);
+  tlMark(4); flash(B,'−2'); setHp(B,2); feed('我方 <b>青铜门闩</b> 受到 <b>2</b> 点伤害（法术）'); await sleep(260);
+  NODES[B.id].classList.remove('spellhit'); si1.classList.remove('on'); si1.classList.add('done');
+  // ② 我方增益法术 → 永恒之墙
+  tlMark(5); si2.classList.add('on'); orbTo(C,'buff'); await sleep(360);
+  tlMark(6); NODES[C.id].classList.add('bufffx'); setAtk(C,5); flash(C,'+2/+0','buff');
+  feed('我方 <b>永恒之墙</b> 获得 <b>+2/+0</b>（攻 3→5）'); await sleep(340);
+  NODES[C.id].classList.remove('bufffx'); si2.classList.remove('on'); si2.classList.add('done');
+  // 栈空 → 战斗
+  tlMark(7); feed('—— 栈结算完毕，进入战斗伤害 ——'); await sleep(260);
+  tlMark(8); link(A,X,true); link(B,Y,true); await sleep(210);
+  tlMark(9); NODES[A.id].classList.add('strike-mine'); NODES[X.id].classList.add('strike-foe');
+  await sleep(200); impact(A,X); await sleep(220);
+  NODES[A.id].classList.remove('strike-mine'); NODES[X.id].classList.remove('strike-foe');
+  tlMark(10); NODES[X.id].classList.add('hurtfx'); flash(X,'−3'); setHp(X,0);
+  NODES[A.id].classList.add('hurtfx'); flash(A,'−2'); setHp(A,2);
+  feed('敌方 <b>纪年者</b> 受到 <b>3</b> 点伤害 ｜ 我方 <b>负石者</b> 受到 <b>2</b> 点伤害'); await sleep(280);
+  tlMark(11); NODES[X.id].classList.add('dying'); link(A,X,false); feed('敌方 <b>纪年者</b> 阵亡'); await sleep(470); NODES[X.id].remove();
+  tlMark(12); NODES[B.id].classList.add('strike-mine'); NODES[Y.id].classList.add('strike-foe');
+  await sleep(200); impact(B,Y); await sleep(220);
+  NODES[B.id].classList.remove('strike-mine'); NODES[Y.id].classList.remove('strike-foe');
+  tlMark(13); NODES[Y.id].classList.add('hurtfx'); flash(Y,'−2'); setHp(Y,0);
+  NODES[B.id].classList.add('hurtfx'); flash(B,'−3'); setHp(B,0);
+  feed('敌方 <b>尼罗河盾列</b> 受到 <b>2</b> 点伤害 ｜ 我方 <b>青铜门闩</b> 受到 <b>3</b> 点伤害'); await sleep(280);
+  tlMark(14); NODES[Y.id].classList.add('dying'); NODES[B.id].classList.add('dying'); link(B,Y,false);
+  feed('双方各倒一个'); await sleep(480); NODES[Y.id].remove(); NODES[B.id].remove();
+  tlMark(15); NODES[C.id].classList.add('rush'); feed('我方 <b>永恒之墙</b>（攻 5）未被格挡 → 冲城'); await sleep(540);
+  NODES[C.id].classList.remove('rush');
+  tlMark(16); cityHp.foe-=5; document.getElementById('hpFoe').textContent=cityHp.foe;
+  document.getElementById('cityFoe').classList.add('hit'); flashCity('−5');
+  feed('敌方城池受到 <b>5</b> 点伤害'); await sleep(680);
+  document.getElementById('cityFoe').classList.remove('hit');
+  tlMark(17); feed('—— render()：HP 更新 + 幸存单位返回军营 ——'); await sleep(220);
+  tlMark(18); [A,C].forEach(function(u){ moveTo(u,'bench',true); NODES[u.id].classList.add('retreat'); });
+  feed('存活单位返回军营'); await sleep(720);
+}
+
+async function play(){
+  var btn=document.getElementById('play'); btn.disabled=true;
+  document.getElementById('feed').innerHTML='';
+  var P=PLANS[MODE];
+  buildBoard(P.kind);
+  if (MODE==='full') document.getElementById('stackwrap').classList.add('on');
+  if (P.kind==='spell') await playSpell(MODE);
+  else if (MODE==='full') await playFull();
+  else await playCombat(MODE);
+  btn.disabled=false;
+}
+
+function setMode(m){
+  MODE=m;
+  Array.prototype.forEach.call(document.querySelectorAll('.modes .m'), function(b){ b.classList.toggle('on', b.getAttribute('data-m')===m); });
+  var P=PLANS[m];
+  document.getElementById('cap').innerHTML='<span class="tagline">'+P.title+'</span>'+P.desc;
+  document.getElementById('hint').innerHTML=HINTS[P.kind];
+  var tot=P.beats.reduce(function(a,b){return a+b.ms;},0);
+  var max=P.beats.reduce(function(a,b){return Math.max(a,b.ms);},1);
+  document.getElementById('tl').innerHTML=P.beats.map(function(b){
+    return '<div class="tlrow"><div class="b" style="width:'+Math.max(60,b.ms/max*100)+'%;background:'+b.c+'">'+b.t+' '+b.ms+'ms</div><div class="lb">'+b.lb+'</div></div>';
+  }).join('')+'<div style="margin-top:9px;font-size:12px;color:#8c857a">合计 '+tot+'ms</div>';
+  buildBoard(P.kind);
+  if (m==='full') document.getElementById('stackwrap').classList.add('on');
+}
+Array.prototype.forEach.call(document.querySelectorAll('.modes .m'), function(b){ b.onclick=function(){ setMode(b.getAttribute('data-m')); }; });
+document.getElementById('play').onclick=play;
+setMode('now');
+</script>
+</body>
+</html>

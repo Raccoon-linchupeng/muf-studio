@@ -1712,10 +1712,490 @@ async function U36(browser) {
 }
 
 
+/* ==========================================================================
+ * U37 · 结算批「先演后画」：伤害演在战场上的卡，之后才 render + 收兵
+ * --------------------------------------------------------------------------
+ * 背景：原来 advance() 是「跑 → render() 画终态 → playEvents() 倒回去讲」。
+ *       而引擎 resolveCombat 第 ⑤ 步已经把幸存单位搬回军营 ⇒ render 画出来时它们就在军营，
+ *       于是伤害/阵亡只能打在【军营的卡】上 —— 整个战斗看起来发生在军营里。
+ * 判据（落在玩家可见层）：
+ *   ① 结算批里 hurt 事件的目标元素必须落在 #battle（战场），不是 #myBench
+ *   ② 顺序必须是：hurt … → render → move（收兵）
+ * 反证：renderAndPlay(b, a, false)（= 旧的先画后演）→ hurt 落到军营、且 render 在 hurt 之前 → 本条红。
+ * ========================================================================== */
+async function U37(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', e => errs.push(String(e).slice(0, 120)));
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => document.getElementById('menuStart').click());
+  await page.waitForTimeout(600);
+  await page.evaluate(() => { const t = document.querySelectorAll('#vsTiles .vs-tile')[0]; if (t) (t.onclick ? t.onclick({ preventDefault() { }, stopPropagation() { } }) : t.click()); });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.getElementById('vsGo').click());
+  await page.waitForTimeout(1400);
+  await page.evaluate(() => { const k = document.getElementById('opk'); if (k) k.click(); });
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => { const c = document.querySelector('#pkRow .pk-card'); if (c) c.click(); const ok = document.getElementById('pkOk'); if (ok) ok.click(); });
+  await page.waitForTimeout(1200);
+
+  const res = await page.evaluate(async () => {
+    const M = window.MUF, g = window.G, P = g.players[0], O = g.players[1];
+    [P, O].forEach(p => { p.bench = []; p.hand = []; });
+    g.opening = null; g.phase = 'action'; g.active = 0; g.token = 0;
+    P.energy = 99; O.energy = 99;
+    const UNIT = Object.keys(M.CARD).filter(id => M.CARD[id].type === '单位');
+    function put(p, id) {
+      const c = { uid: (Math.random() * 1e7 | 0), def: M.CARD[id], cardId: id, owner: p.idx, kind: 'regular' };
+      p.hand.push(c); const a0 = g.active; g.active = p.idx;
+      M.humanPlayAI(g, p, c, []); g.active = a0;
+      return p.bench.filter(Boolean).pop();
+    }
+    const A1 = put(P, UNIT[0]), A2 = put(P, UNIT[1]);
+    if (!A1 || !A2) return { bad: '没造出单位' };
+    A1.atk = 3; A1.hp = 4; A1.maxHp = 4;
+    A2.atk = 3; A2.hp = 4; A2.maxHp = 4;
+    O.energy = 0;
+    // 摆上战场并 render —— 模拟拍 3/4 之后的画面
+    P.bench = []; P.field = [A1, A2]; A1.zone = 'field'; A2.zone = 'field';
+    g.combat = { beat: 7, att: P, def: O, pairs: [], attackers: [A1, A2] };
+    render();
+    const b = snapState();
+    // 埋点
+    const trace = [];
+    const oRender = window.render, oOne = window.oneEvent;
+    window.render = function () {
+      // ⭐ 记录 render 那一刻战场上是否已有卡挂上 .retreat ⇒ 证明"撤退是在战场上演的、演完才画"
+      trace.push({ k: 'render', retreat: document.querySelectorAll('.cc.retreat').length });
+      return oRender.apply(this, arguments);
+    };
+    window.oneEvent = function (e) {
+      let where = '—';
+      const el = (e && e.uid != null) ? elByUid(e.uid) : null;
+      if (el) where = el.closest('#myBench') ? '军营' : el.closest('#battle') ? '战场' : '其它';
+      else if (e && e.t === 'city') where = '城池';
+      trace.push({ k: e.t, where: where });
+      return oOne.apply(this, arguments);
+    };
+    // 引擎侧完成结算
+    A1.hp = 2;
+    P.field = []; P.bench = [A1, A2]; A1.zone = 'bench'; A2.zone = 'bench';
+    O.cityHp -= 3;
+    g.combat = null;
+    const a = snapState();
+    renderAndPlay(b, a, true);
+    await new Promise(r => setTimeout(r, 2600));
+    window.render = oRender; window.oneEvent = oOne;
+    return { trace: trace };
+  });
+
+  await ctx.close();
+  const tr = res.trace || [];
+  const hurts = tr.filter(x => x.k === 'hurt');
+  const iRender = tr.findIndex(x => x.k === 'render');
+  const iFirstHurt = tr.findIndex(x => x.k === 'hurt');
+  const hurtOnField = hurts.length > 0 && hurts.every(x => x.where === '战场');
+  const orderOK = iFirstHurt >= 0 && iRender > iFirstHurt;
+  const renderStep = tr[iRender] || {};
+  const retreatBeforeRender = (renderStep.retreat || 0) > 0;      // 撤退在 render 之前就挂在战场卡上
+  const ok = !res.bad && hurtOnField && orderOK && retreatBeforeRender && errs.length === 0;
+  record('U37', '结算批先演后画：伤害打在战场卡上，撤退演完才 render', ok,
+    ok ? `hurt ${hurts.length} 条全部落在战场；render 在第 ${iRender + 1} 步（hurt 之后），此刻已有 ${renderStep.retreat} 张卡挂 .retreat`
+      : (res.bad || `hurt 落点=${hurts.map(h => h.where).join(',') || '(无)'} ; 首次hurt=${iFirstHurt} render=${iRender} ; render时retreat=${renderStep.retreat || 0} ; errs=${errs.length}`));
+}
+
+/* ==========================================================================
+ * U39 · 回营合并成一拍（不是 N 条各播），阵亡的不留"尸体站着"
+ * --------------------------------------------------------------------------
+ * 背景：原来每存活单位各一条 move 事件、各 260ms（实测 3 个单位 780ms = 结算时长 38.6%），
+ *       而那时 render 已经画完、单位早站在军营里 ⇒ move 只能让军营格子闪一下，零信息。
+ * 判据：
+ *   ① 回营不再产生 oneEvent 的 `move` 事件（合并成一拍，走 playRetreat）
+ *   ② render 那一刻，只有**存活**的卡挂上了 `.cc.retreat`（数量 = 存活数）
+ *   ③ 阵亡的卡在同一拍里被隐去（opacity 0），不会"已经死了还站着"
+ * 反证：把 playRetreat 换回 playEvents(回营事件) → ①③ 红。
+ * ========================================================================== */
+async function U39(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', e => errs.push(String(e).slice(0, 120)));
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => document.getElementById('menuStart').click());
+  await page.waitForTimeout(600);
+  await page.evaluate(() => { const t = document.querySelectorAll('#vsTiles .vs-tile')[0]; if (t) (t.onclick ? t.onclick({ preventDefault() { }, stopPropagation() { } }) : t.click()); });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.getElementById('vsGo').click());
+  await page.waitForTimeout(1400);
+  await page.evaluate(() => { const k = document.getElementById('opk'); if (k) k.click(); });
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => { const c = document.querySelector('#pkRow .pk-card'); if (c) c.click(); const ok = document.getElementById('pkOk'); if (ok) ok.click(); });
+  await page.waitForTimeout(1200);
+
+  const res = await page.evaluate(async () => {
+    const M = window.MUF, g = window.G, P = g.players[0], O = g.players[1];
+    [P, O].forEach(p => { p.bench = []; p.hand = []; });
+    g.opening = null; g.phase = 'action'; g.active = 0; g.token = 0;
+    P.energy = 99; O.energy = 99;
+    const UNIT = Object.keys(M.CARD).filter(id => M.CARD[id].type === '单位');
+    function put(p, id) {
+      const c = { uid: (Math.random() * 1e7 | 0), def: M.CARD[id], cardId: id, owner: p.idx, kind: 'regular' };
+      p.hand.push(c); const a0 = g.active; g.active = p.idx;
+      M.humanPlayAI(g, p, c, []); g.active = a0;
+      return p.bench.filter(Boolean).pop();
+    }
+    const A1 = put(P, UNIT[0]), A2 = put(P, UNIT[1]);
+    if (!A1 || !A2) return { bad: '没造出单位' };
+    A1.atk = 3; A1.hp = 4; A1.maxHp = 4;
+    A2.atk = 3; A2.hp = 4; A2.maxHp = 4;
+    O.energy = 0;
+    P.bench = []; P.field = [A1, A2]; A1.zone = 'field'; A2.zone = 'field';
+    g.combat = { beat: 7, att: P, def: O, pairs: [], attackers: [A1, A2] };
+    render();
+    const b = snapState();
+
+    const seen = { moves: 0, renders: 0, retreatAtRender: -1, deadOpacity: null, deadUid: A2.uid };
+    const oRender = window.render, oOne = window.oneEvent;
+    window.render = function () {
+      seen.renders++;
+      seen.retreatAtRender = document.querySelectorAll('.cc.retreat').length;
+      const de = elByUid(A2.uid);
+      seen.deadOpacity = de ? (de.style.opacity || '1') : '(已不在DOM)';
+      return oRender.apply(this, arguments);
+    };
+    window.oneEvent = function (e) { if (e && e.t === 'move') seen.moves++; return oOne.apply(this, arguments); };
+
+    // 结算：A1 受伤活下来回军营；A2 阵亡（从战场消失）
+    A1.hp = 2;
+    P.field = []; P.bench = [A1]; A1.zone = 'bench'; A2.zone = 'field';
+    O.cityHp -= 3; g.combat = null;
+    const a = snapState();
+    renderAndPlay(b, a, true);
+    await new Promise(r => setTimeout(r, 2800));
+    window.render = oRender; window.oneEvent = oOne;
+    return { seen: seen };
+  });
+
+  await ctx.close();
+  const s = res.seen || {};
+  const ok = !res.bad && s.moves === 0 && s.retreatAtRender === 1 && s.deadOpacity === '0'
+    && s.renders === 1 && errs.length === 0;
+  record('U39', '回营合并成一拍（不再是 N 条 move），阵亡的不留尸体站着', ok,
+    ok ? `oneEvent 的 move 事件 = 0 条；render 时 1 张卡挂 .retreat（= 存活数）；阵亡卡 opacity=0`
+      : (res.bad || `move=${s.moves}（应 0）retreatAtRender=${s.retreatAtRender}（应 1）deadOpacity=${s.deadOpacity}（应 0）renders=${s.renders}（应 1）errs=${errs.length}`));
+}
+
+/* ==========================================================================
+ * U45 · 「确认防守」必须有一次思考延迟（全回合的情绪峰值不能零延迟冲过去）
+ * --------------------------------------------------------------------------
+ * 背景：withThink 只覆盖 5 个主动作（宣布进攻/确认出击/结束行动/结束回合/过牌），
+ *       **恰恰漏掉「确认防守」**——一次 6 单位大交换就在这一下之后，却没有任何呼吸。
+ *       而"结束回合"这种平淡动作反而有 2.2s 延迟。延迟给错了地方。
+ * 判据（玩家可见层）：点下去之后 ① `ui.think` 置位（输入被挡）② `#thinkChip` 带 .show
+ *       ③ 200ms 后仍在等待中（说明不是一个瞬时动作）。
+ * 反证：去掉 withThink 包裹 → 三项全不成立 → 本条红。
+ * ========================================================================== */
+async function U45(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', e => errs.push(String(e).slice(0, 120)));
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => document.getElementById('menuStart').click());
+  await page.waitForTimeout(600);
+  await page.evaluate(() => { const t = document.querySelectorAll('#vsTiles .vs-tile')[0]; if (t) (t.onclick ? t.onclick({ preventDefault() { }, stopPropagation() { } }) : t.click()); });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.getElementById('vsGo').click());
+  await page.waitForTimeout(1400);
+  await page.evaluate(() => { const k = document.getElementById('opk'); if (k) k.click(); });
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => { const c = document.querySelector('#pkRow .pk-card'); if (c) c.click(); const ok = document.getElementById('pkOk'); if (ok) ok.click(); });
+  await page.waitForTimeout(1200);
+
+  const res = await page.evaluate(async () => {
+    const M = window.MUF, g = window.G, P = g.players[0], O = g.players[1];
+    [P, O].forEach(p => { p.bench = []; p.hand = []; });
+    g.opening = null; g.phase = 'action'; g.active = 0; g.token = 0;
+    P.energy = 99; O.energy = 99;
+    const UNIT = Object.keys(M.CARD).filter(id => M.CARD[id].type === '单位');
+    function put(p, id) {
+      const c = { uid: (Math.random() * 1e7 | 0), def: M.CARD[id], cardId: id, owner: p.idx, kind: 'regular' };
+      p.hand.push(c); const a0 = g.active; g.active = p.idx;
+      M.humanPlayAI(g, p, c, []); g.active = a0;
+      return p.bench.filter(Boolean).pop();
+    }
+    const A1 = put(P, UNIT[0]), B1 = put(O, UNIT[1]);
+    if (!A1 || !B1) return { bad: '没造出单位' };
+    O.energy = 0;
+    P.bench = []; P.field = [A1]; A1.zone = 'field';
+    O.bench = O.bench.filter(function (u) { return u && u.uid !== B1.uid; });
+    O.field = [B1]; B1.zone = 'field';
+    g.combat = { beat: 5, att: P, def: O, pairs: [{ attackerUid: A1.uid, blockerUid: null }], attackers: [A1] };
+    g.pending = { type: 'block' };
+    render();
+    await new Promise(r => setTimeout(r, 300));
+    const mb = document.getElementById('mainBtn');
+    const label = (mb.innerText || '').trim();
+    if (label.indexOf('确认防守') < 0) return { bad: '主按钮不是「确认防守」，当前=' + label };
+    window.ui.think = false;
+    if (mb.onclick) mb.onclick();
+    const chipEl = document.getElementById('thinkChip');
+    const now = { think: !!window.ui.think, chip: !!(chipEl && chipEl.classList.contains('show')) };
+    await new Promise(r => setTimeout(r, 220));
+    const later = { think: !!window.ui.think };
+    return { label: label, now: now, later: later };
+  });
+
+  await ctx.close();
+  const ok = !res.bad && res.now && res.now.think && res.now.chip && res.later && res.later.think && errs.length === 0;
+  record('U45', '「确认防守」有思考延迟（情绪峰值不再零延迟冲过去）', ok,
+    ok ? '点下后 ui.think 置位 + thinkChip 显示，220ms 后仍在等待中'
+      : (res.bad || `now=${JSON.stringify(res.now)} later=${JSON.stringify(res.later)} errs=${errs.length}`));
+}
+
+/* ==========================================================================
+ * U44 · 伤害分档：不同伤害量必须"看得出轻重"
+ * --------------------------------------------------------------------------
+ * 背景：原来 2 点与 8 点的飘字**完全一样**（都是 24px 同色）⇒ 玩家读不出这一下有多重，
+ *       这是"打牌没手感"的直接原因之一。
+ * 判据（落在玩家可见层，用 getComputedStyle 而非看 class）：
+ *   ① −8 的字号必须明显大于 −2（至少差 8px）
+ *   ② 两者颜色不同
+ * 反证：把 sevClass 恒返回 'sev2' → 字号相同 → 本条红。
+ * ========================================================================== */
+async function U44(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', e => errs.push(String(e).slice(0, 120)));
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => document.getElementById('menuStart').click());
+  await page.waitForTimeout(600);
+  await page.evaluate(() => { const t = document.querySelectorAll('#vsTiles .vs-tile')[0]; if (t) (t.onclick ? t.onclick({ preventDefault() { }, stopPropagation() { } }) : t.click()); });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.getElementById('vsGo').click());
+  await page.waitForTimeout(1400);
+  await page.evaluate(() => { const k = document.getElementById('opk'); if (k) k.click(); });
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => { const c = document.querySelector('#pkRow .pk-card'); if (c) c.click(); const ok = document.getElementById('pkOk'); if (ok) ok.click(); });
+  await page.waitForTimeout(1200);
+
+  const res = await page.evaluate(async () => {
+    const M = window.MUF, g = window.G, P = g.players[0];
+    [P].forEach(p => { p.bench = []; p.hand = []; });
+    g.opening = null; g.phase = 'action'; g.active = 0;
+    P.energy = 99;
+    const UNIT = Object.keys(M.CARD).filter(id => M.CARD[id].type === '单位');
+    function put(p, id) {
+      const c = { uid: (Math.random() * 1e7 | 0), def: M.CARD[id], cardId: id, owner: p.idx, kind: 'regular' };
+      p.hand.push(c); const a0 = g.active; g.active = p.idx;
+      M.humanPlayAI(g, p, c, []); g.active = a0;
+      return p.bench.filter(Boolean).pop();
+    }
+    const U1 = put(P, UNIT[0]), U2 = put(P, UNIT[1]);
+    if (!U1 || !U2) return { bad: '没造出单位' };
+    render();
+    await new Promise(r => setTimeout(r, 400));
+    oneEvent({ t: 'hurt', uid: U1.uid, n: 2, owner: 0, name: U1.name });
+    oneEvent({ t: 'hurt', uid: U2.uid, n: 8, owner: 0, name: U2.name });
+    await new Promise(r => setTimeout(r, 60));
+    const nodes = Array.from(document.querySelectorAll('.dmgnum'));
+    function pick(txt) {
+      const el = nodes.find(x => (x.textContent || '').indexOf(txt) >= 0);
+      if (!el) return null;
+      const cs = getComputedStyle(el);
+      return { size: parseFloat(cs.fontSize), color: cs.color, vis: +cs.opacity };
+    }
+    return { small: pick('−2'), big: pick('−8') };
+  });
+
+  await ctx.close();
+  const a = res.small, b = res.big;
+  const ok = !res.bad && !!a && !!b && (b.size - a.size >= 8) && (a.color !== b.color) && errs.length === 0;
+  record('U44', '伤害分档：不同伤害量的飘字看得出轻重', ok,
+    ok ? `−2 → ${a.size}px ${a.color} ｜ −8 → ${b.size}px ${b.color}`
+      : (res.bad || `small=${JSON.stringify(a)} big=${JSON.stringify(b)} errs=${errs.length}`));
+}
+
+/* ==========================================================================
+ * U46 · 上阵不再是"格子闪一下"：军营 → 战场走飞行落位，且落点不会永久隐藏
+ * --------------------------------------------------------------------------
+ * 背景：「确认出击」那批原来是 N 条 move × 260ms ≈ 1040ms（4 个单位）的**空信息**——
+ *       卡是瞬移的（只给军营格子加个 arrive-slot 闪一下），玩家看不出"谁出去了、走的是哪一轨"。
+ * 判据（全部读 DOM / getComputedStyle，不看 class）：
+ *   ① 播放期间必须真的出现 .flyCard（装饰飞行体）
+ *   ② 飞行期间落点卡必须隐形（否则同一张卡会同时出现两份：落点一份 + 飞行体一份），落地后必须恢复
+ *   ③ 全部播完后，战场上不允许有任何卡停在 opacity:0（那等于丢卡）
+ *   ④ 飞行体里不许有 .cc（铁律：不许出现第二份 data-uid）
+ *   ⑤ 节奏：最后一个上阵事件必须明显早于旧的 260ms×N
+ * 反证：把 oneEvent 里 flyCardTo 那一段删掉（回落成 arrive-slot）→ ①红；
+ *       把 reveal() 的两处兜底删掉 → ③红。
+ * ========================================================================== */
+async function U46(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', e => errs.push(String(e).slice(0, 120)));
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => document.getElementById('menuStart').click());
+  await page.waitForTimeout(600);
+  await page.evaluate(() => { const t = document.querySelectorAll('#vsTiles .vs-tile')[0]; if (t) (t.onclick ? t.onclick({ preventDefault() { }, stopPropagation() { } }) : t.click()); });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.getElementById('vsGo').click());
+  await page.waitForTimeout(1400);
+  await page.evaluate(() => { const k = document.getElementById('opk'); if (k) k.click(); });
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => { const c = document.querySelector('#pkRow .pk-card'); if (c) c.click(); const ok = document.getElementById('pkOk'); if (ok) ok.click(); });
+  await page.waitForTimeout(1200);
+
+  const res = await page.evaluate(async () => {
+    const M = window.MUF, g = window.G, P = g.players[0], O = g.players[1];
+    [P, O].forEach(p => { p.bench = []; p.field = []; p.hand = []; });
+    g.opening = null; g.phase = 'action'; g.active = 0;
+    P.energy = 99;
+    const UNIT = Object.keys(M.CARD).filter(id => M.CARD[id].type === '单位');
+    function put(p, id, idx) {
+      const c = { uid: 90000 + idx, def: M.CARD[id], cardId: id, owner: p.idx, kind: 'regular' };
+      p.hand.push(c); const a0 = g.active; g.active = p.idx;
+      M.humanPlayAI(g, p, c, []); g.active = a0;
+      return p.bench.filter(Boolean).pop();
+    }
+    const us = [put(P, UNIT[0], 1), put(P, UNIT[1], 2), put(P, UNIT[2], 3)];
+    if (us.some(u => !u)) return { bad: '没造出单位' };
+    // 先画一次：军营里必须真有卡（飞行起点要在 render 之前抓得到矩形）
+    render();
+    await new Promise(r => setTimeout(r, 280));
+    const N = us.length;
+    const withArt = us.filter(u => { const el = elByUid(u.uid); return el && el.querySelector('.ca img'); }).length;
+
+    const b = snapState();
+    const t0 = performance.now();
+    const moveAt = [];
+    const oOne = window.oneEvent;
+    window.oneEvent = function (e) {
+      if (e && e.t === 'move' && e.from === 'bench' && e.to === 'field') moveAt.push(Math.round(performance.now() - t0));
+      return oOne.apply(this, arguments);
+    };
+    // 模拟「确认出击」：军营 → 战场（引擎侧一次搬完，演出层负责把它讲清楚）
+    P.bench = []; P.field = us.slice();
+    us.forEach(u => { u.zone = 'field'; });
+    g.combat = { beat: 7, att: P, def: O, pairs: [], attackers: [] };
+    const a = snapState();
+
+    let maxFly = 0, hiddenWhileFly = 0, lastFlyAt = 0;
+    const iv = setInterval(() => {
+      const fly = document.querySelectorAll('.flyCard').length;
+      let hid = 0;
+      document.querySelectorAll('#battle .cc[data-uid]').forEach(el => { if (getComputedStyle(el).opacity === '0') hid++; });
+      if (fly > maxFly) maxFly = fly;
+      if (fly > 0 && hid > 0) hiddenWhileFly++;
+      if (fly > 0) lastFlyAt = Math.round(performance.now() - t0);
+    }, 25);
+
+    renderAndPlay(b, a, true);
+    await new Promise(r => setTimeout(r, 1500));
+    clearInterval(iv);
+    window.oneEvent = oOne;
+
+    const stuck = [];
+    document.querySelectorAll('#battle .cc[data-uid]').forEach(el => {
+      if (getComputedStyle(el).opacity === '0') stuck.push(el.getAttribute('data-uid'));
+    });
+    return {
+      N: N, withArt: withArt, maxFly: maxFly, hiddenWhileFly: hiddenWhileFly, lastFlyAt: lastFlyAt,
+      stuck: stuck, lastMoveAt: moveAt.length ? moveAt[moveAt.length - 1] : -1, moveCount: moveAt.length,
+      flyHasCc: document.querySelectorAll('.flyCard .cc').length
+    };
+  });
+
+  await ctx.close();
+  const r = res || {};
+  const oldLast = 260 * (r.N || 4);
+  const c1 = (r.maxFly || 0) > 0;                                    // 飞行体真的出现了
+  const c2 = (r.hiddenWhileFly || 0) > 0;                            // 飞行期间落点是隐形的
+  const c3 = (r.stuck || []).length === 0;                           // 没有卡停在 opacity:0
+  const c4 = (r.flyHasCc || 0) === 0;                                // 飞行体里没有第二份 .cc
+  const c5 = r.lastMoveAt > 0 && r.lastMoveAt < oldLast * 0.75;      // 节奏真的压下来了
+  const ok = !r.bad && r.withArt === r.N && c1 && c2 && c3 && c4 && c5 && errs.length === 0;
+  record('U46', '上阵走飞行落位（不再是格子闪一下），落点不残留隐形卡', ok,
+    ok ? `${r.N} 个单位上阵：同时最多 ${r.maxFly} 个飞行体，落点隐形命中 ${r.hiddenWhileFly} 次；最后一个上阵事件 ${r.lastMoveAt}ms（旧 ${oldLast}ms）`
+      : (r.bad || `有美术=${r.withArt}/${r.N} maxFly=${r.maxFly} 隐形命中=${r.hiddenWhileFly} 残留隐形=${(r.stuck || []).length} flyHasCc=${r.flyHasCc} lastMove=${r.lastMoveAt}ms(旧${oldLast}) errs=${errs.length}`));
+}
+
+/* ==========================================================================
+ * U42 · 新一批演出能作废上一批没播完的（generation token）
+ *   背景：playEvents 用一串 setTimeout 排队，原来的定时器无法取消 ⇒ 连续两批演出会
+ *         **叠在一起播**（老事件打到新画面上）。演出变长（先演后画）后这个概率明显上升。
+ *   判据：第一批只播到"被打断前该播的那些"，之后**一条都不许再播**；第二批必须全部播完。
+ *   ⚠️ 实现是**两层保护**：`fxCancelAll()`（clearTimeout 直接掐）+ `gen` 校验（定时器回调里再判一次）。
+ *      实测**去掉任一层本条都仍是绿的**（另一层兜住了），所以——
+ *   ⛔ 反证必须**两层同时去掉**才会红。改这块时别只删一层就以为验证过了。
+ * ========================================================================== */
+async function U42(browser) {
+  const { ctx, page, errs } = await newPage(browser);
+  await page.evaluate(() => {
+    window.__fx = [];
+    const orig = window.oneEvent;
+    window.oneEvent = function (e) { window.__fx.push(e && e.__mk); return orig.apply(this, arguments); };
+  });
+  await page.evaluate(() => {
+    const mk = (tag, n) => Array.from({ length: n }, function (_, i) {
+      return { t: 'hurt', uid: 900000 + i, n: 1, owner: 0, name: 'probe', __mk: tag + (i + 1) };
+    });
+    playEvents(mk('A', 5));                                   // 每条约 170ms，5 条约 850ms
+    setTimeout(function () { playEvents(mk('B', 5)); }, 260);  // 260ms 后打断
+  });
+  await page.waitForTimeout(1600);
+  const log = await page.evaluate(() => window.__fx.slice());
+  await ctx.close();
+  const a = log.filter(x => x && x[0] === 'A').length;
+  const b = log.filter(x => x && x[0] === 'B').length;
+  const ok = (a <= 2) && (b === 5) && errs.length === 0;   // 260ms 时 A 最多播到 2 条；B 必须全播
+  record('U42', '新一批演出作废上一批未播完的（generation token）', ok,
+    ok ? `A 只播了 ${a} 条即被打断，B 全部 ${b} 条播完`
+        : `A=${a}（应 ≤2）B=${b}（应 5）errs=${errs.length}`);
+}
+
+/* ==========================================================================
+ * U43 · 事件数超过上限时不截断
+ *   背景：原 playEvents 写死 `ev.slice(0, 24)` ⇒ 超出的**静默丢弃**。
+ *        「完整形态」（栈 2 层 + 3 对位 + 冲城 + 收兵）事件数会超过 24，
+ *        原来会表现为"后面的演出莫名其妙不播"，且没有任何报错。
+ *   判据：灌 28 条事件，必须 28 条全播。
+ *   反证：把 MAX_FX 改回 24 → 只播 24 条 → 本条红。
+ * ========================================================================== */
+async function U43(browser) {
+  const { ctx, page, errs } = await newPage(browser);
+  await page.evaluate(() => {
+    window.__fx2 = [];
+    const orig = window.oneEvent;
+    window.oneEvent = function (e) { if (e && e.__mk) window.__fx2.push(e.__mk); return orig.apply(this, arguments); };
+  });
+  await page.evaluate(() => {
+    const list = Array.from({ length: 28 }, function (_, i) {
+      return { t: 'spawn', uid: 910000 + i, to: 'bench', owner: 0, name: 'probe', __mk: i + 1 };  // spawn 90ms/条
+    });
+    playEvents(list);
+  });
+  await page.waitForTimeout(3200);
+  const n = await page.evaluate(() => window.__fx2.length);
+  await ctx.close();
+  const ok = (n === 28) && errs.length === 0;
+  record('U43', '事件数 >24 仍全部播完（不静默截断）', ok,
+    ok ? `28 条全部播完` : `只播了 ${n} 条（应 28）errs=${errs.length}`);
+}
+
+
 (async () => {
   const t0 = Date.now();
   const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--allow-file-access-from-files'] });
-  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36 };
+  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46 };
   console.log('\n=== probe_ux · 可感知性闸门 ===');
   console.log('目标：' + URL_BASE + '\n');
   for (const [id, fn] of Object.entries(ALL)) {
