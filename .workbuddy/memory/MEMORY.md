@@ -19,6 +19,7 @@
 - 主表 `./.venv/Scripts/python.exe tools/xlsx构建工具/rebuild.py`（系统 python 无 openpyxl/Pillow）；WPS `et.exe` **绝不 kill**。
 - 反证器 `bash verify_fixes.sh`：**绝不能与其他闸门并发跑**。
 - 体验修复台账 = `过程记录/MUF-游戏体验修复日志-v1.md`（每条完成须同步 §0/§2/§3/CHANGELOG/memory）。
+- ⛔ **写入 memory / 台账 / CHANGELOG 后必须复读新增行**：重点校验其中的**提交号 / dist SHA / 领先提交数 / 闸门读数**。这类硬事实**过期最快且没有任何闸门会报警**（实测：dist SHA 被 `e5648de` 静默重建覆盖，台账记的仍是旧值；"本地领先 4 提交"实际已变 9）。下工前回头核一遍，别让旧数字变成下次误判的依据。
 - Git：私有仓 `github.com/Raccoon-linchupeng/muf-studio`。⚠️ 推 GitHub 必须走代理 `127.0.0.1:7897`。远端/部署需用户授权。
 
 ## 引擎铁律
@@ -30,6 +31,8 @@
 - 城池伤害唯一入口 `damageCity()`；AOE 也扩散（唯一例外=打城池）；结算序 `dmgOrder`。
 - 统帅 = 单位牌（`isCommander`，等级在 `u.level`）；同名才升级，异名新上场；≤2 阵营。
 - 界面交互零几何测量（HTML5 拖放 + 点击路径并存）。
+- ⛔⛔ **飘在卡面上的临时视觉（飘字 / 爆光 / 光环）一律挂 `document.body` + `position:fixed`，不要赌容器**。实测两次：`.dmgnum` 挂 `.niche` 被 `overflow:hidden` 裁掉；`.castburst.hit` 挂 `#battle`（`position:relative; overflow:hidden; z-index:11`）**完全画不出来**——坐标对、z-index 60、`getComputedStyle` 一切正常，换纯红 + z-index 9999 依然一个像素都没有。
+- ⛔ 截图/验证动画**不能靠 `document.getAnimations().pause()`**：它只更新计算样式、不重绘（`getComputedStyle` 已是 `translateX(-26px)`，画面上卡一动没动）。正解 = 时间常数 + `animation-duration` **整体放慢 N 倍**后真实播放再截。另注：先演后画会在 ~420ms 重建 DOM 冲掉动画，截图期间要临时封住 `window.render`。
 
 ## 文案 UI 口径
 - ⛔ 玩家可见文案不得出现「拍 N」（编号只在 ☰ 开发视图）；用「摆人出击 / 分配格挡 / 结束回合」。

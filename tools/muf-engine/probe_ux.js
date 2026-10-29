@@ -2129,6 +2129,116 @@ async function U46(browser) {
 }
 
 /* ==========================================================================
+ * U47 · 对撞：伤害不再"凭空出现" —— 对手先撞过来，撞上之后才掉数字
+ * --------------------------------------------------------------------------
+ * 背景：一场对位战斗里，两张卡**各自站着不动**，然后血量数字凭空浮起 ⇒ 看不出谁打了谁。
+ *       `diffEvents` 的 hurt 只带「谁受伤」，不带「谁打的」；但引擎在 `M.run` **之前**
+ *       就有 `G.combat.pairs`（attackerUid / blockerUid）⇒ 抄一份即可，一行规则不用改。
+ * 判据（全部是玩家可见的"卡真的动了 / 数字什么时候出现"）：
+ *   ① `capturePairsNow()` 必须给出**双向**表（互砍两个方向都要能查到对面）
+ *   ② 两张卡都必须真的**位移过**（≥8px）—— 只动一张 = 单向演出，说明配对断了
+ *   ③ 接触爆光 `.castburst.hit` 至少出现一次
+ *   ④ **数字必须在"撞上之后"才出现**（firstNumAt - firstMoveAt ≥ 30ms）
+ * 反证：把 oneEvent 里的 strikeAt 换成直接 land() → ②③④同时红。
+ * ========================================================================== */
+async function U47(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', e => errs.push(String(e).slice(0, 120)));
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => document.getElementById('menuStart').click());
+  await page.waitForTimeout(600);
+  await page.evaluate(() => { const t = document.querySelectorAll('#vsTiles .vs-tile')[0]; if (t) (t.onclick ? t.onclick({ preventDefault() { }, stopPropagation() { } }) : t.click()); });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.getElementById('vsGo').click());
+  await page.waitForTimeout(1400);
+  await page.evaluate(() => { const k = document.getElementById('opk'); if (k) k.click(); });
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => { const c = document.querySelector('#pkRow .pk-card'); if (c) c.click(); const ok = document.getElementById('pkOk'); if (ok) ok.click(); });
+  await page.waitForTimeout(1200);
+
+  const res = await page.evaluate(async () => {
+    const M = window.MUF, g = window.G, P = g.players[0], O = g.players[1];
+    [P, O].forEach(p => { p.bench = []; p.field = []; p.hand = []; });
+    g.opening = null; g.phase = 'action'; g.active = 0;
+    P.energy = 99; O.energy = 99;              // 敌方也要有费用，否则造不出它的单位
+    const UNIT = Object.keys(M.CARD).filter(id => M.CARD[id].type === '单位');
+    function put(p, id, idx) {
+      const c = { uid: 91000 + idx, def: M.CARD[id], cardId: id, owner: p.idx, kind: 'regular' };
+      p.hand.push(c); const a0 = g.active; g.active = p.idx;
+      M.humanPlayAI(g, p, c, []); g.active = a0;
+      return p.bench.filter(Boolean).pop();
+    }
+    const A = put(P, UNIT[0], 1), B2 = put(O, UNIT[1], 2);
+    if (!A || !B2) return { bad: '没造出单位' };
+    // 同一轨对位：我方卡在左、敌方卡在右（.slotm.mine / .slotm.foe）
+    P.bench = []; O.bench = [];
+    P.field = [A]; O.field = [B2];
+    A.zone = 'field'; B2.zone = 'field';
+    A.hp = 5; A.maxHp = 5; B2.hp = 5; B2.maxHp = 5;
+    g.combat = { beat: 5, att: P, def: O, pairs: [{ attackerUid: B2.uid, blockerUid: A.uid }], attackers: [B2] };
+    render();
+    await new Promise(r => setTimeout(r, 300));
+    if (!elByUid(A.uid) || !elByUid(B2.uid)) return { bad: '战场没画出两张卡' };
+
+    // ① 配对表必须是双向的
+    const pm = capturePairsNow();
+    const bidir = !!pm && pm[A.uid] === B2.uid && pm[B2.uid] === A.uid;
+
+    const b = snapState();
+    A.hp = 2; B2.hp = 1;                    // 引擎侧结算：双方各掉血
+    g.combat = null;
+    const a = snapState();
+    const pairOf = { [A.uid]: B2.uid, [B2.uid]: A.uid };
+
+    function disp(el) {
+      if (!el) return 0;
+      const t = getComputedStyle(el).transform;
+      let m = t && t.match(/matrix\(([^)]+)\)/);
+      if (m) { const p = m[1].split(',').map(Number); return Math.hypot(p[4], p[5]); }
+      m = t && t.match(/matrix3d\(([^)]+)\)/);
+      if (m) { const p = m[1].split(',').map(Number); return Math.hypot(p[12], p[13]); }
+      return 0;
+    }
+    let maxA = 0, maxB = 0, impacts = 0, firstMoveAt = -1, firstNumAt = -1;
+    const t0 = performance.now();
+    let stop = false;
+    (function loop() {
+      if (stop) return;
+      const da = disp(elByUid(A.uid)), db = disp(elByUid(B2.uid));
+      if (da > maxA) maxA = da;
+      if (db > maxB) maxB = db;
+      if (firstMoveAt < 0 && Math.max(da, db) >= 8) firstMoveAt = Math.round(performance.now() - t0);
+      if (firstNumAt < 0 && document.querySelectorAll('.dmgnum').length) firstNumAt = Math.round(performance.now() - t0);
+      const k = document.querySelectorAll('.castburst.hit').length;
+      if (k > impacts) impacts = k;
+      if (performance.now() - t0 < 560) requestAnimationFrame(loop); else stop = true;
+    })();
+
+    renderAndPlay(b, a, true, pairOf);
+    await new Promise(r => setTimeout(r, 900));
+    stop = true;
+    return {
+      bidir: bidir, maxA: Math.round(maxA), maxB: Math.round(maxB), impacts: impacts,
+      firstMoveAt: firstMoveAt, firstNumAt: firstNumAt
+    };
+  });
+
+  await ctx.close();
+  const r = res || {};
+  const c1 = r.bidir === true;
+  const c2 = (r.maxA || 0) >= 8 && (r.maxB || 0) >= 8;
+  const c3 = (r.impacts || 0) >= 1;
+  const c4 = r.firstMoveAt >= 0 && r.firstNumAt >= 0 && (r.firstNumAt - r.firstMoveAt) >= 30;
+  const ok = !r.bad && c1 && c2 && c3 && c4 && errs.length === 0;
+  record('U47', '对撞：对手先撞过来，撞上之后才掉数字（配对双向）', ok,
+    ok ? `双向配对 ✓ ｜ 位移 我方 ${r.maxA}px / 敌方 ${r.maxB}px ｜ 爆光 ${r.impacts} 次 ｜ 撞上 ${r.firstMoveAt}ms → 数字 ${r.firstNumAt}ms（领先 ${r.firstNumAt - r.firstMoveAt}ms）`
+      : (r.bad || `双向=${r.bidir} 位移A=${r.maxA} 位移B=${r.maxB} 爆光=${r.impacts} 撞上=${r.firstMoveAt}ms 数字=${r.firstNumAt}ms errs=${errs.length}`));
+}
+
+/* ==========================================================================
  * U42 · 新一批演出能作废上一批没播完的（generation token）
  *   背景：playEvents 用一串 setTimeout 排队，原来的定时器无法取消 ⇒ 连续两批演出会
  *         **叠在一起播**（老事件打到新画面上）。演出变长（先演后画）后这个概率明显上升。
@@ -2195,7 +2305,7 @@ async function U43(browser) {
 (async () => {
   const t0 = Date.now();
   const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--allow-file-access-from-files'] });
-  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46 };
+  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46, U47 };
   console.log('\n=== probe_ux · 可感知性闸门 ===');
   console.log('目标：' + URL_BASE + '\n');
   for (const [id, fn] of Object.entries(ALL)) {

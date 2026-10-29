@@ -4580,30 +4580,34 @@ function playRetreat(retList, deadUids, done) {
  *    理由：jsdom 里没有真正的动画，"演出窗口"没有存在意义，只会制造不一致；
  *    真实浏览器里的行为由 probe_ux U37 断言（它是真机 Edge）。 */
 function isJsdomEnv() { return /jsdom/i.test(navigator.userAgent); }
-function renderAndPlay(b, a, deferOK) {
+function renderAndPlay(b, a, deferOK, pairOf) {
   var ev = (b && a) ? diffEvents(b, a) : [];
   var settled = !!(b && a && b.combat && !a.combat);          // 战前有战斗、战后没了
   var toField = ev.some(isGoToField);
-  // ⛔ S3e：上阵的飞行起点必须在这之前抓（render 之后就没了）
-  var flyFrom = captureDeployFrom(ev);
+  /* ⭐ 演出上下文：一次搬完，避免参数列表越加越长
+   *   flyFrom（S3e）：上阵飞行起点 —— ⛔ 必须在 render() 之前抓，render 之后军营格子就空了
+   *   pairOf （S4a）：对位配对表 —— 谁撞谁（`M.run` 之前抄的，跑完就没了） */
+  var ctx = { flyFrom: captureDeployFrom(ev), pairOf: pairOf || null };
   if (deferOK && !isJsdomEnv() && settled && !toField) {
     var deadUids = ev.filter(function (e) { return e.t === 'die'; }).map(function (e) { return e.uid; });
     playEvents(ev.filter(notReturnHome), function () {
       playRetreat(ev.filter(isReturnHome), deadUids, function () {
         render();                                 // 最后才画：HP 更新 + 幸存回营 + 亡者移除
       });
-    }, flyFrom);
+    }, ctx);
   } else {
     render();
-    playEvents(ev, null, flyFrom);
+    playEvents(ev, null, ctx);
   }
 }
 function advance(fromSnap, aiDelayMs) {
   var b = fromSnap || (G ? snapState() : null);
   var wait = (aiDelayMs && G && G.winner === null && G.active !== G.human) ? aiDelayMs : 0;
+  // ⛔ S4a：配对表必须在 M.run **之前**抄（跑完 G.combat 就是 null 了）
+  var po = capturePairsNow();
   if (G && G.winner === null && !wait) M.run(G, (TUT.on && TUT.ai) ? TUT.ai : AI);
   var a = G ? snapState() : null;
-  renderAndPlay(b, a, !wait);                     // ⭐ wait>0 时不推迟（保住人机抢跑修复）
+  renderAndPlay(b, a, !wait, po);                 // ⭐ wait>0 时不推迟（保住人机抢跑修复）
   if (!wait) return;
   ui.think = true; thinkChip(true); thinkDim(true);
   var mt0 = document.getElementById('mainBtnText');
@@ -4613,9 +4617,10 @@ function advance(fromSnap, aiDelayMs) {
     ui.think = false; thinkChip(false); thinkDim(false);
     if (mt0) mt0.textContent = old0;
     var b2 = G ? snapState() : null;
+    var po2 = capturePairsNow();
     M.run(G, (TUT.on && TUT.ai) ? TUT.ai : AI);
     var a2 = G ? snapState() : null;
-    renderAndPlay(b2, a2, true);        // ⭐ 这里没有"玩家动作先上屏"的约束，可以放心先演后画
+    renderAndPlay(b2, a2, true, po2);   // ⭐ 这里没有"玩家动作先上屏"的约束，可以放心先演后画
     ui._pulse = true;
   }, wait + Math.random() * wait * 0.35);
 }
@@ -6258,6 +6263,73 @@ function snapState() {
   });
   return m;
 }
+/* ⭐ S4a —— 对位配对表（谁撞谁）
+ *   `diffEvents` 的 hurt 只带「谁受伤」，不知道「谁打的」。而引擎在 `M.run` **之前**
+ *   就已经把 `G.combat.pairs` 摆好了（attackerUid / blockerUid）⇒ 在这里抄一份即可，
+ *   **一行引擎规则都不用改**。
+ *   ⚠️ 必须在 `M.run` 之前抄：跑完之后 `G.combat` 已经是 null。
+ *   ⚠️ 做成**双向**表：一对卡互砍，两个方向都要能查到对面是谁。 */
+function capturePairsNow() {
+  try {
+    if (!G || !G.combat || !G.combat.pairs || !G.combat.pairs.length) return null;
+    var pm = {}, n = 0;
+    G.combat.pairs.forEach(function (pr) {
+      if (!pr || pr.blockerUid == null || pr.attackerUid == null) return;
+      pm[pr.attackerUid] = pr.blockerUid;
+      pm[pr.blockerUid] = pr.attackerUid;
+      n++;
+    });
+    return n ? pm : null;
+  } catch (e) { return null; }
+}
+/* ⭐ S4a —— 对撞：出手方前冲 → 接触爆光 → 伤害数字才出现 → 弹回
+ *   ⛔ 只用 animation 里的 transform（`.cc.striking` + CSS 变量 `--lx/--ly`），
+ *      不动 layout、不改任何判定；类名在 250ms 后强制摘掉，绝不留位移残留。
+ *   ⚠️ 找不到对手 / 无尺寸（jsdom）时**直接落地**，不影响伤害数字出现。 */
+var STRIKE_MS = 240, STRIKE_HIT = 96, STRIKE_PX = 26;
+function strikeAt(atkEl, hurtEl, onHit) {
+  var done = false;
+  function fin() { if (done) return; done = true; if (onHit) { try { onHit(); } catch (e) { } } }
+  try {
+    if (!atkEl || !hurtEl) return fin();
+    var ar = atkEl.getBoundingClientRect(), hr = hurtEl.getBoundingClientRect();
+    if (!ar.width || !hr.width) return fin();
+    var dx = (hr.left + hr.width / 2) - (ar.left + ar.width / 2);
+    var dy = (hr.top + hr.height / 2) - (ar.top + ar.height / 2);
+    var dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist < 24) return fin();                              // 两张卡叠在一起：没有"冲过去"这回事
+    var px = Math.min(STRIKE_PX, Math.max(14, dist * 0.18));
+    atkEl.style.setProperty('--lx', (dx / dist * px).toFixed(1) + 'px');
+    atkEl.style.setProperty('--ly', (dy / dist * px).toFixed(1) + 'px');
+    atkEl.classList.remove('striking');
+    void atkEl.offsetWidth;                                   // 强制回流：同一张卡连打两次也能重播
+    atkEl.classList.add('striking');
+    fxTimers.push(setTimeout(function () { atkEl.classList.remove('striking'); }, STRIKE_MS + 40));
+    try { SFX.play('attack'); } catch (err) { }               // ⭐ A6：音效终于落在"打击"这一刻
+    var cx = ((ar.left + ar.width / 2) + (hr.left + hr.width / 2)) / 2;
+    var cy = ((ar.top + ar.height / 2) + (hr.top + hr.height / 2)) / 2;
+    fxTimers.push(setTimeout(function () { impactAt(cx, cy); fin(); }, STRIKE_HIT));
+  } catch (e) { fin(); }
+}
+/* 接触点爆光：**挂 body 层 + position:fixed**（与 `floatOn` 同一套做法）
+ *   ⛔ 2026-10-30 实测教训：先挂在 `#battle` 里（z-index:60，绝对定位，坐标也对）**根本画不出来** ——
+ *      即使把背景换成纯红 `#ff0000 !important`、z-index 拉到 9999 也依然不可见。
+ *      而 `#battle` 是 `position:relative; overflow:hidden; z-index:11`（自成层叠上下文）。
+ *      同一个坑这个文件里已经踩过一次（`.dmgnum` 挂容器被裁，见 #47）——
+ *      所以凡是"飘在卡面上的临时视觉"，一律**body 层 + fixed**，不要赌容器。 */
+function impactAt(cx, cy) {
+  try {
+    if (!isFinite(cx) || !isFinite(cy)) return;
+    var d = document.createElement('div');
+    d.className = 'castburst hit';
+    d.style.position = 'fixed';
+    d.style.left = Math.round(cx) + 'px';
+    d.style.top = Math.round(cy) + 'px';
+    d.style.zIndex = '150';
+    document.body.appendChild(d);
+    fxTimers.push(setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 420));
+  } catch (e) { }
+}
 function diffEvents(b, a) {
   var ev = [];
   Object.keys(b.u).forEach(function (k) {
@@ -6311,8 +6383,9 @@ function fxCancelAll() {
   for (var i = 0; i < fxTimers.length; i++) clearTimeout(fxTimers[i]);
   fxTimers = [];
 }
-function playEvents(ev, done, flyFrom) {
+function playEvents(ev, done, ctx) {
   if (!ev || !ev.length) { if (done) { try { done(); } catch (e) { } } return; }
+  ctx = ctx || {};
   var slow = !!ui.slowReplay; ui.slowReplay = false;             // β：对手回合逐动作节拍（一次性消费）
   fxCancelAll();                                                 // ② 作废上一批未播完的
   var gen = (ui.fxGen = (ui.fxGen || 0) + 1);
@@ -6326,7 +6399,7 @@ function playEvents(ev, done, flyFrom) {
       if (gen !== ui.fxGen) return;                              // 已被更新的批次作废
       try {
         if (slow) { foeTalkFor(e); glowNameplate(); }
-        oneEvent(e, flyFrom);
+        oneEvent(e, ctx);
       } catch (err) { /* 演出绝不参与判定：出错就静默跳过 */ }
     }, dd);
     fxTimers.push(t);
@@ -6386,11 +6459,12 @@ function glowNameplate() {                                       // 对手名牌
   clearTimeout(t._g);
   t._g = setTimeout(function () { t.classList.remove('foe-glow'); }, 1100);
 }
-function oneEvent(e, flyFrom) {
+function oneEvent(e, ctx) {
   if (!G) return;
+  ctx = ctx || {};
   // ⭐ ③-A 音效：按事件类型配音（绝不参与判定，play 内部全部 try/catch）
-  if (e.t === 'hurt') SFX.play('hurt');
-  else if (e.t === 'die') SFX.play('die');
+  // ⚠️ S4a：hurt 的音效**下移到落地那一刻**（对撞时在接触点响，见下面 hurt 分支）
+  if (e.t === 'die') SFX.play('die');
   else if (e.t === 'city') SFX.play('city');
   else if (e.t === 'cast') SFX.play('card');
   else if (e.t === 'move') SFX.play(e.to === 'field' ? 'attack' : 'card');
@@ -6407,11 +6481,22 @@ function oneEvent(e, flyFrom) {
     if (de) deathRingAt(de);
   }
   if (e.t === 'hurt') {
+    /* ⭐ S4a：伤害不再"凭空出现"。三段：出手方前冲 → 接触爆光 → 这时才掉数字。
+     *   对手是谁来自 ctx.pairOf（M.run 之前抄的配对表）。
+     *   ⚠️ 查不到对手（法术伤害 / 城池 / 阵亡前的最后一击对不上）就**直接落地**，
+     *      绝不因为演出缺料而吞掉伤害数字。 */
     var el = elByUid(e.uid);
-    if (el) floatOn(el.parentNode || el, '−' + e.n, sevClass(e.n));
-    // ⭐ S3c：重击额外给一次轻微震屏（4 点起），让"这一下很重"不只靠字号表达
-    if (e.n >= 4) { try { shakeScreen(e.n >= 7 ? 0.30 : 0.16); } catch (err) { } }
-    feedAdd(tagOf(e.owner) + ' <b>' + escAttr(e.name) + '</b> 受到 <b class="d">' + e.n + '</b> 点伤害');
+    var land = function () {
+      if (el) floatOn(el.parentNode || el, '−' + e.n, sevClass(e.n));
+      // ⭐ S3c：重击额外给一次轻微震屏（4 点起），让"这一下很重"不只靠字号表达
+      if (e.n >= 4) { try { shakeScreen(e.n >= 7 ? 0.30 : 0.16); } catch (err) { } }
+      try { SFX.play('hurt'); } catch (err) { }
+      feedAdd(tagOf(e.owner) + ' <b>' + escAttr(e.name) + '</b> 受到 <b class="d">' + e.n + '</b> 点伤害');
+    };
+    var oppUid = ctx.pairOf ? ctx.pairOf[e.uid] : null;
+    var oppEl = oppUid != null ? elByUid(oppUid) : null;
+    if (el && oppEl) { strikeAt(oppEl, el, land); return; }
+    land();
     return;
   }
   if (e.t === 'heal') {                                        // ⭐ 统帅 +0/+1 等增益可见化（否则"好像没有效果"）
@@ -6464,8 +6549,8 @@ function oneEvent(e, flyFrom) {
      *   复用出牌飞行那一套（纯装饰矩形，无 data-uid）；落点卡先隐形，落地再显形。
      *   ⚠️ 拿不到美术/被 prefers-reduced-motion 拦下时 flyCardTo 返回 false ⇒ 回落成格子闪光。 */
     var flew = false;
-    if (el2 && e.from === 'bench' && e.to === 'field' && flyFrom && flyFrom[e.uid]) {
-      flew = flyCardTo(el2, flyFrom[e.uid], true, DEPLOY_FLY_MS);
+    if (el2 && e.from === 'bench' && e.to === 'field' && ctx.flyFrom && ctx.flyFrom[e.uid]) {
+      flew = flyCardTo(el2, ctx.flyFrom[e.uid], true, DEPLOY_FLY_MS);
     }
     if (!flew && el2) {
       var slot = el2.closest('.niche');
@@ -6682,6 +6767,15 @@ function ensureStyles() {
     '.dmgnum.sev2{font-size:24px;color:#ff8a82;text-shadow:0 2px 7px #000}',
     '.dmgnum.sev3{font-size:31px;color:#ff7065;text-shadow:0 0 10px rgba(255,90,70,.75),0 2px 8px #000}',
     '.dmgnum.sev4{font-size:40px;color:#ff5446;text-shadow:0 0 16px rgba(255,60,50,.9),0 3px 10px #000;letter-spacing:.02em}',
+    /* ⭐ 2026-10-30 S4a：对撞 —— 出手方朝对手前冲 / 接触点爆光。
+       ⛔ 只用 transform（不动 layout）；`.cc` 上已有 `@retreatOut` 等动画，这里靠"后注入的规则覆盖"取胜，
+          但 JS 会在 250ms 后强制摘类，不会长期霸占 `.cc` 的 animation。
+       ⚠️ 方向用两个 CSS 变量给（--lx / --ly），因为"同一轨里我方在左、敌方在右"是横排，
+          但窄屏/未来改版可能是竖排 —— 按两点连线方向冲，两种排法都对。 */
+    '@keyframes lungeOut{0%{transform:translate(0,0)}40%{transform:translate(var(--lx,0px),var(--ly,0px))}62%{transform:translate(var(--lx,0px),var(--ly,0px))}100%{transform:translate(0,0)}}',
+    '.cc.striking{animation:lungeOut .24s cubic-bezier(.25,.85,.3,1) both;z-index:26}',
+    '@keyframes hitPop{0%{opacity:0;transform:translate(-50%,-50%) scale(.5)}20%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(1.35)}}',
+    '.castburst.hit{width:150px;height:150px;background:radial-gradient(circle,rgba(255,246,220,.98) 0%,rgba(255,200,116,.6) 38%,transparent 66%);animation:hitPop .34s ease-out forwards}',
     /* 教学关卡高亮 */
     '.tut-glow{outline:1.5px solid rgba(214,178,96,.6)!important;outline-offset:2px;animation:tutPulse 2.2s ease-in-out infinite}',
     '@keyframes tutPulse{0%,100%{outline-color:rgba(214,178,96,.6)}50%{outline-color:rgba(214,178,96,.28)}}',
