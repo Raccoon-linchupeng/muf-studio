@@ -2941,25 +2941,30 @@ body.is-narrow #narrowGate{display:grid}
     }
     // 法术栈 / 响应窗口优先（行动环节与战斗段共用）
     if (liveStack(g)) {
-      // ⭐ 2026-10-10 用户定稿：**一次过牌即结算**（不再是"双方连续过牌"）。
-      //    ⇒ 打出一张同步后，对手一过牌就结算；你不能再跟第二张（除非对手也追加了）。
+      // ⭐ 2026-10-28/29 新口径：**双方各过一次牌（连续两次过牌）才结算**；法术不交权可连打。
       if (g.stackPass >= 2) {                       // ⭐ 2026-10-28：连续两次过牌才结算（双方各一次）
-        // ⭐ 2026-10-11 修：栈的结算**只管栈**。战斗是否结算由「该拍的结算条件」决定
-        //    （拍 7 = 连续两次过牌，见 stepCombat case 7）—— 不再在这里"顺手"把战斗也结算掉。
-        //    修前：`settleCombat = (beat===7 && atkPassed)` → 拍 7 只要有人在栈上过牌，
-        //    栈与战斗**一次性**结算，剩下的那一方**再也拿不到自己的拍 7 窗口**
-        //    （用户实测原话："这里法术栈结算后，就直接结算攻击与格挡，哪里还可以再行动一次？"）。
-        var curBeat = g.combat ? g.combat.beat : -1;
+        // ⭐ 2026-10-29 用户裁决（回跳 bug 定稿）：栈结算后**直接按拍序推进**，不回 afterStack。
+        //    · 拍 2 的响应链结算完 → 进攻方摆人（拍 3）
+        //    · 拍 3/5/7 的响应链结算完 → 战斗伤害 → 战斗结束（行动权归防守方）
+        //    · 行动环节的响应链结算完 → 轮到对手的完整行动段
+        var wasBeat2 = g.combat && g.combat.afterStack === 2;
         resolveStack(g);
         if (g.winner !== null) return;
         if (g.combat) {
-          g.combat.beat = g.combat.afterStack;
-          // 回到该去的拍，把行动权交回该拍的行动方；
-          // 唯独「本来就在拍 7」= 留在拍 7，行动权沿用 endAction 的结果（攻守交替，**不重置**）。
-          if (curBeat !== 7) g.active = (g.combat.beat === 2 || g.combat.beat === 5) ? g.combat.def.idx : g.combat.att.idx;
-        } else { g.active = 1 - g.stackCaster; g.passCount = 0; }
+          if (wasBeat2) { stepCombat(g, ai); return; }   // 拍 2：防守方行动段继续（栈已清空）
+          combatPrestrike(g, g.combat);
+          resolveStack(g, true);                    // defer 技能（火攻等）此刻随 pairs 求值
+          if (g.winner !== null) { g.combat = null; return; }
+          resolveCombat(g, g.combat);
+          if (g.winner === null) finishCombat(g);
+          return;
+        }
+        g.active = 1 - g.stackCaster; g.passCount = 0;
         return;
       }
+      // ⭐ 2026-10-29：战斗中的窗口路由（含栈非空）——拍 2/5/7 的窗口由 stepCombat 给出，
+      //    摆格挡因此不再被"响应窗口"挡住（用户问题 1 的修复）。
+      if (g.combat) { stepCombat(g, ai); return; }
       if (g.active === g.human) { g.pending = { type: 'action', responding: true }; return; }
       if (!ai) { g.pending = { type: 'action', responding: true }; return; }
       ai.takeAction(g, g.players[g.active]); return;
@@ -5031,6 +5036,11 @@ function renderLanes(a, b) {
         node.onclick = function (e) { e.stopPropagation(); onFoeClick(u); };
         node.ondragover = function (e) { if (e.preventDefault) e.preventDefault(); };
         node.ondrop = function (e) { if (e.preventDefault) e.preventDefault(); e.stopPropagation(); onLaneDrop(laneIdx); };
+        if (chalPick() != null) {                            // ⭐ 决斗拖拽：敌方单位可拖入我方战场
+          node.draggable = true;
+          node.ondragstart = function (e) { ui.dragFoe = u.uid; if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'foe'); } };
+          node.ondragend = function () { ui.dragFoe = null; };
+        }
       })(foe, d1.querySelector('.cc'), i);
     }
     if (my) {
@@ -5123,6 +5133,11 @@ function onLaneClick(lane) {
 }
 function onLaneDrop(lane) {
   var pd = G.pending; if (!pd) return;
+  if (ui.dragFoe != null) {                              // ⭐ 决斗拖拽落点：敌方单位落入我方战场
+    var fu = ui.dragFoe; ui.dragFoe = null;
+    designateChallenge(fu);
+    return;
+  }
   if (ui.placeUnit && !ui.drag) { denyPlacement(lane); return; }
   var uid = ui.drag;
   if (uid != null) {
@@ -5166,6 +5181,14 @@ function renderBench(el, p, isMine) {
           bar.className = 'cmdprog' + (up.ok ? ' ok' : '');
           bar.innerHTML = '<span>Lv' + up.next + '：' + escAttr(up.text) + '</span><b>' + escAttr(up.prog) + '</b>';
           nEl.appendChild(bar);
+        }
+      }
+      if (!mineBench && chalPick() != null) {                 // ⭐ 决斗拖拽：敌方军营单位也可拖
+        var fcard = nEl.querySelector('.cc');
+        if (fcard) {
+          fcard.draggable = true;
+          fcard.ondragstart = function (e) { ui.dragFoe = u.uid; if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'foe'); } };
+          fcard.ondragend = function () { ui.dragFoe = null; };
         }
       }
       if (mineBench) {
@@ -5653,7 +5676,7 @@ function renderGuide(a, b) {
       + (none
         ? '没有可出击的单位。按「取消进攻」回到行动环节（<b>本回合放弃攻击机会</b>，不返还）。'
         : '<b>把军营里的单位拖到某条轨</b>＝上阵到那一轨（轨位就是打击顺序）；点单位＝先占一条空轨、再点轨道可改；'
-          + '已上阵 <b>' + k + '</b> / ' + RN.FIELD + '。一个都不选直接「确认出击」＝全派。' + '带【决斗】的单位上阵后，<b>点一个敌方单位</b>（军营/战场均可）＝指定它来格挡。') + stk + '</span>';
+          + '已上阵 <b>' + k + '</b> / ' + RN.FIELD + '。一个都不选直接「确认出击」＝全派。' + '带【决斗】的单位上阵后，<b>把一个敌方单位拖进我方战场</b>（军营/战场均可，也可点击指定）＝指定它来格挡。') + stk + '</span>';
     setMainBtn(none ? {
       text: '取消进攻', cls: 'gold', disabled: false,
       act: function () { human(function () { return M.humanCancelAttack(G); }); }
@@ -5755,6 +5778,22 @@ function onMyUnitClick(u) {
   ui.sel = (ui.sel && ui.sel.uid === u.uid) ? null : u;
   render();
 }
+/* ⭐ 2026-10-29 决斗拖拽：拍 3 已上阵的【决斗】攻击者 → 把敌方单位（军营/战场均可）
+      拖进我方战场（任意轨位）＝指定它来挡；与点击路径共用同一份 ui.challenges。 */
+function chalPick() {
+  if (!G || !G.pending || G.pending.type !== 'attack' || G.active !== G.human) return null;
+  var atk = Object.keys(ui.attackers || {}).map(Number).filter(function (auid) {
+    var uu = w2unit(auid); return uu && M.hasKw(uu, '决斗') && !(ui.challenges || {})[auid];
+  });
+  return atk.length ? atk[0] : null;
+}
+function designateChallenge(foeUid) {
+  var pick = chalPick();
+  if (pick == null) { toast('<span class="tag">决斗</span>没有可指定的【决斗】攻击者（或已全部指定）', 2200); return; }
+  ui.challenges = ui.challenges || {}; ui.challenges[pick] = foeUid;
+  toast('<span class="tag">决斗</span>已指定该单位来挡（确认出击后锁定）', 1800);
+  render();
+}
 function onFoeClick(u) {
   var pd = G.pending; if (!pd) return;
   // ⭐ 裁决（2026-10-19）：进攻摆人阶段，带【决斗】的已上阵攻击者可点一个敌方单位
@@ -5825,6 +5864,7 @@ var WHY_TEXT = {
   discard:   { tag: '弃牌堆为空', text: '没有可回收的统帅' },
   noFoeUnit: { tag: '缺目标', text: '场上没有敌方单位' },
   noAllyUnit:{ tag: '缺目标', text: '场上没有我方单位' },
+  turn:      { tag: '还没轮到你', text: '等对手的行动段结束（或过牌）' },
   other:     { tag: '不可打出', text: '现在不满足打出条件' }
 };
 function whyNotToast(c, why) {
@@ -6315,7 +6355,7 @@ function ensureStyles() {
   st.id = 'mufUiExtra';
   st.textContent = [
     /* ⭐ 2026-10-21 卡面统一排版：关键词行（名称正上方居中）+ 底部三段条 + 图鉴右栏 */
-    '.kwrow{position:absolute;left:0;right:0;bottom:5px;z-index:6;display:flex;justify-content:center;gap:4px;pointer-events:none}',
+    '.kwrow{position:absolute;left:0;right:0;bottom:14px;z-index:6;display:flex;justify-content:center;gap:4px;pointer-events:none}',
     '.kwrow i{width:17px;height:17px;border-radius:50%;display:grid;place-items:center;background:rgba(8,12,18,.78);border:1px solid rgba(226,200,140,.55);box-shadow:0 1px 3px rgba(0,0,0,.55);color:#f2dca8}',
     '.kwrow i svg{width:11px;height:11px}',
     '.cc .kwrow{bottom:3px;gap:3px}',
@@ -6373,7 +6413,8 @@ function ensureStyles() {
     '.armusedmark{position:absolute;inset:0;display:grid;place-items:center;background:rgba(6,9,13,.62);color:#c9c1ae;'
       +'font:11px var(--ui,sans-serif);letter-spacing:.16em;z-index:5;border-radius:6px}',
     '.armcard[disabled] .armtag{color:#8d8b84;border-color:#3a3630}',
-    '.kwrow i.hascnt{width:auto;min-width:17px;border-radius:99px;padding:0 5px;gap:2px;display:flex;align-items:center}',
+    '.kwrow i.hascnt{width:auto;min-width:17px;border-radius:99px;padding:0 4px;gap:1px;display:flex;align-items:center}',
+    '.kwrow i .shn{font:700 9px/1 var(--ui,sans-serif);color:#f2dca8}',
     '.kwrow i .shn{font:700 9px/1 var(--ui,sans-serif);color:#f2dca8}',
     '.kwrow i.hascnt svg{width:10px;height:10px}',
     '#foeTalk{position:absolute;left:50%;top:40px;transform:translateX(-50%);z-index:60;'
@@ -8562,10 +8603,31 @@ function toast(html, ms) {
 function banner(txt) {
   var b = $('#phaseBanner'); b.innerHTML = txt;   // ⭐ 文案含 <b> 等强调标签，必须 innerHTML b.classList.remove('go'); void b.offsetWidth; b.classList.add('go');
 }
+/* ⭐ 2026-10-29：飘字一律挂 body 层，不再挂目标元素的父节点。
+ *   为什么必须改：
+ *     原实现把 .dmgnum 塞进目标单位的宿主容器（军营 = .niche、城池 = .city —— 都是 overflow:hidden），
+ *     而 .dmgnum 自身是 top:-14px 再叠加 @floatUp 向上平移 30px ⇒ 上浮过程被容器裁掉。
+ *     实测（probe_ux U36，1440×900）：改前伤害数字只有约 120ms 处在「不透明度≥0.5 且至少六成可见」
+ *     的可读窗口内，随后完全消失；玩家看到的不是数字，是一次抖动。
+ *   改后的落点：
+ *     · 挂 document.body + position:fixed ⇒ 不受任何祖先 overflow 影响
+ *     · z-index 150 ⇒ 高于 .topbar(30) / #thinkChip(120)，低于 .fscreen(200) / 各决策浮层(260+)
+ *     · 起点落在目标卡面内部，整段上浮轨迹都留在可见区
+ *   ⚠️ 坐标一律走 getBoundingClientRect —— 与 .lvupnote 同一套做法（避开祖先 transform 的影响）
+ */
 function floatOn(el, txt, cls) {
   if (!el) return;
-  var d = document.createElement('div'); d.className = 'dmgnum' + (cls ? ' ' + cls : ''); d.textContent = txt;
-  el.appendChild(d); setTimeout(function () { d.remove(); }, 1000);
+  var r = el.getBoundingClientRect();
+  if (!r.width && !r.height) return;                    // 元素还没上屏（render 之前）→ 不画，别留孤儿节点
+  var d = document.createElement('div');
+  d.className = 'dmgnum' + (cls ? ' ' + cls : '');
+  d.textContent = txt;
+  d.style.position = 'fixed';
+  d.style.left = Math.round(r.left + r.width / 2) + 'px';
+  d.style.top = Math.round(r.top + Math.min(28, r.height * 0.34)) + 'px';
+  d.style.zIndex = '150';
+  document.body.appendChild(d);
+  setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 1000);
 }
 
 /* ============================================================================

@@ -21,6 +21,7 @@ const unit = (o) => Object.assign({ hpCur: null, zone: 'bench', slot: 0, level: 
   const g = scene(), P = g.players[0];
   P.supply = 3;
   const ok1 = M.humanSupply(g, 1, []);
+  g.active = 0;                          // 军备单位打出会交权 → 测试切回（模拟同回合继续）
   const wn2 = M.whyNot(g, P, M.armInst(P, 1));
   const wnT2 = M.whyNot(g, P, M.armInst(P, 2));
   chk(ok1 === true && wn2 === 'armused', '同档第二次被拒（' + wn2 + '，首用成功）');

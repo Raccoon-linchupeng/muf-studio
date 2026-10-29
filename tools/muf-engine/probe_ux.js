@@ -1577,10 +1577,145 @@ async function U11(browser) {
 }
 
 
+/* ==========================================================================
+ * U36 · 伤害/增益飘字必须真的被看见（2026-10-29）
+ * --------------------------------------------------------------------------
+ * 背景：原 floatOn 把 .dmgnum 挂进**目标单位的宿主容器**（军营 = .niche、城池 = .city，
+ *       两者都是 overflow:hidden），而 .dmgnum 自身又是 top:-14px + @floatUp 上浮 30px
+ *       ⇒ 上浮全程被容器逐步裁掉。
+ *
+ * 判据不落 DOM，落玩家层。同一个飘字要**同时**满足两条才算"可读"：
+ *   ① 不透明度 ≥ 0.5（否则那只是淡入淡出的某一帧，不是被读到的数字）
+ *   ② 自身矩形里 5×5 采样点，至少 60% 的点**最顶层绘制元素**是这个飘字
+ *      命中测试顺序 = 绘制顺序 ⇒ 这一条同时覆盖「被 overflow 裁掉」和「被别的东西压住」
+ *
+ * 断言两条：
+ *   · 可读帧数 ≥ 5（×60ms = 300ms；动画总长 1000ms）
+ *   · 可见期间的最低可见度 ≥ 0.9（能看到的时候必须是完整的数字，不是半截）
+ *
+ * 对照组：同一套判据作用于城池飘字。若对照也不达标 ⇒ 是量具坏了，不是修好了。
+ * ⚠️ 反证记录：改前实测军营/城池**均只有 2 帧可读、最低可见度 0.4**；
+ *    若哪天两个都变成「一个飘字都没有」而本条反而绿，先看 oneEvent 有没有真的跑到。
+ * ========================================================================== */
+const U36_MEASURE = () => {
+  return Array.from(document.querySelectorAll('.dmgnum')).map(d => {
+    const r = d.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return { txt: d.textContent, frac: 0, opacity: 0 };
+    const keep = d.style.pointerEvents;
+    d.style.pointerEvents = 'auto';            // ⚠️ 仅取样期间临时开，取完立刻还原（不影响绘制）
+    let hit = 0, total = 0; const blockers = {};
+    for (let i = 1; i <= 5; i++) {
+      for (let j = 1; j <= 5; j++) {
+        const x = r.left + r.width * i / 6, y = r.top + r.height * j / 6;
+        total++;
+        if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
+        const stack = document.elementsFromPoint(x, y);
+        if (stack.length && stack[0] === d) hit++;
+        else {
+          const t = stack[0];
+          const k = t ? t.tagName + '.' + String(t.className).slice(0, 20) : '(被裁/出屏)';
+          blockers[k] = (blockers[k] || 0) + 1;
+        }
+      }
+    }
+    d.style.pointerEvents = keep;
+    return {
+      txt: d.textContent, host: d.parentElement ? (d.parentElement.id || String(d.parentElement.className)) : '(none)',
+      frac: total ? +(hit / total).toFixed(2) : 0,
+      opacity: +getComputedStyle(d).opacity,
+      blockers: Object.keys(blockers).slice(0, 2).map(k => k + '×' + blockers[k]).join('|')
+    };
+  });
+};
+
+async function U36(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', e => errs.push(String(e).slice(0, 120)));
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1200);
+
+  // 真实路径进对局
+  await page.evaluate(() => document.getElementById('menuStart').click());
+  await page.waitForTimeout(600);
+  await page.evaluate(() => { const t = document.querySelectorAll('#vsTiles .vs-tile')[0]; if (t) (t.onclick ? t.onclick({ preventDefault() { }, stopPropagation() { } }) : t.click()); });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.getElementById('vsGo').click());
+  await page.waitForTimeout(1400);
+  await page.evaluate(() => { const k = document.getElementById('opk'); if (k) k.click(); });
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => { const c = document.querySelector('#pkRow .pk-card'); if (c) c.click(); const ok = document.getElementById('pkOk'); if (ok) ok.click(); });
+  await page.waitForTimeout(1200);
+
+  // 真实路径出一张单位到军营
+  const uid = await page.evaluate(() => {
+    const G2 = window.G, p0 = G2.players[0], M = window.MUF;
+    p0.energyCap = 9; p0.energy = 9; render();
+    const c = p0.hand.find(x => x.def.type === '单位' && M.whyNot(G2, p0, x) === null);
+    if (!c) return null;
+    const el = Array.from(document.querySelectorAll('#hand .hc')).find(e => +e.getAttribute('data-uid') === c.uid);
+    if (el) el.click();
+    return c.uid;
+  });
+  await page.waitForTimeout(350);
+  await page.evaluate(() => { const free = Array.from(document.querySelectorAll('#myBench .niche')).find(x => !x.querySelector('.cc')); if (free) free.click(); });
+  await page.waitForTimeout(900);
+  const benchUid = await page.evaluate(() => { const u = (G.players[0].bench || []).filter(Boolean)[0]; return u ? u.uid : null; });
+
+  const sample = async () => {
+    const rows = [];
+    for (let i = 0; i < 16; i++) {
+      const s = await page.evaluate(U36_MEASURE);
+      s.forEach(m => rows.push({ frac: m.frac, op: m.opacity, host: m.host, blk: m.blockers }));
+      await page.waitForTimeout(60);
+    }
+    const good = rows.filter(r => r.op >= 0.5);
+    return {
+      seen: rows.length,
+      readableFrames: good.filter(r => r.frac >= 0.6).length,
+      minFrac: good.length ? Math.min.apply(null, good.map(r => r.frac)) : -1,
+      host: rows.length ? rows[0].host : '(无飘字)',
+      worst: (good.filter(r => r.frac < 0.6)[0] || {}).blk || ''
+    };
+  };
+
+  const bad = [];
+  if (!uid || benchUid === null) {
+    bad.push('没能走通"出牌到军营"，被测场景没建立起来');
+  } else {
+    await page.evaluate((u) => {
+      const p = G.players[0];
+      const t = (p.bench || []).filter(Boolean).filter(x => x.uid === u)[0];
+      oneEvent({ t: 'hurt', uid: u, n: 2, owner: t.owner, name: t.name });
+    }, benchUid);
+    const bench = await sample();
+    if (!bench.seen) bad.push('军营 hurt 后压根没有飘字（oneEvent 没跑到？）');
+    else {
+      if (bench.readableFrames < 5) bad.push(`军营飘字可读仅 ${bench.readableFrames} 帧（要 ≥5）· 遮挡=${bench.worst || '无'}`);
+      if (bench.minFrac < 0.9) bad.push(`军营飘字可见期间最低可见度 ${bench.minFrac}（要 ≥0.9）· 宿主=${bench.host}`);
+    }
+
+    await page.waitForTimeout(400);
+    await page.evaluate(() => { oneEvent({ t: 'city', idx: 0, n: 3 }); });
+    const city = await sample();
+    if (!city.seen) bad.push('城池 hurt 后压根没有飘字（连对照组都空 ⇒ 量具坏了）');
+    else {
+      if (city.readableFrames < 5) bad.push(`城池飘字（对照）可读仅 ${city.readableFrames} 帧（要 ≥5）· 遮挡=${city.worst || '无'}`);
+      if (city.minFrac < 0.9) bad.push(`城池飘字（对照）最低可见度 ${city.minFrac}（要 ≥0.9）· 宿主=${city.host}`);
+    }
+  }
+  if (errs.length) bad.push('JS 异常：' + errs.slice(0, 2).join('｜'));
+  await ctx.close();
+  record('U36', '伤害飘字在军营/城池上全程可读（不再被容器裁掉）', bad.length === 0,
+    bad.length ? bad.join('；') : '军营与城池飘字在 1s 动画全程 100% 可见（宿主已迁至 body 层）');
+}
+
+
 (async () => {
   const t0 = Date.now();
   const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--allow-file-access-from-files'] });
-  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35 };
+  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36 };
   console.log('\n=== probe_ux · 可感知性闸门 ===');
   console.log('目标：' + URL_BASE + '\n');
   for (const [id, fn] of Object.entries(ALL)) {

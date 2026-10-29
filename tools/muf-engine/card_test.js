@@ -53,7 +53,7 @@ function asPlayer(who, fn) {
 }
 function cast(s, who, id, targets) { var c = give(s, who, id); return asPlayer(who, function () { return M.humanPlayAI(s.g, who, c, targets || []); }); }
 function spawn(s, who, id) { var c = give(s, who, id); asPlayer(who, function () { M.humanPlayAI(s.g, who, c, []); }); return who.bench.filter(function (u) { return u && u.cardId === id; }).pop(); }
-function flush(s) { var n = 0; while (s.g.stack.length && n++ < 30) M.step(s.g, AI); }
+function flush(s) { var n = 0; while (M.liveStack(s.g) && n++ < 30) { console.log('[DBG-flush] iter' + n + ' active=' + s.g.active + ' stack=' + s.g.stack.length + ' stackPass=' + s.g.stackPass); M.pass(s.g, s.g.players[s.g.active]); M.step(s.g, null); } console.log('[DBG-flush] 退出：liveStack=' + M.liveStack(s.g) + ' stack=' + s.g.stack.length + ' stackPass=' + s.g.stackPass); }   // ⭐ 2026-10-29：无 AI 双方过牌排水
 // ⭐ 拍 7：**连续两次过牌**才结算战斗（栈上的那次过牌也算一次）。
 //    所以"打一张同步 → 对手过牌"之后战斗**还在**，必须再过一轮牌才收尾 —— 用它收尾。
 function settleFight(s) { var n = 0; while (s.g.combat && n++ < 8) { M.pass(s.g, s.g.players[s.g.active]); M.step(s.g, null); } }
@@ -71,10 +71,9 @@ function duel(s, att, blk) {
   if (!M.declareAttack(g, s.P)) return false;
   g.combat.beat = 3; g.active = s.P.idx;
   if (!M.commitAttack(g, s.P, [att.uid], [])) return false;
-  flush(s);                                                   // 冲掉「攻击时」技能栈
   var n = 0; while (g.combat && g.combat.beat !== 5 && n++ < 20) M.step(g, null);
   if (!M.commitBlock(g, [{ attackerUid: att.uid, blockerUid: blk.uid }])) return false;
-  flush(s);                                                   // 冲掉「格挡时」技能栈
+  flush(s);                                                   // ⭐ 2026-10-29：格挡+栈+战斗一起结算
   n = 0; while (g.combat && g.combat.beat !== 7 && n++ < 20) M.step(g, null);
   // ⭐ 拍 7（2026-10-12 定案）：**「确認防守（拍 6）」本身已是一次过牌**
   //    ⇒ 进入拍 7 時過牌計數**已经是 1**；进攻方在自己一段里
@@ -91,10 +90,8 @@ function toBeat7(s, att, blk) {
   g.pending = null; g.combat = null; g.stack = []; g.stackPass = 0; g.winner = null;
   M.declareAttack(g, s.P); g.combat.beat = 3; g.active = s.P.idx;
   M.commitAttack(g, s.P, [att.uid], []);
-  flush(s);
   var n = 0; while (g.combat && g.combat.beat !== 5 && n++ < 20) M.step(g, null);
   M.commitBlock(g, [{ attackerUid: att.uid, blockerUid: blk.uid }]);
-  flush(s);
   n = 0; while (g.combat && g.combat.beat !== 7 && n++ < 20) M.step(g, null);
   return g;
 }
@@ -734,6 +731,7 @@ C('GC-02·Lv2', '赫拉克勒斯 Lv2：攻击时，战场上我方每 1 个攻�
   var blk = spawn(s, s.O, 'SD-01');
   var a0 = hk.atk;
   duel(s, hk, blk);
+  console.log('[DBG] duel后 atk=' + hk.atk + ' log尾=' + (s.g.log||[]).slice(-4).map(x=>String(x).trim()).join(' / ').slice(0,260));
   return [hk.atk === a0 + 6, '攻 ' + a0 + ' → ' + hk.atk + '（战场 3 个攻≥8：自身 + 2 只狮子 ⇒ 应 +6）'];
 });
 C('GC-02·Lv3', '赫拉克勒斯 Lv3「天赐神力」：每 10 点攻击力 → 2 点敌方城池伤害（整除；先结算 Lv2 的 +2n）', function () {
@@ -813,24 +811,29 @@ C('KW-疾步②', '【疾步】只打一次 —— 格挡者活下来时，进�
   return [live(s.O, b) && b.hp === 1 && a.hp === 1,
           '格挡者 ' + stat(b) + '（应 1/4 —— 只挨一次 3 点，不是 6 点）；进攻方 ' + stat(a) + '（应 3/1 吃了 1 点反击）'];
 });
-C('KW-拍5法术', '拍 5 分配格挡时，防守方能打【同步】法术；结算后**回到拍 5**（不跳拍、不丢格挡）', function () {
+C('KW-拍5法术', '拍 5 分配格挡时，防守方能打【快速】法术；确认防守=过牌①，进攻方过牌② → 栈结算 + 战斗一起结算（2026-10-29 新流程）', function () {
   var s = scene('GD');                       // P=GD 进攻方，O=SD 防守方
   var att = spawn(s, s.P, 'GD-02');          // 3/2
   spawn(s, s.O, 'SD-23');                    // 1/4 备用格挡者
   var g = s.g;
   g.phase = 'action'; g.active = s.P.idx; g.token = s.P.idx; g.attacksLeft = 1;
   g.pending = null; g.combat = null; g.stack = []; g.stackPass = 0; g.winner = null;
+  M.buff(g, att, 0, 10, 'perm');             // 垫厚（防备防守方解场法术把攻击者打死）
   M.declareAttack(g, s.P); g.combat.beat = 3; g.active = s.P.idx;
   M.commitAttack(g, s.P, [att.uid], []);
   var n = 0; while (g.combat && g.combat.beat !== 5 && n++ < 20) M.step(g, null);
   var beatBefore = g.combat && g.combat.beat;
-  var sp = give(s, s.O, 'SD-16');            // 坎新风 4 费【同步】
+  var sp = give(s, s.O, 'SD-16');            // 坎新风 4 费【快速】
   var played = asPlayer(s.O, function () { return M.humanPlayAI(g, s.O, sp, []); });
   var inStack = g.stack.length;
-  M.pass(g, s.O); M.pass(g, s.P);            // 双方过牌 → 法术结算
-  M.step(g, null);
-  return [beatBefore === 5 && played === true && inStack === 1 && !!g.combat && g.combat.beat === 5,
-          '打前拍=' + beatBefore + '｜法术打出=' + played + '｜入栈 ' + inStack + ' 张｜结算后拍=' + (g.combat ? g.combat.beat : '战斗已结束 ✗')];
+  var city0 = s.O.cityHp;
+  var atkList = g.combat.attackers.map(a => ({ attackerUid: a.uid, blockerUid: null }));
+  M.humanCommitBlock(g, atkList);            // 确认防守（无格挡）= 过牌①
+  M.pass(g, s.P); M.step(g, null);           // 进攻方过牌② → 栈结算 + 战斗一起结算
+  var settled = g.combat === null;
+  return [beatBefore === 5 && played === true && inStack === 1 && settled && (s.O.cityHp < city0),
+          '打前拍=' + beatBefore + '｜法术打出=' + played + '｜入栈 ' + inStack + ' 张｜确认防守后双方过牌 → '
+          + (settled ? '栈+战斗一起结算 ✓' : '未结算 ✗') + '｜城池 ' + city0 + '→' + s.O.cityHp + '（未格挡攻击应兑现）'];
 });
 C('KW-拍7法术', '拍 7 进攻方打【同步】法术 → **双方各过一次牌**才结算栈；法术先打死格挡者 → 格挡失效 → 整份冲城池', function () {
   var s = scene('GD');
@@ -993,10 +996,9 @@ function fightMulti(s, pairs) {
   g.combat.beat = 3; g.active = s.P.idx;
   if (!M.commitAttack(g, s.P, pairs.map(function (p) { return p[0].uid; }), [])) return null;
   s.order = g.combat.attackers.map(function (u) { return u.name; });   // 记下"从左到右"的实际顺序
-  flush(s);                                        // ⚠️ 单位若带「攻击时」技能 → 卡在拍 4，必须先冲掉技能栈
   var n = 0; while (g.combat && g.combat.beat !== 5 && n++ < 20) M.step(g, null);
   if (!M.commitBlock(g, pairs.map(function (p) { return { attackerUid: p[0].uid, blockerUid: p[1].uid }; }))) return null;
-  flush(s);                                        // 同理，「格挡时」技能
+  flush(s);                                        // ⭐ 2026-10-29：格挡+栈+战斗一起结算
   n = 0; while (g.combat && g.combat.beat !== 7 && n++ < 20) M.step(g, null);
   M.pass(g, s.P); M.step(g, null);          // 拍 7 进攻方过牌 → 交机会
   M.pass(g, s.O); M.step(g, null);          // 防守方过牌 → 结算
@@ -1066,11 +1068,9 @@ function toBeat7D(s, att, blk) {
   if (!M.declareAttack(g, s.P)) return null;
   g.combat.beat = 3; g.active = s.P.idx;
   if (!M.commitAttack(g, s.P, [att.uid], [])) return null;
-  var n = 0;
-  while (g.combat && g.combat.beat !== 5 && n++ < 30) { if (M.liveStack(g)) flushD(s); else M.step(g, null); }
+  M.step(g, null);                                       // 拍 4 → 拍 5（火攻 defer 在栈上不影响推进）
   if (!M.commitBlock(g, [{ attackerUid: att.uid, blockerUid: blk ? blk.uid : null }])) return null;
-  n = 0;
-  while (g.combat && g.combat.beat !== 7 && n++ < 30) { if (M.liveStack(g)) flushD(s); else M.step(g, null); }
+  flushD(s);                                             // ⭐ 2026-10-29：双方过牌 → 栈+战斗一起结算
   return g;
 }
 // 拍 7：过一次牌 → 连续第二次 → 结算战斗（defer 技能在这一刻才求值）

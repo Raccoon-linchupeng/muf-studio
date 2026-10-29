@@ -1946,6 +1946,7 @@ var WHY_TEXT = {
   discard:   { tag: '弃牌堆为空', text: '没有可回收的统帅' },
   noFoeUnit: { tag: '缺目标', text: '场上没有敌方单位' },
   noAllyUnit:{ tag: '缺目标', text: '场上没有我方单位' },
+  turn:      { tag: '还没轮到你', text: '等对手的行动段结束（或过牌）' },
   other:     { tag: '不可打出', text: '现在不满足打出条件' }
 };
 function whyNotToast(c, why) {
@@ -4684,10 +4685,31 @@ function toast(html, ms) {
 function banner(txt) {
   var b = $('#phaseBanner'); b.innerHTML = txt;   // ⭐ 文案含 <b> 等强调标签，必须 innerHTML b.classList.remove('go'); void b.offsetWidth; b.classList.add('go');
 }
+/* ⭐ 2026-10-29：飘字一律挂 body 层，不再挂目标元素的父节点。
+ *   为什么必须改：
+ *     原实现把 .dmgnum 塞进目标单位的宿主容器（军营 = .niche、城池 = .city —— 都是 overflow:hidden），
+ *     而 .dmgnum 自身是 top:-14px 再叠加 @floatUp 向上平移 30px ⇒ 上浮过程被容器裁掉。
+ *     实测（probe_ux U36，1440×900）：改前伤害数字只有约 120ms 处在「不透明度≥0.5 且至少六成可见」
+ *     的可读窗口内，随后完全消失；玩家看到的不是数字，是一次抖动。
+ *   改后的落点：
+ *     · 挂 document.body + position:fixed ⇒ 不受任何祖先 overflow 影响
+ *     · z-index 150 ⇒ 高于 .topbar(30) / #thinkChip(120)，低于 .fscreen(200) / 各决策浮层(260+)
+ *     · 起点落在目标卡面内部，整段上浮轨迹都留在可见区
+ *   ⚠️ 坐标一律走 getBoundingClientRect —— 与 .lvupnote 同一套做法（避开祖先 transform 的影响）
+ */
 function floatOn(el, txt, cls) {
   if (!el) return;
-  var d = document.createElement('div'); d.className = 'dmgnum' + (cls ? ' ' + cls : ''); d.textContent = txt;
-  el.appendChild(d); setTimeout(function () { d.remove(); }, 1000);
+  var r = el.getBoundingClientRect();
+  if (!r.width && !r.height) return;                    // 元素还没上屏（render 之前）→ 不画，别留孤儿节点
+  var d = document.createElement('div');
+  d.className = 'dmgnum' + (cls ? ' ' + cls : '');
+  d.textContent = txt;
+  d.style.position = 'fixed';
+  d.style.left = Math.round(r.left + r.width / 2) + 'px';
+  d.style.top = Math.round(r.top + Math.min(28, r.height * 0.34)) + 'px';
+  d.style.zIndex = '150';
+  document.body.appendChild(d);
+  setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 1000);
 }
 
 /* ============================================================================
