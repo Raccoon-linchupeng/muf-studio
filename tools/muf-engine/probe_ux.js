@@ -2239,6 +2239,141 @@ async function U47(browser) {
 }
 
 /* ==========================================================================
+ * U48 · 受击：挨打的那张卡自己也得有反应（后仰 + 卡面闪血光），且"没对手"时也有
+ * --------------------------------------------------------------------------
+ * 背景：S4a 做完是"对手撞过来 + 掉数字"，**挨打那张卡自己一动不动** —— 挨打方是纯被动的，
+ *       读起来像"数字贴上去"而不是"挨了一记"。
+ * 判据（全部是玩家可见的位移/亮度，不看 class）：
+ *   ① 有对位时：受伤卡必须**位移过**（≥3px）——改前它位移恒为 0
+ *   ② 受伤卡的 `filter` 必须**不是 none**（卡面闪了一下血光）
+ *   ③ 顺序：受伤卡的位移**不早于**出手方的前冲（后仰是"撞上"的结果，不是自己先抖）
+ *   ④ 播完不留 `hurt-hit` 类（不会长期霸占 `.cc` 的 animation）
+ *   ⑤ **没有对手**时（法术伤害 / 城池）也必须有位移 —— 否则法术打死单位一样毫无反馈
+ * 反证：把 land() 里的 hurtFx 调用删掉 → ①②⑤全红。
+ * ========================================================================== */
+async function U48(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', e => errs.push(String(e).slice(0, 120)));
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => document.getElementById('menuStart').click());
+  await page.waitForTimeout(600);
+  await page.evaluate(() => { const t = document.querySelectorAll('#vsTiles .vs-tile')[0]; if (t) (t.onclick ? t.onclick({ preventDefault() { }, stopPropagation() { } }) : t.click()); });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.getElementById('vsGo').click());
+  await page.waitForTimeout(1400);
+  await page.evaluate(() => { const k = document.getElementById('opk'); if (k) k.click(); });
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => { const c = document.querySelector('#pkRow .pk-card'); if (c) c.click(); const ok = document.getElementById('pkOk'); if (ok) ok.click(); });
+  await page.waitForTimeout(1200);
+
+  const res = await page.evaluate(async () => {
+    const M = window.MUF, g = window.G, P = g.players[0], O = g.players[1];
+    [P, O].forEach(p => { p.bench = []; p.field = []; p.hand = []; });
+    g.opening = null; g.phase = 'action'; g.active = 0;
+    P.energy = 99; O.energy = 99;
+    const UNIT = Object.keys(M.CARD).filter(id => M.CARD[id].type === '单位');
+    function put(p, id, idx) {
+      const c = { uid: 92000 + idx, def: M.CARD[id], cardId: id, owner: p.idx, kind: 'regular' };
+      p.hand.push(c); const a0 = g.active; g.active = p.idx;
+      M.humanPlayAI(g, p, c, []); g.active = a0;
+      return p.bench.filter(Boolean).pop();
+    }
+    const A = put(P, UNIT[0], 1), B2 = put(O, UNIT[1], 2);
+    if (!A || !B2) return { bad: '没造出单位' };
+    P.bench = []; O.bench = [];
+    P.field = [A]; O.field = [B2];
+    A.zone = 'field'; B2.zone = 'field';
+    A.hp = 6; A.maxHp = 6; B2.hp = 5; B2.maxHp = 5;
+    g.combat = { beat: 5, att: P, def: O, pairs: [{ attackerUid: B2.uid, blockerUid: A.uid }], attackers: [B2] };
+    render();
+    await new Promise(r => setTimeout(r, 300));
+    if (!elByUid(A.uid) || !elByUid(B2.uid)) return { bad: '战场没画出两张卡' };
+
+    function disp(el) {
+      if (!el) return 0;
+      const t = getComputedStyle(el).transform;
+      let m = t && t.match(/matrix\(([^)]+)\)/);
+      if (m) { const p = m[1].split(',').map(Number); return Math.hypot(p[4], p[5]); }
+      m = t && t.match(/matrix3d\(([^)]+)\)/);
+      if (m) { const p = m[1].split(',').map(Number); return Math.hypot(p[12], p[13]); }
+      return 0;
+    }
+    function filtered(el) {
+      if (!el) return false;
+      const f = getComputedStyle(el).filter;
+      return !!f && f !== 'none';
+    }
+
+    /* ---- 场景 A：有对位，但**只让 A 掉血** ----
+     * ⚠️ 反证时发现的坑：如果双方都掉血，A 在第二个 hurt 里会作为"出手方"被撞出去 26px
+     *    ⇒ 用 A 的位移当"后仰"判据会假绿（删掉 hurtFx 也照样 ≥3px）。
+     *    所以这里只让 A 掉血：A 的位移就只能是"挨打后仰"，B 的位移只能是"前冲"。 */
+    const b = snapState();
+    A.hp = 3;
+    g.combat = null;
+    const a = snapState();
+    const pairOf = { [A.uid]: B2.uid, [B2.uid]: A.uid };
+
+    let atkMoveAt = -1, hurtMoveAt = -1, maxHurt = 0, flashed = false, lingering = 0;
+    const t0 = performance.now();
+    let stop = false;
+    (function loop() {
+      if (stop) return;
+      const ea = elByUid(A.uid), eb = elByUid(B2.uid);
+      const dA = disp(ea), dB = disp(eb);
+      // 第一次 hurt 打在 A 身上 ⇒ 出手方是 B
+      if (atkMoveAt < 0 && dB >= 8) atkMoveAt = Math.round(performance.now() - t0);
+      if (hurtMoveAt < 0 && dA >= 3) hurtMoveAt = Math.round(performance.now() - t0);
+      if (dA > maxHurt) maxHurt = dA;
+      if (filtered(ea)) flashed = true;                 // 只看受伤那张（B 只是出手方，不该闪）
+      if (performance.now() - t0 < 620) requestAnimationFrame(loop); else stop = true;
+    })();
+    renderAndPlay(b, a, true, pairOf);
+    await new Promise(r => setTimeout(r, 950));
+    stop = true;
+    lingering = document.querySelectorAll('.cc.hurt-hit').length;
+
+    /* ---- 场景 B：没有对手（法术/技能伤害）也必须有位移 ---- */
+    const C = put(P, UNIT[2], 3);
+    P.field.push(C); C.zone = 'field';
+    render();
+    await new Promise(r => setTimeout(r, 260));
+    const ec = elByUid(C.uid);
+    let maxSpell = 0;
+    if (ec) {
+      oneEvent({ t: 'hurt', uid: C.uid, n: 5, name: C.name, owner: C.owner });
+      const t1 = performance.now();
+      await new Promise(res => {
+        (function loop2() {
+          maxSpell = Math.max(maxSpell, disp(elByUid(C.uid)));
+          if (performance.now() - t1 < 320) requestAnimationFrame(loop2); else res();
+        })();
+      });
+    }
+    return {
+      atkMoveAt: atkMoveAt, hurtMoveAt: hurtMoveAt, maxHurt: Math.round(maxHurt),
+      flashed: flashed, lingering: lingering, maxSpell: Math.round(maxSpell),
+      hasC: !!ec
+    };
+  });
+
+  await ctx.close();
+  const r = res || {};
+  const c1 = (r.maxHurt || 0) >= 3;
+  const c2 = r.flashed === true;
+  const c3 = r.atkMoveAt >= 0 && r.hurtMoveAt >= 0 && r.hurtMoveAt >= r.atkMoveAt;
+  const c4 = (r.lingering || 0) === 0;
+  const c5 = r.hasC === true && (r.maxSpell || 0) >= 3;
+  const ok = !r.bad && c1 && c2 && c3 && c4 && c5 && errs.length === 0;
+  record('U48', '受击：挨打方后仰 + 卡面闪血光（无对手时也有反馈）', ok,
+    ok ? `受伤卡位移 ${r.maxHurt}px（出手方 ${r.atkMoveAt}ms → 受击方 ${r.hurtMoveAt}ms）｜ 闪光 ✓ ｜ 播完无残留类 ｜ 法术伤害也位移 ${r.maxSpell}px`
+      : (r.bad || `位移=${r.maxHurt} 闪光=${r.flashed} 出手=${r.atkMoveAt}ms 受击=${r.hurtMoveAt}ms 残留=${r.lingering} 法术位移=${r.maxSpell}(有卡=${r.hasC}) errs=${errs.length}`));
+}
+
+/* ==========================================================================
  * U42 · 新一批演出能作废上一批没播完的（generation token）
  *   背景：playEvents 用一串 setTimeout 排队，原来的定时器无法取消 ⇒ 连续两批演出会
  *         **叠在一起播**（老事件打到新画面上）。演出变长（先演后画）后这个概率明显上升。
@@ -2305,7 +2440,7 @@ async function U43(browser) {
 (async () => {
   const t0 = Date.now();
   const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--allow-file-access-from-files'] });
-  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46, U47 };
+  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46, U47, U48 };
   console.log('\n=== probe_ux · 可感知性闸门 ===');
   console.log('目标：' + URL_BASE + '\n');
   for (const [id, fn] of Object.entries(ALL)) {

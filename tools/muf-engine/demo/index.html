@@ -6301,7 +6301,10 @@ function strikeAt(atkEl, hurtEl, onHit) {
     var px = Math.min(STRIKE_PX, Math.max(14, dist * 0.18));
     atkEl.style.setProperty('--lx', (dx / dist * px).toFixed(1) + 'px');
     atkEl.style.setProperty('--ly', (dy / dist * px).toFixed(1) + 'px');
-    atkEl.classList.remove('striking');
+    /* ⛔ 两条动画（`.striking` / `.hurt-hit`）都写在 `.cc` 的 animation 上 ⇒ 后注入的规则会赢。
+     *    实测：同一张卡先挨打（.hurt-hit，260ms）再出手时，如果不摘掉 .hurt-hit，
+     *    它的前冲**完全播不出来**（U47 位移从 26px 掉到 7px）。两者必须互斥。 */
+    atkEl.classList.remove('striking', 'hurt-hit');
     void atkEl.offsetWidth;                                   // 强制回流：同一张卡连打两次也能重播
     atkEl.classList.add('striking');
     fxTimers.push(setTimeout(function () { atkEl.classList.remove('striking'); }, STRIKE_MS + 40));
@@ -6310,6 +6313,36 @@ function strikeAt(atkEl, hurtEl, onHit) {
     var cy = ((ar.top + ar.height / 2) + (hr.top + hr.height / 2)) / 2;
     fxTimers.push(setTimeout(function () { impactAt(cx, cy); fin(); }, STRIKE_HIT));
   } catch (e) { fin(); }
+}
+/* ⭐ S4b —— 受击：被打的那张卡自己要有反应（朝出手方的**反方向**弹一下 + 卡面闪血光）
+ *   ⛔ 只动 transform / filter（不动 layout、不改 DOM 结构）；
+ *   ⚠️ 撞人的 `.striking` 与挨打的 `.hurt-hit` 都写在 `.cc` 的 transform 上 ⇒ 互相摘掉，绝不叠。
+ *   ⚠️ 没有对手（法术伤害 / 城池）时给一个向下的小顿挫，保证"受击"这件事永远有反馈。 */
+var HURT_MS = 260;
+function hurtFx(hurtEl, n, atkEl) {
+  try {
+    if (!hurtEl) return;
+    var px = Math.min(18, 4 + (n || 1) * 2);                // 伤害越大弹得越远（3 点→10px，7 点以上封顶 18px）
+    var hx = 0, hy = Math.round(px * 0.7);                  // 默认：往下顿一下
+    try {
+      if (atkEl && atkEl.getBoundingClientRect) {
+        var a = atkEl.getBoundingClientRect(), h = hurtEl.getBoundingClientRect();
+        if (a.width && h.width) {
+          var dx = (h.left + h.width / 2) - (a.left + a.width / 2);
+          var dy = (h.top + h.height / 2) - (a.top + a.height / 2);
+          var d = Math.sqrt(dx * dx + dy * dy);
+          if (d >= 24) { hx = dx / d * px; hy = dy / d * px; }
+        }
+      }
+    } catch (err) { }
+    hurtEl.style.setProperty('--hx', hx.toFixed(1) + 'px');
+    hurtEl.style.setProperty('--hy', hy.toFixed(1) + 'px');
+    hurtEl.classList.remove('striking');
+    hurtEl.classList.remove('hurt-hit');
+    void hurtEl.offsetWidth;                                // 强制回流：连续挨两下也能重播
+    hurtEl.classList.add('hurt-hit');
+    fxTimers.push(setTimeout(function () { hurtEl.classList.remove('hurt-hit'); }, HURT_MS + 60));
+  } catch (e) { }
 }
 /* 接触点爆光：**挂 body 层 + position:fixed**（与 `floatOn` 同一套做法）
  *   ⛔ 2026-10-30 实测教训：先挂在 `#battle` 里（z-index:60，绝对定位，坐标也对）**根本画不出来** ——
@@ -6383,6 +6416,12 @@ function fxCancelAll() {
   for (var i = 0; i < fxTimers.length; i++) clearTimeout(fxTimers[i]);
   fxTimers = [];
 }
+/* ⭐ 2026-10-30 S4b 修：本批"播完"的回调必须等**最后一条事件自己的动画**播完。
+ *   ⛔ 原来固定 +80ms，而后摇/闪光要 260ms ⇒ 只有一条事件的批次（例：单挑一刀）
+ *      会在最后一条动画刚起步时就被 `render()` 重建 DOM，动画被拦腰砍断
+ *      （实测：U48 第一版"挨打方位移=0、闪光=false"，查下来就是这个）。
+ *   结算批平时被 playRetreat 的 700ms 兜住了，所以一直没暴露。 */
+var FX_TAIL = 300;                                 // 覆盖最长的单事件动画（后仰/闪光 260、前冲 240）
 function playEvents(ev, done, ctx) {
   if (!ev || !ev.length) { if (done) { try { done(); } catch (e) { } } return; }
   ctx = ctx || {};
@@ -6404,13 +6443,13 @@ function playEvents(ev, done, ctx) {
     }, dd);
     fxTimers.push(t);
   });
-  // 本批播完解锁（+80ms 余量，让最后一条的 CSS 动画起步）
+  // 本批播完解锁（+FX_TAIL 余量，等最后一条自己的动画播完）
   var tEnd = setTimeout(function () {
     if (gen === ui.fxGen) {
       ui.fxBusy = false; fxTimers = [];
       if (done) { try { done(); } catch (e) { /* 演出回调出错也不能影响对局 */ } }
     }
-  }, d + 80);
+  }, d + FX_TAIL);
   fxTimers.push(tEnd);
 }
 /* 供后续阶段使用：演出是否正在进行（先演后画期间要靠它挡住提前 render） */
@@ -6486,15 +6525,17 @@ function oneEvent(e, ctx) {
      *   ⚠️ 查不到对手（法术伤害 / 城池 / 阵亡前的最后一击对不上）就**直接落地**，
      *      绝不因为演出缺料而吞掉伤害数字。 */
     var el = elByUid(e.uid);
+    var oppUid = ctx.pairOf ? ctx.pairOf[e.uid] : null;
+    var oppEl = oppUid != null ? elByUid(oppUid) : null;
     var land = function () {
+      // ⭐ S4b：挨打的那张卡自己也要有反应（朝出手方的反方向弹一下 + 卡面闪光）
+      hurtFx(el, e.n, oppEl);
       if (el) floatOn(el.parentNode || el, '−' + e.n, sevClass(e.n));
       // ⭐ S3c：重击额外给一次轻微震屏（4 点起），让"这一下很重"不只靠字号表达
       if (e.n >= 4) { try { shakeScreen(e.n >= 7 ? 0.30 : 0.16); } catch (err) { } }
       try { SFX.play('hurt'); } catch (err) { }
       feedAdd(tagOf(e.owner) + ' <b>' + escAttr(e.name) + '</b> 受到 <b class="d">' + e.n + '</b> 点伤害');
     };
-    var oppUid = ctx.pairOf ? ctx.pairOf[e.uid] : null;
-    var oppEl = oppUid != null ? elByUid(oppUid) : null;
     if (el && oppEl) { strikeAt(oppEl, el, land); return; }
     land();
     return;
@@ -6776,6 +6817,10 @@ function ensureStyles() {
     '.cc.striking{animation:lungeOut .24s cubic-bezier(.25,.85,.3,1) both;z-index:26}',
     '@keyframes hitPop{0%{opacity:0;transform:translate(-50%,-50%) scale(.5)}20%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(1.35)}}',
     '.castburst.hit{width:150px;height:150px;background:radial-gradient(circle,rgba(255,246,220,.98) 0%,rgba(255,200,116,.6) 38%,transparent 66%);animation:hitPop .34s ease-out forwards}',
+    /* ⭐ 2026-10-30 S4b：受击 —— 挨打方朝反方向弹一下 + 卡面闪血光。
+       ⛔ 只用 transform / filter，不动 layout；`drop-shadow` 给一圈红晕（不动 box-shadow，避免与卡面固有阴影打架）。 */
+    '@keyframes hurtHit{0%{transform:translate(0,0);filter:none}15%{transform:translate(var(--hx,0px),var(--hy,0px));filter:brightness(1.95) saturate(1.35) drop-shadow(0 0 13px rgba(255,84,62,.95))}42%{transform:translate(calc(var(--hx,0px) * -.3),calc(var(--hy,0px) * -.3));filter:brightness(1.3) saturate(1.2) drop-shadow(0 0 7px rgba(255,84,62,.6))}100%{transform:translate(0,0);filter:none}}',
+    '.cc.hurt-hit{animation:hurtHit .26s cubic-bezier(.2,.9,.3,1) both;z-index:27}',
     /* 教学关卡高亮 */
     '.tut-glow{outline:1.5px solid rgba(214,178,96,.6)!important;outline-offset:2px;animation:tutPulse 2.2s ease-in-out infinite}',
     '@keyframes tutPulse{0%,100%{outline-color:rgba(214,178,96,.6)}50%{outline-color:rgba(214,178,96,.28)}}',
