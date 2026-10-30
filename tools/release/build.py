@@ -71,7 +71,16 @@ def main():
 
     version = read(VERSION_FILE).strip() or '0.0.0-dev'
     build = git('rev-parse', '--short', 'HEAD') or 'nogit'
-    dirty = bool(git('status', '--porcelain'))
+    # ⚠️ 2026-10-30 修：`dirty` 原来把 **dist/ 自己**也算进去 —— 而构建产物本来就是没提交的，
+    #    于是每次发布都写 `dirty:true`，等于这个标志永远没信息。这里只统计 dist/ 之外的改动。
+    _por = git('status', '--porcelain') or ''
+    dirty = False
+    for _ln in _por.splitlines():
+        _p = _ln[3:].strip().strip('"')
+        if _p.startswith('dist/'):
+            continue
+        dirty = True
+        break
     date = datetime.date.today().isoformat()
 
     html = read(DEMO)
