@@ -2879,6 +2879,143 @@ async function U52(browser) {
 }
 
 /* ==========================================================================
+ * U53 · 两个"最后的小洞"：攻击力变化要飘字；手牌打出单位不能出现两份
+ * --------------------------------------------------------------------------
+ * 背景：
+ *   ① `diffEvents` 只比 hp、**从不比 atk** ⇒ "+2 攻"在画面上等于没发生（力量 buff 完全不可见）。
+ *   ② 手牌打出单位时 `render()` 已经把卡画到战场上了，而飞行体又从手牌飞过来 ⇒ **同一张卡两份**
+ *      （S3e 只修了"上阵"那条，手牌这条漏着）。
+ * 判据：
+ *   ①同一批里血量与攻击都变 ⇒ 出现**金色** `⚔+2`，且与红色伤害数字**纵向错开 ≥18px**（不叠）
+ *   ②手牌打出单位：飞行体存在期间，落点卡必须是**隐形**的（否则就是两份）；飞完必须恢复
+ * 反证：①去掉 atk 差分 → 金色数字不出现；去掉 dy 错位 → 两个数字 top 相同。
+ *       ②`flyCardTo` 不传 hideDest → 飞行期间落点 opacity 仍为 1。
+ * ========================================================================== */
+async function U53(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', e => errs.push(String(e).slice(0, 120)));
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => document.getElementById('menuStart').click());
+  await page.waitForTimeout(600);
+  await page.evaluate(() => { const t = document.querySelectorAll('#vsTiles .vs-tile')[0]; if (t) (t.onclick ? t.onclick({ preventDefault() { }, stopPropagation() { } }) : t.click()); });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.getElementById('vsGo').click());
+  await page.waitForTimeout(1400);
+  await page.evaluate(() => { const k = document.getElementById('opk'); if (k) k.click(); });
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => { const c = document.querySelector('#pkRow .pk-card'); if (c) c.click(); const ok = document.getElementById('pkOk'); if (ok) ok.click(); });
+  await page.waitForTimeout(1200);
+
+  const res = await page.evaluate(async () => {
+    const M = window.MUF, g = window.G, P = g.players[0], O = g.players[1];
+    [P, O].forEach(p => { p.bench = []; p.field = []; p.hand = []; });
+    g.opening = null; g.phase = 'action'; g.active = 0;
+    P.energy = 99; O.energy = 99;
+    const UNIT = Object.keys(M.CARD).filter(id => M.CARD[id].type === '单位');
+    function put(p, id, idx) {
+      const c = { uid: 95000 + idx, def: M.CARD[id], cardId: id, owner: p.idx, kind: 'regular' };
+      p.hand.push(c); const a0 = g.active; g.active = p.idx;
+      M.humanPlayAI(g, p, c, []); g.active = a0;
+      return p.bench.filter(Boolean).pop();
+    }
+    const A = put(P, UNIT[0], 1), B2 = put(O, UNIT[1], 2);
+    if (!A || !B2) return { bad: '没造出单位' };
+    P.bench = []; O.bench = [];
+    P.field = [A]; O.field = [B2];
+    A.zone = 'field'; B2.zone = 'field';
+    A.hp = 6; A.maxHp = 6; A.atk = 2;
+    B2.hp = 6; B2.maxHp = 6;
+    render();
+    await new Promise(r => setTimeout(r, 300));
+
+    /* ---- 场景 A：同一批里血量和攻击都变 ---- */
+    const b = snapState();
+    A.hp = 4; A.atk = 4;                         // −2 血 / +2 攻
+    const a = snapState();
+    let goldTxt = '', goldTop = null, redTop = null, goldColor = '';
+    const t0 = performance.now();
+    let stop = false;
+    (function loop() {
+      if (stop) return;
+      const nums = Array.from(document.querySelectorAll('.dmgnum'));
+      nums.forEach(n => {
+        const cs = getComputedStyle(n);
+        if (n.classList.contains('atk')) {
+          if (!goldTxt) { goldTxt = n.textContent || ''; goldTop = Math.round(n.getBoundingClientRect().top); goldColor = cs.color; }
+        } else if (redTop == null) {
+          redTop = Math.round(n.getBoundingClientRect().top);
+        }
+      });
+      if (performance.now() - t0 < 600) requestAnimationFrame(loop); else stop = true;
+    })();
+    renderAndPlay(b, a, true, null, null, null);
+    await new Promise(r => setTimeout(r, 800));
+    stop = true;
+
+    /* ---- 场景 B：手牌打出单位，落点不能两份 ---- */
+    const UNIT_ID = UNIT[3] || UNIT[0];
+    const inst = { uid: 880003, def: M.CARD[UNIT_ID], cardId: UNIT_ID, owner: 0, kind: 'regular' };
+    P.hand.push(inst);
+    P.energy = 99;
+    const benchBefore = {};
+    M.benchUnits(P).forEach(u => { benchBefore[u.uid] = 1; });
+
+    let flySeen = 0, hiddenSeen = 0, newUid = null, restored = -1;
+    const t1 = performance.now();
+    let stop2 = false;
+    (function loop2() {
+      if (stop2) return;
+      const fly = document.querySelectorAll('.flyCard').length;
+      if (fly) flySeen = Math.max(flySeen, fly);
+      const now = M.benchUnits(P);
+      const nu = now.find(u => !benchBefore[u.uid]);
+      if (nu) {
+        newUid = nu.uid;
+        const el = elByUid(nu.uid);
+        if (el && fly) {
+          const op = getComputedStyle(el).opacity;
+          if (op === '0') hiddenSeen++;
+        }
+        if (el && fly === 0) restored = +getComputedStyle(el).opacity;
+      }
+      if (performance.now() - t1 < 1400) requestAnimationFrame(loop2); else stop2 = true;
+    })();
+
+    let placed = false;
+    try {
+      g.pending = { type: 'action', combat: 2 };
+      render();
+      onHandClick(inst);                                   // 单位牌 → 进入"选格位"
+      const niches = Array.from(document.querySelectorAll('#myBench .niche'));
+      const empty = niches.find(n => !n.querySelector('.cc'));
+      if (empty) { empty.click(); placed = true; }
+    } catch (e) { placed = 'ERR:' + e.message; }
+    await new Promise(r => setTimeout(r, 1600));
+    stop2 = true;
+
+    return {
+      goldTxt: goldTxt, goldColor: goldColor, goldTop: goldTop, redTop: redTop,
+      placed: placed, flySeen: flySeen, hiddenSeen: hiddenSeen, restored: restored, newUid: newUid
+    };
+  });
+
+  await ctx.close();
+  const r = res || {};
+  const cA1 = (r.goldTxt || '').indexOf('+2') >= 0;
+  const cA2 = r.goldTop != null && r.redTop != null && Math.abs(r.goldTop - r.redTop) >= 18;
+  const cB1 = (r.flySeen || 0) >= 1;
+  const cB2 = (r.hiddenSeen || 0) >= 1;                       // 飞行期间落点是隐形的 ⇒ 没有两份
+  const cB3 = r.restored === 1;                               // 飞完恢复显示
+  const ok = !r.bad && cA1 && cA2 && cB1 && cB2 && cB3 && errs.length === 0;
+  record('U53', '攻击力变化有金色飘字（不与伤害数字叠）+ 手牌打出单位不再两份', ok,
+    ok ? `金色「${r.goldTxt}」${r.goldColor}，与红字错开 ${Math.abs(r.goldTop - r.redTop)}px ｜ 手牌打出：飞行体 ${r.flySeen} 个、落点隐形命中 ${r.hiddenSeen} 次、飞完 opacity=${r.restored}`
+      : (r.bad || `金色=${r.goldTxt}(${r.goldColor}) 错开=${(r.goldTop != null && r.redTop != null) ? Math.abs(r.goldTop - r.redTop) : '?'}px ｜ 出牌=${r.placed} 飞行体=${r.flySeen} 隐形命中=${r.hiddenSeen} 恢复=${r.restored} errs=${errs.length}`));
+}
+
+/* ==========================================================================
  * U42 · 新一批演出能作废上一批没播完的（generation token）
  *   背景：playEvents 用一串 setTimeout 排队，原来的定时器无法取消 ⇒ 连续两批演出会
  *         **叠在一起播**（老事件打到新画面上）。演出变长（先演后画）后这个概率明显上升。
@@ -2945,7 +3082,7 @@ async function U43(browser) {
 (async () => {
   const t0 = Date.now();
   const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--allow-file-access-from-files'] });
-  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46, U47, U48, U49, U50, U51, U52 };
+  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46, U47, U48, U49, U50, U51, U52, U53 };
   console.log('\n=== probe_ux · 可感知性闸门 ===');
   console.log('目标：' + URL_BASE + '\n');
   for (const [id, fn] of Object.entries(ALL)) {

@@ -2807,6 +2807,11 @@ function diffEvents(b, a) {
     if (u1.hp < u0.hp) ev.push({ t: 'hurt', uid: +k, n: u0.hp - u1.hp, name: u0.name, owner: u0.owner });
     else if (u1.hp > u0.hp) ev.push({ t: 'heal', uid: +k, n: u1.hp - u0.hp, name: u0.name, owner: u0.owner });   // ⭐ buff/回复可见化
     if (u1.zone !== u0.zone) ev.push({ t: 'move', uid: +k, to: u1.zone, from: u0.zone, name: u0.name, owner: u0.owner });
+    /* ⭐ S7a：**攻击力变化原来完全不比** —— 所以"+2 攻"的 buff（以及被削攻）在画面上等于没发生。
+     *   只比 hp 是历史遗留（hurt 事件只为血量做的）。这里补一条独立事件。 */
+    if (u0.atk != null && u1.atk != null && u1.atk !== u0.atk) {
+      ev.push({ t: 'buff', uid: +k, n: u1.atk - u0.atk, name: u0.name, owner: u0.owner });
+    }
   });
   // ⭐ ③-D：**新出现的单位**原来一条事件都没有（diff 只遍历"之前就存在"的单位）⇒ 上阵没声、没动画
   Object.keys(a.u).forEach(function (k) {
@@ -2830,7 +2835,7 @@ function elByUid(uid) { return document.querySelector('.cc[data-uid="' + uid + '
  *             ② 最短 170ms ≈ 人能辨认一次视觉变化的下限
  *             ③ 音效在 oneEvent 里同步触发 ⇒ 声画天然对齐，不需要额外对表
  *   慢放（对手回合逐动作）在基础时长上 ×1.9 + 抖动，保持"对手在思考"的节奏感。 */
-var EV_MS = { hurt: 170, heal: 170, die: 420, city: 480, cast: 300, move: 260, levelup: 320, spawn: 90 };
+var EV_MS = { hurt: 170, heal: 170, die: 420, city: 480, cast: 300, move: 260, levelup: 320, spawn: 90, buff: 190 };
 var DEPLOY_MS = 110;   // ⭐ S3e 上阵飞行的**间隔**（原来 move 一律 260ms ⇒ 4 个单位 = 1040ms 纯格子闪光）
 var DEPLOY_FLY_MS = 260;   // 上阵飞行本身的时长（比出牌 300ms 略快，一串人上阵才有"涌出去"的感觉）
 function evGap(e, slow) {
@@ -2946,7 +2951,10 @@ function oneEvent(e, ctx) {
     // ⭐ ③-D：落点用 **spawn 里的新 uid**（手牌那张的 uid 在上场后被引擎换成新实例，不能拿它找元素）
     if (ui._flyFrom && e.owner === G.human) {
       var dst = elByUid(e.uid);
-      if (dst) flyCardTo(dst); else ui._flyFrom = null;
+      /* ⭐ S7b：render 已经把这张卡画到战场上了 ⇒ 落点必须**先隐形**再飞，
+       *   否则同一张卡会出现两份（战场一份 + 飞行体一份）。与 S3e 上阵那条同一套机制。 */
+      if (dst) flyCardTo(dst, ui._flyFrom, true);
+      ui._flyFrom = null;
     }
   }
   if (e.t === 'die') {
@@ -2974,6 +2982,13 @@ function oneEvent(e, ctx) {
     var isQuick = !!(ctx.quick && oppUid != null && ctx.quick[oppUid]);
     if (el && oppEl) { strikeAt(oppEl, el, land, isQuick); return; }
     land();
+    return;
+  }
+  if (e.t === 'buff') {
+    /* ⭐ S7a：攻击力变化可见化。金色、比伤害小一号、往下错开 26px（不与血量数字叠）。
+     *   ⚠️ 故意**不写战报**：光环类效果一次可能改好几个单位的攻，全写进战报会把流水刷爆。 */
+    var elb = elByUid(e.uid);
+    if (elb) floatOn(elb.parentNode || elb, '⚔' + (e.n > 0 ? '+' : '') + e.n, 'atk', 26);
     return;
   }
   if (e.t === 'heal') {                                        // ⭐ 统帅 +0/+1 等增益可见化（否则"好像没有效果"）
@@ -3277,6 +3292,8 @@ function ensureStyles() {
     '.dmgnum.sev2{font-size:24px;color:#ff8a82;text-shadow:0 2px 7px #000}',
     '.dmgnum.sev3{font-size:31px;color:#ff7065;text-shadow:0 0 10px rgba(255,90,70,.75),0 2px 8px #000}',
     '.dmgnum.sev4{font-size:40px;color:#ff5446;text-shadow:0 0 16px rgba(255,60,50,.9),0 3px 10px #000;letter-spacing:.02em}',
+    /* ⭐ S7a：攻击力变化（金色，比伤害小一号） */
+    '.dmgnum.atk{font-size:20px;color:#f5d489;text-shadow:0 0 12px rgba(224,179,76,.9),0 2px 7px #000;letter-spacing:.02em}',
     /* ⭐ 2026-10-30 S4a：对撞 —— 出手方朝对手前冲 / 接触点爆光。
        ⛔ 只用 transform（不动 layout）；`.cc` 上已有 `@retreatOut` 等动画，这里靠"后注入的规则覆盖"取胜，
           但 JS 会在 250ms 后强制摘类，不会长期霸占 `.cc` 的 animation。
@@ -3285,7 +3302,7 @@ function ensureStyles() {
     '@keyframes lungeOut{0%{transform:translate(0,0)}40%{transform:translate(var(--lx,0px),var(--ly,0px))}62%{transform:translate(var(--lx,0px),var(--ly,0px))}100%{transform:translate(0,0)}}',
     '.cc.striking{animation:lungeOut .24s cubic-bezier(.25,.85,.3,1) both;z-index:26}',
     '@keyframes hitPop{0%{opacity:0;transform:translate(-50%,-50%) scale(.5)}20%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(1.35)}}',
-    '.castburst.hit{width:150px;height:150px;background:radial-gradient(circle,rgba(255,246,220,.98) 0%,rgba(255,200,116,.6) 38%,transparent 66%);animation:hitPop .34s ease-out forwards}',
+    '.castburst.hit{width:118px;height:118px;background:radial-gradient(circle,rgba(255,248,226,.98) 0%,rgba(255,202,120,.62) 32%,transparent 62%);animation:hitPop .32s ease-out forwards}',
     /* ⭐ S4d：先制段（疾步）的打击用**冷色** —— 段序本身已经重排成"先制先打"，颜色是第二重线索 */
     '.castburst.hit.cold{background:radial-gradient(circle,rgba(232,246,255,.98) 0%,rgba(120,190,255,.62) 40%,transparent 68%)}',
     /* ⭐ 2026-10-30 S4b：受击 —— 挨打方朝反方向弹一下 + 卡面闪血光。
@@ -5498,7 +5515,7 @@ function sevClass(n) {
   if (n >= 2) return 'sev2';
   return 'sev1';
 }
-function floatOn(el, txt, cls) {
+function floatOn(el, txt, cls, dy) {
   if (!el) return;
   var r = el.getBoundingClientRect();
   if (!r.width && !r.height) return;                    // 元素还没上屏（render 之前）→ 不画，别留孤儿节点
@@ -5507,7 +5524,8 @@ function floatOn(el, txt, cls) {
   d.textContent = txt;
   d.style.position = 'fixed';
   d.style.left = Math.round(r.left + r.width / 2) + 'px';
-  d.style.top = Math.round(r.top + Math.min(28, r.height * 0.34)) + 'px';
+  // ⭐ dy：血量与攻击力可能同一下变化，两个数字不能叠在一起 ⇒ 允许纵向错位
+  d.style.top = Math.round(r.top + Math.min(28, r.height * 0.34) + (dy || 0)) + 'px';
   d.style.zIndex = '150';
   document.body.appendChild(d);
   setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 1000);
