@@ -4580,15 +4580,20 @@ function playRetreat(retList, deadUids, done) {
  *    理由：jsdom 里没有真正的动画，"演出窗口"没有存在意义，只会制造不一致；
  *    真实浏览器里的行为由 probe_ux U37 断言（它是真机 Edge）。 */
 function isJsdomEnv() { return /jsdom/i.test(navigator.userAgent); }
-function renderAndPlay(b, a, deferOK, pairOf, unblocked) {
+function renderAndPlay(b, a, deferOK, pairOf, unblocked, spells) {
   var ev = (b && a) ? diffEvents(b, a) : [];
   var settled = !!(b && a && b.combat && !a.combat);          // 战前有战斗、战后没了
   var toField = ev.some(isGoToField);
   /* ⭐ 演出上下文：一次搬完，避免参数列表越加越长
    *   flyFrom  （S3e）：上阵飞行起点 —— ⛔ 必须在 render() 之前抓，render 之后军营格子就空了
    *   pairOf   （S4a）：对位配对表 —— 谁撞谁（`M.run` 之前抄的，跑完就没了）
-   *   unblocked（S4c）：没被格挡的进攻者 —— 冲城的是这批 */
-  var ctx = { flyFrom: captureDeployFrom(ev), pairOf: pairOf || null, unblocked: unblocked || null };
+   *   unblocked（S4c）：没被格挡的进攻者 —— 冲城的是这批
+   *   spells   （S5） ：这一批结算掉的法术（名字 + 目标），取栈顶开始的前 k 条 */
+  var kSpell = (b && a) ? Math.max(0, (b.stack || 0) - (a.stack || 0)) : 0;
+  var ctx = {
+    flyFrom: captureDeployFrom(ev), pairOf: pairOf || null, unblocked: unblocked || null,
+    spells: (spells && kSpell) ? spells.slice(0, kSpell) : null
+  };
   if (deferOK && !isJsdomEnv() && settled && !toField) {
     var deadUids = ev.filter(function (e) { return e.t === 'die'; }).map(function (e) { return e.uid; });
     playEvents(ev.filter(notReturnHome), function () {
@@ -4606,9 +4611,10 @@ function advance(fromSnap, aiDelayMs) {
   var wait = (aiDelayMs && G && G.winner === null && G.active !== G.human) ? aiDelayMs : 0;
   // ⛔ S4a/S4c：配对表与"谁没被格挡"必须在 M.run **之前**抄（跑完 G.combat 就是 null 了）
   var cbi = captureCombatNow();
+  var stk = captureStackNow();                       // ⛔ S5：栈也要在 run 之前抄（跑完就结算空了）
   if (G && G.winner === null && !wait) M.run(G, (TUT.on && TUT.ai) ? TUT.ai : AI);
   var a = G ? snapState() : null;
-  renderAndPlay(b, a, !wait, cbi && cbi.pairOf, cbi && cbi.unblocked);   // ⭐ wait>0 时不推迟（保住人机抢跑修复）
+  renderAndPlay(b, a, !wait, cbi && cbi.pairOf, cbi && cbi.unblocked, stk);   // ⭐ wait>0 时不推迟（保住人机抢跑修复）
   if (!wait) return;
   ui.think = true; thinkChip(true); thinkDim(true);
   var mt0 = document.getElementById('mainBtnText');
@@ -4619,9 +4625,10 @@ function advance(fromSnap, aiDelayMs) {
     if (mt0) mt0.textContent = old0;
     var b2 = G ? snapState() : null;
     var cbi2 = captureCombatNow();
+    var stk2 = captureStackNow();
     M.run(G, (TUT.on && TUT.ai) ? TUT.ai : AI);
     var a2 = G ? snapState() : null;
-    renderAndPlay(b2, a2, true, cbi2 && cbi2.pairOf, cbi2 && cbi2.unblocked);   // ⭐ 这里没有"玩家动作先上屏"的约束，可以放心先演后画
+    renderAndPlay(b2, a2, true, cbi2 && cbi2.pairOf, cbi2 && cbi2.unblocked, stk2);   // ⭐ 这里没有"玩家动作先上屏"的约束，可以放心先演后画
     ui._pulse = true;
   }, wait + Math.random() * wait * 0.35);
 }
@@ -6292,6 +6299,36 @@ function captureCombatNow() {
   } catch (e) { return null; }
 }
 function capturePairsNow() { var r = captureCombatNow(); return r ? r.pairOf : null; }
+/* ⭐ S5 —— 这一批**结算了哪几条法术、打的是谁**
+ *   `diffEvents` 的 `cast` 是一条**没有内容**的事件（栈变短了就 push 一条）⇒ 演出只能说"法术结算"。
+ *   和 S4a 的配对表同一个思路：`M.run` 之前栈还是完整的，先把「栈顶 → 栈底」抄一份，
+ *   再按 `b.stack - a.stack` 取"这一批真正结算掉的那几条"（栈顶先结算）。
+ *   ⛔ 只读，不改引擎、不改栈。 */
+function captureStackNow() {
+  try {
+    if (!G || !G.stack || !G.stack.length) return null;
+    var out = [];
+    for (var i = G.stack.length - 1; i >= 0; i--) {          // 栈顶先结算
+      var it = G.stack[i];
+      if (!it) continue;
+      /* ⚠️ 真法术入栈时 `card` 是**手牌实例**（`{uid, def, cardId, …}`），名字在 `card.def.name` 里；
+       *    `card.name` 只有本探针造的桩才有 ⇒ 两个都要认，否则永远显示成「法术」。 */
+      var nm = '法术';
+      if (it.card) nm = it.card.name || (it.card.def && it.card.def.name) || it.skillName || '法术';
+      else if (it.skillName) nm = it.skillName;
+      nm = String(nm);
+      var ids = [];
+      if (it.targets) {
+        it.targets.forEach(function (t) {
+          var uid = (t && typeof t === 'object') ? t.uid : t;
+          if (uid != null && !isNaN(+uid)) ids.push(+uid);
+        });
+      }
+      out.push({ name: nm, ids: ids });
+    }
+    return out.length ? out : null;
+  } catch (e) { return null; }
+}
 /* ⭐ S4a —— 对撞：出手方前冲 → 接触爆光 → 伤害数字才出现 → 弹回
  *   ⛔ 只用 animation 里的 transform（`.cc.striking` + CSS 变量 `--lx/--ly`），
  *      不动 layout、不改任何判定；类名在 250ms 后强制摘掉，绝不留位移残留。
@@ -6389,6 +6426,71 @@ function chargeCity(cardEl, cityEl, onHit) {
     var hy = er.top + er.height * 0.46;
     fxTimers.push(setTimeout(function () { impactAt(hx, hy); fin(); }, CHARGE_HIT));
   } catch (e) { fin(); }
+}
+/* ⭐ S5 —— 法术演出：报出法术名 → 金色光点从战场中央飞向每个目标 → 各自炸开
+ *   ⛔ 光点/法术名都挂 **body 层 + fixed**（临时视觉统一口径），只动 transform / opacity。
+ *   ⚠️ 光点**同时出发、同时落地**：`diffEvents` 只有"每个单位的净变化"，没有"这一发打了谁多少"，
+ *      所以这里**不负责数字**（数字仍由 hurt / heal 事件按自己的节拍出现）。
+ *      好处：目标顺序和我们没算准的结算顺序不会互相打脸。
+ *   ⚠️ 目标已经不在画面上（法术把它打死了且批次已 render）就跳过那个光点，
+ *      但**法术名和中央光一定照演** —— 不能因为找不到目标就什么都不发生。 */
+var ORB_MS = 240;
+function orbTo(x0, y0, x1, y1, onLand) {
+  try {
+    var d = document.createElement('div');
+    d.className = 'spellorb';
+    d.style.left = Math.round(x0 - 7) + 'px';
+    d.style.top = Math.round(y0 - 7) + 'px';
+    document.body.appendChild(d);
+    var dx = Math.round(x1 - x0), dy = Math.round(y1 - y0);
+    var a = d.animate([
+      { transform: 'translate(0,0) scale(.45)', opacity: 0.25 },
+      { transform: 'translate(' + Math.round(dx * 0.18) + 'px,' + Math.round(dy * 0.18) + 'px) scale(1)', opacity: 1, offset: 0.3 },
+      { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(1.1)', opacity: 1 }
+    ], { duration: ORB_MS, easing: 'cubic-bezier(.35,.1,.55,1)', fill: 'forwards' });
+    a.onfinish = function () { if (d.parentNode) d.parentNode.removeChild(d); if (onLand) { try { onLand(); } catch (e) { } } };
+    fxTimers.push(setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, ORB_MS + 320));
+  } catch (e) { if (onLand) { try { onLand(); } catch (err) { } } }
+}
+function spellNameAt(x, y, txt) {
+  try {
+    var d = document.createElement('div');
+    d.className = 'spellname';
+    d.textContent = txt;
+    d.style.left = Math.round(x) + 'px';
+    d.style.top = Math.round(y - 40) + 'px';
+    d.style.zIndex = '151';
+    document.body.appendChild(d);
+    fxTimers.push(setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 1250));
+  } catch (e) { }
+}
+function castFx(sp) {
+  try {
+    feedAdd('<b class="s">法术</b> ' + escAttr(sp.name));
+    var host = $('#battle');
+    if (host) {                                        // 中央金光（沿用既有那团，它画得出来）
+      var bu = document.createElement('div');
+      bu.className = 'castburst go';
+      host.appendChild(bu);
+      fxTimers.push(setTimeout(function () { if (bu.parentNode) bu.parentNode.removeChild(bu); }, 950));
+    }
+    var br = host ? host.getBoundingClientRect() : null;
+    var cx = br ? (br.left + br.width / 2) : (window.innerWidth / 2);
+    var cy = br ? (br.top + br.height * 0.42) : (window.innerHeight / 2);
+    spellNameAt(cx, cy, '法术 · ' + sp.name);
+    var ids = (sp.ids || []).slice(0, 8);              // 极端多目标别一次放几十个光点
+    var live = 0;
+    ids.forEach(function (uid) {
+      var el = elByUid(uid);
+      if (!el) return;
+      var r = el.getBoundingClientRect();
+      if (!r.width) return;
+      live++;
+      var tx2 = r.left + r.width / 2, ty2 = r.top + r.height / 2;
+      orbTo(cx, cy, tx2, ty2, function () { impactAt(tx2, ty2); });
+    });
+    return live;
+  } catch (e) { return 0; }
 }
 /* 接触点爆光：**挂 body 层 + position:fixed**（与 `floatOn` 同一套做法）
  *   ⛔ 2026-10-30 实测教训：先挂在 `#battle` 里（z-index:60，绝对定位，坐标也对）**根本画不出来** ——
@@ -6707,12 +6809,24 @@ function oneEvent(e, ctx) {
     return;
   }
   if (e.t === 'cast') {
-    feedAdd('<b class="s">法术结算</b>');
-    var host2 = $('#battle'); if (!host2) return;
-    var bu = document.createElement('div');
-    bu.className = 'castburst go';
-    host2.appendChild(bu);
-    setTimeout(function () { if (bu.parentNode) bu.parentNode.removeChild(bu); }, 950);
+    /* ⭐ S5：从"一句『法术结算』+ 一团光"升级成"报名字 + 光点飞向每个目标"。
+     *   ⚠️ 抄不到法术信息（老路径 / 触发技）就退回原样，绝不静默什么都不放。 */
+    var list = ctx.spells;
+    if (!list || !list.length) {
+      feedAdd('<b class="s">法术结算</b>');
+      var host2 = $('#battle'); if (!host2) return;
+      var bu = document.createElement('div');
+      bu.className = 'castburst go';
+      host2.appendChild(bu);
+      fxTimers.push(setTimeout(function () { if (bu.parentNode) bu.parentNode.removeChild(bu); }, 950));
+      return;
+    }
+    // 多条法术按结算顺序（栈顶先）依次演，每条之间隔 420ms
+    list.forEach(function (sp, i) {
+      if (i === 0) { castFx(sp); return; }
+      fxTimers.push(setTimeout(function () { castFx(sp); }, i * 420));
+    });
+    return;
   }
 }
 /* 战斗过程流水：JS 动态建浮层（**不动已冻结的骨架 HTML**），最多留 4 行、逐条淡出 */
@@ -6888,6 +7002,11 @@ function ensureStyles() {
        ⛔ 只用 transform / filter，不动 layout；`drop-shadow` 给一圈红晕（不动 box-shadow，避免与卡面固有阴影打架）。 */
     '@keyframes hurtHit{0%{transform:translate(0,0);filter:none}15%{transform:translate(var(--hx,0px),var(--hy,0px));filter:brightness(1.95) saturate(1.35) drop-shadow(0 0 13px rgba(255,84,62,.95))}42%{transform:translate(calc(var(--hx,0px) * -.3),calc(var(--hy,0px) * -.3));filter:brightness(1.3) saturate(1.2) drop-shadow(0 0 7px rgba(255,84,62,.6))}100%{transform:translate(0,0);filter:none}}',
     '.cc.hurt-hit{animation:hurtHit .26s cubic-bezier(.2,.9,.3,1) both;z-index:27}',
+    /* ⭐ 2026-10-30 S5：法术光点（飞向每个目标）+ 法术名。
+       ⛔ 两者都挂 body + fixed（临时视觉统一口径）；光点只动 transform / opacity。 */
+    '.spellorb{position:fixed;width:14px;height:14px;border-radius:50%;pointer-events:none;z-index:150;background:radial-gradient(circle,#fff8e2 0%,#e8c574 42%,rgba(224,179,76,0) 72%);box-shadow:0 0 14px 4px rgba(240,200,110,.8)}',
+    '.spellname{position:fixed;transform:translate(-50%,-50%);pointer-events:none;font-family:var(--serif,serif);font-size:21px;letter-spacing:.16em;color:#f6e2ad;text-shadow:0 0 16px rgba(224,179,76,.85),0 2px 8px #000;animation:spellNameIn 1.15s ease-out forwards}',
+    '@keyframes spellNameIn{0%{opacity:0;transform:translate(-50%,-50%) translateY(7px)}16%{opacity:1;transform:translate(-50%,-50%) translateY(0)}70%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) translateY(-12px)}}',
     /* 教学关卡高亮 */
     '.tut-glow{outline:1.5px solid rgba(214,178,96,.6)!important;outline-offset:2px;animation:tutPulse 2.2s ease-in-out infinite}',
     '@keyframes tutPulse{0%,100%{outline-color:rgba(214,178,96,.6)}50%{outline-color:rgba(214,178,96,.28)}}',

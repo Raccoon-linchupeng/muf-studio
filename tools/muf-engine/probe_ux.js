@@ -2491,6 +2491,146 @@ async function U49(browser) {
 }
 
 /* ==========================================================================
+ * U50 · 法术演出：报出法术名 + 光点飞向每个目标
+ * --------------------------------------------------------------------------
+ * 背景：原来一条 `cast` 事件只做三件事 —— 战场中央一团金光、战报写「法术结算」、响一张卡牌音。
+ *       **看不出是谁放的、打的是谁、打了几下**；一次打三个目标的 AOE 和一次加血长得一模一样。
+ * 判据（玩家可见）：
+ *   ① 光点真的出现，数量 = 画面上还存在的目标数
+ *   ② 光点在**往目标飞**（离最近目标的距离明显变小）
+ *   ③ 法术名可见（`.spellname` 文本里带这张法术的名字），战报也记了名字
+ *   ④ 播完不留光点残影
+ *   ⑤ 拿不到法术信息时必须**退回老行为**（中央金光还在），不能什么都不发生
+ * 反证：spells 传 null → ①②③全红、⑤仍绿（兜底完好）。
+ * ========================================================================== */
+async function U50(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', e => errs.push(String(e).slice(0, 120)));
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => document.getElementById('menuStart').click());
+  await page.waitForTimeout(600);
+  await page.evaluate(() => { const t = document.querySelectorAll('#vsTiles .vs-tile')[0]; if (t) (t.onclick ? t.onclick({ preventDefault() { }, stopPropagation() { } }) : t.click()); });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.getElementById('vsGo').click());
+  await page.waitForTimeout(1400);
+  await page.evaluate(() => { const k = document.getElementById('opk'); if (k) k.click(); });
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => { const c = document.querySelector('#pkRow .pk-card'); if (c) c.click(); const ok = document.getElementById('pkOk'); if (ok) ok.click(); });
+  await page.waitForTimeout(1200);
+
+  const res = await page.evaluate(async () => {
+    const M = window.MUF, g = window.G, P = g.players[0], O = g.players[1];
+    [P, O].forEach(p => { p.bench = []; p.field = []; p.hand = []; });
+    g.opening = null; g.phase = 'action'; g.active = 0;
+    P.energy = 99; O.energy = 99;
+    const UNIT = Object.keys(M.CARD).filter(id => M.CARD[id].type === '单位');
+    function put(p, id, idx) {
+      const c = { uid: 96000 + idx, def: M.CARD[id], cardId: id, owner: p.idx, kind: 'regular' };
+      p.hand.push(c); const a0 = g.active; g.active = p.idx;
+      M.humanPlayAI(g, p, c, []); g.active = a0;
+      return p.bench.filter(Boolean).pop();
+    }
+    const A = put(P, UNIT[0], 1), B2 = put(O, UNIT[1], 2);
+    if (!A || !B2) return { bad: '没造出单位' };
+    P.bench = []; O.bench = [];
+    P.field = [A]; O.field = [B2];
+    A.zone = 'field'; B2.zone = 'field';
+    A.hp = 5; A.maxHp = 5; B2.hp = 5; B2.maxHp = 5;
+    render();
+    await new Promise(r => setTimeout(r, 300));
+    const eA = elByUid(A.uid), eB = elByUid(B2.uid);
+    if (!eA || !eB) return { bad: '战场没画出两张卡' };
+    const tgtPts = [eA, eB].map(el => {
+      const r = el.getBoundingClientRect();
+      return [r.left + r.width / 2, r.top + r.height / 2];
+    });
+
+    // 造一条"正在结算的法术"：栈里一条，目标是被这两张卡打
+    const SPELL = { card: { name: '测试·火攻', id: '_probe_spell' }, targets: [A.uid, B2.uid] };
+    g.stack = [SPELL];
+    const stkCap = captureStackNow();
+    const b = snapState();
+    g.stack = [];                                  // 结算掉了
+    A.hp = 3; B2.hp = 3;                           // 两个目标各挨 2 点
+    const a = snapState();
+
+    let maxOrb = 0, firstMin = -1, lastMin = 1e9, nameTxt = '', feedHas = false, castburst = 0;
+    const t0 = performance.now();
+    let stop = false;
+    (function loop() {
+      if (stop) return;
+      const orbs = Array.from(document.querySelectorAll('.spellorb'));
+      if (orbs.length > maxOrb) maxOrb = orbs.length;
+      if (orbs.length) {
+        let mn = 1e9;
+        orbs.forEach(o => {
+          const r = o.getBoundingClientRect();
+          const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+          tgtPts.forEach(tp => { mn = Math.min(mn, Math.hypot(tp[0] - cx, tp[1] - cy)); });
+        });
+        if (firstMin < 0) firstMin = mn;
+        if (mn < lastMin) lastMin = mn;
+      }
+      const sn = document.querySelector('.spellname');
+      if (sn && !nameTxt) nameTxt = sn.textContent || '';
+      if (document.querySelector('.logfeed')) {
+        const lf = document.querySelector('.logfeed').textContent || '';
+        if (lf.indexOf('测试·火攻') >= 0) feedHas = true;
+      }
+      if (document.querySelectorAll('.castburst.go').length > castburst) castburst = document.querySelectorAll('.castburst.go').length;
+      if (performance.now() - t0 < 900) requestAnimationFrame(loop); else stop = true;
+    })();
+    renderAndPlay(b, a, true, null, null, stkCap);
+    await new Promise(r => setTimeout(r, 1400));
+    stop = true;
+
+    const leftover = document.querySelectorAll('.spellorb').length;
+
+    /* 场景 C：**真卡的形状**必须取到真名（真法术入栈时 card 是手牌实例，名字在 card.def.name） */
+    const SPELL_ID = Object.keys(M.CARD).filter(id => M.CARD[id].type === '法术')[0];
+    let realName = '', realCap = '';
+    if (SPELL_ID) {
+      g.stack = [{ caster: P, card: { uid: 123, def: M.CARD[SPELL_ID], cardId: SPELL_ID }, targets: [A.uid] }];
+      const c2 = captureStackNow();
+      realCap = c2 && c2[0] ? c2[0].name : '';
+      realName = M.CARD[SPELL_ID].name;
+      g.stack = [];
+    }
+
+    /* 场景 B：拿不到法术信息时必须退回"中央金光" */
+    g.stack = [];
+    const b2 = snapState();
+    let cast2 = 0;
+    oneEvent({ t: 'cast' }, {});                    // ctx 里没有 spells
+    await new Promise(r => setTimeout(r, 90));
+    cast2 = document.querySelectorAll('.castburst.go').length;
+    return {
+      cap: stkCap ? stkCap.length : 0, capIds: stkCap && stkCap[0] ? stkCap[0].ids.length : 0,
+      maxOrb: maxOrb, firstMin: Math.round(firstMin), lastMin: Math.round(lastMin),
+      nameTxt: nameTxt, feedHas: feedHas, castburst: castburst, cast2: cast2,
+      leftover: leftover, realName: realName, realCap: realCap
+    };
+  });
+
+  await ctx.close();
+  const r = res || {};
+  const c1 = (r.maxOrb || 0) >= 2;
+  const c2 = r.firstMin > 0 && r.lastMin < r.firstMin - 20;
+  const c3 = (r.nameTxt || '').indexOf('测试·火攻') >= 0 && r.feedHas === true;
+  const c4 = (r.leftover || 0) === 0;
+  const c5 = (r.cast2 || 0) >= 1;
+  // ⑥ 真卡形状（card 是手牌实例）必须取到真名，不能退化成「法术」
+  const c6 = !!r.realName && r.realCap === r.realName;
+  const ok = !r.bad && c1 && c2 && c3 && c4 && c5 && c6 && errs.length === 0;
+  record('U50', '法术演出：报出法术名 + 光点飞向每个目标（抄不到时退回中央金光）', ok,
+    ok ? `抄到 ${r.cap} 条法术（${r.capIds} 个目标）｜ 光点最多 ${r.maxOrb} 个，离目标 ${r.firstMin}px → ${r.lastMin}px ｜ 名字「${r.nameTxt}」+ 战报 ✓ ｜ 无残留 ｜ 兜底金光 ✓ ｜ 真卡名「${r.realCap}」✓`
+      : (r.bad || `抄到=${r.cap} 目标=${r.capIds} 光点=${r.maxOrb} 距离 ${r.firstMin}→${r.lastMin} 名字=${r.nameTxt} 战报=${r.feedHas} 残留=${r.leftover} 兜底=${r.cast2} 真卡名=${r.realCap}(应为 ${r.realName}) errs=${errs.length}`));
+}
+
+/* ==========================================================================
  * U42 · 新一批演出能作废上一批没播完的（generation token）
  *   背景：playEvents 用一串 setTimeout 排队，原来的定时器无法取消 ⇒ 连续两批演出会
  *         **叠在一起播**（老事件打到新画面上）。演出变长（先演后画）后这个概率明显上升。
@@ -2557,7 +2697,7 @@ async function U43(browser) {
 (async () => {
   const t0 = Date.now();
   const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--allow-file-access-from-files'] });
-  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46, U47, U48, U49 };
+  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46, U47, U48, U49, U50 };
   console.log('\n=== probe_ux · 可感知性闸门 ===');
   console.log('目标：' + URL_BASE + '\n');
   for (const [id, fn] of Object.entries(ALL)) {
