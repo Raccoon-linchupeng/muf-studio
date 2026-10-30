@@ -82,7 +82,7 @@
 **当前闸门基线**（最近一次全跑，**10-30**；⛔ 登记的就是当天真实读数，含既有的非本次失败）
 
 ```
-probe_ux（demo）  37/37  …U33 U34 U35 U36 U37 U39 U42 U43 U44 U45 U46
+probe_ux（demo）  42/42  …U33 U34 U35 U36 U37 U39 U42 U43 U44 U45 U46 U47 U48 U49 U50 U51
 ui_test           全绿   静态 4 项 + DOM 闸门 A–J + 详情冒烟 103 张
 ui_stress         30/30  1585 步（必须单独跑，见 #47 踩坑）— 10-29 读数，10-30 未复跑
 headless          0 崩溃（沙河 47 / 苍穹 253 / 平局 0，回合中位 10）— 10-29 读数，10-30 未复跑
@@ -800,6 +800,25 @@ S5 法术演出（含 **`diffEvents` 从不比较 `atk`** ⇒ 攻击力变化至
 反证：`orderHurts` 直接 `return ev` → 首条 hurt 变回普通段那一对 → 红 ✅
 
 **验证**：`probe_ux` **42/42**（272s 串行）· `ui_test` 全绿 · `sync_demo --check` 5/5
+
+---
+
+### #54 · 演出改造 S6 收尾：全量回归 + 重建 dist　`追加·演出优化 ②`　2026-10-30
+
+**做了什么**
+- 全量回归：`probe_ux` **42/42**（272s 串行）· `ui_test` 全绿 · `sync_demo --check` **5/5** · `probe_think` 全绿
+- 三步构建顺序未改：`splice_ui_v2.py` → `sync_demo.py` → `inline_art.py`（必须最后）
+- **重建 `dist`**：`tools/release/build.py` → 9.13 MB · SHA256 `c1ffb03a` · 构建戳 `c354c4e` · `smoke` **10/10**
+- 对 dist 抽查新闸门：**U47 / U50 / U51 全绿**（确认打包产物里真的有这些改动，不是只在 demo 里）
+- 顺手修 `build.py`：`dirty` 原来把 `dist/` 自己也算进去（构建产物本来就没提交）⇒ 永远写 `dirty:true`，等于没信息。
+  现在只统计 `dist/` 之外的改动。
+
+**⚠️ 这次发布戳是 `dirty:true`，而且是**对的**：工作区里还有**另一路会话在途的引擎改动**
+（`core/engine.js`、`card_test.js`、`README.md`、`玩法详解.md` 等未提交）—— 也就是说 dist 里**含这些在途改动**。
+上传前请自行裁决：等那一路提交完再出一版，还是先用这一版。
+
+**⛔ 教训（已进 memory）**：`dist/` 在 `.gitignore` 里 —— 所以「dist SHA」永远不会出现在 `git status` 里，
+只能靠 `build.py` 的输出记录。**记完必须把 SHA 抄进台账，否则下次只能重建一遍才知道。**
 
 ---
 
