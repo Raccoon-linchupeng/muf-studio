@@ -31,7 +31,8 @@
 - 城池伤害唯一入口 `damageCity()`；AOE 也扩散（唯一例外=打城池）；结算序 `dmgOrder`。
 - 统帅 = 单位牌（`isCommander`，等级在 `u.level`）；同名才升级，异名新上场；≤2 阵营。
 - 界面交互零几何测量（HTML5 拖放 + 点击路径并存）。
-- ⛔⛔ **飘在卡面上的临时视觉（飘字 / 爆光 / 光环）一律挂 `document.body` + `position:fixed`，不要赌容器**。实测两次：`.dmgnum` 挂 `.niche` 被 `overflow:hidden` 裁掉；`.castburst.hit` 挂 `#battle`（`position:relative; overflow:hidden; z-index:11`）**完全画不出来**——坐标对、z-index 60、`getComputedStyle` 一切正常，换纯红 + z-index 9999 依然一个像素都没有。
+- ⛔ **飘在卡面上的临时视觉（飘字 / 爆光 / 光环）统一挂 `document.body` + `position:fixed`**。理由只有一条硬的：`.dmgnum` 挂 `.niche`（`overflow:hidden`）会被裁——这条是**真实时间 + 5×5 命中测试**证明的（台账 #47 / U36）。其余位置照用是为了统一与稳妥，**不是因为容器有问题**。
+  - ✏️ **改判留痕（10-30）**：曾记「`.castburst` 挂 `#battle` 完全画不出来，换纯红 + z-index 9999 也没用」——**该结论已作废**。那两个观测都来自「暂停动画后截图」，而暂停只更新计算样式、不重绘（见下一条）。真实播放实测：`.castburst.go` 挂 `#battle`（`overflow:hidden; z-index:11`）**画得出来**，金色光正常显示。**别再基于暂停截图判定可见性。**
 - ⛔ 截图/验证动画**不能靠 `document.getAnimations().pause()`**：它只更新计算样式、不重绘（`getComputedStyle` 已是 `translateX(-26px)`，画面上卡一动没动）。正解 = 时间常数 + `animation-duration` **整体放慢 N 倍**后真实播放再截。另注：先演后画会在 ~420ms 重建 DOM 冲掉动画，截图期间要临时封住 `window.render`。
 
 ## 文案 UI 口径
