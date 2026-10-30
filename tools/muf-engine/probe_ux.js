@@ -2742,6 +2742,143 @@ async function U51(browser) {
 }
 
 /* ==========================================================================
+ * U52 · 瞬时法术不再零演出：**从施放者城邦浮出**名字与图标，再飞向目标
+ * --------------------------------------------------------------------------
+ * 背景：瞬时法术（占 52 张法术里的 21 张；含 5 张军备法术）**不入栈** ⇒ `diffEvents` 不产生 cast
+ *       ⇒ 至今零演出。修法是读引擎自己写的日志（「P1 打出法术【X】（瞬发）」/「P1 打出军备选项【X】（瞬发）」）。
+ * 判据（全部玩家可见）：
+ *   ① 名字浮字出现，且是**那张真牌的真名**（带「法术 · 」前缀）
+ *   ② 卡面图标 `.spellIcon` 出现过（说明取图路径通了 —— 常规牌走 ART、军备牌走 ARM_ART）
+ *   ③ 光点在飞向目标（离目标距离明显变小）
+ *   ④ **光点起点在施放者城邦附近**，不是战场正中 —— 这是"来源浮出"的核心
+ * 反证：①关掉日志识别 → ①②③红；②`castSourceOf` 永远返回战场中央 → ④红。
+ * ========================================================================== */
+async function U52(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', e => errs.push(String(e).slice(0, 120)));
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => document.getElementById('menuStart').click());
+  await page.waitForTimeout(600);
+  await page.evaluate(() => { const t = document.querySelectorAll('#vsTiles .vs-tile')[0]; if (t) (t.onclick ? t.onclick({ preventDefault() { }, stopPropagation() { } }) : t.click()); });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.getElementById('vsGo').click());
+  await page.waitForTimeout(1400);
+  await page.evaluate(() => { const k = document.getElementById('opk'); if (k) k.click(); });
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => { const c = document.querySelector('#pkRow .pk-card'); if (c) c.click(); const ok = document.getElementById('pkOk'); if (ok) ok.click(); });
+  await page.waitForTimeout(1200);
+
+  const res = await page.evaluate(async () => {
+    const M = window.MUF, g = window.G, P = g.players[0], O = g.players[1];
+    [P, O].forEach(p => { p.bench = []; p.field = []; p.hand = []; });
+    g.opening = null; g.phase = 'action'; g.active = 0;
+    // ⚠️ 真实点击路径要求 pending 是引擎在行动环节会设的那个形状（不然 onHandClick 直接早退）
+    P.energy = 99; O.energy = 99;
+    const UNIT = Object.keys(M.CARD).filter(id => M.CARD[id].type === '单位');
+    function put(p, id, idx) {
+      const c = { uid: 99000 + idx, def: M.CARD[id], cardId: id, owner: p.idx, kind: 'regular' };
+      p.hand.push(c); const a0 = g.active; g.active = p.idx;
+      M.humanPlayAI(g, p, c, []); g.active = a0;
+      return p.bench.filter(Boolean).pop();
+    }
+    const A = put(P, UNIT[0], 1), B2 = put(O, UNIT[1], 2);
+    if (!A || !B2) return { bad: '没造出单位' };
+    P.bench = []; O.bench = [];
+    P.field = [A]; O.field = [B2];
+    A.zone = 'field'; B2.zone = 'field';
+    A.hp = 5; A.maxHp = 5; A.atk = 2;
+    B2.hp = 5; B2.maxHp = 5;
+    render();
+    await new Promise(r => setTimeout(r, 300));
+
+    // 真实瞬时法术：折光入镜（MZ-13，费 1，给我方 1 个单位 +1/+1 ⇒ hp 与 atk 都会变）
+    const SID = 'MZ-13';
+    if (!M.CARD[SID]) return { bad: '数据里没有 MZ-13' };
+    const inst = { uid: 880001, def: M.CARD[SID], cardId: SID, owner: 0, kind: 'regular' };
+    P.hand.push(inst);
+
+    const cityEl = document.querySelector('.city.left');
+    const cr0 = cityEl.getBoundingClientRect();
+    const cityPt = [cr0.right - cr0.width * 0.12, cr0.top + cr0.height * 0.46];
+
+    let nameTxt = '', iconSeen = 0, maxOrb = 0, firstOrb = null, firstD = -1, lastD = 1e9, feedHas = false;
+    const t0 = performance.now();
+    let stop = false;
+    (function loop() {
+      if (stop) return;
+      const sn = document.querySelector('.spellname');
+      if (sn && !nameTxt) nameTxt = sn.textContent || '';
+      const ic = document.querySelectorAll('.spellIcon').length;
+      if (ic > iconSeen) iconSeen = ic;
+      const orbs = Array.from(document.querySelectorAll('.spellorb'));
+      if (orbs.length) {
+        if (orbs.length > maxOrb) maxOrb = orbs.length;
+        const r = orbs[0].getBoundingClientRect();
+        const c = [r.left + r.width / 2, r.top + r.height / 2];
+        if (!firstOrb) firstOrb = c;
+        const tgtEl = elByUid(A.uid);
+        if (tgtEl) {
+          const tr = tgtEl.getBoundingClientRect();
+          const d = Math.hypot(tr.left + tr.width / 2 - c[0], tr.top + tr.height / 2 - c[1]);
+          if (firstD < 0) firstD = d;
+          if (d < lastD) lastD = d;
+        }
+      }
+      if (document.querySelector('.logfeed')) {
+        const lf = document.querySelector('.logfeed').textContent || '';
+        if (lf.indexOf(M.CARD[SID].name) >= 0) feedHas = true;
+      }
+      if (performance.now() - t0 < 1600) requestAnimationFrame(loop); else stop = true;
+    })();
+
+    // 诊断：记录 castFx 拿到的 ids（只在探针里，不改产物行为）
+    const oCast = window.castFx;
+    window.__castSp = [];
+    window.castFx = function (sp) { window.__castSp.push({ name: sp.name, kind: sp.kind, ids: (sp.ids || []).slice(), srcUid: sp.srcUid, casterIdx: sp.casterIdx }); return oCast.apply(this, arguments); };
+
+    /* ⛔ 走**真实点击路径**：手牌入口 → 目标上点一下 → 出牌。
+     *   这才是玩家做的事；直接调 M.humanPlay 会绕过 `ui._castTgt` 那一环，测了等于没测。 */
+    let played = false, tgtCount = 0;
+    try {
+      // ⛔ 必须在**点击前最后一步**设：上面 put() 走的是引擎出牌路径，会把 pending 重算掉
+      g.pending = { type: 'action', combat: 2 };
+      render();
+      onHandClick(inst);                                  // 真实入口：进入选目标
+      const tEls = Array.from(document.querySelectorAll('.cc.targetable'));
+      tgtCount = tEls.length;
+      const tEl = tEls.find(el => el.getAttribute('data-tu') === String(A.uid)) || tEls[0];
+      if (tEl) { tEl.click(); played = true; } else { played = 'no-targetable'; }
+    } catch (e) { played = 'ERR:' + e.message; }
+    await new Promise(r => setTimeout(r, 2200));
+    stop = true;
+
+    const orbFromCity = !!firstOrb && Math.hypot(firstOrb[0] - cityPt[0], firstOrb[1] - cityPt[1]);
+    return {
+      played: played, nameTxt: nameTxt, iconSeen: iconSeen, maxOrb: maxOrb,
+      firstD: Math.round(firstD), lastD: Math.round(lastD),
+      orbFromCity: firstOrb ? Math.round(orbFromCity) : -1,
+      casts: window.__castSp, tgtCount: tgtCount,
+      feedHas: feedHas, realName: M.CARD[SID].name,
+      hpAfter: A.hp, atkAfter: A.atk
+    };
+  });
+
+  await ctx.close();
+  const r = res || {};
+  const c1 = (r.nameTxt || '').indexOf(r.realName || '@@') >= 0;
+  const c2 = (r.iconSeen || 0) >= 1;
+  const c3 = r.firstD > 0 && r.lastD < r.firstD - 20;
+  const c4 = r.orbFromCity >= 0 && r.orbFromCity <= 150;      // 起点在施放者城邦附近（不是战场中央）
+  const ok = !r.bad && c1 && c2 && c3 && c4 && errs.length === 0;
+  record('U52', '瞬时法术从施放者城邦浮出名字与图标，再飞向目标', ok,
+    ok ? `真牌「${r.nameTxt}」｜ 图标 ✓ ｜ 光点 ${r.maxOrb} 个，离目标 ${r.firstD}px → ${r.lastD}px ｜ 起点距城邦 ${r.orbFromCity}px ｜ 战报 ✓`
+      : (r.bad || `出牌=${r.played} 可选目标=${r.tgtCount} 名字=${r.nameTxt}(应含 ${r.realName}) 图标=${r.iconSeen} 光点=${r.maxOrb} 距离 ${r.firstD}→${r.lastD} 起点距城邦=${r.orbFromCity} 战报=${r.feedHas} errs=${errs.length}`));
+}
+
+/* ==========================================================================
  * U42 · 新一批演出能作废上一批没播完的（generation token）
  *   背景：playEvents 用一串 setTimeout 排队，原来的定时器无法取消 ⇒ 连续两批演出会
  *         **叠在一起播**（老事件打到新画面上）。演出变长（先演后画）后这个概率明显上升。
@@ -2808,7 +2945,7 @@ async function U43(browser) {
 (async () => {
   const t0 = Date.now();
   const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--allow-file-access-from-files'] });
-  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46, U47, U48, U49, U50, U51 };
+  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46, U47, U48, U49, U50, U51, U52 };
   console.log('\n=== probe_ux · 可感知性闸门 ===');
   console.log('目标：' + URL_BASE + '\n');
   for (const [id, fn] of Object.entries(ALL)) {

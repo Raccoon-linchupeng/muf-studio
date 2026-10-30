@@ -4621,9 +4621,15 @@ function renderAndPlay(b, a, deferOK, cb, unblocked, spells) {
    *   unblocked（S4c）：没被格挡的进攻者 —— 冲城的是这批
    *   spells   （S5） ：这一批结算掉的法术（名字 + 目标），取栈顶开始的前 k 条 */
   var kSpell = (b && a) ? Math.max(0, (b.stack || 0) - (a.stack || 0)) : 0;
+  /* ⭐ S5b：瞬时法术不入栈，栈差算不出它 ⇒ 从引擎日志认。
+   *   认到了就在**批次最前面**插一条 cast（它是在这一批里最先发生的事），复用同一套 castFx。 */
+  var midS = (cb && cb.mid) || null;
+  var inst = instantSpellsFrom(b, midS || a);
+  if (inst && inst.length) ev.unshift({ t: 'cast', viaLog: true });
   var ctx = {
     flyFrom: captureDeployFrom(ev), pairOf: pairOf || null, unblocked: unblockedM || null,
-    quick: quickM, spells: (spells && kSpell) ? spells.slice(0, kSpell) : null
+    quick: quickM, spells: (spells && kSpell) ? spells.slice(0, kSpell) : null,
+    instantSpells: inst || null
   };
   if (deferOK && !isJsdomEnv() && settled && !toField) {
     var deadUids = ev.filter(function (e) { return e.t === 'die'; }).map(function (e) { return e.uid; });
@@ -4637,7 +4643,7 @@ function renderAndPlay(b, a, deferOK, cb, unblocked, spells) {
     playEvents(ev, null, ctx);
   }
 }
-function advance(fromSnap, aiDelayMs) {
+function advance(fromSnap, aiDelayMs, midSnap) {
   var b = fromSnap || (G ? snapState() : null);
   var wait = (aiDelayMs && G && G.winner === null && G.active !== G.human) ? aiDelayMs : 0;
   // ⛔ S4a/S4c：配对表与"谁没被格挡"必须在 M.run **之前**抄（跑完 G.combat 就是 null 了）
@@ -4646,6 +4652,7 @@ function advance(fromSnap, aiDelayMs) {
   var stk = captureStackNow();                       // ⛔ S5：栈也要在 run 之前抄（跑完就结算空了）
   var cbInfo = cbi ? { pairOf: cbi.pairOf, unblocked: cbi.unblocked } : {};
   if (qk) { cbInfo.quick = qk.quick; cbInfo.pairAtk = qk.pairAtk; }
+  if (midSnap) cbInfo.mid = midSnap;          // ⭐ 玩家动作刚结束那一刻（AI 还没动）
   if (G && G.winner === null && !wait) M.run(G, (TUT.on && TUT.ai) ? TUT.ai : AI);
   var a = G ? snapState() : null;
   renderAndPlay(b, a, !wait, cbInfo, null, stk);      // ⭐ wait>0 时不推迟（保住人机抢跑修复）
@@ -4727,7 +4734,13 @@ function human(fn, aiDelayMs) {
   if (keepPlace) { ui.placeUnit = keepPlace; toast('<span class="tag">选格位</span>继续：点军营空位放入 ' + defOf(keepPlace).name + '（再点这张牌取消）', 2400); }
   // ⭐ 2026-10-21 修（用户报「打军备时人机抢跑」）：延迟下沉到 advance()
   //    —— 先把玩家动作画上屏，再让 AI 思考；这里只负责把毫秒数传下去。
-  advance(b, aiDelayMs);
+  /* ⭐ S5b：`fn()` 一结束就再拍一张 —— 此刻**玩家自己的动作已经结算完、AI 还没动**。
+   *   瞬时法术的"目标推断"和"日志窗口"都以这张为右边界，否则 AI 同一批里的动作会把目标算进来。 */
+  var mid = null;
+  try { mid = snapState(); } catch (e) { mid = null; }
+  if (mid && ui._castTgt) { mid.castTgt = ui._castTgt.slice(); }
+  ui._castTgt = null;
+  advance(b, aiDelayMs, mid);
   return true;
 }
 function startMatch(noAdvance, opts) {
@@ -6295,7 +6308,13 @@ function openArmDetail(tier) {
 var _lastBanner = null;
 
 function snapState() {
-  var m = { u: {}, city: [0, 0], stack: (G.stack || []).length, combat: !!(G && G.combat) };
+  var m = {
+    u: {}, city: [0, 0], stack: (G.stack || []).length, combat: !!(G && G.combat),
+    /* ⭐ 瞬时法术不入栈 ⇒ 只能从**引擎自己写的日志**认出"这一批打出过法术"。
+     *    记两个数就够：日志长度 + 最后一条（后者用来兜 800 条上限引起的位移）。 */
+    logN: (G && G.log) ? G.log.length : 0,
+    logTail: (G && G.log && G.log.length) ? G.log[G.log.length - 1] : null
+  };
   G.players.forEach(function (p) {
     m.city[p.idx] = p.cityHp;
     M.benchUnits(p).concat(M.fieldUnits(p)).forEach(function (u) {
@@ -6336,6 +6355,62 @@ function captureCombatNow() {
   } catch (e) { return null; }
 }
 function capturePairsNow() { var r = captureCombatNow(); return r ? r.pairOf : null; }
+/* ⭐ S5b —— **瞬时法术**：它不入栈，所以只能从引擎日志认。
+ *   引擎出牌时写的是「P1 打出法术【X】（瞬发）」/「P1 打出军备选项【X】（瞬发）」——
+ *   ⛔ 两种都要认：军备法术就是常规法术牌，只是从军备值拿到，不该被漏掉。
+ *   ⚠️ 文本耦合：认不出来就**什么都不做**（退回原状），绝不崩、绝不编。 */
+var SPELL_LOG_RE = /打出(?:法术|军备选项)【([^】]+)】（([^）]*)）/;
+function newLogLines(b, a) {
+  try {
+    var L = (G && G.log) ? G.log : null;
+    if (!L || !a || a.logN == null) return [];
+    var start = (b && b.logN != null) ? b.logN : 0;
+    // 被 800 条上限 shift 过 ⇒ 长度对不上，退化成"从尾部往前找上一条已知日志"
+    if (start > 0 && L[start - 1] !== b.logTail) {
+      start = 0;
+      if (b && b.logTail) {
+        for (var i = L.length - 1; i >= 0; i--) { if (L[i] === b.logTail) { start = i + 1; break; } }
+      }
+      if (!start) start = Math.max(0, L.length - 40);
+    }
+    var end = (a.logN > start) ? Math.min(a.logN, L.length) : L.length;
+    return L.slice(start, end);
+  } catch (e) { return []; }
+}
+function instantSpellsFrom(b, a) {
+  try {
+    var lines = newLogLines(b, a);
+    if (!lines.length) return null;
+    var out = [];
+    for (var i = 0; i < lines.length; i++) {
+      var m = SPELL_LOG_RE.exec(lines[i] || '');
+      if (!m) continue;
+      if ((m[2] || '').indexOf('瞬发') < 0) continue;          // 入栈的那些已经由 ctx.spells 覆盖
+      if (((lines[i + 1] || '')).indexOf('打不出') >= 0) continue;   // 打出失败的那次不演
+      var om = /^P(\d) /.exec(lines[i]);
+      out.push({ name: m[1], kind: '法术', casterIdx: om ? (+om[1] - 1) : null, ids: [], cardId: null });
+    }
+    if (!out.length) return null;
+    /* 目标只能**在没有战斗的批次里**安全推断：这一批没有任何对撞，那 hp/atk 的变化就只可能来自这张法术。
+     * 有战斗（拍 5 / 拍 7 打的瞬发）⇒ 分不清是谁打的 ⇒ 只报名字，不放光点（不猜）。 */
+    if (out.length === 1) {
+      /* ① 最优：出牌那一刻 UI 就知道玩家选了谁 ⇒ 直接用，不用猜（精确） */
+      if (a && a.castTgt && a.castTgt.length) out[0].ids = a.castTgt.slice();
+      /* ② 兜底（AI 的瞬时法术没有点击路径）：只在**整批只有一个单位发生变化**时才敢认 ——
+       *    多一个变化就分不清是谁被打的，宁可只报名字也不猜错对象。 */
+      else if (b && a && !b.combat && !a.combat) {
+        var ids = [];
+        Object.keys(a.u).forEach(function (k) {
+          var u0 = b.u[k], u1 = a.u[k];
+          if (!u0 || !u1) return;
+          if (u1.hp !== u0.hp || u1.atk !== u0.atk) ids.push(+k);
+        });
+        if (ids.length === 1) out[0].ids = ids;
+      }
+    }
+    return out;
+  } catch (e) { return null; }
+}
 /* ⭐ S4d —— 先制段（疾步）的**成员表**
  *   引擎把打击分两段：有【疾步】的单位在**先制段**打，其余在**普通段**打（每个单位每场只打一次）。
  *   但 `diffEvents` 的 hurt 是**按 uid 排**的，跟段序无关 ⇒ 回放时"谁先打"是假的。
@@ -6393,7 +6468,14 @@ function captureStackNow() {
           if (uid != null && !isNaN(+uid)) ids.push(+uid);
         });
       }
-      out.push({ name: nm, ids: ids });
+      /* kind：有 card = 法术（含军备法术），没 card 只有 skillName = 单位触发的技能。
+       * ⛔ 军备**不另立一类** —— 它就是法术，只是从军备值拿到的。 */
+      var cid = it.card ? (it.card.cardId || (it.card.def && it.card.def.id) || null) : null;
+      out.push({
+        name: nm, ids: ids, kind: it.card ? '法术' : '技能', cardId: cid,
+        casterIdx: (it.caster && it.caster.idx != null) ? it.caster.idx : null,
+        srcUid: (it.src && it.src.uid != null) ? it.src.uid : null
+      });
     }
     return out.length ? out : null;
   } catch (e) { return null; }
@@ -6533,20 +6615,87 @@ function spellNameAt(x, y, txt) {
     fxTimers.push(setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 1250));
   } catch (e) { }
 }
+/* 卡面美术：常规牌走 `ART[id]`，军备牌走 `ARM_ART['阵营-档位']`（cardId 形如 `ARM SD-1`）。
+ *   ⛔ 军备**不是特例**，只是"从哪儿拿到这张牌"不同；这里只是两种取图路径都要认。 */
+function artOfCardId(id) {
+  try {
+    if (!id) return null;
+    if (typeof ART !== 'undefined' && ART[id]) return ART[id];
+    var a = armUnitImg(id);
+    if (a) return a;
+  } catch (e) { }
+  return null;
+}
+var _artByName = null;
+function artOfName(nm) {                                  // 从日志只拿到名字时用
+  try {
+    if (!_artByName) {
+      _artByName = {};
+      try { Object.keys(M.CARD).forEach(function (k) { var c = M.CARD[k]; if (c && c.name && ART[k]) _artByName[c.name] = ART[k]; }); } catch (e) { }
+      try { if (M.ARM) Object.keys(M.ARM).forEach(function (k) { var a = M.ARM[k]; if (a && a.name && ARM_ART[k]) _artByName[a.name] = ARM_ART[k]; }); } catch (e) { }
+    }
+    return _artByName[nm] || null;
+  } catch (e) { return null; }
+}
+/* ⭐ S5b —— 法术/技能的**来源点**
+ *   法术在玩家手里，由玩家代表城邦打出 ⇒ 从**施放者的城邦内侧**浮出；
+ *   技能长在单位身上 ⇒ 从**那个单位**浮出。
+ *   ⛔ 原来那团"战场正中的金光"是**无源**的，还让敌方施法和我方施法长得一模一样。
+ *   ⚠️ 来源元素找不到（单位已离场）就退回城邦，再找不到才退回战场中央 —— 不猜，也不消失。 */
+function castSourceOf(sp) {
+  try {
+    if (sp && sp.srcUid != null) {
+      var u = elByUid(sp.srcUid);
+      if (u) {
+        var ur = u.getBoundingClientRect();
+        if (ur.width) return { x: ur.left + ur.width / 2, y: ur.top + ur.height / 2, dir: 0 };
+      }
+    }
+  } catch (e) { }
+  try {
+    var mine = (sp && sp.casterIdx != null && typeof G !== 'undefined' && G) ? (sp.casterIdx === G.human) : true;
+    var c = $(mine ? '.city.left' : '.city.right');
+    if (c) {
+      var cr = c.getBoundingClientRect();
+      if (cr.width) {
+        /* 起点取**城门朝战场那一侧的边缘**（图贴在门上），dir 用来把法术名挪进战场一侧 ——
+         * ⚠️ 名字压在城邦立绘上会被切成半截（实测）。 */
+        return { x: mine ? cr.right : cr.left, y: cr.top + cr.height * 0.46, dir: mine ? 1 : -1 };
+      }
+    }
+  } catch (e) { }
+  var host = $('#battle');
+  if (host) {
+    var br = host.getBoundingClientRect();
+    return { x: br.left + br.width / 2, y: br.top + br.height * 0.42, dir: 0 };
+  }
+  return { x: window.innerWidth / 2, y: window.innerHeight / 2, dir: 0 };
+}
+/* 法术/技能的图标从来源浮起（一次性的小卡面，纯装饰、无 data-uid） */
+function spellIconAt(x, y, src) {
+  try {
+    if (!src) return;
+    var d = document.createElement('div');
+    d.className = 'spellIcon';
+    d.style.left = Math.round(x) + 'px';
+    d.style.top = Math.round(y) + 'px';
+    d.style.backgroundImage = 'url("' + src + '")';
+    document.body.appendChild(d);
+    fxTimers.push(setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 1000));
+  } catch (e) { }
+}
+/* ⭐ S5 —— 法术/技能演出：从**来源**浮出名字与图标 → 光点飞向每个目标 → 各自炸开
+ *   ⚠️ 光点**同时出发、同时落地**：`diffEvents` 只有"每个单位的净变化"，没有"这一发打了谁多少"，
+ *      所以这里**不负责数字**（数字仍由 hurt / heal 事件按自己的节拍出现）。
+ *   ⚠️ 目标已经不在画面上（被打死且批次已 render）就跳过那个光点 —— 但**名字和图标照演**。 */
 function castFx(sp) {
   try {
-    feedAdd('<b class="s">法术</b> ' + escAttr(sp.name));
-    var host = $('#battle');
-    if (host) {                                        // 中央金光（沿用既有那团，它画得出来）
-      var bu = document.createElement('div');
-      bu.className = 'castburst go';
-      host.appendChild(bu);
-      fxTimers.push(setTimeout(function () { if (bu.parentNode) bu.parentNode.removeChild(bu); }, 950));
-    }
-    var br = host ? host.getBoundingClientRect() : null;
-    var cx = br ? (br.left + br.width / 2) : (window.innerWidth / 2);
-    var cy = br ? (br.top + br.height * 0.42) : (window.innerHeight / 2);
-    spellNameAt(cx, cy, '法术 · ' + sp.name);
+    var kind = sp.kind || '法术';
+    feedAdd('<b class="s">' + escAttr(kind) + '</b> ' + escAttr(sp.name));
+    var pt = castSourceOf(sp);
+    // 名字往战场里让一点：压在城邦立绘上会被切成半截（实测）
+    spellNameAt(pt.dir ? (pt.x + pt.dir * 92) : pt.x, pt.y, kind + ' · ' + sp.name);
+    spellIconAt(pt.x, pt.y, artOfCardId(sp.cardId) || artOfName(sp.name));
     var ids = (sp.ids || []).slice(0, 8);              // 极端多目标别一次放几十个光点
     var live = 0;
     ids.forEach(function (uid) {
@@ -6556,17 +6705,17 @@ function castFx(sp) {
       if (!r.width) return;
       live++;
       var tx2 = r.left + r.width / 2, ty2 = r.top + r.height / 2;
-      orbTo(cx, cy, tx2, ty2, function () { impactAt(tx2, ty2); });
+      orbTo(pt.x, pt.y, tx2, ty2, function () { impactAt(tx2, ty2); });
     });
     return live;
   } catch (e) { return 0; }
 }
 /* 接触点爆光：**挂 body 层 + position:fixed**（与 `floatOn` 同一套做法）
- *   ⛔ 2026-10-30 实测教训：先挂在 `#battle` 里（z-index:60，绝对定位，坐标也对）**根本画不出来** ——
- *      即使把背景换成纯红 `#ff0000 !important`、z-index 拉到 9999 也依然不可见。
- *      而 `#battle` 是 `position:relative; overflow:hidden; z-index:11`（自成层叠上下文）。
- *      同一个坑这个文件里已经踩过一次（`.dmgnum` 挂容器被裁，见 #47）——
- *      所以凡是"飘在卡面上的临时视觉"，一律**body 层 + fixed**，不要赌容器。 */
+ *   硬理由只有一条：`.dmgnum` 挂 `.niche`（`overflow:hidden`）会被裁 —— 真实时间 + 5×5 命中测试证过（台账 #47 / U36）。
+ *   其余位置统一挂 body 是**为了统一与稳妥**，不是因为 `#battle` 有问题。
+ *   ✏️ 改判留痕（10-30）：曾记「`.castburst` 挂 `#battle` 完全画不出来，换纯红 + z-index 9999 也没用」——
+ *      该结论**已作废**：那两个观测都来自"暂停动画后截图"，而暂停只改计算样式、不重绘。
+ *      真实播放实测 `.castburst.go` 挂 `#battle` 正常显示。**别用暂停截图判定可见性。** */
 function impactAt(cx, cy, cold) {
   try {
     if (!isFinite(cx) || !isFinite(cy)) return;
@@ -6882,7 +7031,7 @@ function oneEvent(e, ctx) {
   if (e.t === 'cast') {
     /* ⭐ S5：从"一句『法术结算』+ 一团光"升级成"报名字 + 光点飞向每个目标"。
      *   ⚠️ 抄不到法术信息（老路径 / 触发技）就退回原样，绝不静默什么都不放。 */
-    var list = ctx.spells;
+    var list = e.viaLog ? ctx.instantSpells : ctx.spells;
     if (!list || !list.length) {
       feedAdd('<b class="s">法术结算</b>');
       var host2 = $('#battle'); if (!host2) return;
@@ -7078,6 +7227,9 @@ function ensureStyles() {
     /* ⭐ 2026-10-30 S5：法术光点（飞向每个目标）+ 法术名。
        ⛔ 两者都挂 body + fixed（临时视觉统一口径）；光点只动 transform / opacity。 */
     '.spellorb{position:fixed;width:14px;height:14px;border-radius:50%;pointer-events:none;z-index:150;background:radial-gradient(circle,#fff8e2 0%,#e8c574 42%,rgba(224,179,76,0) 72%);box-shadow:0 0 14px 4px rgba(240,200,110,.8)}',
+    /* ⭐ S5b：法术/技能的图标从**来源**（城邦 / 单位）浮起 */
+    '.spellIcon{position:fixed;width:46px;height:46px;border-radius:8px;pointer-events:none;z-index:150;background-size:cover;background-position:center;box-shadow:0 0 18px 6px rgba(240,200,110,.7);animation:spellIconOut .95s ease-out forwards}',
+    '@keyframes spellIconOut{0%{opacity:0;transform:translate(-50%,-50%) scale(.5)}18%{opacity:1;transform:translate(-50%,-50%) translateY(-8px) scale(1)}72%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) translateY(-44px) scale(.85)}}',
     '.spellname{position:fixed;transform:translate(-50%,-50%);pointer-events:none;font-family:var(--serif,serif);font-size:21px;letter-spacing:.16em;color:#f6e2ad;text-shadow:0 0 16px rgba(224,179,76,.85),0 2px 8px #000;animation:spellNameIn 1.15s ease-out forwards}',
     '@keyframes spellNameIn{0%{opacity:0;transform:translate(-50%,-50%) translateY(7px)}16%{opacity:1;transform:translate(-50%,-50%) translateY(0)}70%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) translateY(-12px)}}',
     /* 教学关卡高亮 */
@@ -9338,6 +9490,7 @@ function bindUi() {
       var list = ui.tgt.slice();
       if (ui.armTier) { var t2 = ui.armTier; ui.armTier = null; ui.spec = null; ui.tgt = []; human(function () { return M.humanSupply(G, t2, list); }, 900); return; }
       var sp = ui.spell; ui.spell = null; ui.spec = null; ui.tgt = [];
+      ui._castTgt = list.map(function (x) { return x.uid; });   // ⭐ S5b：玩家真正选中的目标（演出用，别猜）
       captureFly(sp.uid);
       human(function () { return M.humanPlay(G, sp.uid, list); });
       /* 法术落点不一定是新卡（可能只是效果），无落点就不飞 */
