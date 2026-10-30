@@ -4580,8 +4580,39 @@ function playRetreat(retList, deadUids, done) {
  *    理由：jsdom 里没有真正的动画，"演出窗口"没有存在意义，只会制造不一致；
  *    真实浏览器里的行为由 probe_ux U37 断言（它是真机 Edge）。 */
 function isJsdomEnv() { return /jsdom/i.test(navigator.userAgent); }
-function renderAndPlay(b, a, deferOK, pairOf, unblocked, spells) {
+/* ⭐ S4d —— 把 hurt 事件排成**引擎真正的打击顺序**：先制段（疾步）在前，段内按"进攻方战场序号"从左到右。
+ *   ⛔ 只重排 hurt 这一种子事件，并且**写回它们原来的位置** ⇒ 其它事件（受击/阵亡/城池）的相对次序一点不动。
+ *   ⚠️ 没有 quick 表（老路径 / 没打起来）就原样返回。 */
+function orderHurts(ev, b, pairOf, quick, pairAtk) {
+  if (!quick || !pairOf || !ev || ev.length < 2) return ev;
+  var idx = [];
+  for (var i = 0; i < ev.length; i++) if (ev[i] && ev[i].t === 'hurt') idx.push(i);
+  if (idx.length < 2) return ev;
+  var slotOf = function (uid) {
+    var s = b && b.u && b.u[uid];
+    return (s && s.zone === 'field' && s.slot != null) ? +s.slot : 99;
+  };
+  var items = idx.map(function (i) { return ev[i]; });
+  items.sort(function (x, y) {
+    var sx = pairOf[x.uid], sy = pairOf[y.uid];
+    var qx = quick[sx] ? 0 : 1, qy = quick[sy] ? 0 : 1;      // 先制段在前
+    if (qx !== qy) return qx - qy;
+    var ax = (pairAtk && pairAtk[x.uid] != null) ? pairAtk[x.uid] : x.uid;
+    var ay = (pairAtk && pairAtk[y.uid] != null) ? pairAtk[y.uid] : y.uid;
+    return slotOf(ax) - slotOf(ay);                          // 段内从左到右
+  });
+  idx.forEach(function (i, k) { ev[i] = items[k]; });
+  return ev;
+}
+function renderAndPlay(b, a, deferOK, cb, unblocked, spells) {
+  /* ⚠️ 兼容两种调用：第 4 参既可以是**整包** `{pairOf, unblocked, quick, pairAtk}`，
+   *    也可以是老写法的一张配对表（闸门里还在这么用）。 */
+  var pairOf = (cb && cb.pairOf) ? cb.pairOf : (cb || null);
+  var unblockedM = (cb && cb.unblocked) ? cb.unblocked : (unblocked || null);
+  var quickM = (cb && cb.quick) || null;
+  var pairAtk = (cb && cb.pairAtk) || null;
   var ev = (b && a) ? diffEvents(b, a) : [];
+  ev = orderHurts(ev, b, pairOf, quickM, pairAtk);            // ⭐ S4d：让回放顺序 = 引擎打击顺序
   var settled = !!(b && a && b.combat && !a.combat);          // 战前有战斗、战后没了
   var toField = ev.some(isGoToField);
   /* ⭐ 演出上下文：一次搬完，避免参数列表越加越长
@@ -4591,8 +4622,8 @@ function renderAndPlay(b, a, deferOK, pairOf, unblocked, spells) {
    *   spells   （S5） ：这一批结算掉的法术（名字 + 目标），取栈顶开始的前 k 条 */
   var kSpell = (b && a) ? Math.max(0, (b.stack || 0) - (a.stack || 0)) : 0;
   var ctx = {
-    flyFrom: captureDeployFrom(ev), pairOf: pairOf || null, unblocked: unblocked || null,
-    spells: (spells && kSpell) ? spells.slice(0, kSpell) : null
+    flyFrom: captureDeployFrom(ev), pairOf: pairOf || null, unblocked: unblockedM || null,
+    quick: quickM, spells: (spells && kSpell) ? spells.slice(0, kSpell) : null
   };
   if (deferOK && !isJsdomEnv() && settled && !toField) {
     var deadUids = ev.filter(function (e) { return e.t === 'die'; }).map(function (e) { return e.uid; });
@@ -4611,10 +4642,13 @@ function advance(fromSnap, aiDelayMs) {
   var wait = (aiDelayMs && G && G.winner === null && G.active !== G.human) ? aiDelayMs : 0;
   // ⛔ S4a/S4c：配对表与"谁没被格挡"必须在 M.run **之前**抄（跑完 G.combat 就是 null 了）
   var cbi = captureCombatNow();
+  var qk = captureQuickNow();                        // ⭐ S4d：谁带【疾步】、谁属于哪一对
   var stk = captureStackNow();                       // ⛔ S5：栈也要在 run 之前抄（跑完就结算空了）
+  var cbInfo = cbi ? { pairOf: cbi.pairOf, unblocked: cbi.unblocked } : {};
+  if (qk) { cbInfo.quick = qk.quick; cbInfo.pairAtk = qk.pairAtk; }
   if (G && G.winner === null && !wait) M.run(G, (TUT.on && TUT.ai) ? TUT.ai : AI);
   var a = G ? snapState() : null;
-  renderAndPlay(b, a, !wait, cbi && cbi.pairOf, cbi && cbi.unblocked, stk);   // ⭐ wait>0 时不推迟（保住人机抢跑修复）
+  renderAndPlay(b, a, !wait, cbInfo, null, stk);      // ⭐ wait>0 时不推迟（保住人机抢跑修复）
   if (!wait) return;
   ui.think = true; thinkChip(true); thinkDim(true);
   var mt0 = document.getElementById('mainBtnText');
@@ -4625,10 +4659,13 @@ function advance(fromSnap, aiDelayMs) {
     if (mt0) mt0.textContent = old0;
     var b2 = G ? snapState() : null;
     var cbi2 = captureCombatNow();
+    var qk2 = captureQuickNow();
     var stk2 = captureStackNow();
+    var cbInfo2 = cbi2 ? { pairOf: cbi2.pairOf, unblocked: cbi2.unblocked } : {};
+    if (qk2) { cbInfo2.quick = qk2.quick; cbInfo2.pairAtk = qk2.pairAtk; }
     M.run(G, (TUT.on && TUT.ai) ? TUT.ai : AI);
     var a2 = G ? snapState() : null;
-    renderAndPlay(b2, a2, true, cbi2 && cbi2.pairOf, cbi2 && cbi2.unblocked, stk2);   // ⭐ 这里没有"玩家动作先上屏"的约束，可以放心先演后画
+    renderAndPlay(b2, a2, true, cbInfo2, null, stk2);   // ⭐ 这里没有"玩家动作先上屏"的约束，可以放心先演后画
     ui._pulse = true;
   }, wait + Math.random() * wait * 0.35);
 }
@@ -6299,6 +6336,38 @@ function captureCombatNow() {
   } catch (e) { return null; }
 }
 function capturePairsNow() { var r = captureCombatNow(); return r ? r.pairOf : null; }
+/* ⭐ S4d —— 先制段（疾步）的**成员表**
+ *   引擎把打击分两段：有【疾步】的单位在**先制段**打，其余在**普通段**打（每个单位每场只打一次）。
+ *   但 `diffEvents` 的 hurt 是**按 uid 排**的，跟段序无关 ⇒ 回放时"谁先打"是假的。
+ *   这里抄两样东西：
+ *     quick[uid]   —— 这个单位有没有【疾步】（= 它在先制段出手）
+ *     pairAtk[uid] —— 这个单位所属那一对的**进攻方 uid**（引擎段内就是按它的战场序号从左到右）
+ *   ⛔ 纯只读；`M.hasKw` 是引擎自己导出的，不新增任何规则。 */
+function captureQuickNow() {
+  try {
+    if (!G || !G.combat) return null;
+    var quick = {}, pairAtk = {}, n = 0;
+    var byUid = {};
+    G.players.forEach(function (p) {
+      M.benchUnits(p).concat(M.fieldUnits(p)).forEach(function (u) { if (u && u.uid != null) byUid[u.uid] = u; });
+    });
+    var flag = function (uid) {
+      var u = byUid[uid];
+      try { return !!(u && M.hasKw && M.hasKw(u, '疾步')); } catch (e) { return false; }
+    };
+    (G.combat.attackers || []).forEach(function (u) { if (u && u.uid != null) quick[u.uid] = flag(u.uid); });
+    (G.combat.pairs || []).forEach(function (pr) {
+      if (!pr || pr.attackerUid == null) return;
+      pairAtk[pr.attackerUid] = pr.attackerUid;
+      if (pr.blockerUid != null) {
+        pairAtk[pr.blockerUid] = pr.attackerUid;
+        quick[pr.blockerUid] = flag(pr.blockerUid);       // 格挡者也可能是疾步（它在先制段反击）
+      }
+      n++;
+    });
+    return n ? { quick: quick, pairAtk: pairAtk } : null;
+  } catch (e) { return null; }
+}
 /* ⭐ S5 —— 这一批**结算了哪几条法术、打的是谁**
  *   `diffEvents` 的 `cast` 是一条**没有内容**的事件（栈变短了就 push 一条）⇒ 演出只能说"法术结算"。
  *   和 S4a 的配对表同一个思路：`M.run` 之前栈还是完整的，先把「栈顶 → 栈底」抄一份，
@@ -6334,7 +6403,7 @@ function captureStackNow() {
  *      不动 layout、不改任何判定；类名在 250ms 后强制摘掉，绝不留位移残留。
  *   ⚠️ 找不到对手 / 无尺寸（jsdom）时**直接落地**，不影响伤害数字出现。 */
 var STRIKE_MS = 240, STRIKE_HIT = 96, STRIKE_PX = 26;
-function strikeAt(atkEl, hurtEl, onHit) {
+function strikeAt(atkEl, hurtEl, onHit, cold) {
   var done = false;
   function fin() { if (done) return; done = true; if (onHit) { try { onHit(); } catch (e) { } } }
   try {
@@ -6358,7 +6427,7 @@ function strikeAt(atkEl, hurtEl, onHit) {
     try { SFX.play('attack'); } catch (err) { }               // ⭐ A6：音效终于落在"打击"这一刻
     var cx = ((ar.left + ar.width / 2) + (hr.left + hr.width / 2)) / 2;
     var cy = ((ar.top + ar.height / 2) + (hr.top + hr.height / 2)) / 2;
-    fxTimers.push(setTimeout(function () { impactAt(cx, cy); fin(); }, STRIKE_HIT));
+    fxTimers.push(setTimeout(function () { impactAt(cx, cy, cold); fin(); }, STRIKE_HIT));
   } catch (e) { fin(); }
 }
 /* ⭐ S4b —— 受击：被打的那张卡自己要有反应（朝出手方的**反方向**弹一下 + 卡面闪血光）
@@ -6498,11 +6567,11 @@ function castFx(sp) {
  *      而 `#battle` 是 `position:relative; overflow:hidden; z-index:11`（自成层叠上下文）。
  *      同一个坑这个文件里已经踩过一次（`.dmgnum` 挂容器被裁，见 #47）——
  *      所以凡是"飘在卡面上的临时视觉"，一律**body 层 + fixed**，不要赌容器。 */
-function impactAt(cx, cy) {
+function impactAt(cx, cy, cold) {
   try {
     if (!isFinite(cx) || !isFinite(cy)) return;
     var d = document.createElement('div');
-    d.className = 'castburst hit';
+    d.className = 'castburst hit' + (cold ? ' cold' : '');
     d.style.position = 'fixed';
     d.style.left = Math.round(cx) + 'px';
     d.style.top = Math.round(cy) + 'px';
@@ -6684,7 +6753,9 @@ function oneEvent(e, ctx) {
       try { SFX.play('hurt'); } catch (err) { }
       feedAdd(tagOf(e.owner) + ' <b>' + escAttr(e.name) + '</b> 受到 <b class="d">' + e.n + '</b> 点伤害');
     };
-    if (el && oppEl) { strikeAt(oppEl, el, land); return; }
+    /* ⭐ S4d：出手方带【疾步】⇒ 这一下属于**先制段**，爆光改用冷色，和普通段区分开 */
+    var isQuick = !!(ctx.quick && oppUid != null && ctx.quick[oppUid]);
+    if (el && oppEl) { strikeAt(oppEl, el, land, isQuick); return; }
     land();
     return;
   }
@@ -6998,6 +7069,8 @@ function ensureStyles() {
     '.cc.striking{animation:lungeOut .24s cubic-bezier(.25,.85,.3,1) both;z-index:26}',
     '@keyframes hitPop{0%{opacity:0;transform:translate(-50%,-50%) scale(.5)}20%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(1.35)}}',
     '.castburst.hit{width:150px;height:150px;background:radial-gradient(circle,rgba(255,246,220,.98) 0%,rgba(255,200,116,.6) 38%,transparent 66%);animation:hitPop .34s ease-out forwards}',
+    /* ⭐ S4d：先制段（疾步）的打击用**冷色** —— 段序本身已经重排成"先制先打"，颜色是第二重线索 */
+    '.castburst.hit.cold{background:radial-gradient(circle,rgba(232,246,255,.98) 0%,rgba(120,190,255,.62) 40%,transparent 68%)}',
     /* ⭐ 2026-10-30 S4b：受击 —— 挨打方朝反方向弹一下 + 卡面闪血光。
        ⛔ 只用 transform / filter，不动 layout；`drop-shadow` 给一圈红晕（不动 box-shadow，避免与卡面固有阴影打架）。 */
     '@keyframes hurtHit{0%{transform:translate(0,0);filter:none}15%{transform:translate(var(--hx,0px),var(--hy,0px));filter:brightness(1.95) saturate(1.35) drop-shadow(0 0 13px rgba(255,84,62,.95))}42%{transform:translate(calc(var(--hx,0px) * -.3),calc(var(--hy,0px) * -.3));filter:brightness(1.3) saturate(1.2) drop-shadow(0 0 7px rgba(255,84,62,.6))}100%{transform:translate(0,0);filter:none}}',

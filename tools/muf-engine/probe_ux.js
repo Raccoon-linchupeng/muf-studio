@@ -2631,6 +2631,117 @@ async function U50(browser) {
 }
 
 /* ==========================================================================
+ * U51 · 先制段（疾步）：回放顺序 = 引擎的打击顺序，先制的先打，且用冷色标出来
+ * --------------------------------------------------------------------------
+ * 背景：引擎把打击分两段（先制段 / 普通段），但 `diffEvents` 的 hurt 是**按 uid 排**的
+ *       ⇒ 回放里"谁先动手"是假的：带【疾步】的单位可能在画面上后打。
+ * 判据：
+ *   ① 抄到的 quick 表正确（疾步那个是 true，其余 false）
+ *   ② **第一条被播出的 hurt 必须来自先制段**（这里故意让先制单位排在后一轨、uid 更大 ⇒
+ *      不重排的话第一条必然是普通段那一对，判据会红）
+ *   ③ 先制那一下的爆光是**冷色**（`.castburst.hit.cold`），普通那一下不是
+ * 反证：`orderHurts` 直接 return ev（不重排）→ ②红。
+ * ========================================================================== */
+async function U51(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', e => errs.push(String(e).slice(0, 120)));
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => document.getElementById('menuStart').click());
+  await page.waitForTimeout(600);
+  await page.evaluate(() => { const t = document.querySelectorAll('#vsTiles .vs-tile')[0]; if (t) (t.onclick ? t.onclick({ preventDefault() { }, stopPropagation() { } }) : t.click()); });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.getElementById('vsGo').click());
+  await page.waitForTimeout(1400);
+  await page.evaluate(() => { const k = document.getElementById('opk'); if (k) k.click(); });
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => { const c = document.querySelector('#pkRow .pk-card'); if (c) c.click(); const ok = document.getElementById('pkOk'); if (ok) ok.click(); });
+  await page.waitForTimeout(1200);
+
+  const res = await page.evaluate(async () => {
+    const M = window.MUF, g = window.G, P = g.players[0], O = g.players[1];
+    [P, O].forEach(p => { p.bench = []; p.field = []; p.hand = []; });
+    g.opening = null; g.phase = 'action'; g.active = 0;
+    P.energy = 99; O.energy = 99;
+    const UNIT = Object.keys(M.CARD).filter(id => M.CARD[id].type === '单位');
+    function put(p, id, idx) {
+      const c = { uid: 98000 + idx, def: M.CARD[id], cardId: id, owner: p.idx, kind: 'regular' };
+      p.hand.push(c); const a0 = g.active; g.active = p.idx;
+      M.humanPlayAI(g, p, c, []); g.active = a0;
+      return p.bench.filter(Boolean).pop();
+    }
+    // 先造"普通段"的一对（uid 更小），再造"先制段"的一对（uid 更大、在更右的轨）
+    const D = put(O, UNIT[1], 2), C = put(P, UNIT[0], 1);
+    const B2 = put(O, UNIT[3], 4), A = put(P, UNIT[2], 3);
+    if (!A || !B2 || !C || !D) return { bad: '没造出四个单位' };
+    P.bench = []; O.bench = [];
+    P.field = [C, A]; O.field = [D, B2];            // 轨 1：C vs D（普通）；轨 2：A vs B2（先制）
+    [C, A, D, B2].forEach(u => { u.zone = 'field'; });
+    [C, A, D, B2].forEach(u => { u.hp = 6; u.maxHp = 6; u.atk = 2; });
+    // 给 A 挂【疾步】
+    try { A.keywords.add('疾步'); } catch (e) { A.tempKw = new Set(['疾步']); }
+    g.combat = {
+      beat: 5, att: P, def: O,
+      pairs: [{ attackerUid: C.uid, blockerUid: D.uid }, { attackerUid: A.uid, blockerUid: B2.uid }],
+      attackers: [C, A]
+    };
+    render();
+    await new Promise(r => setTimeout(r, 300));
+
+    const cbi = captureCombatNow();
+    const qk = captureQuickNow();
+    const quickA = !!(qk && qk.quick[A.uid]);
+    const quickC = !!(qk && qk.quick[C.uid]);
+
+    const b = snapState();
+    // 四个都掉血 ⇒ 四条 hurt
+    [C, A, D, B2].forEach(u => { u.hp = 4; });
+    g.combat = null;
+    const a = snapState();
+
+    const hurtOrder = [];
+    let cold = 0, warm = 0;
+    const oOne = window.oneEvent;
+    window.oneEvent = function (e) {
+      if (e && e.t === 'hurt') hurtOrder.push(e.uid);
+      return oOne.apply(this, arguments);
+    };
+    const t0 = performance.now();
+    let stop = false;
+    (function loop() {
+      if (stop) return;
+      cold = Math.max(cold, document.querySelectorAll('.castburst.hit.cold').length);
+      warm = Math.max(warm, document.querySelectorAll('.castburst.hit:not(.cold)').length);
+      if (performance.now() - t0 < 900) requestAnimationFrame(loop); else stop = true;
+    })();
+
+    const bundle = cbi ? { pairOf: cbi.pairOf, unblocked: cbi.unblocked } : {};
+    if (qk) { bundle.quick = qk.quick; bundle.pairAtk = qk.pairAtk; }
+    renderAndPlay(b, a, true, bundle, null, null);
+    await new Promise(r => setTimeout(r, 1100));
+    stop = true;
+    window.oneEvent = oOne;
+
+    return {
+      quickA: quickA, quickC: quickC, hurtOrder: hurtOrder,
+      uidB: B2.uid, uidC: C.uid, cold: cold, warm: warm
+    };
+  });
+
+  await ctx.close();
+  const r = res || {};
+  const c1 = r.quickA === true && r.quickC === false;
+  const c2 = (r.hurtOrder || [])[0] === r.uidB;      // 先制单位的格挡者最先挨打
+  const c3 = (r.cold || 0) >= 1 && (r.warm || 0) >= 1;
+  const ok = !r.bad && c1 && c2 && c3 && errs.length === 0;
+  record('U51', '先制段（疾步）先打，且用冷色标出来', ok,
+    ok ? `疾步表 ✓（A 带疾步=${r.quickA} / C 带疾步=${r.quickC}）｜ 首条 hurt = 先制那一对的格挡者 ｜ 爆光 冷 ${r.cold} / 暖 ${r.warm}`
+      : (r.bad || `疾步A=${r.quickA} 疾步C=${r.quickC} 首条hurt=${(r.hurtOrder || [])[0]}(应为 ${r.uidB}) 冷=${r.cold} 暖=${r.warm} errs=${errs.length}`));
+}
+
+/* ==========================================================================
  * U42 · 新一批演出能作废上一批没播完的（generation token）
  *   背景：playEvents 用一串 setTimeout 排队，原来的定时器无法取消 ⇒ 连续两批演出会
  *         **叠在一起播**（老事件打到新画面上）。演出变长（先演后画）后这个概率明显上升。
@@ -2697,7 +2808,7 @@ async function U43(browser) {
 (async () => {
   const t0 = Date.now();
   const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--allow-file-access-from-files'] });
-  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46, U47, U48, U49, U50 };
+  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46, U47, U48, U49, U50, U51 };
   console.log('\n=== probe_ux · 可感知性闸门 ===');
   console.log('目标：' + URL_BASE + '\n');
   for (const [id, fn] of Object.entries(ALL)) {
