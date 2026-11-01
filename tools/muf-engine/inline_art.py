@@ -6,7 +6,7 @@
         **压缩**（卡面最长边 360px / 城门高 900 / 战场宽 1600，JPEG q~72）→ base64 内联。
    ⚠️ 必须在 splice + sync **之后**跑（splice 会用 ui_v2.js 重建 UI 块，把内联冲掉）。
 """
-import base64, io, os, re, sys
+import base64, io, os, re, sys, json, hashlib
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DEMO = os.path.join(ROOT, 'demo', 'index.html')
@@ -16,9 +16,10 @@ from PIL import Image
 s = io.open(DEMO, encoding='utf-8', newline='').read()
 size_before = len(s.encode('utf-8'))
 
-refs = sorted(set(re.findall(r'(?:art|art-anchor|art-cand)/[A-Za-z0-9_.\-]+?\.jpg', s)))
+refs = sorted(set(re.findall(r'(?:art|art-anchor|art-cand)/[A-Za-z0-9_.\-/]+?\.jpg', s)))
 print('引用到的图片 %d 张' % len(refs))
 total = 0
+index = []          # ⭐ 2026-11-02：给发布构建「外置化」用（data URI → 原文件名）
 for rel in refs:
     fp = os.path.join(MOCK, rel.replace('/', os.sep))
     if not os.path.isfile(fp):
@@ -38,10 +39,14 @@ for rel in refs:
     n = s.count(rel)
     s = s.replace(rel, uri)
     total += n
+    index.append({'rel': rel, 'sha': hashlib.sha1(uri.encode('ascii')).hexdigest(), 'bytes': len(buf.getvalue())})
     print('  %-32s %6.1fKB → %6.1fKB ×%d' % (rel, os.path.getsize(fp) / 1024, len(buf.getvalue()) / 1024, n))
 
 io.open(DEMO, 'w', encoding='utf-8', newline='').write(s)
+io.open(os.path.join(ROOT, 'demo', '_art_index.json'), 'w', encoding='utf-8', newline='\n').write(
+    json.dumps({'generated': __import__('datetime').date.today().isoformat(), 'items': index},
+               ensure_ascii=False, indent=1))
 size_after = len(s.encode('utf-8'))
 print('替换引用 %d 处 ｜ HTML：%0.1fMB → %0.1fMB' % (total, size_before / 1048576, size_after / 1048576))
-left = re.findall(r'(?:art|art-anchor|art-cand)/[A-Za-z0-9_.\-]+?\.jpg', s)
+left = re.findall(r'(?:art|art-anchor|art-cand)/[A-Za-z0-9_.\-/]+?\.jpg', s)
 print('残留相对引用：', len(left), ('（' + '、'.join(sorted(set(left))) + '）') if left else '')

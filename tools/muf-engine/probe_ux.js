@@ -1328,7 +1328,7 @@ async function U15(browser) {
     await page.evaluate(() => document.getElementById('menuStart').click());
     await page.waitForTimeout(600);
     await page.evaluate(() => {
-      const t = document.querySelectorAll('#vsTiles .vs-tile')[7];
+      const t = document.querySelector('#vsTiles .vs-tile[data-i="7"]');   // 分组后必须按 data-i 取
       if (t) { if (t.onclick) t.onclick({ preventDefault() { }, stopPropagation() { } }); else t.click(); }
     });
     await page.waitForTimeout(400);
@@ -1452,7 +1452,8 @@ async function U13(browser) {
     await page.evaluate(() => document.getElementById('menuStart').click());
     await page.waitForTimeout(600);
     await page.evaluate(() => {
-      const t = document.querySelectorAll('#vsTiles .vs-tile')[7];   // 08 决斗破阵（3 个不同统帅）
+      const t = document.querySelector('#vsTiles .vs-tile[data-i="7"]');   // 08 决斗破阵（3 个不同统帅）
+      // ⚠️ 2026-11-02 起 vs-tile 按阵营分组，DOM 顺序 ≠ 卡组编号 —— 必须按 data-i 取，别用位置
       if (t) { if (t.onclick) t.onclick({ preventDefault() { }, stopPropagation() { } }); else t.click(); }
     });
     await page.waitForTimeout(400);
@@ -3079,10 +3080,150 @@ async function U43(browser) {
 }
 
 
+/* ==========================================================================
+ * U55 · 演出期锁渲染：DOM 重建不再把正在播的节点一起销毁
+ * --------------------------------------------------------------------------
+ * 背景：`renderAll()` 每次把 lanes / bench / hand / stack 整段 innerHTML 重画。
+ *      演出播到一半只要有一次 render（AI 推进、HUD 刷新、任何事件回调），
+ *      动画节点就被替换 ⇒ 动画当场消失。历史做法一律是"先演后画"绕过去。
+ * 判据（三条，缺一不可）：
+ *   ① 锁定期间：连调两次 render()，卡牌节点必须**还是同一个对象**且仍挂在文档上，
+ *      并且它身上那层"正在播"的 class 还在（节点被换掉，class 一定丢）；
+ *   ② 解锁之后：必须**补画一次**（登记过的重绘不能丢）⇒ 节点变成新的；
+ *   ③ 对照组：**不加锁**时 render() 必须把节点换掉 —— 否则说明这一条根本测不到东西（假绿）。
+ * 反证：去掉 render() 里的 renderHold() 早退 ⇒ ① 立刻红（节点当场被换）。
+ * ========================================================================== */
+async function U55(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', e => errs.push(String(e).slice(0, 120)));
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => document.getElementById('menuStart').click());
+  await page.waitForTimeout(600);
+  await page.evaluate(() => { const t = document.querySelectorAll('#vsTiles .vs-tile')[0]; if (t) (t.onclick ? t.onclick({ preventDefault() { }, stopPropagation() { } }) : t.click()); });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.getElementById('vsGo').click());
+  await page.waitForTimeout(1400);
+  await page.evaluate(() => { const k = document.getElementById('opk'); if (k) k.click(); });
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => { const c = document.querySelector('#pkRow .pk-card'); if (c) c.click(); const ok = document.getElementById('pkOk'); if (ok) ok.click(); });
+  await page.waitForTimeout(1200);
+
+  const r = await page.evaluate(() => {
+    const M = window.MUF, g = window.G, P = g.players[0];
+    const uid = Object.keys(M.CARD).find(i => M.CARD[i].type === '单位');
+    if (!uid) return { bad: '没有单位牌' };
+    g.opening = null; g.phase = 'action'; g.active = 0;
+    P.bench = [{ uid: 96001, def: M.CARD[uid], cardId: uid, owner: 0, kind: 'regular', atk: 2, hp: 4, maxHp: 4, zone: 'bench', slot: 0 }];
+    window.render();
+    const el = document.querySelector('#myBench .cc');
+    if (!el) return { bad: '军营没画出卡' };
+    el.classList.add('hit');                       // 借一个"正在播"的 class 当证据
+
+    renderLock();
+    window.render(); window.render();              // 锁定期间连调两次
+    const sameNode = (document.querySelector('#myBench .cc') === el);
+    const stillMounted = el.isConnected;
+    const classKept = el.classList.contains('hit');
+
+    renderUnlock();                                // 解锁必须补画一次
+    const after = document.querySelector('#myBench .cc');
+    const flushed = !!after && after !== el;
+
+    const el2 = after;
+    window.render();                               // 对照组：无锁 ⇒ 应当被替换
+    const idleReplaced = document.querySelector('#myBench .cc') !== el2;
+
+    return { sameNode, stillMounted, classKept, flushed, idleReplaced };
+  });
+  await ctx.close();
+
+  const ok = r.sameNode && r.stillMounted && r.classKept && r.flushed && r.idleReplaced && errs.length === 0;
+  record('U55', '演出期锁渲染：重绘不再销毁正在播的节点（解锁后补画，对照组会被替换）', ok,
+    ok ? '锁定期同一节点 + class 保留 ｜ 解锁后已补画 ｜ 对照组无锁被替换'
+      : JSON.stringify(r) + ' errs=' + errs.length);
+}
+
+/* U54 · 出战卡组界面（2026-11-02 乙方案：牌匾 / 立绘单露 / 性格条 / 阵营分组 / 切卡翻牌）
+   三条判据，每条退回去都会被打红：
+     ① 性格条是**算出来的**：≥3 个 chip 且覆盖「节奏(抢攻/中速/后期)+构型+统帅」三档；
+        切一套卡组后 chip 文本必须跟着变 —— 硬编码 return 固定数组就红
+     ② 按阵营分组：`.vs-group` 恰好 4 组（SD/GD/CB/MZ），标题非空、各组 tile 数合计 = 8
+     ③ 切卡组真翻牌：点另一张后 `.flip` 挂上且 animationName=vsFlip，700ms 后自动摘掉
+   反证：删掉 vsSelect 里的 `if (moved) vsFlipCard();` → ③ 红；deckTraits 改固定数组 → ① 红。 */
+async function U54(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', e => errs.push(String(e).slice(0, 120)));
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => document.getElementById('menuStart').click());
+  await page.waitForTimeout(700);
+
+  const probe = () => page.evaluate(() => {
+    const txt = el => (el ? (el.textContent || '').trim() : '');
+    const groups = Array.from(document.querySelectorAll('#vsTiles .vs-group')).map(x => {
+      const h = x.querySelector('.gh');
+      return {
+        k: x.getAttribute('data-g') || '', h: txt(h),
+        n: x.querySelectorAll('.vs-tile').length,
+        col: h ? getComputedStyle(h).color : ''
+      };
+    });
+    const mine = document.getElementById('vsMine');
+    return {
+      chips: Array.from(document.querySelectorAll('#vsChips span')).map(s => txt(s)),
+      groups,
+      tiles: document.querySelectorAll('#vsTiles .vs-tile').length,
+      num: txt(document.getElementById('vsNum')),
+      cnt: txt(document.getElementById('vsCnt')),
+      sub: txt(document.getElementById('vsSub')),
+      cls: mine.classList.contains('flip'),
+      anim: mine ? getComputedStyle(mine).animationName : ''
+    };
+  });
+
+  const A = await probe();
+  // 切到 04 镜庭那套（按 data-i 取：分组后 DOM 顺序 ≠ 卡组编号）
+  const B0 = await page.evaluate(() => {
+    const t = document.querySelector('#vsTiles .vs-tile[data-i="3"]');
+    if (!t) return null;
+    t.click();
+    const m = document.getElementById('vsMine');
+    return {
+      cls: m.classList.contains('flip'),
+      anim: getComputedStyle(m).animationName
+    };
+  });
+  await page.waitForTimeout(700);
+  const B = await probe();
+  await ctx.close();
+
+  const j1 = A.chips.length >= 3
+    && /^(抢攻|中速|后期)$/.test(A.chips[0])
+    && /(单位流|混编|法术流)/.test(A.chips.join(' '))
+    && /(单统帅|双统帅|三统帅)/.test(A.chips.join(' '))
+    && B.chips.join('|') !== A.chips.join('|');          // ⭐ 变了才证明是算的
+  const keys = A.groups.map(g => g.k).sort().join(',');
+  const sum = A.groups.reduce((s, g) => s + g.n, 0);
+  const j2 = keys === 'CB,GD,MZ,SD'
+    && A.groups.every(g => g.h.length > 0 && g.n > 0 && /^rgb/.test(g.col))
+    && sum === A.tiles && A.tiles === 8;
+  const j3 = !!B0 && B0.cls === true && B0.anim === 'vsFlip'
+    && B.num !== A.num && B.cls === false;               // 700ms 后必须自己摘掉
+  const ok = j1 && j2 && j3 && errs.length === 0;
+  record('U54', '出战卡组：性格条随卡组变 · 四阵营分组齐 · 切卡组翻牌', ok,
+    ok ? `chips ${A.chips.join('/')} → ${B.chips.join('/')} ｜ 分组 ${A.groups.map(g => g.h + g.n).join(' ')} ｜ ${A.num}→${B.num} 翻转 ${B0.anim}`
+      : `j1=${j1} j2=${j2} j3=${j3} A=${JSON.stringify(A)} B=${JSON.stringify(B)} B0=${JSON.stringify(B0)} errs=${errs.join('|')}`);
+}
+
 (async () => {
   const t0 = Date.now();
   const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--allow-file-access-from-files'] });
-  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46, U47, U48, U49, U50, U51, U52, U53 };
+  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46, U47, U48, U49, U50, U51, U52, U53, U54, U55 };
   console.log('\n=== probe_ux · 可感知性闸门 ===');
   console.log('目标：' + URL_BASE + '\n');
   for (const [id, fn] of Object.entries(ALL)) {

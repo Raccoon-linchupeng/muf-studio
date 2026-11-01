@@ -6,7 +6,9 @@
      （⭐ 2026-10-24：注入点从 `</body>` 前改为 `</head>` 前 —— UI 脚本是**立即执行**的
         renderVersionStamp()，注入晚于它就永远读到 undefined，发布版会一直显示「DEV · 未发布」）；
   2. 复制 demo/index.html → dist/index.html（demo 本身已是自包含单文件）；
-  3. 写 robots.txt（禁止索引）、_headers（Cloudflare noindex）、SHA256SUMS.txt。
+  3. ⭐ 2026-11-02 新增：把 base64 图片与 BGM **外置**到 dist/assets/（见 externalize.py）——
+     demo 保持单文件供预览，发布包不再背着 6.1MB 图片 + 2.5MB BGM 的内联；
+  4. 写 robots.txt（禁止索引）、_headers（Cloudflare noindex + assets 缓存）、SHA256SUMS.txt。
 
 用法：
     python tools/release/build.py
@@ -114,10 +116,16 @@ def main():
     with io.open(index, 'w', encoding='utf-8', newline='') as f:
         f.write(html)
 
+    # ⭐ 2026-11-02：外置 base64 资源（必须在写完 index.html 之后、算 SHA 之前）
+    sys.path.insert(0, HERE)
+    import externalize
+    ext = externalize.run(out_dir)
+
     with io.open(os.path.join(out_dir, 'robots.txt'), 'w', encoding='utf-8', newline='\n') as f:
         f.write('User-agent: *\nDisallow: /\n')
     with io.open(os.path.join(out_dir, '_headers'), 'w', encoding='utf-8', newline='\n') as f:
-        f.write('/*\n  X-Robots-Tag: noindex, nofollow\n')
+        f.write('/*\n  X-Robots-Tag: noindex, nofollow\n\n'
+                '/assets/*\n  Cache-Control: public, max-age=604800\n')
 
     data = open(index, 'rb').read()
     sha = hashlib.sha256(data).hexdigest()
@@ -129,7 +137,16 @@ def main():
     print('   构建   : %s · %s' % (build, date))
     print('   注入点 : %s' % where)
     print('   输出   : %s' % index)
-    print('   体积   : %.2f MB' % (len(data) / 1048576.0))
+    if ext.get('ok'):
+        print('   外置   : 图片 %d 张 · BGM %d 条 · 资源共 %.2f MB（assets/）'
+              % (ext['img'], ext['audio'], ext['assetMB']))
+        print('   首包   : %.2f MB → %.2f MB（残留内联 %d）'
+              % (ext['before'], ext['after'], ext['left']))
+        if ext['unknown']:
+            print('   ⚠️ 有 %d 个资源没匹配到原文件名，已按哈希名落盘' % ext['unknown'])
+    else:
+        print('   ⚠️ 外置跳过：%s' % ext.get('why'))
+    print('   体积   : %.2f MB（index.html）' % (len(data) / 1048576.0))
     print('   SHA256 : %s' % sha)
     return 0
 

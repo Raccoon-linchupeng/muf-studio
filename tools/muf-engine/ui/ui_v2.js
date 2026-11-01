@@ -407,9 +407,18 @@ var BGM = (function () {
     var data = window.MUF_BGM && window.MUF_BGM[key];
     var c = ctx(); if (!data || !c) return cb(null);
     try {
-      var b64 = data.split(',')[1], bin = atob(b64), n = bin.length, u8 = new Uint8Array(n);
-      for (var i = 0; i < n; i++) u8[i] = bin.charCodeAt(i);
-      c.decodeAudioData(u8.buffer, function (ab) { cache[key] = ab; cb(ab); }, function () { cb(null); });
+      if (data.indexOf('data:') === 0) {
+        var b64 = data.split(',')[1], bin = atob(b64), n = bin.length, u8 = new Uint8Array(n);
+        for (var i = 0; i < n; i++) u8[i] = bin.charCodeAt(i);
+        c.decodeAudioData(u8.buffer, function (ab) { cache[key] = ab; cb(ab); }, function () { cb(null); });
+      } else {
+        /* ⭐ 2026-11-02：发布版把 BGM 外置成 assets/bgm-xx.mp3（首包不再背 2.5MB base64）。
+           ⛔ file:// 下 fetch 会被浏览器拦 ⇒ 退回"没有音乐"，不能抛错打断整局。 */
+        fetch(data).then(function (r) { return r.arrayBuffer(); }).then(function (ab) {
+          if (!ab || !ab.byteLength) return cb(null);
+          c.decodeAudioData(ab, function (b) { cache[key] = b; cb(b); }, function () { cb(null); });
+        })['catch'](function () { cb(null); });
+      }
     } catch (e) { cb(null); }
   }
   function fadeStop(dur) {
@@ -673,6 +682,8 @@ function orderHurts(ev, b, pairOf, quick, pairAtk) {
   return ev;
 }
 function renderAndPlay(b, a, deferOK, cb, unblocked, spells) {
+  /* ⭐ 2026-11-02：新批次开始 ⇒ 作废旧批次的渲染锁（旧批次的回调不会再跑，不重置会漏光） */
+  _fxHold = 0; _renderPending = false;
   /* ⚠️ 兼容两种调用：第 4 参既可以是**整包** `{pairOf, unblocked, quick, pairAtk}`，
    *    也可以是老写法的一张配对表（闸门里还在这么用）。 */
   var pairOf = (cb && cb.pairOf) ? cb.pairOf : (cb || null);
@@ -701,19 +712,23 @@ function renderAndPlay(b, a, deferOK, cb, unblocked, spells) {
   };
   if (deferOK && !isJsdomEnv() && settled && !toField) {
     var deadUids = ev.filter(function (e) { return e.t === 'die'; }).map(function (e) { return e.uid; });
+    renderLock();                                      // ⭐ 整条链（结算 → 收兵）期间不重绘
     playEvents(ev.filter(notReturnHome), function () {
       playRetreat(ev.filter(isReturnHome), deadUids, function () {
-        render();                                 // 最后才画：HP 更新 + 幸存回营 + 亡者移除
+        renderUnlock(false);                           // 先解锁，再画（否则这一画会被自己锁掉）
+        render();                                      // 最后才画：HP 更新 + 幸存回营 + 亡者移除
       });
     }, ctx);
   } else {
     render();
-    playEvents(ev, null, ctx);
+    renderLock();                                      // ⭐ 播这一批期间不重绘
+    playEvents(ev, function () { renderUnlock(); }, ctx);
   }
 }
 function advance(fromSnap, aiDelayMs, midSnap) {
   var b = fromSnap || (G ? snapState() : null);
-  var wait = (aiDelayMs && G && G.winner === null && G.active !== G.human) ? aiDelayMs : 0;
+  // ⭐ 2026-10-31 新延迟模型：等待只挂在「行动权已交给对手」的那一刻；教学局不参与
+  var wait = (aiDelayMs && !TUT.on && G && G.winner === null && G.active !== G.human) ? aiDelayMs : 0;
   // ⛔ S4a/S4c：配对表与"谁没被格挡"必须在 M.run **之前**抄（跑完 G.combat 就是 null 了）
   var cbi = captureCombatNow();
   var qk = captureQuickNow();                        // ⭐ S4d：谁带【疾步】、谁属于哪一对
@@ -840,8 +855,38 @@ function startMatch(noAdvance, opts) {
 /* ============================================================================
  * 渲染
  * ========================================================================== */
+/* ⭐ 2026-11-02 · 演出期锁渲染 —— 修「DOM 重建把正在播的动画一起销毁」
+ *   根因：renderAll() 把 lanes / bench / hand / stack **整段 innerHTML 重画** ⇒ 动画节点被替换，
+ *        动画当场戛然而止。历史上一直靠"先演后画"绕（演完再 render），并散落着若干
+ *        "临时封 window.render" 的补丁。
+ *   现在：演出链（playEvents → 收兵）期间 render() 只登记不执行，播完统一画一次。
+ *   ⛔ jsdom 下不启用：没有真动画，锁定只会拉长「画面 vs 引擎」不一致窗口、毒化 ui_test 的不变量。
+ *   ⛔ 每个 renderAndPlay 开头重置计数：被新批次作废的旧批次回调**不会再跑**，
+ *      不重置就会把计数漏光 ⇒ 界面永久不刷新（这是最坏的失败模式）。
+ *   ⛔ 兜底看门狗：万一哪条路径忘了解锁，FX_HOLD_MAX 后强制解锁并补画一次。 */
+var _fxHold = 0, _renderPending = false, _fxWatch = null;
+var FX_HOLD_MAX = 4000;
+function renderLock() {
+  if (isJsdomEnv()) return;
+  _fxHold++;
+  if (_fxWatch) clearTimeout(_fxWatch);
+  _fxWatch = setTimeout(function () {
+    _fxWatch = null;
+    if (!_fxHold) return;
+    _fxHold = 0;
+    if (_renderPending) { _renderPending = false; try { render(); } catch (e) { } }
+  }, FX_HOLD_MAX);
+}
+function renderUnlock(flush) {
+  if (isJsdomEnv()) return;
+  if (_fxWatch) { clearTimeout(_fxWatch); _fxWatch = null; }
+  if (_fxHold > 0) _fxHold--;
+  if (!_fxHold && flush !== false && _renderPending) { _renderPending = false; render(); }
+}
+function renderHold() { return _fxHold > 0; }
 function render() {
   if (!G) return;
+  if (renderHold()) { _renderPending = true; return; }      // ⭐ 演出期只登记，播完补一次
   try { renderAll(); } catch (e) { toast('<span class="tag">渲染异常</span>' + e.message, 4000); throw e; }
 }
 function renderAll() {
@@ -1482,7 +1527,7 @@ function placeUnitAt(slot) {
   // ⭐ 裁决 1：军营满时主动打出单位 → 弹「7 选 1」让玩家决定替换谁
   if (needBenchPick(c)) { openBenchPick(c, slot); return; }
   captureFly(c.uid);
-  human(function () { return M.humanPlay(G, c.uid, [], slot); });
+  human(function () { return M.humanPlay(G, c.uid, [], slot); }, 450);
 }
 // 这张牌打出会不会需要先选"替换谁"（只有单位/新上场的统帅才会占格；同名统帅=升级，不占格）
 function needBenchPick(c) {
@@ -1535,7 +1580,7 @@ function openBenchPick(c, slot) {
       var uid = +b.getAttribute('data-uid');
       document.getElementById('benchPick').classList.remove('open');
       captureFly(c.uid);
-      human(function () { return M.humanPlay(G, c.uid, [], slot, { replaceUid: uid }); });
+      human(function () { return M.humanPlay(G, c.uid, [], slot, { replaceUid: uid }); }, 450);
     };
   });
   document.getElementById('benchPick').classList.add('open');
@@ -1650,7 +1695,7 @@ function renderArm(p) {
         toast('<span class="tag">选择目标</span>点燃起的目标单位后生效', 3000);
         return;
       }
-      human(function () { return M.humanSupply(G, tier, []); }, 900);
+      human(function () { return M.humanSupply(G, tier, []); }, 700);
     };
     btn.oncontextmenu = function (e) { e.preventDefault(); e.stopPropagation(); openArmDetail(+btn.getAttribute('data-arm')); };
   });
@@ -1934,7 +1979,7 @@ function renderGuide(a, b) {
       // ⭐ 2026-10-30 S3d：这是全回合的情绪峰值（一次 6 单位大交换就在这一下之后），
       //    原来却是**唯一一个零延迟**的主动作 —— 延迟全给了「结束回合」那种平淡动作。
       //    现在补上思考延迟 + 开慢放（结算逐动作 1.9 倍速播，看得清谁先出手）。
-      act: withThink(1200, function () { human(function () { return M.humanCommitBlock(G, buildPairs()); }); }, true)
+      act: withThink(600, function () { human(function () { return M.humanCommitBlock(G, buildPairs()); }); }, true)
     });
     return;
   }
@@ -1952,7 +1997,7 @@ function renderGuide(a, b) {
       act: function () { human(function () { return M.humanCancelAttack(G); }); }
     } : {
       text: '确认出击', cls: 'gold', disabled: false,
-      act: withThink(1600, function () { human(function () {
+      act: withThink(2400, function () { human(function () {
         var ch = Object.keys(ui.challenges || {}).map(function (k) { return { attackerUid: +k, blockerUid: ui.challenges[k] }; });
         var r = M.humanCommitAttack(G, Object.keys(ui.attackers).map(Number), ch, ui.attackers);
         if (r) ui.challenges = {};
@@ -1964,7 +2009,7 @@ function renderGuide(a, b) {
 
   if (pd.type === 'action' && pd.combat === 2) {
     g.innerHTML = '<span class="beat">你的行动环节（战前）</span><span class="todo">可以打单位/法术或军备牌；结束这一段由引擎切到进攻方摆人' + stk + '</span>';
-    setMainBtn({ text: '结束行动', cls: 'gold power', disabled: false, act: withThink(1400, function () { human(function () { M.humanPass(G); return true; }); }) });
+    setMainBtn({ text: '结束行动', cls: 'gold power', disabled: false, act: withThink(250, function () { human(function () { M.humanPass(G); return true; }); }) });
     return;
   }
 
@@ -1972,7 +2017,7 @@ function renderGuide(a, b) {
     var stackLive = pd.responding;
     g.innerHTML = '<span class="beat">' + (pd.combat === 7 ? '进攻方窗口' : '响应窗口') + '</span><span class="todo">'
       + (stackLive ? '栈非空：只能打【快速 / 瞬发】法术，或点「过牌」' : '你可以追加【瞬时 / 同步】法术，或点「过牌」把机会交回') + stk + '</span>';
-    setMainBtn({ text: '过 牌', cls: 'blue', disabled: false, act: withThink(1000, function () { human(function () { M.humanPass(G); return true; }); }) });
+    setMainBtn({ text: '过 牌', cls: 'blue', disabled: false, act: withThink(250, function () { human(function () { M.humanPass(G); return true; }); }) });
     return;
   }
 
@@ -1985,9 +2030,9 @@ function renderGuide(a, b) {
       + (canAtk ? '也可以<b>宣布进攻</b>；' : '') + '点「结束回合」把令牌交出去' + stk + '</span>'
       + (canAtk ? '<button class="btn pri" id="goAtk">宣布进攻</button>' : '');
     if (canAtk) {
-      $('#goAtk').onclick = withThink(1400, function () { human(function () { return M.humanDeclare(G); }); }, true);
+      $('#goAtk').onclick = withThink(1200, function () { human(function () { return M.humanDeclare(G); }); }, true);
     }
-    setMainBtn({ text: '结束回合', cls: 'gold power', disabled: false, act: withThink(2200, function () { human(function () { M.humanPass(G); return true; }); }, true) });
+    setMainBtn({ text: '结束回合', cls: 'gold power', disabled: false, act: withThink(250, function () { human(function () { M.humanPass(G); return true; }); }, true) });
     return;
   }
 
@@ -2167,7 +2212,7 @@ function onHandClick(c) {
     toast('<span class="tag">选格位</span>点（或拖到）军营里任意一个空位，放入 ' + def.name + '（再点这张牌 = 取消；期间可照常打法术）', 4200);
     return;
   }
-  if (!need) { captureFly(c.uid); human(function () { return M.humanPlay(G, c.uid, []); }); return; }
+  if (!need) { captureFly(c.uid); human(function () { return M.humanPlay(G, c.uid, []); }, 450); return; }
   ui.spell = c; ui.spec = cands; ui.tgt = [];
   render();
   markTargets();
@@ -3172,10 +3217,15 @@ function ensureStyles() {
   st.id = 'mufUiExtra';
   st.textContent = [
     /* ⭐ 2026-10-21 卡面统一排版：关键词行（名称正上方居中）+ 底部三段条 + 图鉴右栏 */
-    '.kwrow{position:absolute;left:0;right:0;bottom:14px;z-index:6;display:flex;justify-content:center;gap:4px;pointer-events:none}',
+    // ⭐ 2026-10-31 用户裁决：特性图标就贴在名字正上方，不留空隙
+    '.kwrow{position:absolute;left:0;right:0;bottom:2px;z-index:6;display:flex;justify-content:center;gap:4px;pointer-events:none}',
     '.kwrow i{width:17px;height:17px;border-radius:50%;display:grid;place-items:center;background:rgba(8,12,18,.78);border:1px solid rgba(226,200,140,.55);box-shadow:0 1px 3px rgba(0,0,0,.55);color:#f2dca8}',
     '.kwrow i svg{width:11px;height:11px}',
-    '.cc .kwrow{bottom:3px;gap:3px}',
+    // ⛔ 2026-10-31 修：名字条是 24px 的绝对定位浮层（bottom:0），
+    //    徽章原 bottom:3px 正好落在名字条里 ⇒ 压住卡名。抬到名字条上方 26px。
+    '.cc .kwrow{bottom:24px;gap:3px}',   // 军营卡：名字条 min-height 24px ⇒ 徽章贴其上沿
+    // ⛔ 战场卡（.slotm）名字条没有 min-height（实测 20px）⇒ 统一用 24 会留 4px 空隙，单独压到 20
+    '.slotm .cc .kwrow{bottom:20px}',
     '.cc .kwrow i{width:13px;height:13px}',
     '.cc .kwrow i svg{width:9px;height:9px}',
     '.kwrow i.x{color:#f0a98c;border-color:rgba(240,169,140,.55)}',
@@ -4496,81 +4546,179 @@ function deckCurve(d) {
   (d.cards || []).forEach(function (id) { var c = M.CARD[id]; if (c) b[Math.min(c.cost || 0, 9)]++; });
   return b;
 }
+/* ⭐ 2026-11-02 乙方案：卡组「性格条」—— 全部从卡表算，不手写
+   ⛔ 不要硬编码某套卡组的标签：换卡表/自建卡组必须自动跟着变
+   「增益」故意不进词表：`+N` 几乎每张卡都有，测出来的全是噪声，区分不了卡组 */
+var VS_MECH = [
+  ['锁链', /锁链/], ['火攻', /火攻|燃烧/], ['织镜', /织镜|镜像/], ['亡语', /亡语/],
+  ['召唤', /召唤|生成/], ['回复', /恢复|治疗|回复/], ['直伤', /造成\s*\d+\s*点伤害/],
+  ['过牌', /抽.{0,4}牌|抓.{0,4}牌/], ['守卫', /守卫/], ['疾步', /疾步/],
+  ['反制', /反制|无效/], ['复制', /复制/], ['不屈', /不屈/], ['决斗', /决斗/]
+];
+function deckTraits(d) {
+  var cs = [], i, k;
+  for (i = 0; i < (d.cards || []).length; i++) { var c = M.CARD[d.cards[i]]; if (c) cs.push(c); }
+  if (!cs.length) return [];
+  var sum = 0, unit = 0, hit = {}, tx;
+  for (i = 0; i < cs.length; i++) {
+    sum += cs[i].cost || 0;
+    if (cs[i].type === '单位') unit++;
+    tx = (cs[i].effect || '') + ' / ' + (cs[i].keywords || '');
+    for (k = 0; k < VS_MECH.length; k++) {
+      if (VS_MECH[k][1].test(tx)) hit[VS_MECH[k][0]] = (hit[VS_MECH[k][0]] || 0) + 1;
+    }
+  }
+  var avg = sum / cs.length, up = unit / cs.length * 100;
+  var out = [avg < 2.9 ? '抢攻' : (avg <= 3.15 ? '中速' : '后期')];
+  out.push(up >= 70 ? '单位流' : (up >= 55 ? '混编' : '法术流'));
+  var top = null;
+  for (k in hit) if (!top || hit[k] > hit[top]) top = k;
+  if (top && hit[top] >= 3) out.push(top + ' ×' + hit[top]);   // 低于 3 张不算"性格"，宁缺勿假
+  var uq = {};
+  (d.commanders || []).forEach(function (id) { uq[id] = 1; });
+  var n = Object.keys(uq).length;
+  out.push(n <= 1 ? '单统帅' : (n === 2 ? '双统帅' : '三统帅'));
+  return out;
+}
 function vsIdx() {
   var i = _vsPick, n = vsDecks().length;
   if (!(i >= 0 && i < n)) i = 0;
   return i;
 }
+/* 阵营色在深底上太暗，分组标题需要提亮一档（t=0.42 差不多是"同色系浅版"） */
+function vsTint(hex, t) {
+  var m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''));
+  if (!m) return hex;
+  var n = parseInt(m[1], 16);
+  function f(v) { return Math.round(v + (255 - v) * t); }
+  return 'rgb(' + f(n >> 16) + ',' + f((n >> 8) & 255) + ',' + f(n & 255) + ')';
+}
 function ensureVsScreen() {
   if (document.getElementById('vsScreen')) return;
   var st = document.createElement('style'); st.id = 'mufVsCss';
   st.textContent =
-    '.vs-screen{display:none;position:fixed;inset:0;z-index:300;background:#131210;color:#e9e3d6;opacity:1;pointer-events:auto;'
-    + 'flex-direction:column;align-items:center;justify-content:center;padding:26px 20px;overflow:auto}'
+    '.vs-screen{display:none;position:fixed;inset:0;z-index:300;color:#e9e3d6;opacity:1;pointer-events:auto;'
+    + 'flex-direction:column;align-items:center;justify-content:center;padding:24px 20px 40px;overflow:auto;'
+    + 'background:radial-gradient(1000px 640px at 50% 34%,#191510 0%,#0c0b09 58%,#060508 100%)}'
     + '.vs-screen.open{display:flex}'
-    + '.vs-head{text-align:center;margin-bottom:16px}'
-    + '.vs-head h2{font-family:var(--serif,Georgia,serif);font-size:19px;letter-spacing:.32em;text-indent:.32em;margin:0 0 7px;color:#e0b34c;font-weight:400}'
-    + '.vs-head p{margin:0;font-size:12.5px;opacity:.55;letter-spacing:.06em}'
-    + '.vs-main{display:grid;grid-template-columns:minmax(0,290px) 84px minmax(0,290px);align-items:stretch;gap:10px;width:100%;max-width:760px}'
-    + '.vs-card .vbg{position:absolute;inset:0;background-size:cover;filter:saturate(.92) brightness(.9)}'
-    + '.vs-card .vbg::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,8,4,.42),rgba(10,8,4,.82))}'
-    + '.vs-card>*:not(.vbg){position:relative;z-index:1}'
-    + '.vs-card .cmdrow{display:flex;gap:5px;justify-content:center;margin:7px 0 3px}'
-    + '.vs-card .cmdrow i{width:38px;height:42px;border-radius:5px;background-size:cover;border:1px solid rgba(224,179,76,.55);box-shadow:0 3px 10px #000a}'
-    + '.vs-tile{transition:transform .16s ease,border-color .16s ease}'
-    + '.vs-tile:hover{transform:translateY(-3px) scale(1.04)}'
-    + '.vs-tile .ava{display:block;width:46px;height:50px;margin:5px auto 3px;border-radius:5px;background-size:cover;background-position:center;border:1px solid rgba(224,179,76,.35)}'
-    + '.vs-tile.sel .ava{border-color:#f0d69a;box-shadow:0 0 12px rgba(240,214,154,.5)}'
-    + '.vs-card{background:#1c1a17;border:1px solid #363028;border-top:3px solid var(--fac,#e0b34c);border-radius:14px;'
-    + 'padding:16px 18px 14px;display:flex;flex-direction:column;justify-content:space-between;min-height:308px;position:relative;overflow:hidden}'
-    + '.vs-card .no{font-family:var(--serif,Georgia,serif);font-size:78px;line-height:.9;color:var(--fac,#e0b34c);opacity:.9;letter-spacing:.04em}'
-    + '.vs-card .fac{font-size:12px;letter-spacing:.22em;opacity:.55;margin-top:8px}'
-    + '.vs-card .nm{font-family:var(--serif,Georgia,serif);font-size:21px;margin:10px 0 6px;color:#f2ead9}'
-    + '.vs-card .cm{font-size:12.5px;line-height:1.8;opacity:.78}'
-    + '.vs-card .foot{display:flex;align-items:flex-end;justify-content:space-between;margin-top:14px}'
-    + '.vs-card .avg{font-size:12px;opacity:.6}'
-    + '.vs-curve{display:flex;align-items:flex-end;gap:3px;height:28px}'
-    + '.vs-curve i{display:block;width:6px;background:var(--fac,#e0b34c);opacity:.75;border-radius:1px}'
-    + '.vs-card.sealed{align-items:center;justify-content:center;text-align:center;border-top-color:#3c6b4a;background:#171916}'
-    + '.vs-card.sealed .qm{font-family:var(--serif,Georgia,serif);font-size:74px;color:#3c8b5e;opacity:.85;line-height:1}'
-    + '.vs-card.sealed .lb{font-size:13px;letter-spacing:.18em;color:#7fbf9a;margin-top:10px}'
-    + '.vs-card.sealed .sub{font-size:11.5px;opacity:.5;margin-top:6px;line-height:1.7}'
-    + '.vs-vs{display:flex;align-items:center;justify-content:center}'
-    + '.vs-vs span{font-family:var(--serif,Georgia,serif);font-size:22px;letter-spacing:.1em;color:#e0b34c;'
-    + 'border:1px solid rgba(224,179,76,.35);border-radius:50%;width:56px;height:56px;display:flex;align-items:center;justify-content:center}'
-    + '.vs-tiles{display:flex;gap:9px;margin-top:22px;padding:4px 2px 8px;max-width:100%;overflow-x:auto}'
-    + '.vs-tile{flex:0 0 auto;width:100px;height:104px;background:#1c1a17;border:1px solid #363028;border-radius:10px;'
-    + 'color:#cfc7b6;font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;'
-    + 'transition:transform .12s,border-color .12s;padding:6px}'
-    + '.vs-tile:hover{border-color:#6b6152;transform:translateY(-2px)}'
-    + '.vs-tile.sel{border-color:#e0b34c;box-shadow:inset 0 0 0 1px #e0b34c;transform:translateY(-4px)}'
-    + '.vs-tile .tn{font-family:var(--serif,Georgia,serif);font-size:24px;color:#e0b34c;line-height:1}'
-    + '.vs-tile .tg{font-size:15px;line-height:1}'
-    + '.vs-tile .tt{font-size:11px;line-height:1.25;text-align:center;opacity:.8;max-width:92px;overflow:hidden}'
-    + '.vs-foot{display:flex;gap:12px;margin-top:18px;align-items:center}'
-    + '.vs-btn{font:inherit;font-size:14px;letter-spacing:.1em;padding:10px 26px;border-radius:8px;cursor:pointer;'
-    + 'background:transparent;color:#cfc7b6;border:1px solid #4a4339}'
-    + '.vs-btn:hover{border-color:#8b7f68;color:#f2ead9}'
-    + '.vs-btn.go{background:#e0b34c;border-color:#e0b34c;color:#1b1710;font-weight:500}'
-    + '.vs-btn.go:hover{background:#efc667;border-color:#efc667}'
-    + '@media(max-width:820px){.vs-main{grid-template-columns:1fr}.vs-vs{display:none}.vs-card{min-height:auto}'
-    + '.vs-card .no{font-size:56px}.vs-tile{width:86px;height:96px}}';
+    + '.vs-screen::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;'
+    + 'background:radial-gradient(520px 420px at 30% 42%,rgba(224,179,76,.11),transparent 70%),'
+    + 'radial-gradient(520px 420px at 70% 42%,rgba(92,174,128,.10),transparent 70%)}'
+    + '.vs-plaque{display:flex;align-items:center;gap:18px;position:relative;z-index:2}'
+    + '.vs-plaque .ln{width:92px;height:1px;background:linear-gradient(90deg,transparent,rgba(224,179,76,.6))}'
+    + '.vs-plaque .ln.r{transform:scaleX(-1)}'
+    + '.vs-plaque h2{font-family:var(--serif,Georgia,serif);font-size:28px;font-weight:400;letter-spacing:.42em;'
+    + 'text-indent:.42em;color:#f0d69a;margin:0;text-shadow:0 6px 26px rgba(224,179,76,.18)}'
+    + '.vs-sub{margin:11px 0 20px;font-size:12px;letter-spacing:.18em;color:#9a9080;position:relative;z-index:2}'
+    + '.vs-sub b{color:#c3b795;font-weight:400}'
+    + '.vs-stage{display:grid;grid-template-columns:344px 120px 344px;align-items:stretch;perspective:1200px;position:relative;z-index:2}'
+    + '.vs-card{position:relative;border-radius:14px;overflow:hidden;background:#141210;border:1px solid rgba(224,179,76,.3);'
+    + 'box-shadow:0 30px 70px #000b,0 0 0 1px rgba(224,179,76,.06),0 0 60px var(--glow,transparent)}'
+    + '.vs-mine{width:344px;height:446px;display:flex;flex-direction:column;transform-origin:50% 50%}'
+    + '.vs-mine.flip{animation:vsFlip .52s cubic-bezier(.4,.1,.2,1)}'
+    + '@keyframes vsFlip{0%{transform:rotateY(0)}48%{transform:rotateY(88deg)}100%{transform:rotateY(0)}}'
+    + '.vs-card .vbg{position:relative;flex:0 0 208px;height:208px;background-size:cover;background-position:center 16%;'
+    + 'filter:saturate(.95) brightness(.98)}'
+    + '.vs-card .vbg::after{content:"";position:absolute;inset:0;'
+    + 'background:linear-gradient(180deg,rgba(8,7,5,.12) 0%,rgba(9,8,6,.42) 62%,#15120f 100%)}'
+    + '.vs-mine .vbody{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;padding:12px 18px 16px;'
+    + 'background:linear-gradient(180deg,#15120f,#0e0c0a)}'
+    + '.vs-card .no{font-family:var(--serif,Georgia,serif);font-size:50px;line-height:.9;color:var(--fac,#e0b34c);'
+    + 'letter-spacing:.04em;margin-top:-8px;text-shadow:0 6px 26px rgba(0,0,0,.7)}'
+    + '.vs-card .fac{display:flex;align-items:center;gap:7px;font-size:11.5px;letter-spacing:.22em;color:#a49a86;margin-top:6px}'
+    + '.vs-card .fac .dot{width:4px;height:4px;border-radius:50%;background:var(--fac,#e0b34c)}'
+    + '.vs-card .nm{font-family:var(--serif,Georgia,serif);font-size:24px;letter-spacing:.06em;color:#f4ecdb;margin:7px 0 0}'
+    + '.vs-card .cmdrow{display:flex;gap:6px;margin-top:9px}'
+    + '.vs-card .cmdrow i{display:block;width:36px;height:42px;border-radius:5px;background-size:cover;background-position:center 12%;'
+    + 'border:1px solid rgba(224,179,76,.5);box-shadow:0 4px 12px #000a}'
+    + '.vs-card .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}'
+    + '.vs-card .chips span{font-size:10.5px;letter-spacing:.12em;padding:3px 8px;border-radius:20px;color:#cfc4ac;'
+    + 'border:1px solid rgba(224,179,76,.28);background:rgba(224,179,76,.06)}'
+    + '.vs-card .foot{margin-top:auto;padding-top:10px;display:flex;align-items:flex-end;justify-content:space-between;gap:10px}'
+    + '.vs-card .avg{font-size:11.5px;letter-spacing:.1em;color:#8f8674}'
+    + '.vs-curve{display:flex;align-items:flex-end;gap:3px;height:28px;border-bottom:1px solid rgba(224,179,76,.16);padding-bottom:1px}'
+    + '.vs-curve i{display:block;width:7px;border-radius:1px 1px 0 0;background:var(--fac,#e0b34c);opacity:.72}'
+    + '.vs-vs{display:flex;align-items:center;justify-content:center;position:relative}'
+    + '.vs-vs .ring{width:84px;height:84px;border-radius:50%;display:flex;align-items:center;justify-content:center;'
+    + 'font-family:var(--serif,Georgia,serif);font-size:23px;letter-spacing:.06em;color:#f0d69a;'
+    + 'border:1px solid rgba(224,179,76,.5);background:radial-gradient(circle,rgba(224,179,76,.14),transparent 72%);'
+    + 'box-shadow:0 0 0 9px rgba(224,179,76,.045),0 0 0 10px rgba(224,179,76,.12)}'
+    + '.vs-vs::before,.vs-vs::after{content:"";position:absolute;top:50%;width:56px;height:1px;'
+    + 'background:linear-gradient(90deg,transparent,rgba(224,179,76,.55))}'
+    + '.vs-vs::before{left:-4px}.vs-vs::after{right:-4px;transform:scaleX(-1)}'
+    + '.vs-card.sealed{width:344px;height:446px;display:flex;flex-direction:column;align-items:center;justify-content:center;'
+    + 'text-align:center;border-color:rgba(120,180,150,.22);'
+    + 'background:repeating-linear-gradient(45deg,rgba(224,179,76,.045) 0 7px,transparent 7px 14px),'
+    + 'radial-gradient(circle at 50% 38%,rgba(58,104,80,.34),#101310 68%)}'
+    + '.vs-card.sealed::before{content:"";position:absolute;inset:8px;border-radius:9px;border:1px solid rgba(120,180,150,.14)}'
+    + '.vs-card.sealed::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;'
+    + 'box-shadow:inset 0 0 52px rgba(92,174,128,.10);animation:vsBreathe 3.8s ease-in-out infinite}'
+    + '@keyframes vsBreathe{0%,100%{opacity:.3}50%{opacity:1}}'
+    + '.vs-card.sealed .qm{font-family:var(--serif,Georgia,serif);font-size:86px;color:#5cae80;opacity:.85;'
+    + 'text-shadow:0 0 34px rgba(92,174,128,.28);line-height:1}'
+    + '.vs-card.sealed .lb{font-size:13px;letter-spacing:.18em;color:#7fbf9a;margin-top:14px}'
+    + '.vs-card.sealed .sub{font-size:11px;opacity:.55;margin-top:7px;line-height:1.9}'
+    + '.vs-groups{display:flex;gap:24px;margin-top:26px;position:relative;z-index:2;align-items:flex-end;'
+    + 'max-width:100%;overflow-x:auto;padding:2px 2px 10px}'
+    + '.vs-group{display:flex;flex-direction:column;gap:7px;position:relative}'
+    + '.vs-group::before{content:"";position:absolute;left:0;right:0;top:-10px;height:1px;'
+    + 'background:linear-gradient(90deg,transparent,currentColor,transparent);opacity:.42}'
+    + '.vs-group .gh{display:flex;align-items:center;justify-content:center;gap:7px;font-size:10.5px;'
+    + 'letter-spacing:.2em;color:var(--gl,currentColor);opacity:1;text-shadow:0 1px 8px rgba(0,0,0,.9)}'
+    + '.vs-group .gh i{width:5px;height:5px;border-radius:50%;background:currentColor;display:block}'
+    + '.vs-group .row{display:flex;gap:9px}'
+    + '.vs-tile{flex:0 0 auto;width:112px;height:124px;background:#171511;border:1px solid #332e26;border-radius:10px;'
+    + 'color:#cfc7b6;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;'
+    + 'padding:6px 4px;position:relative;transition:transform .16s,border-color .16s,box-shadow .16s}'
+    + '.vs-tile .fg{position:absolute;right:6px;top:6px;font-size:9.5px;letter-spacing:.1em;color:var(--fac,#e0b34c);opacity:.9}'
+    + '.vs-tile .ava{display:block;width:62px;height:72px;border-radius:5px;background-size:cover;background-position:center 12%;'
+    + 'border:1px solid rgba(224,179,76,.3);opacity:.86;transition:.16s}'
+    + '.vs-tile .tn{font-family:var(--serif,Georgia,serif);font-size:17px;line-height:1.2;color:#e0b34c;letter-spacing:.06em}'
+    + '.vs-tile .tt{font-size:10.5px;line-height:1.2;color:#9c927f;max-width:96px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}'
+    + '.vs-tile:hover{border-color:#6b6152;transform:translateY(-3px)}'
+    + '.vs-tile:hover .ava{opacity:1}'
+    + '.vs-tile.sel{border-color:#e0b34c;box-shadow:0 0 0 1px #e0b34c,0 12px 28px rgba(224,179,76,.18);transform:translateY(-5px)}'
+    + '.vs-tile.sel .ava{opacity:1;border-color:#f0d69a}'
+    + '.vs-tile.sel::after{content:"";position:absolute;left:50%;bottom:-7px;transform:translateX(-50%);'
+    + 'border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid #e0b34c}'
+    + '.vs-foot{display:flex;align-items:center;gap:26px;margin-top:26px;position:relative;z-index:2}'
+    + '.vs-btn{font-family:inherit;font-size:12.5px;letter-spacing:.16em;cursor:pointer;background:transparent;'
+    + 'color:#9a907a;border:0;border-bottom:1px solid transparent;padding:10px 6px;transition:.16s}'
+    + '.vs-btn:hover{color:#f4ecdb;border-bottom-color:rgba(224,179,76,.5)}'
+    + '.vs-btn.go{min-width:196px;height:48px;padding:0 22px;border-radius:9px;font-size:14px;letter-spacing:.2em;'
+    + 'background:linear-gradient(180deg,#f2d99f,#d7a53e);border:1px solid #f0d69a;color:#241a05;'
+    + 'box-shadow:0 12px 30px rgba(224,179,76,.2);display:inline-flex;align-items:center;justify-content:center;gap:10px}'
+    + '.vs-btn.go::after{content:"▸";font-size:15px;opacity:.85}'
+    + '.vs-btn.go:hover{background:linear-gradient(180deg,#ffe6b2,#e2af47);color:#241a05}'
+    + '@media(max-height:820px){.vs-mine,.vs-card.sealed{height:392px}.vs-mine .vbg{flex-basis:170px;height:170px}'
+    + '.vs-card .no{font-size:42px}.vs-card .nm{font-size:21px}.vs-tile{width:104px;height:112px}'
+    + '.vs-tile .ava{width:56px;height:64px}.vs-groups{margin-top:16px}.vs-sub{margin:8px 0 14px}'
+    + '.vs-plaque h2{font-size:24px}.vs-foot{margin-top:16px}}'
+    + '@media(max-width:1180px){.vs-stage{grid-template-columns:300px 100px 300px}'
+    + '.vs-mine{width:300px}.vs-card.sealed{width:300px}}'
+    + '@media(max-width:900px){.vs-stage{grid-template-columns:1fr}.vs-vs{display:none}'
+    + '.vs-mine,.vs-card.sealed{width:100%;height:auto;min-height:280px}}';
   document.head.appendChild(st);
   var el = document.createElement('div');
   el.id = 'vsScreen'; el.className = 'vs-screen';   // ⛔ 不要加 fscreen：它默认 opacity:0 + pointer-events:none，会"打开了但看不见" 
   el.innerHTML =
-    '<div class="vs-head"><h2>选择出战卡组</h2><p>内置 8 套 + 你的自建卡组；人机从预组里随机应战</p></div>'
-    + '<div class="vs-main">'
-    + '  <div class="vs-card" id="vsMine"><div class="vbg" id="vsBg"></div><div><div class="no" id="vsNum">01</div>'
-    + '    <div class="fac" id="vsFac">沙河王座</div><div class="nm" id="vsName">—</div>'
-    + '    <div class="cmdrow" id="vsCmdRow"></div>'
-    + '    <div class="cm" id="vsCmd">—</div></div>'
-    + '    <div class="foot"><div class="avg" id="vsAvg">均费 —</div><div class="vs-curve" id="vsCurve"></div></div></div>'
-    + '  <div class="vs-vs"><span>VS</span></div>'
+    '<div class="vs-plaque"><i class="ln"></i><h2>选择出战卡组</h2><i class="ln r"></i></div>'
+    + '<p class="vs-sub" id="vsSub"></p>'
+    + '<div class="vs-stage">'
+    + '  <div class="vs-card vs-mine" id="vsMine"><div class="vbg" id="vsBg"></div>'
+    + '    <div class="vbody">'
+    + '      <div class="no" id="vsNum">01</div>'
+    + '      <div class="fac"><span id="vsFac">沙河王座</span><i class="dot"></i><span id="vsCnt">33 张</span></div>'
+    + '      <div class="nm" id="vsName">—</div>'
+    + '      <div class="cmdrow" id="vsCmdRow"></div>'
+    + '      <div class="chips" id="vsChips"></div>'
+    + '      <div class="foot"><div class="avg" id="vsAvg">均费 —</div><div class="vs-curve" id="vsCurve"></div></div>'
+    + '    </div></div>'
+    + '  <div class="vs-vs"><span class="ring">VS</span></div>'
     + '  <div class="vs-card sealed"><div class="qm">?</div><div class="lb">人机 · 随机</div>'
-    + '    <div class="sub">开战后抽取<br>你可能遇上任意一套</div></div>'
+    + '    <div class="sub">开战后揭晓<br>可能是任意一套</div></div>'
     + '</div>'
-    + '<div class="vs-tiles" id="vsTiles"></div>'
+    + '<div class="vs-groups" id="vsTiles"></div>'
     + '<div class="vs-foot"><button class="vs-btn" id="vsBack">返回</button>'
     + '  <button class="vs-btn go" id="vsGo">开始对战</button></div>';
   document.body.appendChild(el);
@@ -4661,9 +4809,23 @@ function openVsPick() {
 }
 function closeVsPick() { var el = document.getElementById('vsScreen'); if (el) el.classList.remove('open'); }
 function vsSelect(i) {
+  var moved = (i !== vsIdx());
   _vsPick = i;
   try { localStorage.setItem('muf_precon', String(i)); } catch (e) { }
   vsRender();
+  if (moved) vsFlipCard();          // 只有真换了卡组才翻，点同一张不翻（否则像卡了）
+}
+/* ⭐ 2026-11-02：切卡组 3D 翻牌（transform，不用 filter —— filter 会掉帧且触发重绘整层） */
+function vsFlipCard() {
+  var el = document.getElementById('vsMine');
+  if (!el) return;
+  el.classList.remove('flip');
+  void el.offsetWidth;              // 强制回流：同一个类名才能重放动画
+  el.classList.add('flip');
+  el.addEventListener('animationend', function h() {
+    el.classList.remove('flip');
+    el.removeEventListener('animationend', h);
+  });
 }
 function vsRandomFoe() {
   // 人机只从内置 8 套里抽（自建卡组是"我方"的）
@@ -4681,8 +4843,20 @@ function vsRender() {
   document.getElementById('vsNum').textContent = deckNo(i);
   document.getElementById('vsFac').textContent = fm.n;
   document.getElementById('vsName').textContent = deckShort(d);
-  document.getElementById('vsCmd').textContent = deckCmdNames(d);
-  document.getElementById('vsAvg').textContent = '均费 ' + deckAvg(d) + '　·　33 张';
+  document.getElementById('vsCnt').textContent =
+    ((d.cards || []).length + (d.commanders || []).length) + ' 张';
+  document.getElementById('vsAvg').textContent = '均费 ' + deckAvg(d);
+  var sub = document.getElementById('vsSub');
+  if (sub) {
+    sub.innerHTML = '共 <b>' + ALL.length + '</b> 套可选　·　人机从其余预组中随机应战';
+  }
+  // 性格条
+  var chips = document.getElementById('vsChips');
+  if (chips) {
+    chips.innerHTML = deckTraits(d).map(function (t) {
+      return '<span>' + escAttr(t) + '</span>';
+    }).join('');
+  }
   // ⭐ 2026-10-28 方案 A：大卡背景 = 主统帅 Lv1 立绘（压暗），自建卡组退回城邦门楼图
   var bgEl = document.getElementById('vsBg');
   var prim = (d.commanders && d.commanders[0] && ART[d.commanders[0]]) ? d.commanders[0] : null;
@@ -4700,18 +4874,33 @@ function vsRender() {
   }
   var cv = deckCurve(d).slice(1), mx = Math.max.apply(null, cv) || 1;
   document.getElementById('vsCurve').innerHTML = cv.map(function (n, k) {
-    return '<i style="height:' + Math.max(3, Math.round(n / mx * 26)) + 'px" title="' + (k + 1) + ' 费 ' + n + ' 张"></i>';
+    return '<i style="height:' + Math.max(3, Math.round(n / mx * 28)) + 'px" title="' + (k + 1) + ' 费 ' + n + ' 张"></i>';
   }).join('');
-  document.getElementById('vsTiles').innerHTML = ALL.map(function (x, k) {
-    var f = facMeta(x.faction);
-    var ava = (x.commanders && x.commanders[0] && ART[x.commanders[0]])
-      ? '<span class="ava" style="' + cmdFace(x.commanders[0]) + '"></span>'
-      : '<span class="ava" style="' + 'background-image:url(\'' + deckGateBg(x) + '\');background-size:cover;background-position:center' + '"></span>';
-    return '<button class="vs-tile' + (k === i ? ' sel' : '') + '" data-i="' + k + '">'
-      + ava
-      + '<span class="tn">' + deckNo(k) + '</span>'
-      + '<span class="tg" style="color:' + f.c + '">' + f.g + '</span>'
-      + '<span class="tt">' + deckShort(x) + (x._own != null ? ' · 自建' : '') + '</span></button>';
+  // 卡组列表：按阵营分组（自建单独一组），组色 = 阵营色
+  var order = [], gmap = {};
+  ALL.forEach(function (x, k) {
+    var key = (x._own != null) ? 'OWN' : x.faction;
+    if (!gmap[key]) { gmap[key] = { key: key, list: [] }; order.push(gmap[key]); }
+    gmap[key].list.push(k);
+  });
+  document.getElementById('vsTiles').innerHTML = order.map(function (g) {
+    var gf = g.key === 'OWN' ? { c: '#b9a888', n: '自建', g: '＋' } : facMeta(g.key);
+    var tiles = g.list.map(function (k) {
+      var x = ALL[k];
+      var ava = (x.commanders && x.commanders[0] && ART[x.commanders[0]])
+        ? '<span class="ava" style="' + cmdFace(x.commanders[0]) + '"></span>'
+        : '<span class="ava" style="' + 'background-image:url(\'' + deckGateBg(x) + '\');background-size:cover;background-position:center' + '"></span>';
+      return '<button class="vs-tile' + (k === i ? ' sel' : '') + '" data-i="' + k + '"'
+        + ' style="--fac:' + gf.c + '" title="' + escAttr(String(x.name)) + '">'
+        + '<span class="fg">' + gf.g + '</span>'
+        + ava
+        + '<span class="tn">' + deckNo(k) + '</span>'
+        + '<span class="tt">' + deckShort(x) + '</span></button>';
+    }).join('');
+    return '<div class="vs-group" data-g="' + escAttr(g.key) + '" style="color:' + gf.c
+      + ';--gl:' + vsTint(gf.c, .42) + '">'
+      + '<div class="gh"><i></i>' + gf.n + '</div>'
+      + '<div class="row">' + tiles + '</div></div>';
   }).join('');
 }
 function vsConfirm() {
@@ -5574,11 +5763,11 @@ function bindUi() {
       var need = ui.need || 1;
       if (ui.tgt.length < need) { toast('<span class="tag">选择目标</span>还需 ' + (need - ui.tgt.length) + ' 个', 1800); return; }
       var list = ui.tgt.slice();
-      if (ui.armTier) { var t2 = ui.armTier; ui.armTier = null; ui.spec = null; ui.tgt = []; human(function () { return M.humanSupply(G, t2, list); }, 900); return; }
+      if (ui.armTier) { var t2 = ui.armTier; ui.armTier = null; ui.spec = null; ui.tgt = []; human(function () { return M.humanSupply(G, t2, list); }, 700); return; }
       var sp = ui.spell; ui.spell = null; ui.spec = null; ui.tgt = [];
       ui._castTgt = list.map(function (x) { return x.uid; });   // ⭐ S5b：玩家真正选中的目标（演出用，别猜）
       captureFly(sp.uid);
-      human(function () { return M.humanPlay(G, sp.uid, list); });
+      human(function () { return M.humanPlay(G, sp.uid, list); }, 450);
       /* 法术落点不一定是新卡（可能只是效果），无落点就不飞 */
       return;
     }
