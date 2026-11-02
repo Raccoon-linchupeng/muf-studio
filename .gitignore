@@ -40,3 +40,14 @@ tools/muf-engine/mockups/_legacy-ui/
 .workbuddy/memory/
 .workbuddy/
 
+
+# ---- WorkBuddy 临时产物（不入库） ----
+workbuddy_*
+
+# ---- 内部过程文档（评估报告 / 执行方案 / 修复日志 / 复盘 / 截图素材，不入库） ----
+过程记录/
+
+# ---- 临时产物（截图堆、一次性脚本、编辑器备份） ----
+tools/muf-engine/.shots2/
+tools/muf-engine/.tmp_*.js
+*.orig
