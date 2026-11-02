@@ -35,3 +35,8 @@ tools/muf-engine/mockups/art-trial-20261023/jb/
 
 # ---- 退役界面留档（局部保留，不入仓；历史版本可从旧 commit 取回） ----
 tools/muf-engine/mockups/_legacy-ui/
+
+# ---- AI 工作记忆（含个人信息/内部讨论，严禁入库） ----
+.workbuddy/memory/
+.workbuddy/
+
