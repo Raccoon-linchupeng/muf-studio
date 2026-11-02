@@ -269,7 +269,7 @@
     g.players.forEach(function (p) { allUnits(p).forEach(function (u) { u.chain = false; }); });
   }
 
-  function applyHit(g, u, n) {
+  function applyHit(g, u, n, opts) {
     u.hp -= n;
     if (u.hp <= 0) {
       if (hasKw(u, '不屈') && !u.usedIndomitable) {
@@ -280,8 +280,15 @@
         if (t && t.indomitable) t.indomitable(g, u);     // ⭐ MZ-03 执镜卒：触发不屈时 +2/+2
         return;
       }
+      // ⭐ 2026-10-31：锁链一次事件的「伤害 + 扩散」要连贯 —— 需要时把死亡（含亡语）押后
+      if (opts && opts.deferDeath) { (g._deathQ || (g._deathQ = [])).push(u); return; }
       killUnit(g, u);
     }
+  }
+  /* 该单位是否还在场上（未结算死亡）—— 押后处死时用来判断谁真的该走了 */
+  function stillOnBoard(g, u) {
+    var p = g.players[u.owner]; if (!p) return false;
+    return (p.bench || []).indexOf(u) >= 0 || (p.field || []).indexOf(u) >= 0;
   }
   // MC-02 升级条件「本牌局我方造成 N 点法术伤害」：只统计**打向敌方**的伤害，按**实际有效伤害**封顶
   function trackSpellDmg(g, u, n) {
@@ -303,19 +310,27 @@
     }
     // ⭐ 锁链扩散：**所有**对单位的法术伤害都认（含多目标 AOE）；唯一不认的是"打城池"（走 `damageCity()`，不进本函数）。
     if (kind !== 'combat' && !opts.noChain && u.chain && !g._chainSpread) {
+      // ⭐ 2026-10-31 修结算顺序：一次法术的「伤害 + 锁链扩散 + 清链」是一个事件。
+      //    旧版 applyHit 立刻 killUnit ⇒ **主目标阵亡与亡语插在扩散之前**（实测战报：主目标先死 → 亡语 → 才扩散）。
+      //    现在把这几步的死亡统一押后，事件收束完再一起处死。
       var others = chainedUnits(g).filter(function (x) { return x.uid !== u.uid; });
-      applyHit(g, u, n);
+      var q0 = g._deathQ; g._deathQ = [];
+      applyHit(g, u, n, { deferDeath: true });
       if (others.length) {
         g._chainSpread = true;
         log(g, '  └ 【锁链】' + u.name + ' 受到 ' + n + ' 点单体法术伤害 → 其余 ' + others.length + ' 个被施加锁链的单位各受 ' + n + ' 点等额伤害');
         // ⚠️ ampDone：扩散是「**等额**伤害」，n 里已经含过 +1；再叠一次就变成"等额 +1"，与卡面不符
-        others.forEach(function (o) { if (alive(o)) damage(g, o, n, kind, { noChain: true, ampDone: true }); });
+        others.forEach(function (o) {
+          if (alive(o)) damage(g, o, n, kind, { noChain: true, ampDone: true, deferDeath: true });
+        });
         g._chainSpread = false;
       }
       clearAllChains(g);                                  // 「此后解除**所有**锁链」
+      var q = g._deathQ || []; g._deathQ = q0;            // 还原队列（支持嵌套）
+      q.forEach(function (d) { if (d.hp <= 0 && stillOnBoard(g, d)) killUnit(g, d); });
       return;
     }
-    applyHit(g, u, n);
+    applyHit(g, u, n, opts);
   }
   function killUnit(g, u) {
     var p = g.players[u.owner];
@@ -826,6 +841,17 @@
 
   // ---------------- 效果表 ----------------
   // ★★★ 单位触发（只对"触发它的那个单位"生效）
+  // ⭐ 2026-10-29 裁决：「天赐神力」是**有名字**的攻击时技能 ⇒ 入法术栈（可被响应）；
+  //    赫拉克勒斯 Lv2 的 +2n 是**无名字**的纯数值触发 ⇒ 在拍 4 直接结算，不入栈。
+  function tianCiShenLi(g, u) {
+    var dmg = Math.floor(u.atk / 10) * 2;
+    if (dmg > 0) {
+      damageCity(g, g.players[1 - u.owner], dmg, 'effect');
+      log(g, '  └ 【天赐神力】攻击力 ' + u.atk + ' → 敌方城池 ' + dmg + ' 点（每 10 点 2 点，整除）');
+    } else {
+      log(g, '  └ 【天赐神力】攻击力 ' + u.atk + ' 不足 10 → 0 点');
+    }
+  }
   var TRIG = {
     'SD-01': { death: function (g, u) { pendBuff(g, u.owner, { atk: 0, hp: 1 }, 'unit'); log(g, '  └ 亡语：下一个打出的单位 +0/+1'); } },
     'SD-02': { play: function (g, u) { buff(g, u, 0, 1, 'perm'); }, turnEnd: function (g, u) { buff(g, u, 0, 1, 'perm'); } },
@@ -956,17 +982,7 @@
           log(g, '  └ 【赫拉克勒斯 Lv' + u.level + '】攻击时：战场我方 ' + n + ' 个攻≥8 → +' + (2 * n) + '/+0（现 ' + u.atk + '）');
         }
       }
-      // Lv3：施放「天赐神力」—— 每 10 点攻击力对敌方城池造成 2 点（整除；定义见《术语表》§六）
-      //   ⚠️ 顺序：先结算 Lv2 的 +2n（永久），再按**加强后**的攻击力算天赐神力（同级触发按等级升序）
-      if (u.level >= 3) {
-        var dmg = Math.floor(u.atk / 10) * 2;
-        if (dmg > 0) {
-          damageCity(g, g.players[1 - u.owner], dmg, 'effect');
-          log(g, '  └ 【天赐神力】攻击力 ' + u.atk + ' → 敌方城池 ' + dmg + ' 点（每 10 点 2 点，整除）');
-        } else {
-          log(g, '  └ 【天赐神力】攻击力 ' + u.atk + ' 不足 10 → 0 点');
-        }
-      }
+      // Lv3 的「天赐神力」**不在这里**：它是命名技能，由 commitAttack 的拍 4 单独入栈（见 tianCiShenLi）
     } },
     // GC-03 珀尔修斯：Lv1 攻击时 → +2/+2（打出时那份在 cmdOnPlay；Lv3 击杀统帅在死亡处理）
     'GC-03': { attack: function (g, u) {
@@ -1026,7 +1042,7 @@
     },
     'SD-17': function (g, p) { var i = p.deck.findIndex(function (c) { return c.kind === 'commander'; }); if (i >= 0) { pushHand(g, p, p.deck.splice(i, 1)[0]); log(g, '  → 从牌库抽出 1 张统帅牌'); } else { draw(p, g); log(g, '  → 牌库无统帅牌，改为抽 1 张'); } },
     'SD-19': function (g, p) { pendBuff(g, p.idx, { atk: 0, hp: 3 }, 'commander'); log(g, '  → 本牌局下一张打出的统帅 +0/+3'); },
-    'SD-20': function (g, p, t, c) { var u = t[0]; if (!u) return; var before = alive(u); damage(g, u, 2, 'spell'); log(g, '  → 对 ' + u.name + ' 造成 2 点法术伤害'); if (before && !alive(u)) { pushHand(g, p, inst(c.def, p.idx, 'regular')); log(g, '  → 造成击杀 → 在手牌中复制 1 张此牌'); } },
+    'SD-20': function (g, p, t, c) { var u = t[0]; if (!u) return; var before = alive(u); log(g, '  → 对 ' + u.name + ' 造成 2 点法术伤害'); damage(g, u, 2, 'spell'); if (before && !alive(u)) { pushHand(g, p, inst(c.def, p.idx, 'regular')); log(g, '  → 造成击杀 → 在手牌中复制 1 张此牌'); } },
     'SD-21': function (g, p, t) { if (!p.diedThisTurn) { log(g, '  → 本回合我方无单位阵亡，效果不生效'); return; } if (t[0]) grantKw(g, t[0], '法术护盾', 'perm'); },
     'SD-22': function (g, p, t) { if (t[0]) buff(g, t[0], 0, 2, 'temp'); },
     'GD-04': function (g, p, t) { var e = foeUnits(g, p, function (x) { return !x.isCommander; })[0]; if (e) { damage(g, e, 3, 'spell'); log(g, '  → 对 ' + e.name + ' 造成 3 点法术伤害'); } else { log(g, '  → 对敌方城池造成 1 点伤害'); damageCity(g, g.players[1 - p.idx], 1, 'spell'); } },
@@ -1184,6 +1200,18 @@
     log(g, '  └ 召唤【' + def.name + '】的复制体（' + c.atk + '/' + c.hp + '）');
     return c;
   }
+  /* ⭐ 2026-11-03 用户裁决：**所有军备选项都不进弃牌堆**。
+   *   理由：军备是"可无限次重复使用"的常驻选项（卡面 ∞ / 军备面板、卡组编辑器、图鉴三处文案都这么写），
+   *   用后回到选项栏，不是一次性消耗品。
+   *   ⛔ 必须**只剩这一个入口**：法术进弃牌堆原本有 3 条路 ——
+   *     ① 瞬时直结算（打出即入堆）② 栈结算（行动/同步法术）③ 被【千重之限】反制抹掉；
+   *   漏一条就会变成"同一条军备有时进弃牌堆、有时不进"的幽灵 BUG（改完实测三条都验）。
+   *   ⚠️ 军备**单位档**（SD-1/GD-1/CB-1/MZ-3）本来就不走这里：单位阵亡不入弃牌堆（全库只有统帅与法术入堆）。 */
+  function toDiscard(g, p, c) {
+    if (!c) return;
+    if (c.kind === 'arm') return;                  // 军备选项：用后不进弃牌堆
+    p.discard.push(c);
+  }
   // 反制（MZ-24 千重之限）：把**它此刻响应的那一张**（栈顶，即它下面那张）整张抹掉、不进结算。
   //   ⚠️ 不设"选目标"：玩家用"什么时候打"来表达它要挡谁 —— 与 LoR 的 Deny 一致。
   //   ⚠️ 【瞬时】法术不进栈，因此**不可被反制**（与《锚提案》"瞬时不可被反制"一致）。
@@ -1193,7 +1221,7 @@
     g.stack.pop();
     var nm = top.card ? top.card.def.name : (top.skillName || '技能');
     log(g, '  → 【千重之限】格挡了【' + nm + '】—— 它被整张抹掉，不进入结算');
-    if (top.card && top.caster) g.players[top.caster.idx].discard.push(top.card);
+    if (top.card && top.caster) toDiscard(g, g.players[top.caster.idx], top.card);
   }
   // 待决选择：人类弹窗 / AI 自选（CC-03 Lv1 的二选一、MZ-14 的 +0/+2 或 +2/+0）
   // AI / 无人类玩家时的自动选择（人类走 api.humanChoice）
@@ -1497,7 +1525,7 @@
         if (p.pendingBuff && p.pendingBuff.kind === 'commander') { buff(g, u, p.pendingBuff.atk, p.pendingBuff.hp, 'perm'); p.pendingBuff = null; }
         cmdTraits(g, p, u); cmdStatic(g, p, u); cmdOnPlay(g, p, u); applyAuras(g);
         syncCmdView(p);
-        p.discard.push(c);                          // ⭐ 裁决（2026-10-19 A）：统帅牌打出后进弃牌堆
+        toDiscard(g, p, c);                         // ⭐ 裁决（2026-10-19 A）：统帅牌打出后进弃牌堆
         log(g, '  └ 统帅牌进入弃牌堆（SD-13 等以此判定）');
       } else {
         var lv = CMDR[c.cardId].levels[liveCmd.level || 1];   // 当前等级（1-based）→ 下一级那一行（0-based）
@@ -1509,7 +1537,7 @@
         if (c.cardId === 'GC-01' && liveCmd.level === 2) { foeOrder(g, p, function (e) { return e.hp >= 5; }).forEach(function (e) { damage(g, e, 2, 'spell'); }); log(g, '  └ 阿喀琉斯 Lv2：对敌方生命值≥5 的单位各 2 点'); }
         cmdOnUpgrade(g, p, liveCmd); applyAuras(g);
         syncCmdView(p);
-        p.discard.push(c);                          // ⭐ 升级消耗的同名统帅牌也进弃牌堆
+        toDiscard(g, p, c);                         // ⭐ 升级消耗的同名统帅牌也进弃牌堆
         log(g, '  └ 升级消耗的统帅牌进入弃牌堆');
       }
       return 'commander';
@@ -1562,7 +1590,7 @@
     if (speed === '瞬时') {                       // 瞬时：即结算，不占行动、不交优先权
       // ⭐ 拍 7：打出「瞬时」也算**追加** → 过牌计数归零（打断连续过牌）
       if (g.combat && g.combat.beat === 7) g.combat.pass7 = 0;
-      resolveSpell(g, p, c, tgtList); p.discard.push(c); applyAuras(g); return 'instant';
+      resolveSpell(g, p, c, tgtList); toDiscard(g, p, c); applyAuras(g); return 'instant';
     }
     if (speed === '行动' && (g.stack.length || (g.combat && g.combat.beat !== 2))) {
       log(g, '  → 栈非空或战斗段（拍 2 以外），行动法术打不出'); return false;
@@ -1602,7 +1630,7 @@
       if (top.fn) { log(g, '  ⟵ 结算技能【' + top.skillName + '】'); top.fn(g); CAST_BY = prev; continue; }
       log(g, '  ⟵ 结算法术【' + top.card.def.name + '】');
       resolveSpell(g, top.caster, top.card, top.targets);
-      g.players[top.caster.idx].discard.push(top.card);
+      toDiscard(g, g.players[top.caster.idx], top.card);
       CAST_BY = prev;
     }
     if (held.length) g.stack = held.concat(g.stack);
@@ -1723,7 +1751,7 @@
 
     // 拍 4：攻击时技能入栈
     //   ⚠️ 需要**先知道格挡者才能求值**的（火攻）打 `defer` 标记 —— 拍 4–6 不推进、拍 7 才求值（见文件头）。
-    var n = 0;
+    var n = 0, imm = 0;
     us.forEach(function (u) {
       // CC-02 黄盖（统帅）：攻击时施放技能「火攻」×1（Lv1）/ ×2（Lv2+）
       if (u.cardId === 'CC-02') {
@@ -1733,9 +1761,17 @@
       }
       var tr = TRIG[u.cardId];
       if (!tr || !tr.attack) return;
-      if (DEFER_ATTACK[u.cardId]) { pushFireSkill(g, p, u); n++; return; }   // CB-24 火计船
-      (function (uu, tt) { g.stack.push({ caster: p, src: uu, skillName: uu.name + '·攻击时', fn: function (gg) { tt.attack(gg, uu); } }); })(u, tr);
-      n++;
+      if (DEFER_ATTACK[u.cardId]) { pushFireSkill(g, p, u); n++; return; }   // CB-24 火计船 = 火攻（有名字）
+      // ⭐ 2026-10-29 裁决：**有名字**的攻击时技能入栈（可被响应），**无名字**的触发直接结算、不入栈。
+      //   天赐神力（赫拉克勒斯 Lv3）= 命中"有名字"那一档；Lv2 的 +2n 属于无名，走下面直接结算。
+      if (u.cardId === 'GC-02' && u.level >= 3) {
+        (function (uu) {
+          g.stack.push({ caster: p, src: uu, skillName: uu.name + '·天赐神力', fn: function (gg) { tianCiShenLi(gg, uu); } });
+        })(u);
+        n++;
+      }
+      tr.attack(g, u);
+      imm++;
     });
     // ⭐ 2026-10-19 裁决：**有名字的技能一律进法术栈** —— 织镜之前在这里被"直接执行"，绕过了拍 4。
     //    它不需要格挡者信息 → 不打 defer；「成功施放」计数（weaveCount）在**结算时** +1（与火攻口径一致）。
@@ -1754,7 +1790,9 @@
       n += t;
       log(g, '  └ 【千镜织华】我方攻击时此牌不在战场 → 「织镜」×' + t + ' 入法术栈');
     })();
-    log(g, '  → 确认进攻（拍 4）' + (n ? '：' + n + ' 个「攻击时」技能进入法术栈' : ''));
+    log(g, '  → 确认进攻（拍 4）'
+      + (n ? '：' + n + ' 个命名技能进入法术栈' : '')
+      + (imm ? (n ? '，' : '：') + imm + ' 个无名攻击触发直接结算' : ''));
     g.stackPass = 0; g.active = 1 - p.idx; cb.afterStack = 5; cb.beat = n ? 4 : 5;
     if (!n) g.active = cb.def.idx;
     return true;
@@ -1775,14 +1813,17 @@
       var lane = fieldSlotOf(cb.att, pr.attackerUid);
       moveZone(cb.def, bk, 'field', lane >= 0 ? lane : null);
     });
-    var n = 0;
+    var n = 0, immb = 0;
     cb.pairs.forEach(function (pr) {
       var b = pr.blockerUid ? findUnit(cb.def, pr.blockerUid) : null;
       if (!b) return;
       var t = TRIG[b.cardId];
-      if (t && t.block) { (function (bb, tt) { g.stack.push({ caster: cb.def, src: bb, skillName: bb.name + '·格挡时', fn: function (gg) { tt.block(gg, bb); } }); })(b, t); n++; }
+      // ⭐ 2026-10-29 裁决：「格挡时」目前全是无名字的纯数值触发 ⇒ 直接结算、不入栈
+      if (t && t.block) { t.block(g, b); immb++; }
     });
-    log(g, '  → 确认防守（拍 6）' + (n ? '：' + n + ' 个「格挡时」技能进入法术栈' : ''));
+    log(g, '  → 确认防守（拍 6）'
+      + (n ? '：' + n + ' 个命名技能进入法术栈' : '')
+      + (immb ? (n ? '，' : '：') + immb + ' 个无名格挡触发直接结算' : ''));
     // ⭐ 2026-10-12 定案：「确认防守（拍 6）」= **防守方的一次过牌**（它结束了防守方这一段、把机会交给进攻方）。
     //    ⇒ 进入拍 7 时过牌计数**已经是 1**；进攻方再过一次牌 = 2 → **直接结算战斗**，
     //      不再把机会递回防守方（旧代码在这里写 pass7 = 0，等于白送防守方一段窗口）。
@@ -1958,8 +1999,15 @@
     g.players.forEach(function (p) { p.diedThisTurn = false; p.firstDeathDone = false; });
     if (g.turn === 1) log(g, '【B2】第 1 回合不抽牌 —— 起手阶段的「定向检索 1 张统帅」已替代当回合抽牌');
     else { g.players.forEach(function (p) { draw(p, g); }); log(g, '【B2】双方各抽 1 张（手牌 ' + g.players[0].hand.length + ' / ' + g.players[1].hand.length + '）'); }
-    g.players.forEach(function (p) { p.energyCap = Math.min(R.ECAP, g.turn); p.energy = p.energyCap; });
-    log(g, '【B3】双方能量上限 → ' + Math.min(R.ECAP, g.turn) + ' 并回满');
+    /* ⭐ 2026-11-02 修「教学能量异常」：教学局的开局脚本会把能量设为固定值（教程一 6 / 教程二 15 / 教程三 9），
+     *   但这一行无条件按 `min(ECAP, turn)` 重算 ⇒ 玩家一交回合，上限就从 6 掉到 2（圆点从 6 个变 2 个）。
+     *   教程二更致命：15 费是三次升级的本钱，交一次回合就只剩 2，直接卡死。
+     *   ⇒ 用 `p.energyPin` 作为"钉住上限"的通用钩子：设了就不按回合重算。普通对局不设该字段，行为不变。 */
+    g.players.forEach(function (p) {
+      if (p.energyPin) { p.energyCap = p.energyPin; p.energy = p.energyPin; return; }
+      p.energyCap = Math.min(R.ECAP, g.turn); p.energy = p.energyCap;
+    });
+    log(g, '【B3】双方能量上限 → ' + g.players.map(function (p) { return p.energyCap; }).join(' / ') + ' 并回满');
     var tp = g.players[g.token];
     allUnits(tp).forEach(function (u) { if (u.isCommander) cmdStatic(g, tp, u); });
     applyAuras(g);

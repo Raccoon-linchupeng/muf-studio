@@ -1022,22 +1022,31 @@ C('KW-打击顺序（左→右）', '多对位时，**打击按进攻方战场�
     + '｜**民兵 HP ' + bB.hp + '（应 4 = 右边那一刀没打出去；若为 1 就是"同时结算"的旧行为）**'
     + '｜狮子 HP ' + A1.hp + '（应 3 = 吃了毒蛇 2 点反击）'];
 });
-C('KW-技能入栈顺序（左→右）', '同一次进攻里多个单位有「攻击时」技能 → **从最左边那个单位开始入栈**（出栈是 LIFO 的右→左，两者不矛盾）', function () {
+C('KW-无名攻击触发不入栈', '⭐2026-10-29 裁决：**有名字**的攻击时技能才入栈；无名字的纯数值触发**直接结算、不入栈**', function () {
   var s = scene('GD');
-  var L = spawn(s, s.P, 'GD-11');            // 阿尔戈号的水手：攻击时获得疾步
-  var R = spawn(s, s.P, 'GD-16');            // 雅典的公民兵：攻击时 +3/+0
+  var L = spawn(s, s.P, 'GD-11');            // 阿尔戈号的水手：攻击时获得疾步（无名）
+  var R = spawn(s, s.P, 'GD-16');            // 雅典的公民兵：攻击时 +3/+0（无名）
   var g = s.g;
   g.phase = 'action'; g.active = s.P.idx; g.token = s.P.idx; g.attacksLeft = 1;
   g.pending = null; g.combat = null; g.stack = []; g.stackPass = 0; g.winner = null;
   M.declareAttack(g, s.P); g.combat.beat = 3; g.active = s.P.idx;
   M.commitAttack(g, s.P, [L.uid, R.uid], []);
-  var names = g.stack.map(function (x) { return x.skillName; });
-  var iL = s.P.field.indexOf(L), iR = s.P.field.indexOf(R);
-  var pass = (g.stack.length === 2) && (iL >= 0) && (iL < iR)
-    && names[0].indexOf(L.name) === 0 && names[1].indexOf(R.name) === 0;
-  return [pass,
-    '战场 [左 ' + L.name + ' idx' + iL + ' ｜ 右 ' + R.name + ' idx' + iR + ']'
-    + '｜入栈顺序 [' + names.join(' , ') + ']（应 左 → 右）'];
+  var stackN = g.stack.length;
+  var pass = stackN === 0 && M.hasKw(L, '疾步') && R.atk === 3;
+  return [pass, '栈内条目 ' + stackN + '（应 0）｜ 水手 疾步=' + M.hasKw(L, '疾步') + '｜ 公民兵 ' + R.atk + '/' + R.maxHp + '（应 3/2）'];
+});
+C('KW-命名攻击技能入栈', '⭐2026-10-29 裁决：**有名字**的攻击时技能入栈（天赐神力 / 火攻 / 织镜）', function () {
+  var s = scene('GD', 'SD'); var g = s.g;
+  var cm = { uid: 963, def: M.CMDR['GC-02'], cardId: 'GC-02', owner: 0, kind: 'commander' };
+  s.P.hand.push(cm); M.humanPlayAI(g, s.P, cm, []);
+  var hk = find(s.P, 'GC-02');
+  s.P.cmd.level = 3; hk.level = 3; M.sync(hk);
+  g.phase = 'action'; g.active = s.P.idx; g.token = s.P.idx; g.attacksLeft = 1;
+  g.pending = null; g.combat = null; g.stack = []; g.stackPass = 0; g.winner = null;
+  M.declareAttack(g, s.P); g.combat.beat = 3; g.active = s.P.idx;
+  M.commitAttack(g, s.P, [hk.uid], []);
+  var names = g.stack.map(function (x) { return x.skillName || ''; }).join(',');
+  return [names.indexOf('天赐神力') >= 0, '栈内：[' + names + ']（应含「天赐神力」）'];
 });
 
 // ===========================================================================

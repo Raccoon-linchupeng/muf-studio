@@ -28,7 +28,18 @@ function scene(fac, oppFac) {
 function give(s, who, id) { var c = { uid: (Math.random() * 1e7 | 0), def: M.CARD[id], cardId: id, owner: who.idx, kind: c_kind(id) }; who.hand.push(c); return c; }
 function c_kind(id) { var d = M.CARD[id]; return d && d.type === '法术' ? 'spell' : 'unit'; }
 function asPlayer(who, fn) { var e = who.energy; who.energy = 99; try { return fn(); } finally { who.energy = e; } }
-function spawn(s, who, id) { var c = give(s, who, id); asPlayer(who, function () { M.humanPlayAI(s.g, who, c, []); }); s.g.active = who.idx; return who.bench.filter(function (u) { return u && u.cardId === id; }).pop(); }
+/* ⭐ 2026-11-03 修（剧本1/3 从 10-29 起一直"抛异常 Cannot read properties of undefined (reading 'uid')"）：
+ *   根因不是规则迁移 —— 是 `afterPlay()` 会**交权**（2026-10-21 起），
+ *   而这里只在摆完**之后**把 active 改回来，所以「给对手摆单位」那次 `humanPlayAI` 必被 `canPlay` 判 `'turn'`
+ *   ⇒ 返回 false ⇒ `bench.filter(...).pop()` 是 undefined ⇒ 读 `.uid` 直接抛。
+ *   同组第一次 spawn（贴着自己那边）能过，所以剧本2 一直是绿的，把真问题藏了两个月。 */
+function spawn(s, who, id) {
+  s.g.active = who.idx; s.g.token = who.idx; s.g.pending = {}; s.g.combat = null;   // ⭐ 摆之前先还权
+  var c = give(s, who, id);
+  asPlayer(who, function () { M.humanPlayAI(s.g, who, c, []); });
+  s.g.active = who.idx;
+  return who.bench.filter(function (u) { return u && u.cardId === id; }).pop();
+}
 // 确定性结算法术栈：让**对手过牌**（一次过牌即结算）—— 不用 AI，避免 AI 顺手打牌污染状态
 // ⚠️ 「技能」入栈时**不会**设 g.stackCaster（只有"打出的牌"才设）→ 退化到"当前非行动方"过牌
 function settleStack(s) {
@@ -146,7 +157,11 @@ C('剧本3 · 完美格挡0 ／ 无双溢出 ／ 格挡失效整份 —— 同�
   // ⭐ 注意：「行动」法术**也会进入法术栈**（= LoR 的 Slow 同样进咒语链、可被响应），
   //    所以打完必须先过牌把它结算掉，否则它会在战斗结算时以 LIFO 插进来（本次踩到的第一个坑）。
   var crown = give(s, s.P, 'GD-15');
-  asPlayer(s.P, function () { M.humanPlayAI(s.g, s.P, crown, [B]); });
+  /* ⛔ 这里必须还权：上面刚给**对手**摆了 4 个格挡者，`spawn` 结束时行动权在对手手里，
+   *   不还权 `humanPlayAI` 被 `canPlay` 判 'turn' → 静默返回 false → 无双根本没赋上
+   *   → 城池只吃到 C 的 8（应 14）。更糟的是它**不报错**，所以这次要连"打没打出去"一起断言。 */
+  s.g.active = s.P.idx; s.g.token = s.P.idx; s.g.pending = {}; s.g.combat = null;
+  var crownOk = asPlayer(s.P, function () { return M.humanPlayAI(s.g, s.P, crown, [B]); });
   settleStack(s);                                    // 过牌结算「尼刻的加冕」
   var bHasOver = M.hasKw(B, '无双');
 
@@ -174,10 +189,10 @@ C('剧本3 · 完美格挡0 ／ 无双溢出 ／ 格挡失效整份 —— 同�
   var pB = (bB.hp <= 0) && (B.hp === 4);           // 溢出 6；B 吃 1 反击
   var pC = (bC.hp <= 0) && (Cc.hp === 3);          // 格挡失效，C 不吃反击
   var pD = (bD.hp <= 0) && (D.hp <= 0);            // 双方同归于尽，城池 0
-  var pass = bHasOver && played === true && inStack === 1 &&
+  var pass = crownOk === true && bHasOver && played === true && inStack === 1 &&
              dmg === 14 && pA && pB && pC && pD;
   return [pass,
-    '【无双】已赋 ' + bHasOver + '｜拍7 入栈 ' + inStack + ' 张｜法术打出=' + played
+    '加冕打出=' + crownOk + '｜【无双】已赋 ' + bHasOver + '｜拍7 入栈 ' + inStack + ' 张｜法术打出=' + played
     + '｜城池 ' + city0 + '→' + s.O.cityHp + ' = −' + dmg + '（应 −14）'
     + '\n     ├ A 完美格挡：' + nm(bA) + ' / 信使 ' + (A.hp <= 0 ? '阵亡' : nm(A)) + (pA ? ' ✓' : ' ✗')
     + '\n     ├ B 无双溢出：' + nm(bB) + ' / 狮子 ' + nm(B) + '（应吃反击剩 8/4）' + (pB ? ' ✓' : ' ✗')

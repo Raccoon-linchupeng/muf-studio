@@ -3220,10 +3220,143 @@ async function U54(browser) {
       : `j1=${j1} j2=${j2} j3=${j3} A=${JSON.stringify(A)} B=${JSON.stringify(B)} B0=${JSON.stringify(B0)} errs=${errs.join('|')}`);
 }
 
+/* ==========================================================================
+ * U56 · 教学局「对手思考」节拍：交回合后必须**等一拍**，但也不许卡死
+ * --------------------------------------------------------------------------
+ * 背景（用户 2026-11-02）：「为三个新手教程的对方人机添加一点延迟」。
+ *   原来 advance() 里写着 `&& !TUT.on` ⇒ 教学局一律瞬发：点「结束回合」的同一帧
+ *   对手就 pass 完了，看不出场上有第二个玩家。
+ *
+ * 为什么必须用真浏览器测：这条改动在 jsdom 里被**刻意短路**（probe_tutorial
+ *   按固定 wait(400) 的节奏点击，真等 700ms 会全线假红）⇒ 所有 jsdom 闸门对
+ *   这段代码等于零覆盖。可感知性只能在这里验。
+ *
+ * 判据（三条，全部落在玩家真能看见 / 真能摸到的东西上）：
+ *   ① 点下按钮的**同一瞬间**：文字变「等待对手…」且 pointer-events=none
+ *      —— 既看得见"在等"，又确实点不动（不是假等待）
+ *   ② 400ms 时：回合数**还没变**、按钮**还在等** —— 延迟真的存在，不是渲染慢
+ *   ③ 2.2s 内：回合数必须往前走、按钮文字恢复 —— 是节拍不是卡死
+ *
+ * 反证（两条都实测过）：
+ *   · 删掉 human() 里的 `if (!aiDelayMs && TUT.on) aiDelayMs = ...` ⇒ ② 红
+ *     （400ms 时回合已经翻过去，实测 turn 1→2 就在同一帧）
+ *   · 把 700 改成 6000 ⇒ ③ 红（2.2s 后按钮还挂着「等待对手…」）
+ * ========================================================================== */
+async function U56(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', e => errs.push(String(e).slice(0, 120)));
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1200);
+
+  // 进教程一：首页「教学」→ 卡片「初阵」
+  await page.evaluate(() => document.getElementById('menuTut').click());
+  await page.waitForTimeout(500);
+  const entered = await page.evaluate(() => {
+    const c = document.querySelector('#tsCards .ts-card[data-pack="basics"]');
+    if (!c) return false;
+    c.click(); return true;
+  });
+  if (!entered) {
+    await ctx.close();
+    return record('U56', '教学局「对手思考」节拍', false, '教程选择屏里没有 basics 卡片');
+  }
+  await page.waitForTimeout(1400);
+
+  // 教程一前两步：先摆统帅，再出一个单位（否则教学锁会拦住「结束回合」）
+  const clickHand = (id) => page.evaluate((cid) => {
+    const c = Array.from(document.querySelectorAll('#hand .hc')).find(e => e.getAttribute('data-detail') === cid);
+    if (!c) return false;
+    c.click(); return true;
+  }, id);
+  const clickEmptyNiche = () => page.evaluate(() => {
+    const ns = Array.from(document.querySelectorAll('#myBench .niche')).filter(n => !n.querySelector('.cc'));
+    if (!ns.length) return false;
+    ns[0].click(); return true;
+  });
+
+  const played = await clickHand('CH-01');
+  await page.waitForTimeout(350);
+  await clickEmptyNiche();
+  await page.waitForTimeout(600);
+  await clickHand('SD-01');
+  await page.waitForTimeout(350);
+  await clickEmptyNiche();
+  await page.waitForTimeout(700);
+
+  // 等到主按钮真的写着「结束回合」（后面几步可能还在换文案）
+  let ready = false;
+  for (let i = 0; i < 12 && !ready; i++) {
+    ready = await page.evaluate(() => {
+      const mt = document.getElementById('mainBtnText'), mb = document.getElementById('mainBtn');
+      return !!mt && !!mb && !mb.disabled && (mt.textContent || '').indexOf('结束回合') >= 0;
+    });
+    if (!ready) await page.waitForTimeout(250);
+  }
+  if (!ready) {
+    const why = await page.evaluate((played) => {
+      const mb = document.getElementById('mainBtn'), mt = document.getElementById('mainBtnText');
+      const g = window.G, tg = document.getElementById('tutTag');
+      return {
+        txt: mt ? (mt.textContent || '').trim() : '(无按钮)',
+        dis: mb ? mb.disabled : null,
+        step: tg ? (tg.textContent || '').trim() : '',
+        turn: g ? g.turn : -1, active: g ? g.active : -1, pend: g && g.pending ? g.pending.type : null,
+        bench: g ? g.players[0].bench.length : -1,
+        hand: g ? g.players[0].hand.map(c => c.cardId).join(',') : '',
+        played: played
+      };
+    }, played);
+    await ctx.close();
+    return record('U56', '教学局「对手思考」节拍', false, '等不到可点的「结束回合」：' + JSON.stringify(why));
+  }
+
+  // ① 点下瞬间：文字 + pointer-events（同一次 evaluate 里取，避免被 JS 时钟漂移污染）
+  const s0 = await page.evaluate(() => {
+    const mb = document.getElementById('mainBtn'), mt = document.getElementById('mainBtnText'), g = window.G;
+    const before = { turn: g.turn, active: g.active };
+    mb.click();
+    return {
+      before, turn: g.turn, active: g.active,
+      txt: (mt.textContent || '').trim(),
+      pe: getComputedStyle(mb).pointerEvents,
+      op: +getComputedStyle(mb).opacity
+    };
+  });
+  // ② 400ms：对手还不能动
+  await page.waitForTimeout(400);
+  const s1 = await page.evaluate(() => {
+    const mb = document.getElementById('mainBtn'), mt = document.getElementById('mainBtnText'), g = window.G;
+    return {
+      turn: g.turn, active: g.active, txt: (mt.textContent || '').trim(),
+      dim: mb.classList.contains('thinking-dim')
+    };
+  });
+  // ③ 2.2s 内：必须自己走完
+  await page.waitForTimeout(1800);
+  const s2 = await page.evaluate(() => {
+    const mb = document.getElementById('mainBtn'), mt = document.getElementById('mainBtnText'), g = window.G;
+    return {
+      turn: g.turn, active: g.active, txt: (mt.textContent || '').trim(),
+      dim: mb.classList.contains('thinking-dim')
+    };
+  });
+  await ctx.close();
+
+  const j1 = /等待对手/.test(s0.txt) && s0.pe === 'none' && s0.op < 0.6;
+  const j2 = s1.turn === s0.turn && /等待对手/.test(s1.txt);
+  const j3 = s2.turn > s0.turn && !/等待对手/.test(s2.txt) && s2.dim === false;
+  const ok = j1 && j2 && j3 && errs.length === 0;
+  record('U56', '教学局「对手思考」节拍（交回合后等一拍 · 400ms 内对手不动 · 2.2s 内自己走完）', ok,
+    ok ? `点下 →「${s0.txt}」pe=${s0.pe} ｜ 400ms 回合仍 ${s1.turn} ｜ 2.2s 回合 ${s0.turn}→${s2.turn} 按钮「${s2.txt}」`
+      : `j1=${j1} j2=${j2} j3=${j3} s0=${JSON.stringify(s0)} s1=${JSON.stringify(s1)} s2=${JSON.stringify(s2)} errs=${errs.join('|')}`);
+}
+
 (async () => {
   const t0 = Date.now();
   const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--allow-file-access-from-files'] });
-  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46, U47, U48, U49, U50, U51, U52, U53, U54, U55 };
+  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46, U47, U48, U49, U50, U51, U52, U53, U54, U55, U56 };
   console.log('\n=== probe_ux · 可感知性闸门 ===');
   console.log('目标：' + URL_BASE + '\n');
   for (const [id, fn] of Object.entries(ALL)) {

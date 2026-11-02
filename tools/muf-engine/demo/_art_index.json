@@ -1,5 +1,5 @@
 {
- "generated": "2026-11-02",
+ "generated": "2026-11-03",
  "items": [
   {
    "rel": "art-anchor/avatar-p2.jpg",
@@ -233,138 +233,138 @@
   },
   {
    "rel": "art/CC-01-lv2.jpg",
-   "sha": "aaf7cf95dceca56862568017a30ff39e3bea937b",
-   "bytes": 20202
+   "sha": "77b1fbcba4adc757a469ef2453bb76c3bd5412de",
+   "bytes": 20169
   },
   {
    "rel": "art/CC-01-lv3.jpg",
-   "sha": "f6d843ceffa82b32bb2b745af13276a8ab38c9b7",
-   "bytes": 20554
+   "sha": "fbe6b11a3e9b1657b47c639adde1ebb00364e19a",
+   "bytes": 20759
   },
   {
    "rel": "art/CC-01.jpg",
-   "sha": "57115c3786be4db7de74e9ae69b3325d42a81217",
-   "bytes": 20287
+   "sha": "4415f2c58cb58fc136f8f43109e2040018572b63",
+   "bytes": 20368
   },
   {
    "rel": "art/CC-02-lv2.jpg",
-   "sha": "9a1561764b5d22d0dd988cbef32e7bca1887426a",
-   "bytes": 22016
+   "sha": "c520267c3ed99004dcebff284514eebdaed373ce",
+   "bytes": 22103
   },
   {
    "rel": "art/CC-02-lv3.jpg",
-   "sha": "3b3d64ec259659ba46b8e14227ecfdb409d5eb8b",
-   "bytes": 22609
+   "sha": "29374478df6513397dbe763aaad169881df17582",
+   "bytes": 22894
   },
   {
    "rel": "art/CC-02.jpg",
-   "sha": "4651efca394ea42ca8c8e087b9147f770f9d1651",
-   "bytes": 19422
+   "sha": "ed372185ada21be78cbac57610f95465b087ab30",
+   "bytes": 19583
   },
   {
    "rel": "art/CC-03-lv2.jpg",
-   "sha": "5abac8b1dc09e2c820ea244c9e4297cb0298ed1c",
-   "bytes": 17939
+   "sha": "a467b22d083ee21a9d5e6096e165f27ca4ec2532",
+   "bytes": 18104
   },
   {
    "rel": "art/CC-03-lv3.jpg",
-   "sha": "e1c74f708dee26faea3dad712ca54a92566183a3",
-   "bytes": 20882
+   "sha": "1036dbd03eb7ce3079061bd88a5e53333a426ef5",
+   "bytes": 21142
   },
   {
    "rel": "art/CC-03.jpg",
-   "sha": "d38478c4cdbf253ca3fd038f70b66b348d603ed3",
-   "bytes": 14369
+   "sha": "6f2a4de2cb89d51e62067d1c19618c5c19d27ff3",
+   "bytes": 14766
   },
   {
    "rel": "art/CH-01-lv2.jpg",
-   "sha": "50358986492b1b74708d4da897edc66cdab3675c",
-   "bytes": 18754
+   "sha": "886085aeeae651788f78b2e4d2e01ede449c0365",
+   "bytes": 19069
   },
   {
    "rel": "art/CH-01-lv3.jpg",
-   "sha": "82f7a9ab1c2da825f2e6d52bdae351c035aa5415",
-   "bytes": 22088
-  },
-  {
-   "rel": "art/CH-01.jpg",
-   "sha": "55a567845517c61334618754d831c5c2d408ec86",
-   "bytes": 20917
-  },
-  {
-   "rel": "art/CH-02-lv2.jpg",
-   "sha": "0e1c62a13301a8b2f5f14c38bf2b513b390ee5fb",
+   "sha": "46f2960c7b9ac9eaa91c5e0881b0ce911d10a72f",
    "bytes": 22293
   },
   {
+   "rel": "art/CH-01.jpg",
+   "sha": "81c5b53bbee90edccec05f1e8dc77fd0e9ed646b",
+   "bytes": 21112
+  },
+  {
+   "rel": "art/CH-02-lv2.jpg",
+   "sha": "bcfdb9caa248c9134300d6eaba43c062b65cfd9c",
+   "bytes": 22516
+  },
+  {
    "rel": "art/CH-02-lv3.jpg",
-   "sha": "dbf569e483298b3c20d4e6d5d0eed751858ba2e2",
-   "bytes": 21753
+   "sha": "2d2c8c78d59df54290b86094238cfb273f898890",
+   "bytes": 22127
   },
   {
    "rel": "art/CH-02.jpg",
-   "sha": "6e17ad2ddd3cc4bdffbf913d4562767a1289777d",
-   "bytes": 22993
+   "sha": "6596843d9a625760f4bed96f9f956db6ee0514d0",
+   "bytes": 23170
   },
   {
    "rel": "art/CH-03-lv2.jpg",
-   "sha": "88d2b8941a229795e8ed85f014bef6579f73ee1e",
-   "bytes": 21288
+   "sha": "b5c5738847b8f62e6991a8ff308e3e57cd5f8f69",
+   "bytes": 21204
   },
   {
    "rel": "art/CH-03-lv3.jpg",
-   "sha": "1b6d12c909f324867ba803ad4be3ce31ae4c0e0d",
-   "bytes": 22966
+   "sha": "c005d2fe02179b4626477154e0246491a2d7089e",
+   "bytes": 23233
   },
   {
    "rel": "art/CH-03.jpg",
-   "sha": "d4ea3d3af9905e5e33a660ce6d7b39bd67d69a81",
-   "bytes": 20500
+   "sha": "5d056b0b9884029fef02c23a857b135dcd00121e",
+   "bytes": 20460
   },
   {
    "rel": "art/GC-01-lv2.jpg",
-   "sha": "6f49785cbbbece7752358a0d0e4e113dffd32892",
-   "bytes": 24029
+   "sha": "ba4ca9f318c41f0f54404cb465e78eefb0aea041",
+   "bytes": 24237
   },
   {
    "rel": "art/GC-01-lv3.jpg",
-   "sha": "0b7da0b7a3b4f99674e7d3ae3ab8968072c9d59e",
-   "bytes": 22382
+   "sha": "412eb0fbd7f5eb57bbc2571dee3a524fada7ae89",
+   "bytes": 22442
   },
   {
    "rel": "art/GC-01.jpg",
-   "sha": "fa082d3229f92fb5a5e59edfecf8ee7ac6221160",
-   "bytes": 19979
+   "sha": "7c39fc31b17d06b2072f438a01c595db4d19d21c",
+   "bytes": 20111
   },
   {
    "rel": "art/GC-02-lv2.jpg",
-   "sha": "c69c3573ab0a97c5ff753ce44b4925d0889c5a1e",
-   "bytes": 20552
+   "sha": "bd3066db4d5abee3e8b9bf691d39dd0cc25e77d9",
+   "bytes": 20657
   },
   {
    "rel": "art/GC-02-lv3.jpg",
-   "sha": "23a393fdc3c1d12fb1c3b4dff70be3e6a41a7f64",
-   "bytes": 20120
+   "sha": "2883b523df268cb1c8e17624574143bcfd669cad",
+   "bytes": 20314
   },
   {
    "rel": "art/GC-02.jpg",
-   "sha": "6f705ab8104c557482b3a69f4350c888368cbd8e",
-   "bytes": 19850
+   "sha": "9887a9e8ae77bbc238371c5943c3b9bd8d3f4bb8",
+   "bytes": 19779
   },
   {
    "rel": "art/GC-03-lv2.jpg",
-   "sha": "6a6b0465dc44e26d8086269f764fc5e4c201c425",
-   "bytes": 21278
+   "sha": "dd3f4d8157566bd1d8bd990d84a266f951adadf9",
+   "bytes": 21630
   },
   {
    "rel": "art/GC-03-lv3.jpg",
-   "sha": "aeac2a120a8349f8fb7a62d5968b89ae2dc1a006",
-   "bytes": 23136
+   "sha": "dc3899d465db67c9ada31f9ebce419d691fd822f",
+   "bytes": 23279
   },
   {
    "rel": "art/GC-03.jpg",
-   "sha": "19f7b7981ce1ece9fac12f3945f513d3181ceb18",
-   "bytes": 22021
+   "sha": "476780ab67f28cc2881d3a0745bc7fc554b2fec8",
+   "bytes": 22300
   },
   {
    "rel": "art/GD-01.jpg",
@@ -493,48 +493,48 @@
   },
   {
    "rel": "art/MC-01-lv2.jpg",
-   "sha": "676db58c4064dff769209292072d9f594409f7a1",
-   "bytes": 26484
+   "sha": "dcd8052b01a9d12ad0262b093c82162c7cb0d77b",
+   "bytes": 26572
   },
   {
    "rel": "art/MC-01-lv3.jpg",
-   "sha": "4addc01ef21cae996b9c7e89480956f0b1a5ebfb",
-   "bytes": 25993
+   "sha": "f247825dc3a787c2627ca918d63b0014b7657460",
+   "bytes": 26301
   },
   {
    "rel": "art/MC-01.jpg",
-   "sha": "d9a25f369b0131e7fab1b652452a35b559fae93c",
-   "bytes": 22678
+   "sha": "154db6ee477b72113910b5fcece4396a62924ec0",
+   "bytes": 22980
   },
   {
    "rel": "art/MC-02-lv2.jpg",
-   "sha": "fa1589e6b587b3ad42e1f71a31e998b45c0a4eab",
-   "bytes": 22964
+   "sha": "94d3b9e613af74495f9606fe8f23ed9f51adfb61",
+   "bytes": 23113
   },
   {
    "rel": "art/MC-02-lv3.jpg",
-   "sha": "40c7ca2f3ef7a53565d4a8e75cbf9d90fa119ec9",
-   "bytes": 22143
+   "sha": "4603dfe3e05ff8dc9ee68b1ae570db526d601eb3",
+   "bytes": 21981
   },
   {
    "rel": "art/MC-02.jpg",
-   "sha": "81fd0453957f306fbda45f14eca657fcee49b908",
-   "bytes": 19162
+   "sha": "f69319a20a2a8ec914e205ee598c53bdf7eb7100",
+   "bytes": 19434
   },
   {
    "rel": "art/MC-03-lv2.jpg",
-   "sha": "609687a88caeb783621d799ab71efe5976999330",
-   "bytes": 19600
+   "sha": "da3170f5eac3135dc8ec78803301b96cc03118ff",
+   "bytes": 19769
   },
   {
    "rel": "art/MC-03-lv3.jpg",
-   "sha": "a1a2fed8186a5046b31cc1afbef2a0c60478fdd2",
-   "bytes": 22307
+   "sha": "0cb26b58b18673ac3201af8a50f755a43b6b3e1a",
+   "bytes": 22284
   },
   {
    "rel": "art/MC-03.jpg",
-   "sha": "fd5fda8d14b4e255d5e05aa496abc673cb8e9f37",
-   "bytes": 18531
+   "sha": "496286f7ad680d37f87cabff255b4361210f03af",
+   "bytes": 18519
   },
   {
    "rel": "art/MZ-01.jpg",

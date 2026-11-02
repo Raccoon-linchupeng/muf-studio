@@ -53,7 +53,11 @@ var GATE = {
 var GATE_FX = { SD: [30, 52], CB: [62, 52], GD: [34, 55], MZ: [50, 45] };
 /* ⭐ 2026-10-27 每角色卡面锚点：不同立绘的头顶高度不一样（CH-01 头顶 28%、CH-02 头顶 17%），
  *   统一 52% 会把后者切头 ⇒ 由 make_cmd_art.py 量出来写进这张表；缺省走 CSS 的 52%。 */
-var CMD_FY = { 'CH-02': 51 , 'CH-02-lv2': 51 , 'CH-02-lv3': 51 , 'CH-03': 20 , 'CH-03-lv2': 32 , 'CH-03-lv3': 20 , 'CC-01': 22 , 'CC-01-lv2': 45 , 'CC-01-lv3': 43 , 'CC-02': 22 , 'CC-02-lv2': 22 , 'CC-02-lv3': 22 , 'CC-03': 55 , 'CC-03-lv2': 58 , 'CC-03-lv3': 55 , 'GC-01': 42 , 'GC-01-lv2': 47 , 'GC-01-lv3': 49 , 'GC-02': 31 , 'GC-02-lv2': 49 , 'GC-02-lv3': 49 , 'MC-01': 29 , 'MC-01-lv2': 29 , 'MC-01-lv3': 29 , 'GC-03': 27 , 'GC-03-lv2': 27 , 'GC-03-lv3': 27 , 'MC-02': 22 , 'MC-02-lv2': 44 , 'MC-02-lv3': 22 , 'MC-03': 23 , 'MC-03-lv2': 23 , 'MC-03-lv3': 23 };
+/* ⭐ 2026-11-03：水印修复（裁顶 21px + 缩放 3.2%）后，内容整体上移约 2~3%；
+ *    军营卡盒 93×68 只露约 55% 图高 ⇒ 位移被放大到 ~5%，低 fy 的卡头顶会顶到卡盒上边。
+ *    实测四档 fy（20/22/29/55）后统一 **-5** 补偿；CH-01 原本没有条目（走默认 50%），补 45。
+ *    ⚠️ 以后再裁立绘/改取景，这里要跟着重算。 */
+var CMD_FY = { 'CH-01': 45, 'CH-01-lv2': 45, 'CH-01-lv3': 45, 'CH-02': 46, 'CH-02-lv2': 46, 'CH-02-lv3': 46, 'CH-03': 15, 'CH-03-lv2': 27, 'CH-03-lv3': 15, 'CC-01': 17, 'CC-01-lv2': 40, 'CC-01-lv3': 38, 'CC-02': 17, 'CC-02-lv2': 17, 'CC-02-lv3': 17, 'CC-03': 50, 'CC-03-lv2': 53, 'CC-03-lv3': 50, 'GC-01': 37, 'GC-01-lv2': 42, 'GC-01-lv3': 44, 'GC-02': 26, 'GC-02-lv2': 44, 'GC-02-lv3': 44, 'GC-03': 22, 'GC-03-lv2': 22, 'GC-03-lv3': 22, 'MC-01': 24, 'MC-01-lv2': 24, 'MC-01-lv3': 24, 'MC-02': 17, 'MC-02-lv2': 39, 'MC-02-lv3': 17, 'MC-03': 18, 'MC-03-lv2': 18, 'MC-03-lv3': 18 };
 function imgTag(u) {
   if (!u || !u.img) return '';
   var id = u.id || u.cardId || '';
@@ -61,7 +65,16 @@ function imgTag(u) {
   var lvKey = (lvl > 1) ? (id + '-lv' + lvl) : null;
   var fy = (lvKey && CMD_FY[lvKey] != null) ? CMD_FY[lvKey]
          : ((CMD_FY[id] != null) ? CMD_FY[id] : null);
-  return '<img src="' + u.img + '" alt=""' + (fy != null ? ' style="object-position:center ' + fy + '%"' : '') + '>';
+  // ⭐ 2026-11-02 统帅 Lv2/Lv3 卡面「箔面」动效层。
+  //    学的炉石金卡（暴雪《Hearthside Chat - Golden Cards》）：箔纹 + 高光扫 + 描金框 + 底部光呼吸，四效果，
+  //    ⛔ 不用粒子（粒子会跟原画里已有的碎镜/火星抢语义，且违反「动画要加进体验、不能成为焦点」那条准则）。
+  //    ⛔ Lv1 一个层都不挂 —— 承诺 Δ明度 = 0，升级前的卡面跟以前完全一样。
+  //    挂点：.ca（战场）/ .ha（手牌）/ .dhead（详情），三者都是 position:relative + overflow:hidden，绝对定位可被正确裁切。
+  var foil = (lvl > 1)
+    ? '<i class="cf ' + fac(u.faction) + '" data-lv="' + lvl + '" aria-hidden="true"></i>'
+    : '';
+  return '<img src="' + u.img + '" alt="" data-lv="' + lvl + '"'
+    + (fy != null ? ' style="object-position:center ' + fy + '%"' : '') + '>' + foil;
 }
 var ART = {
   'MC-03-lv3': 'art/MC-03-lv3.jpg',
@@ -603,7 +616,9 @@ var SFX = (function () {
 /* ⭐ 2026-10-21 修（用户报「打军备时人机抢跑，我的牌后出」）：
  *    旧版是「M.run(AI) → render」⇒ 玩家动作从来没被单独画出来，加延迟就变成"AI 先动"。
  *    现在支持 aiDelayMs：先把玩家动作画上屏（0 延迟），显示"对手思考中"，延时后才跑 AI。
- *    ⚠️ 不传 aiDelayMs 时行为与旧版完全一致（163 项卡测都走这条链路，默认必须同步）。 */
+ *    ⚠️ 不传 aiDelayMs 时行为与旧版完全一致（163 项卡测都走这条链路，默认必须同步）。
+ *    ✏️ 2026-11-02 补：**教学局除外** —— `human()` 会给 TUT 补一个默认节拍（`TUT.aiDelay`），
+ *       所以「不传 = 同步」这句只对普通对局成立；判据两条：`TUT.on` 为真 且 行动权已交给对手。 */
 /* ⭐ 2026-10-30 演出改造 S2 ——「先演后画」
  *   ⛔ 原来：跑 → render() 画终态 → playEvents() 倒回去讲。
  *      而引擎 resolveCombat 第 ⑤ 步已经把存活单位搬回军营 ⇒ render 画出来时它们就在军营，
@@ -727,8 +742,15 @@ function renderAndPlay(b, a, deferOK, cb, unblocked, spells) {
 }
 function advance(fromSnap, aiDelayMs, midSnap) {
   var b = fromSnap || (G ? snapState() : null);
-  // ⭐ 2026-10-31 新延迟模型：等待只挂在「行动权已交给对手」的那一刻；教学局不参与
-  var wait = (aiDelayMs && !TUT.on && G && G.winner === null && G.active !== G.human) ? aiDelayMs : 0;
+  /* ⭐ 2026-10-31 新延迟模型：等待只挂在「行动权已交给对手」的那一刻。
+   * ⭐ 2026-11-02 教学局纳入延迟（用户：「为三个新手教程的对方人机添加一点延迟」）：
+   *   原来这里是 `aiDelayMs && !TUT.on && ...`，教学局一律瞬发 ⇒ 对手的 pass 和玩家自己的动作
+   *   挤在同一帧里完成，看不出"对手存在"。现在放开，但两条例外必须留着：
+   *   ① jsdom 短路 —— probe_tutorial 按固定 wait(400) 的节奏点击，真等 700ms 会全线假红；
+   *   ② withThink 里的 `|| TUT.on` **故意不动** —— 那里加的是"玩家动作执行**前**"的等待，
+   *      教学局要的是"动作画上屏**之后**对手思考"；两边都开 = 双倍延迟，且体感变成
+   *      "点了没反应，然后一次性全放开"。 */
+  var wait = (aiDelayMs && !/jsdom/i.test(navigator.userAgent) && G && G.winner === null && G.active !== G.human) ? aiDelayMs : 0;
   // ⛔ S4a/S4c：配对表与"谁没被格挡"必须在 M.run **之前**抄（跑完 G.combat 就是 null 了）
   var cbi = captureCombatNow();
   var qk = captureQuickNow();                        // ⭐ S4d：谁带【疾步】、谁属于哪一对
@@ -744,9 +766,13 @@ function advance(fromSnap, aiDelayMs, midSnap) {
   var mt0 = document.getElementById('mainBtnText');
   var old0 = mt0 ? mt0.textContent : null;
   if (mt0) mt0.textContent = '等待对手…';
+  var myG = G;                                          // ⭐ 2026-11-02 守卫：等待窗口里可能已经换局
   setTimeout(function () {
     ui.think = false; thinkChip(false); thinkDim(false);
     if (mt0) mt0.textContent = old0;
+    /* ⛔ 局已换（最典型：教学里点「⏏ 退出教学」或重开一局）⇒ 只清干净 UI 态，
+     *   绝不能再把这次挂起的 AI 跑到新局上（否则新局开局就被对手偷走一个 pass）。 */
+    if (G !== myG) return;
     var b2 = G ? snapState() : null;
     var cbi2 = captureCombatNow();
     var qk2 = captureQuickNow();
@@ -800,6 +826,14 @@ function thinkChip(show) {
 function human(fn, aiDelayMs) {
   if (!G || ui.busy) return false;
   if (ui.think) return true;             // ⭐ 对手思考中：静默忽略（顶部头像气泡即提示）
+  /* ⭐ 2026-11-02 教学局的「对手思考」节拍：没显式给毫秒数时补一个默认值。
+   *   放在 human() 而不是各个调用点 —— 结束回合 / 结束行动 / 过牌 / 宣布进攻 / 确认格挡
+   *   全都从这里过，一处覆盖全部"交权"动作；而 advance() 里的 `G.active !== G.human`
+   *   会自动把「玩家自己的行动，本来就不该延迟」那些调用归零，不用逐个判断。
+   *   ⚠️ 已在调用点写了 450/700 的（出牌、买军备）保持原值，不被这里覆盖。 */
+  /* ⚠️ 用 `== null` 而不是 `||`：`TUT.aiDelay = 0`（某个 pack 想关掉延迟）必须真的能用，
+   *   `|| 700` 会让 0 被兜底吞掉 —— 第一个反证就是被这个吞掉才「假绿」过一次。 */
+  if (!aiDelayMs && TUT.on) aiDelayMs = (TUT.aiDelay == null ? 700 : TUT.aiDelay);
   var b = snapState();                       // ⭐ 演出层：动作**之前**的快照
   var ok = fn();
   if (ok === false) {
@@ -3458,6 +3492,17 @@ function ensureStyles() {
       + 'width:max-content;max-width:min(620px,92vw);z-index:40}',
     '.tut-coach.slide-in{animation:tcFade .26s ease-out}',
     '@keyframes tcFade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}',
+    /* ⛔ 2026-11-02 修「步骤框每动一下向右晃一下」：
+     *   `#tutLine` 靠 `transform:translateX(-50%)` 居中，而 tcFade 的 transform 只写 translateY
+     *   ⇒ 动画一开始就把 -50% 顶掉，整条**向右跳半个身位**，动画结束再弹回中间。
+     *   实测跳变量 = 129px = 半个宽度（316 → 258 时同理）。
+     *   ⇒ #tutLine 用自己的一套关键帧，把 -50% 带进去（id+class 特异性高于 .tut-coach.slide-in）。 */
+    '#tutLine.slide-in{animation:tcFadeC .26s ease-out}',
+    '@keyframes tcFadeC{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}',
+    /* ⛔ 2026-11-02 修「教学文案显示不全」：`.toast` 固定在 bottom:262px，正好落在教练条内部
+     *   ⇒ "选格位/费用不足"这类一次性提示会**横穿教练条那行话**，看上去就是文案被切了一半。
+     *   教练条在的时候用 --toast-lift 把 toast 整体抬到教练条上方（高度由 tutApplyControls 实测写入）。 */
+    'body #toast{bottom:calc(262px + var(--toast-lift,0px))}',
     '.tut-coach .tc-ava{width:48px;height:54px;flex:0 0 auto;border-radius:6px;background-size:cover;background-position:center;'
       + 'border:1px solid rgba(224,179,76,.55);box-shadow:0 4px 12px #000a;animation:tcBreath 3.2s ease-in-out infinite}',
     '.tut-coach .tc-main{flex:1;min-width:0}',
@@ -3606,7 +3651,60 @@ function ensureStyles() {
     '.dup{margin:0 0 10px;padding:8px 10px;border-radius:8px;border:1px solid rgba(224,179,76,.45);'
     + 'background:rgba(224,179,76,.10);color:#f0dcae;font-size:12.5px;line-height:1.65}',
     '.dup b{display:block;color:#f6d98f;margin-bottom:3px;letter-spacing:.04em}',
-    '.dup span{display:block;opacity:.88}'
+    '.dup span{display:block;opacity:.88}',
+    /* ══════════════════════════════════════════════════════════════════════
+     * ⭐ 2026-11-02 统帅 Lv2/Lv3「箔面」动效（学炉石金卡，⛔ 无粒子）
+     *   四效果 = ①箔纹（静态细斜纹）②高光扫（只动 transform）③描金框（inset 阴影）④光呼吸（opacity）
+     *   Lv1 不挂这个层；Lv2 只开 ①②④；Lv3 四层全开 + 双扫。
+     *
+     *   ⭐ 第二版：**按阵营细分**。不只换颜色，五个维度各自不同 ——
+     *     --cf-base  扫光周期（阵营的"性子"：赤壁急 6s / 镜庭缓 12s）
+     *     --cf-bbase 呼吸周期      --cf-spd 等级倍率（Lv3 = .76，都比 Lv2 快一点）
+     *     --cf-sk    扫光倾角（镜庭几乎垂直 -4deg，赤壁最陡 -20deg）
+     *     --cf-wd    扫光宽度（镜庭最窄 17%，赤壁最宽 34%）
+     *     --cf-foil  箔纹密度 + 光的位置（苍穹光从顶上来，赤壁压在底部，镜庭偏中段）
+     *   ⚠️ 刻意不给 will-change：同屏最多约 20 张统帅卡，逐个提升图层会撑爆显存，交给浏览器自己判断。
+     * ══════════════════════════════════════════════════════════════════════ */
+    '.cf{position:absolute;inset:0;z-index:1;pointer-events:none;border-radius:inherit;overflow:hidden;'
+    + 'opacity:0;mix-blend-mode:screen;'
+    + '--cf-base:9.2s;--cf-bbase:8.5s;--cf-spd:1;--cf-sk:-11deg;--cf-wd:26%;'
+    + 'background-image:var(--cf-foil);'
+    + 'animation:cfBreathe calc(var(--cf-bbase) * var(--cf-spd)) ease-in-out infinite}',
+    '@keyframes cfBreathe{0%,100%{opacity:calc(var(--cf-o) * .55)}50%{opacity:var(--cf-o)}}',
+    '.cf::before,.cf::after{content:"";position:absolute;top:-25%;bottom:-25%;left:0;width:var(--cf-wd);'
+    + 'background:linear-gradient(90deg,transparent,var(--cf-hi),transparent);'
+    + 'transform:translateX(-140%) skewX(var(--cf-sk));'
+    + 'animation:cfSweep calc(var(--cf-base) * var(--cf-spd)) cubic-bezier(.45,0,.25,1) infinite}',
+    '.cf::after{display:none;opacity:.55;'
+    + 'animation-delay:calc(var(--cf-base) * var(--cf-spd) / 2)}',
+    '@keyframes cfSweep{0%{transform:translateX(-140%) skewX(var(--cf-sk))}'
+    + '52%,100%{transform:translateX(340%) skewX(var(--cf-sk))}}',
+    '.cf[data-lv="2"]{--cf-o:.16;--cf-spd:1}',
+    '.cf[data-lv="3"]{--cf-o:.28;--cf-spd:.76;'
+    + 'box-shadow:inset 0 0 0 1px var(--cf-edge),inset 0 0 22px -8px var(--cf-gl)}',
+    '.cf[data-lv="3"]::after{display:block}',
+    /* ══ 四阵营：材质、性子、光位各不相同 ══ */
+    /* 沙河 · 旧黄铜 + 沙尘 —— 厚重、慢，光压在底部，扫光宽而平 */
+    '.cf.sd{--cf-gl:rgba(226,206,150,.55);--cf-hi:rgba(255,238,200,.22);--cf-edge:rgba(226,206,150,.55);'
+    + '--cf-base:11s;--cf-bbase:10s;--cf-sk:-8deg;--cf-wd:30%;'
+    + '--cf-foil:repeating-linear-gradient(104deg,rgba(255,236,190,.065) 0 1px,transparent 1px 3px),'
+    + 'radial-gradient(ellipse 66% 42% at 50% 90%,var(--cf-gl) 0%,transparent 72%)}',
+    /* 苍穹 · 抛光银 + 高空强光 —— 快而窄、角度陡，光从顶上来（不是从底下发） */
+    '.cf.gd{--cf-gl:rgba(150,196,238,.52);--cf-hi:rgba(226,242,255,.26);--cf-edge:rgba(196,222,255,.55);'
+    + '--cf-base:7.5s;--cf-bbase:7s;--cf-sk:-16deg;--cf-wd:20%;'
+    + '--cf-foil:repeating-linear-gradient(104deg,rgba(228,242,255,.075) 0 1px,transparent 1px 5px),'
+    + 'radial-gradient(ellipse 74% 34% at 50% 6%,var(--cf-gl) 0%,transparent 74%)}',
+    /* 赤壁 · 暗青铜 + 火 —— 最急最宽最陡，光压在底部（火在下面烧） */
+    '.cf.cb{--cf-gl:rgba(216,128,62,.62);--cf-hi:rgba(255,214,160,.26);--cf-edge:rgba(226,158,96,.60);'
+    + '--cf-base:6s;--cf-bbase:5.2s;--cf-sk:-20deg;--cf-wd:34%;'
+    + '--cf-foil:repeating-linear-gradient(104deg,rgba(255,190,120,.085) 0 1px,transparent 1px 4px),'
+    + 'radial-gradient(ellipse 62% 40% at 50% 86%,var(--cf-gl) 0%,transparent 70%)}',
+    /* 镜庭 · 真镜面 —— 最缓最窄、几乎垂直，光偏中段（像有东西在镜面上滑过） */
+    '.cf.mz{--cf-gl:rgba(150,190,238,.58);--cf-hi:rgba(232,244,255,.22);--cf-edge:rgba(198,222,255,.60);'
+    + '--cf-base:12s;--cf-bbase:11s;--cf-sk:-4deg;--cf-wd:17%;'
+    + '--cf-foil:repeating-linear-gradient(104deg,rgba(232,244,255,.055) 0 1px,transparent 1px 2px),'
+    + 'radial-gradient(ellipse 60% 36% at 50% 68%,var(--cf-gl) 0%,transparent 70%)}',
+    '@media (prefers-reduced-motion:reduce){.cf,.cf::before,.cf::after{display:none!important}}' 
   ].join('\n');
   document.head.appendChild(st);
 }
@@ -5176,7 +5274,8 @@ function openDex(tab) {
  *  ⛔ 绝不写 pending / token / attacksLeft；绝不代答决策；绝不设脚本终局。
  *  剧情链：出统帅 → 出单位 → 结束回合 → 对手出击(触发) → 分配格挡者
  *          → 剧情：敌城塌陷至 6 → 宣布进攻/摆人/确认出击 → 自由收官打到 0 */
-var TUT = { on: false, i: 0, ruleText: '', _enemyAttack: false, _blockSeen: false };
+/* ⭐ `aiDelay` = 教学局「对手思考」节拍（ms）。设 0 可关掉某个 pack 的延迟（例：无对手的教程二）。 */
+var TUT = { on: false, i: 0, ruleText: '', _enemyAttack: false, _blockSeen: false, aiDelay: 700 };
 
 var TUT_GOALS = [
   { tag: '出统帅',
@@ -5318,17 +5417,45 @@ var TUT_PACKS = {
       done: function (g) { return M.benchUnits(g.players[0]).length >= 1; } },
     { tag: '结束回合',
       line: '没用完的能量不会浪费——它们会 1 比 1 变成军备值。',
-      hint: '点「结束回合」，然后看右下角军备值的变化',
+      hint: '点「结束回合」，然后看左下角军备坞上方的军备值（0 / 3 → 3 / 3）',
       hl: ['#mainBtn'], allowMain: true, mainMust: '结束回合',
       onEnter: function (g) { g.pending = null; },   // ⭐ 恢复 poke/advance 循环（boot 的 {} 只为出牌放行）
-      done: function (g) { return g.turn >= 3 && g.players[0].supply > 0; } },
-    { tag: '军备选牌',
-      line: '军备值够了就能从军备坞领神兵——三档任选，每档每回合限用 1 次，档位越高越贵。',
-      hint: '点左下角军备坞里的第一档（最便宜的那件）',
+      /* ⭐ 2026-11-02 修：原来写 `g.turn >= 3 && supply > 0` ⇒ 玩家必须点**两次**结束回合才推进
+       *   （第一次 turn 1→2 已经满足 supply>0，但 turn 还是 2 < 3）。
+       *   `turn>=3` 其实是在给"军备值预存 3"打补丁 —— 预存取消了，这个补丁也就不需要了。 */
+      done: function (g) { return g.players[0].supply > 0; } },
+    /* ⭐ 2026-11-02 扩到 8 步：原版只教了「点第一档」和「慢速法术不交权」两句，
+     *   军备的「分单位/法术」「每档每回合 1 次」「吃完就见底」全没讲。
+     *   沙河三件军备恰好覆盖三种形态：
+     *     t1 奠基之石 单位·1 费（会上场、与基石合并）→ 证明军备也能是单位
+     *     t2 夯土成垒 法术·2 费（无目标、回合结束自动生效）→ 证明军备可以不选目标
+     *     t3 铭于丰碑 法术·3 费（要指定目标）→ 留给第 5 步当"买不起"的对照
+     *   军备值 3 的消耗链：3 →(t1) 2 →(t2) 0，第 5 步正好空手。 */
+    { tag: '军备Ⅰ·单位',
+      line: '军备也分「单位」和「法术」。第一档是单位——买了会真的站上军营，而且它和已有的基石会合并身材。',
+      hint: '点左下角军备坞第一档【奠基之石】（1 点军备值）',
       hl: ['#armdock .armcard'], allowArm: true,
-      done: function (g) { return g.players[0].supply < 3; } },
+      /* ⚠️ 单位军备走 play() → 会 endAction 交权，玩家会看到"轮到对手"。第 3 步台词里已提示。 */
+      done: function (g) { return !!(g.players[0].armUsedTurn && g.players[0].armUsedTurn[1]); } },
+    { tag: '军备Ⅱ·法术',
+      line: '第二档是法术，而且它不需要你选目标——回合结束时自动给最强的单位加固。军备不占手牌、用后也不进弃牌堆，每档每回合限用 1 次。',
+      hint: '点第二档【夯土成垒】（2 点军备值）',
+      hl: ['#armdock .armcard'], allowArm: true,
+      done: function (g) { return !!(g.players[0].armUsedTurn && g.players[0].armUsedTurn[2]); } },
+    { tag: '军备值见底',
+      line: '军备值花完了——三档全变灰。上限只有 3，花完这一回合就没了；下一回合才按「未用能量」补回来。',
+      hint: '看一眼灰掉的军备坞，马上继续',
+      hl: ['#armdock'], free: true,
+      onEnter: function (g) { setTimeout(function () { TUT._armEmptySeen = true; try { render(); } catch (e) { } }, 2600); },
+      done: function (g) { return !!TUT._armEmptySeen; } },
+    { tag: '新回合·已用清零',
+      line: '换回合了：军备值回补，「已用」标记也清零——所以每档每回合都能再用一次。',
+      hint: '点「结束回合」，然后看左下的军备坞重新变亮',
+      hl: ['#mainBtn'], allowMain: true, mainMust: '结束回合',
+      onEnter: function (g) { g.pending = null; },
+      done: function (g) { return g.turn >= 3; } },
     { tag: '出法术',
-      line: '慢速法术打出后不交权——打完你还能继续行动。选个目标，给部队补补甲。',
+      line: '慢速法术打出后不交权——打完你还能继续行动。点牌之后要**再点一个目标**，有金边的才是合法目标。',
       hint: '点【开口仪式】→ 再点我方的单位（给它 +0/+2）',
       hl: ['#hand .hc', '#myBench .cc'], play: 'SD-22', free: true,
       done: function (g) { return g.players[0].discard.some(function (c) { return c.cardId === 'SD-22'; }); } },
@@ -5426,7 +5553,13 @@ function tutApplyControls() {
     });
     if (lineChanged) {
     var ln = document.createElement('div');
-    ln.id = 'tutLine'; ln.className = 'tut-coach slide-in';
+    ln.id = 'tutLine';
+    /* ⭐ 2026-11-02：滑入动画**只在步骤真的变了**时播。
+     *   tutPoll 每 350ms 跑一次，ruleText 一增一减就会改签名 ⇒ 重建 ⇒ 动画重播 ⇒ 看上去"一直在晃"。
+     *   步骤没变就只换文字，不加 slide-in。 */
+    var stepChanged = !(oldLine && oldLine.getAttribute('data-step') === String(TUT.i));
+    ln.className = 'tut-coach' + (stepChanged ? ' slide-in' : '');
+    ln.setAttribute('data-step', String(TUT.i));
     ln.setAttribute('data-sig', sig);
     var dots = TUT.goals.map(function (_, i) { return '<i class="' + (i <= TUT.i ? 'on' : '') + '"></i>'; }).join('');
     // ⭐ 2026-10-28 B1：提示条升级为「统帅对话条」——头像 + 名字 + 台词（cmdFace 裁脸）
@@ -5440,6 +5573,14 @@ function tutApplyControls() {
     gi.appendChild(ln);
     }
   }
+  /* ⭐ 2026-11-02：把 toast 抬到教练条上方（教练条高度随台词行数变化，所以每次都实测一次）。
+   *   没有教练条时复位为 0 —— 否则普通对局的 toast 会莫名其妙飘高一截。
+   *   ⛔ 这里用 getBoundingClientRect 是**排版**用途（给另一个元素定位置），不参与任何点击判定。 */
+  try {
+    var lnNow = document.getElementById('tutLine');
+    document.documentElement.style.setProperty('--toast-lift',
+      lnNow ? Math.round(lnNow.getBoundingClientRect().height + 26) + 'px' : '0px');
+  } catch (e) { }
   // ⭐ 教学锁的界面侧：不该用的按钮直接禁用/隐藏
   (function () {
     var ga2 = $('#goAtk');
@@ -5566,11 +5707,19 @@ function tutPoll() {
   //   G.winner = 0（我方胜）在 JS 里是 falsy，!G.winner 恒为真 ⇒ 我方获胜后 poke 分支
   //   （pending 为空时）永远提前 return，done 判定被饿死 ⇒ 完成幕永不弹出。
   if (st.done && st.done(G)) { tutNextGoal(); return; }
-  if (!G.winner && (!G.pending || G.active !== G.human) && !(TUT.pack && TUT.pack.noPoke)) {
+  /* ⭐ 2026-11-02 加 `&& !ui.think`：advance() 的「对手思考」等待期间 ui.think 为真。
+   *   若不挡，心跳会在等待窗口里再 poke 一次 —— 那次 advance() 不带 aiDelayMs ⇒ wait=0
+   *   ⇒ 对手当场又 pass 一遍。心跳 350ms、教学等待 700ms，这个重叠是必然的，不是偶发。 */
+  if (!G.winner && !ui.think && (!G.pending || G.active !== G.human) && !(TUT.pack && TUT.pack.noPoke)) {
     if (TUT._poking) return;
     TUT._poking = true;
     setTimeout(function () {
       TUT._poking = false;
+      /* ⭐ 2026-11-02 守卫必须放在**回调里**，只挡外层是不够的：
+       *   外层判完 → 排队 → 这中间玩家点了「结束回合」，ui.think 才被置真，
+       *   排队中的回调照样会 advance() ⇒ 那次不带 aiDelayMs ⇒ wait=0 ⇒ 对手当场 pass 完。
+       *   实测症状：点下后 400ms 读到的回合数已经是 2（延迟形同不存在）。 */
+      if (ui.think) return;
       try { if (TUT.on && G && !G.winner && !G.pending) advance(); } catch (e) { }
       if (TUT.on) render();
     }, 0);
@@ -5580,17 +5729,9 @@ function tutPoll() {
   tutApplyControls();
 }
 function tutStopHeartbeat() { if (TUT._hb) { clearInterval(TUT._hb); TUT._hb = null; } }
-function tutStopAll() {
-  TUT.on = false; TUT.i = 0; TUT.ruleText = ''; TUT._poking = false; TUT._enemyAttack = false; TUT._blockSeen = false;
-  tutStopHeartbeat();
-  ['tutChip', 'tutHintBar', 'tutBigNext'].forEach(function (id) {
-    var e = document.getElementById(id); if (e && e.parentNode) e.parentNode.removeChild(e);
-  });
-  var ln = document.getElementById('tutLine'); if (ln && ln.parentNode) ln.parentNode.removeChild(ln);
-  var x = document.getElementById('tutExitMenuBtn'); if (x) x.style.display = 'none';
-  $$('.tut-glow').forEach(function (e) { e.classList.remove('tut-glow'); });
-  $$('.tut-num').forEach(function (e) { if (e.parentNode) e.parentNode.removeChild(e); });
-}
+/* ⛔ 2026-11-02 删掉一份**重复定义**：这里原本还有一份 `tutStopAll`（旧版，少了 turnSeen 复位），
+ *   函数声明会被后面那份静默覆盖 ⇒ 改这里等于白改，而且旧版多出来的清理项（#tutLine / .tut-num）
+ *   也就跟着丢了。现在全库只有末尾那一份，见「教学状态的唯一出口」注释。 */
 
 /* ⭐ 2026-10-28 三教程：教程一的开局脚本（原 startTutorial 内联逻辑原样抽出） */
 function tutBootBasics(G) {
@@ -5599,6 +5740,7 @@ function tutBootBasics(G) {
   G.attacksLeft = 1; G.turn = 1; G.passCount = 0; G.combat = null;
   [p, o].forEach(function (q) { q.hand = []; q.bench = []; q.field = []; q.discard = []; q.deck = []; q.supply = 0; });
   p.energyCap = 6; p.energy = 6;
+  p.energyPin = 6;                            // ⭐ 钉住上限：否则下一回合起引擎按 min(ECAP,turn) 重算 ⇒ 6 掉到 2
   o.energyCap = 1; o.energy = 1;
   for (var di = 0; di < 8; di++) { p.deck.push(tutCard('SD-23', p.idx)); o.deck.push(tutCard('CB-01', o.idx)); }
   p.hand = [tutCard('CH-01', p.idx), tutCard('SD-01', p.idx), tutCard('SD-20', p.idx), tutCard('SD-23', p.idx)];
@@ -5623,6 +5765,7 @@ function tutBootAscend(G) {
   G.attacksLeft = 1; G.turn = 1; G.passCount = 0; G.combat = null;
   [p, o].forEach(function (q) { q.hand = []; q.bench = []; q.field = []; q.discard = []; q.deck = []; q.supply = 0; });
   p.energyCap = 15; p.energy = 15;                          // ⭐ 三次升级 = 3 × 5 费
+  p.energyPin = 15;                                         // ⭐ 钉住：15 费是三次升级的本钱，被回合重算掉就卡死
   o.energyCap = 0; o.energy = 0;
   for (var di = 0; di < 8; di++) { p.deck.push(tutCard('SD-23', p.idx)); o.deck.push(tutCard('CB-01', o.idx)); }
   p.hand = [tutCard('CH-01', p.idx), tutCard('CH-01', p.idx), tutCard('CH-01', p.idx)];
@@ -5634,7 +5777,13 @@ function tutBootArmory(G) {
   G.attacksLeft = 1; G.turn = 1; G.passCount = 0; G.combat = null;
   [p, o].forEach(function (q) { q.hand = []; q.bench = []; q.field = []; q.discard = []; q.deck = []; q.supply = 0; });
   p.energyCap = 9; p.energy = 9;
-  p.supply = 3;                                   // ⭐ 军备值预存：t1（2 费）可买
+  p.energyPin = 9;                                // ⭐ 钉住上限（同教程一）
+  /* ⭐ 2026-11-02 改：军备值**不再预存 3**。
+   *   原写法 `p.supply = 3` 让军备值一开局就是满的(0/3 → 3/3)，
+   *   于是第二步「结束回合，看未用能量变成军备值」根本看不出变化，
+   *   而且 `done` 只能靠 `turn>=3` 兜住 ⇒ 玩家要点两次「结束回合」才推进。
+   *   现在从 0 起步：交一次回合 → 未用能量 1:1 变成军备值（0/3 → 3/3），一眼可见。 */
+  p.supply = 0;
   o.supply = 0;
   for (var dj = 0; dj < 8; dj++) { p.deck.push(tutCard('SD-23', p.idx)); o.deck.push(tutCard('CB-01', o.idx)); }
   p.hand = [tutCard('SD-11', p.idx), tutCard('SD-22', p.idx)];
@@ -5645,6 +5794,7 @@ function startTutorial(packId) {
   startMatch(true);
   G.tutMatch = true;                            // ⭐ 教学局标记：结算屏由 B4 完成幕顶替
   TUT.on = true; TUT.i = 0; TUT.ruleText = ''; TUT._enemyAttack = false; TUT._blockSeen = false;
+  TUT._endSeen = false; TUT._armEmptySeen = false;      // ⭐ 一次性旗标必须在开局清零，否则重进教程会直接跳过那两步
   TUT.goals = pack.goals; TUT.face = pack.face; TUT.pack = pack;
   if (pack.boot) pack.boot(G);
   tutEnsureUI(); banner(pack.banner || ('【教学 · ' + pack.name + '】'));
@@ -5658,10 +5808,17 @@ function startTutorial(packId) {
 //    此前没有出口 ⇒ 教学状态残留 ⇒ 普通对局被心跳接管（能量恒 99 / 主按钮失控 / 提示条不消失）。
 function tutStopAll() {
   TUT.on = false; TUT.i = 0; TUT.turnSeen = -1; TUT._poking = false; TUT.ruleText = '';
+  TUT._enemyAttack = false; TUT._blockSeen = false;                    // ⭐ 2026-11-02 补：两个触发器一并复位
   tutStopHeartbeat();
   ['tutChip', 'tutHintBar', 'tutBigNext'].forEach(function (id) {
     var e = document.getElementById(id); if (e && e.parentNode) e.parentNode.removeChild(e);
   });
+  /* ⭐ 2026-11-02 补：#tutLine 与 .tut-num 原来只有被删掉的那份旧函数会清。
+   *   实测「教学 → 退出到标题」会留下教练条 + 宣布进攻按钮 + 10 个编号徽章
+   *   （被标题屏和"下次 render 重建 #guide"掩盖，所以一直没被发现）。 */
+  var ln = document.getElementById('tutLine'); if (ln && ln.parentNode) ln.parentNode.removeChild(ln);
+  $$('.tut-num').forEach(function (e) { if (e.parentNode) e.parentNode.removeChild(e); });
+  try { document.documentElement.style.setProperty('--toast-lift', '0px'); } catch (e) { }
   var x = document.getElementById('tutExitMenuBtn'); if (x) x.style.display = 'none';
   $$('.tut-glow').forEach(function (e) { e.classList.remove('tut-glow'); });
 }

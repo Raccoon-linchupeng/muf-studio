@@ -210,27 +210,52 @@ function assertSettlement(env) {
   await endTurn(env); await wait(2000);
   console.log('  交回合后：回合 =', w.G.turn, '｜ 行动方 =', w.G.active, '｜ 能量 =', w.G.players[0].energy,
     '｜ 军备值 =', w.G.players[0].supply, '｜ 步 =', stepTagE());
-  // 步 3：军备坞选 t1
+  // 步 3/4：军备坞买 t1（单位）→ t2（法术）
+  /* ⭐ 2026-11-02：武库从 5 步扩到 8 步，这里跟着扩。
+     新增断言三件事：① 两档都买得成且军备值 3→2→0 ② 观察步能自动过
+     ③ 换回合后 armUsedTurn 清零 + 军备值回补。 */
+  const buyArm = async (tier) => {
+    for (let i = 0; i < 60; i++) {
+      if (w.G.active === w.G.human && w.G.pending && w.G.pending.type === 'action') break;
+      await wait(200);
+    }
+    const btns = [...d.querySelectorAll('#armdock .armcard')];
+    const b = btns.find(x => x.getAttribute('data-arm') === String(tier));
+    if (!b) { console.log('    ⚠️ 找不到档位', tier); return false; }
+    if (b.disabled) { console.log('    ⚠️ 档位', tier, 'disabled（军备值不足或非我方行动）'); return false; }
+    b.click(); await wait(1000); return true;
+  };
+  const bought1 = await buyArm(1);
+  const sup1 = w.G.players[0].supply;
+  console.log('  军备Ⅰ·单位：', bought1, '｜ 军备值 =', sup1, '（应 2）｜ 已用 =', JSON.stringify(w.G.players[0].armUsedTurn), '｜ 步 =', stepTagE());
+  const bought2 = await buyArm(2);
+  const sup2 = w.G.players[0].supply;
+  console.log('  军备Ⅱ·法术：', bought2, '｜ 军备值 =', sup2, '（应 0）｜ 步 =', stepTagE());
+  // 步 5：观察步（2.6s 自动推进）
+  let autoPassed = false;
+  for (let i = 0; i < 40; i++) { if (stepTagE() === '新回合·已用清零') { autoPassed = true; break; } await wait(200); }
+  console.log('  观察步自动过 =', autoPassed, '｜ 步 =', stepTagE());
+  // 步 6：结束回合 → 新回合（已用清零 + 军备值回补）
   for (let i = 0; i < 40; i++) {
-    if (w.G.active === w.G.human && w.G.turn >= 3) break;
-    if (w.G.active === w.G.human) { const mb = d.getElementById('mainBtn'); if (mb && !mb.disabled) mb.click(); }
-    await wait(250);
+    if (w.G.turn >= 3) break;
+    const mb = d.getElementById('mainBtn');
+    const txt = (d.getElementById('mainBtnText') || {}).textContent || '';
+    if (mb && !mb.disabled && txt.indexOf('结束回合') >= 0) mb.click();
+    await wait(300);
   }
-  await (async () => {
-    const b = d.querySelector('#armdock .armcard');
-    if (b) { console.log('    armcard disabled =', b.disabled, '｜ supply =', w.G.players[0].supply); b.click(); }
-  })();
-  await wait(900);
-  console.log('  军备后：军备值 =', w.G.players[0].supply, '（应 <3）｜ 步 =', stepTagE());
-  // 步 4：出法术 SD-22 → 点我方单位
-  for (let i = 0; i < 40; i++) { if (w.G.active === w.G.human && w.G.turn >= 3) break; await wait(200); }
+  await wait(700);
+  const usedCleared = !w.G.players[0].armUsedTurn || Object.keys(w.G.players[0].armUsedTurn).length === 0;
+  const supBack = w.G.players[0].supply;
+  console.log('  新回合：turn =', w.G.turn, '（应 3）｜ 已用清零 =', usedCleared, '｜ 军备值回补 =', supBack, '｜ 步 =', stepTagE());
+  // 步 7：出法术 SD-22 → 点我方单位
+  for (let i = 0; i < 40; i++) { if (stepTagE() === '出法术') break; await wait(200); }
   // 法术步用引擎级出牌（humanPlay + 目标）—— 目标选择 UI 与普通对局同款（已被既有闸门覆盖）
   const sp = w.G.players[0].hand.find(x => x.def.id === 'SD-22');
   if (sp) { const tgt = w.M.benchUnits(w.G.players[0])[0]; w.M.humanPlay(w.G, sp, tgt ? [tgt] : [], null, {}); w.render(); }
   await wait(900);
   const spellPlayed = w.G.players[0].discard.some(c => c.cardId === 'SD-22');
   console.log('  法术结算 =', spellPlayed, '｜ 页面错误 =', env.errs.length);
-  // 步 5：收官 → B4
+  // 步 8：收官 → B4
   for (let i = 0; i < 20 && w.G.winner === null; i++) { if (stepTagE() === '收官') break; await wait(200); }
   await wait(1800);
   const doneElE = d.getElementById('tutDoneScreen');
@@ -246,8 +271,16 @@ function assertSettlement(env) {
     pCity: w.G.players[0].cityHp, oCity: w.G.players[1].cityHp,
     logTail: (w.G.log || []).slice(-14) };
   console.log('  全量状态：', JSON.stringify(full));
-  const passE = spellPlayed && stE.b4 && !stE.endOpen && env.errs.length === 0;
-  console.log('  ' + (passE ? '✅ E 通过（武库全流程：单位 → 能量转军备 → 选牌 → 法术 → 完成幕）' : '❌ E 未通过'));
+  /* ⭐ 2026-11-03 裁决：军备选项一律不进弃牌堆。这条顺便当**端到端**证据 ——
+   *   本场景买了军备Ⅰ（单位档）＋军备Ⅱ（瞬时法术档）＋打过一张法术，
+   *   所以弃牌堆里只该有那张**普通法术**，绝不能出现 `ARM ` 前缀的条目。
+   *   （三条入堆路径的单测在 probe_arm_discard.js；这里验的是"真走 UI 也不会漏"。） */
+  const armInDisc = (full.disc || '').split(',').filter(Boolean).some(x => x.indexOf('ARM ') === 0);
+  const passE = bought1 && bought2 && sup1 === 2 && sup2 === 0 && autoPassed && usedCleared && supBack > 0
+    && spellPlayed && !armInDisc && stE.b4 && !stE.endOpen && env.errs.length === 0;
+  console.log('  ' + (passE
+    ? '✅ E 通过（武库 8 步：单位 → 能量转军备 → 军备Ⅰ单位 → 军备Ⅱ法术 → 见底 → 新回合清零 → 法术 → 完成幕）｜弃牌堆 ' + (full.disc || '(空)') + '（军备不入堆）'
+    : '❌ E 未通过' + (armInDisc ? '（弃牌堆里出现了军备：' + full.disc + '）' : '')));
 
   // ───────── 场景 B：第一回合就宣布进攻（不结束回合）─────────
   console.log('\n== 场景 B：提前进攻（敌城 25 血时先打）==');

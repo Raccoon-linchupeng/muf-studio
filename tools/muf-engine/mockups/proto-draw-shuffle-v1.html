@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>MUF · 抽牌 / 洗牌 演出小样 v1</title>
+<style>
+/* ============================================================
+   MUF 抽牌 · 洗牌 演出小样
+   —— 只演示「动」，不接引擎。所有 hook 点按 ui_v2.js 的真实名字标注。
+   ============================================================ */
+:root{
+  --gold:#c9a227; --gold2:#e8c96a; --ink:#0b0c0e;
+  --card-w:104px; --card-h:139px; --lap:78px;      /* 手牌重叠后每张推进 78px */
+  --fly:340ms;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  background:radial-gradient(120% 90% at 50% 0%,#1a1d22 0%,#0c0d10 55%,#07080a 100%);
+  color:#e8e6e1;font:14px/1.5 "Microsoft YaHei",system-ui,sans-serif;
+  display:flex;flex-direction:column;overflow:hidden;
+}
+header{
+  display:flex;align-items:baseline;gap:14px;padding:16px 22px 10px;
+  border-bottom:1px solid #23262b;
+}
+header h1{font-size:15px;font-weight:600;letter-spacing:.06em;color:var(--gold2)}
+header .sub{font-size:12px;color:#7c7a74}
+header .spacer{flex:1}
+
+/* ---------- 舞台 ---------- */
+#stage{flex:1;position:relative;min-height:120px}
+#stage .hint{
+  position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+  color:#3a3d43;font-size:13px;letter-spacing:.16em;user-select:none;
+}
+
+/* ---------- 底栏 ---------- */
+#bottom{
+  position:relative;height:230px;flex:none;
+  border-top:1px solid #23262b;
+  background:linear-gradient(180deg,rgba(20,22,26,.0),rgba(20,22,26,.85) 40%);
+}
+/* 手牌行 */
+#hand{
+  position:absolute;left:50%;bottom:26px;transform:translateX(-50%);
+  width:520px;height:var(--card-h);
+}
+.hc{
+  position:absolute;bottom:0;width:var(--card-w);height:var(--card-h);
+  border-radius:9px;overflow:hidden;
+  background:#15171b;border:1px solid #2b2f36;
+  box-shadow:0 6px 14px rgba(0,0,0,.55);
+  transition:left .19s cubic-bezier(.32,.72,.3,1),transform .19s ease;
+  transform-origin:50% 100%;
+  will-change:left,transform;
+}
+.hc .art,.fxface .art{position:absolute;inset:0;background-size:cover;background-position:50% 22%;}
+.hc .art::after,.fxface .art::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 40%,rgba(0,0,0,.82) 100%)}
+.hc .nm,.fxface .nm{position:absolute;left:6px;right:6px;bottom:21px;font-size:11px;line-height:1.2;
+  text-shadow:0 1px 2px #000,0 0 6px rgba(0,0,0,.9);letter-spacing:.01em}
+.hc .gem,.fxface .gem{
+  position:absolute;left:5px;top:5px;width:21px;height:21px;border-radius:50%;
+  display:grid;place-items:center;font-size:11px;font-weight:700;color:#2a1f05;
+  background:radial-gradient(circle at 34% 28%,#f6e3a4,var(--gold) 62%,#8a6d12);
+  box-shadow:0 0 8px rgba(201,162,39,.5);
+}
+.hc .foot,.fxface .foot{
+  position:absolute;left:0;right:0;bottom:0;height:17px;
+  display:flex;align-items:center;justify-content:space-between;padding:0 6px;
+  font-size:10px;color:#cfc8b5;background:rgba(8,9,11,.72);
+}
+/* 新到手的卡：落地微弹 */
+@keyframes land{0%{transform:translateY(4px) scale(1.05)}100%{transform:translateY(0) scale(1)}}
+.hc.justland{animation:land .2s cubic-bezier(.3,1.4,.5,1)}
+/* 金边闪一下，告诉玩家"这张是新的" */
+@keyframes newedge{0%{box-shadow:0 0 0 0 rgba(232,201,106,.85),0 6px 14px rgba(0,0,0,.55)}
+  100%{box-shadow:0 0 0 3px rgba(232,201,106,0),0 6px 14px rgba(0,0,0,.55)}}
+.hc.justland{border-color:#e8c96a;animation:land .2s cubic-bezier(.3,1.4,.5,1),newedge .42s ease-out}
+
+/* 牌库 */
+#deck{
+  position:absolute;right:118px;bottom:34px;width:var(--card-w);height:var(--card-h);
+  cursor:pointer;
+}
+#deck .pk{
+  position:absolute;inset:0;border-radius:9px;border:1px solid #4a5160;
+  background:repeating-linear-gradient(135deg,#2b3342 0 6px,#212836 6px 12px);
+  box-shadow:0 5px 12px rgba(0,0,0,.6);
+}
+#deck .pk:nth-child(2){transform:translate(-3px,-3px)}
+#deck .pk:nth-child(3){transform:translate(-6px,-6px)}
+#deck .cnt{
+  position:absolute;right:-11px;bottom:-9px;min-width:22px;height:22px;padding:0 5px;
+  border-radius:11px;display:grid;place-items:center;font-size:11px;font-weight:700;
+  background:#23262b;border:1px solid #3a3f47;color:#e8e6e1;
+}
+/* ⭐ 挂左边：挂右边会被弃牌堆的牌背盖住（原型实测，见 .shots2/proto-shuffle-mid） */
+#deck .cnt{left:-11px;right:auto}
+/* 牌库被抽走时的下压 */
+@keyframes deckbump{0%{transform:scale(1)}35%{transform:scale(.955)}100%{transform:scale(1)}}
+#deck.bump{animation:deckbump .26s ease}
+/* 洗牌：三叠错位剪切抖动 */
+@keyframes shuf1{0%,100%{transform:translate(0,0) rotate(0)}
+  22%{transform:translate(-11px,-5px) rotate(-4deg)} 48%{transform:translate(9px,-3px) rotate(3.5deg)}
+  74%{transform:translate(-6px,0) rotate(-2deg)}}
+#deck.shuffling{z-index:6}
+#deck.shuffling .pk:nth-child(1){animation:shuf1 .22s ease-in-out 2}
+#deck.shuffling .pk:nth-child(2){animation:shuf1 .22s ease-in-out .06s 2}
+#deck.shuffling .pk:nth-child(3){animation:shuf1 .22s ease-in-out .12s 2}
+/* 柔光扫过 */
+#deck .glow{
+  position:absolute;inset:-6px;border-radius:12px;pointer-events:none;opacity:0;
+  background:radial-gradient(ellipse at 50% 50%,rgba(232,201,106,.5),rgba(232,201,106,0) 68%);
+}
+@keyframes glowpulse{0%{opacity:0;transform:scale(.8)}40%{opacity:1;transform:scale(1.08)}100%{opacity:0;transform:scale(1.16)}}
+#deck .glow.on{animation:glowpulse .5s ease-out}
+
+/* 弃牌堆 */
+#discard{
+  position:absolute;right:26px;bottom:34px;width:var(--card-w);height:var(--card-h);
+}
+#discard .pk{
+  position:absolute;inset:0;border-radius:9px;border:1px solid #4a5160;
+  background:repeating-linear-gradient(135deg,#3a2b2b 0 6px,#2a1f1f 6px 12px);
+  box-shadow:0 5px 12px rgba(0,0,0,.6);
+}
+#discard .cnt{
+  position:absolute;right:-11px;bottom:-9px;min-width:22px;height:22px;padding:0 5px;
+  border-radius:11px;display:grid;place-items:center;font-size:11px;font-weight:700;
+  background:#2a2222;border:1px solid #473939;color:#e8d9d9;
+}
+.dlabel{
+  position:absolute;left:0;right:0;top:-17px;text-align:center;
+  font-size:10px;letter-spacing:.14em;color:#6f6c66;
+}
+
+/* ---------- 飞行体（纯装饰，pointer-events:none） ---------- */
+.fly{
+  position:fixed;z-index:9000;pointer-events:none;
+  perspective:900px;
+}
+.fly .inner{
+  position:absolute;inset:0;transform-style:preserve-3d;
+}
+.fly .face{
+  position:absolute;inset:0;border-radius:9px;border:1px solid #2b2f36;overflow:hidden;
+  backface-visibility:hidden;-webkit-backface-visibility:hidden;
+  background-size:cover;background-position:50% 22%;
+  box-shadow:0 8px 18px rgba(0,0,0,.6);
+}
+.fly .face.back{
+  transform:rotateY(180deg);
+  background:repeating-linear-gradient(135deg,#2b3342 0 6px,#212836 6px 12px);
+}
+/* 洗牌回流用的"牌背薄片" —— ⛔ 不能复用 .face.back：它带 rotateY(180deg)，
+   配 backface-visibility:hidden 会**整片隐形**（这个坑原型第一版就踩了） */
+.fly .sheet{
+  position:absolute;inset:0;border-radius:9px;border:1px solid #4a5160;
+  background:repeating-linear-gradient(135deg,#2b3342 0 6px,#212836 6px 12px);
+  box-shadow:0 8px 18px rgba(0,0,0,.6);
+}
+
+/* ---------- 控制条 ---------- */
+#bar{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  padding:10px 22px 14px;border-top:1px solid #1c1f23;background:#0a0b0d;
+}
+button{
+  font:inherit;font-size:12.5px;color:#e8e6e1;cursor:pointer;
+  padding:7px 15px;border-radius:7px;border:1px solid #34383f;
+  background:linear-gradient(180deg,#22262c,#191c21);
+  transition:border-color .15s,transform .08s,background .15s;
+}
+button:hover{border-color:#4b515a;background:linear-gradient(180deg,#282d34,#1d2026)}
+button:active{transform:translateY(1px)}
+button.primary{
+  border-color:#8a6d12;color:#2a1f05;font-weight:700;
+  background:linear-gradient(180deg,#f0d988,var(--gold));
+}
+button.primary:hover{background:linear-gradient(180deg,#f7e6a3,#d4ad2e)}
+button.ghost{background:none;border-color:#2b2f36;color:#8b8880}
+button.ghost:hover{border-color:#3d434b;color:#b9b5ac}
+button[disabled]{opacity:.4;cursor:not-allowed;transform:none}
+.vsep{width:1px;height:22px;background:#23262b;margin:0 4px}
+label.chk{display:flex;align-items:center;gap:6px;font-size:12px;color:#8b8880;cursor:pointer;user-select:none}
+label.chk input{accent-color:var(--gold)}
+
+/* 变体切换 */
+.seg{display:flex;border:1px solid #2b2f36;border-radius:7px;overflow:hidden}
+.seg button{border:0;border-radius:0;padding:7px 13px;background:#15181c;color:#7c7a74}
+.seg button+button{border-left:1px solid #2b2f36}
+.seg button.on{background:#2a2417;color:#e8c96a}
+
+/* ---------- 日志 ---------- */
+#log{
+  position:absolute;left:22px;top:12px;width:430px;max-height:150px;overflow:auto;
+  font:11px/1.7 ui-monospace,Consolas,monospace;color:#5f6b62;
+  border-left:2px solid #23262b;padding-left:10px;
+}
+#log b{color:#9dc08b;font-weight:400}
+#log i{color:#c9a227;font-style:normal}
+#log u{color:#7fa6c9;text-decoration:none}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>抽牌 / 洗牌 · 演出小样 v1</h1>
+  <span class="sub">只演示动作与节奏，未接引擎 · 每步都标了落点位置</span>
+  <span class="spacer"></span>
+  <span class="sub" id="verTag">变体① 弧线翻面 · 340ms</span>
+</header>
+
+<div id="stage">
+  <div class="hint">战 场</div>
+  <div id="log"></div>
+</div>
+
+<div id="bottom">
+  <div id="hand"></div>
+
+  <div id="deck" title="牌库（点一下 = 抽 1 张）">
+    <div class="pk"></div><div class="pk"></div><div class="pk"></div>
+    <div class="glow"></div>
+    <div class="cnt">0</div>
+    <div class="dlabel">牌 库</div>
+  </div>
+
+  <div id="discard" title="弃牌堆（内容不可查看，见弃牌堆规则）">
+    <div class="pk"></div>
+    <div class="cnt">0</div>
+    <div class="dlabel">弃 牌</div>
+  </div>
+</div>
+
+<div id="bar">
+  <button class="primary" id="bDraw1">抽 1 张</button>
+  <button id="bDraw3">抽 3 张</button>
+  <button id="bShuffle">洗牌（弃牌回流）</button>
+  <div class="vsep"></div>
+  <div class="seg" id="seg">
+    <button data-v="a" class="on">变体① 弧线翻面</button>
+    <button data-v="b">变体② 直线贴底</button>
+  </div>
+  <div class="vsep"></div>
+  <label class="chk"><input type="checkbox" id="rm"> 减弱动效（reduced-motion）</label>
+  <span class="spacer" style="flex:1"></span>
+  <button class="ghost" id="bReset">重置</button>
+</div>
+
+<script>
+(function () {
+'use strict';
+
+/* ============================================================
+   0. 假数据：只用真实存在的立绘，避免"原型好看、真机没图"
+   ============================================================ */
+var POOL = [
+  { id:'SD-01', nm:'负石者',      cost:1, atk:1, hp:3, art:'art/SD-01.jpg' },
+  { id:'SD-04', nm:'往生之渡',    cost:2, atk:0, hp:0, art:'art/SD-04.jpg' },
+  { id:'SD-14', nm:'敕令四境',    cost:3, atk:0, hp:0, art:'art/SD-14.jpg' },
+  { id:'SD-23', nm:'涅杰斯民兵',  cost:1, atk:2, hp:1, art:'art/SD-23.jpg' },
+  { id:'SD-26', nm:'法老战车',    cost:4, atk:4, hp:4, art:'art/SD-26.jpg' },
+  { id:'CB-13', nm:'屯田吏',      cost:1, atk:1, hp:2, art:'art/CB-13.jpg' },
+  { id:'CB-24', nm:'火计船',      cost:3, atk:3, hp:2, art:'art/CB-24.jpg' },
+  { id:'ARM-SD-1',nm:'沙河·军备一',cost:2, atk:0, hp:2, art:'art/ARM-SD-1.jpg' }
+];
+
+var S = {
+  deck: [],        // 牌库（顶在末尾）
+  hand: [],        // 手牌（按渲染顺序）
+  discard: [],
+  variant: 'a',
+  reduce: false,
+  busy: false
+};
+
+var $ = function (s) { return document.querySelector(s); };
+var handEl = $('#hand'), deckEl = $('#deck'), discEl = $('#discard'), logEl = $('#log');
+
+/* ============================================================
+   1. 手牌位置表（真机里由 layout() 唯一决定；这里同构简化）
+      ⛔ 只算 left，不做任何 getBoundingClientRect 交互判定
+   ============================================================ */
+function slotLeft(i, n) {
+  var lap = n > 6 ? 62 : 78;                 // 手牌多了更挤
+  var total = 104 + lap * (n - 1);
+  return Math.max(0, (520 - total) / 2) + i * lap;
+}
+
+function cardHTML(c) {
+  return '<div class="art" style="background-image:url(\'' + c.art + '\')"></div>'
+    + '<span class="gem">' + c.cost + '</span>'
+    + '<div class="nm">' + c.nm + '</div>'
+    + '<div class="foot"><span>⚔ ' + c.atk + '</span><span>❤ ' + c.hp + '</span></div>';
+}
+
+/* 只铺位置，不重建 DOM（重建会打断正在跑的动画 —— 真机里对应 renderLock） */
+function layoutHand() {
+  var n = S.hand.length;
+  Array.prototype.forEach.call(handEl.children, function (el, i) {
+    el.style.left = slotLeft(i, n) + 'px';
+    el.style.zIndex = String(10 + i);
+    el.style.transform = 'rotate(' + ((i - (n - 1) / 2) * 1.1) + 'deg)';
+  });
+}
+
+function countBadges() {
+  deckEl.querySelector('.cnt').textContent = S.deck.length;
+  discEl.querySelector('.cnt').textContent = S.discard.length;
+  $('#bDraw1').disabled = S.busy || S.deck.length === 0;
+  $('#bDraw3').disabled = S.busy || S.deck.length === 0;
+  $('#bShuffle').disabled = S.busy || (S.discard.length === 0 && S.deck.length > 0);
+}
+
+/* ============================================================
+   2. 抽牌演出
+      设计要点（真机落点写在注释里）：
+        ① 起点 = 牌库 rect，⛔ 必须在 render 之前抓（render 后牌库节点会被重建）
+        ② 判定"哪张是新抽的" = 手牌 uid 集合求差集（renderHand 里做）
+        ③ 落点先 opacity:0，飞完再显形（等价于 flyCardTo(hideDest=true)）
+        ④ 只飞"装饰副本"，真卡位置由 layoutHand 决定 ⇒ 位置表仍是唯一位置表
+   ============================================================ */
+function deckRect() {
+  var r = deckEl.getBoundingClientRect();
+  return { x: r.left, y: r.top, w: r.width, h: r.height };
+}
+
+function draw(n) {
+  if (S.busy || !S.deck.length) return;
+  S.busy = true;
+  n = Math.min(n, S.deck.length);
+
+  var prev = S.hand.map(function (c) { return c.id; });
+  var from = deckRect();                       // ⛔ 必须在 append/rebuild 之前抓
+  var picks = [], els = [];
+
+  // ① 一次性把 n 张都落到手牌槽（隐形）；此时手牌已经"变长"了 —— 与引擎一致：
+  //    引擎是同步抽完的，UI 拿到的只是「手牌多了 n 张」这个状态差
+  for (var i = 0; i < n; i++) {
+    var card = S.deck.pop();
+    var el = document.createElement('div');
+    el.className = 'hc';
+    el.innerHTML = cardHTML(card);
+    el.style.opacity = '0';                    // = flyCardTo(hideDest)
+    handEl.appendChild(el);
+    S.hand.push(card);
+    picks.push(card); els.push(el);
+  }
+  layoutHand();
+  countBadges();
+
+  // ② 牌库下压（一次，不按张数堆）
+  deckEl.classList.remove('bump');
+  void deckEl.offsetWidth;
+  deckEl.classList.add('bump');
+
+  // ③ n 个飞行体**并发**，只用出发时刻错开（不是"上一张飞完才发下一张"）
+  var jobs = picks.map(function (card, i) {
+    return new Promise(function (res) {
+      setTimeout(function () {
+        var to = els[i].getBoundingClientRect();
+        fly(card, from, to, function () {
+          els[i].style.opacity = '';
+          els[i].classList.add('justland');
+          res();
+        });
+      }, S.reduce ? 0 : i * 90);
+    });
+  });
+
+  Promise.all(jobs).then(function () {
+    var now = S.hand.map(function (c) { return c.id; });
+    log('抽 ' + n + ' 张', 'prev=[' + prev.join(',') + ']', 'new=<i>' + picks.map(function (c) { return c.id; }).join(',') + '</i>');
+    S.busy = false;
+    countBadges();
+  });
+}
+
+/* 飞行体：单元素 + 两层贴面做 3D 翻面（真机可用 flyCardTo + 一层翻面壳） */
+function fly(card, from, to, done) {
+  if (S.reduce) { done(); return; }
+
+  var n = document.createElement('div');
+  n.className = 'fly';
+  n.style.cssText = 'left:' + from.x + 'px;top:' + from.y + 'px;width:' + from.w + 'px;height:' + from.h + 'px';
+  /* ⭐ 正面直接用卡面渲染器 cardHTML() —— 飞行体和落地的卡必须是同一套 DOM，
+     否则"飞的时候没名字、落地突然长出名字"（视觉跳变）。 */
+  n.innerHTML = '<div class="inner">'
+    + '<div class="face front fxface">' + cardHTML(card) + '</div>'
+    + '<div class="face back"></div>'
+    + '</div>';
+  document.body.appendChild(n);
+
+  var inner = n.querySelector('.inner');
+  var dx = to.left - from.x, dy = to.top - from.y;
+  var sx = to.width / from.w, sy = to.height / from.h;
+  var dur = S.variant === 'a' ? 340 : 260;
+
+  var opts = { duration: dur, easing: 'cubic-bezier(.32,.72,.3,1)', fill: 'forwards' };
+  var frames, iframes;
+
+  if (S.variant === 'a') {
+    // 变体①：抛物线 + 中点翻面（"牌从库里被抽出来"的物理感）
+    frames = [
+      { transform: 'translate(0,0) scale(1)', opacity: 1, offset: 0 },
+      { transform: 'translate(' + (dx * .55) + 'px,' + (dy * .55 - 42) + 'px) scale(' + (1 + (sx - 1) * .5).toFixed(3) + ',' + (1 + (sy - 1) * .5).toFixed(3) + ')', opacity: 1, offset: .62 },
+      { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(' + sx.toFixed(3) + ',' + sy.toFixed(3) + ')', opacity: .92, offset: 1 }
+    ];
+    iframes = [
+      { transform: 'rotateY(0deg)', offset: 0 },
+      { transform: 'rotateY(0deg)', offset: .40 },
+      { transform: 'rotateY(180deg)', offset: .70 },
+      { transform: 'rotateY(180deg)', offset: 1 }
+    ];
+  } else {
+    // 变体②：贴底直线滑入，不翻面（克制版；牌背→正面用一次 120ms 交叉淡入带过）
+    frames = [
+      { transform: 'translate(0,-6px) scale(.94)', opacity: .9, offset: 0 },
+      { transform: 'translate(' + dx + 'px,' + (dy - 4) + 'px) scale(' + sx.toFixed(3) + ',' + sy.toFixed(3) + ')', opacity: 1, offset: 1 }
+    ];
+    iframes = null;
+  }
+
+  var a1 = n.animate(frames, opts);
+  if (iframes) inner.animate(iframes, opts);
+  else {
+    // 变体②：背面先亮，收到 55% 时换成正面
+    n.querySelector('.front').animate([{ opacity: 0 }, { opacity: 0, offset: .52 }, { opacity: 1, offset: .68 }, { opacity: 1 }], opts);
+  }
+
+  var killed = false;
+  function fin() {
+    if (killed) return; killed = true;
+    if (n.parentNode) n.parentNode.removeChild(n);
+    done();
+  }
+  a1.onfinish = fin;
+  setTimeout(fin, dur + 320);      // 兜底：绝不留飞行体，也绝不丢卡
+}
+
+/* ============================================================
+   3. 洗牌演出（弃牌 → 牌库）
+      真机落点：renderHand 里发现 deck.length 涨了、discard.length 跌了 ⇒ 判定为洗牌
+      顺序：弃牌逐张飞回牌库（错开 40ms）→ 牌库三叠错位抖动 2 轮 → 柔光扫过 → 数量更新
+   ============================================================ */
+function shuffle() {
+  if (S.busy) return;
+  if (!S.discard.length && S.deck.length) { toastish('牌库还有牌，先抽完再洗'); return; }
+  S.busy = true; countBadges();
+
+  var back = S.discard.slice();
+  S.discard.length = 0;
+  countBadges();                              // 弃牌堆"当场清空"，飞行体才是它最后的影像
+  var fromBase = discEl.getBoundingClientRect();
+  var toBase = deckEl.getBoundingClientRect();
+
+  var flights = [];
+  back.forEach(function (c, i) {
+    flights.push(new Promise(function (res) {
+      setTimeout(function () {
+        if (S.reduce) { res(); return; }
+        var n = document.createElement('div');
+        n.className = 'fly';
+        n.style.cssText = 'left:' + fromBase.left + 'px;top:' + fromBase.top + 'px;width:' + fromBase.width + 'px;height:' + fromBase.height + 'px';
+        n.innerHTML = '<div class="sheet"></div>';
+        document.body.appendChild(n);
+        /* ⛔ 牌库与弃牌堆只隔 ~92px（比一张牌还窄）⇒ 直线飞行等于"抖一下"。
+           所以走**高抛弧线**：先抬到上方 90px、同时翻面 180°，再砸进牌库 —— 读作"洗"。
+           每张再错开 ±9px 的横向偏差，避免 4 片完全重合。 */
+        var dx = toBase.left - fromBase.left, dy = toBase.top - fromBase.top;
+        var jx = (i % 2 ? 9 : -9) * (1 + (i >> 1));
+        var a = n.animate([
+          { transform: 'translate(0,0) scale(1) rotate(0deg)', opacity: 1, offset: 0 },
+          { transform: 'translate(' + (dx * .30 + jx) + 'px,' + (dy * .18 - 92) + 'px) scale(.88) rotate(' + (i % 2 ? 14 : -14) + 'deg)', opacity: 1, offset: .42 },
+          { transform: 'translate(' + (dx * .72 - jx * .4) + 'px,' + (dy * .62 - 46) + 'px) scale(.84) rotate(' + (i % 2 ? -7 : 7) + 'deg)', opacity: 1, offset: .72 },
+          { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(.80) rotate(0deg)', opacity: 0, offset: 1 }
+        ], { duration: 400, easing: 'cubic-bezier(.34,.6,.3,1)', fill: 'forwards' });
+        var fin = function () { if (n.parentNode) n.parentNode.removeChild(n); res(); };
+        a.onfinish = fin; setTimeout(fin, 760);
+      }, i * 60);
+    }));
+  });
+
+  Promise.all(flights).then(function () {
+    // 牌库本体抖动
+    deckEl.classList.add('shuffling');
+    var g = deckEl.querySelector('.glow');
+    g.classList.remove('on'); void g.offsetWidth; g.classList.add('on');
+    setTimeout(function () {
+      deckEl.classList.remove('shuffling');
+      S.deck = back.concat(S.deck);       // 洗牌 = 弃牌全部回到牌库
+      countBadges();
+      log('洗牌', '弃牌 ' + back.length + ' 张回流', '牌库→' + S.deck.length);
+      S.busy = false; countBadges();
+    }, 560);
+  });
+}
+
+/* ============================================================
+   4. 杂项
+   ============================================================ */
+function log(t, a, b) {
+  var d = document.createElement('div');
+  d.innerHTML = '<b>' + t + '</b> &nbsp;<u>' + a + '</u> &nbsp;<i>' + b + '</i>';
+  logEl.appendChild(d);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+var toastT = null;
+function toastish(t) {
+  clearTimeout(toastT);
+  var d = document.createElement('div');
+  d.style.cssText = 'position:fixed;left:50%;top:70px;transform:translateX(-50%);padding:8px 16px;border-radius:8px;background:#1e2126;border:1px solid #34383f;font-size:12.5px;z-index:99999';
+  d.textContent = t;
+  document.body.appendChild(d);
+  toastT = setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 1600);
+}
+
+function reset() {
+  handEl.innerHTML = '';
+  S.hand = [];
+  S.deck = POOL.slice();
+  S.discard = POOL.slice(0, 4);
+  S.deck = POOL.slice(4);
+  logEl.innerHTML = '';
+  S.busy = false;
+  countBadges();
+  log('重置', '牌库 ' + S.deck.length, '弃牌 ' + S.discard.length);
+}
+
+/* ---------- 绑定 ---------- */
+$('#bDraw1').onclick = function () { draw(1); };
+$('#bDraw3').onclick = function () { draw(3); };
+$('#bShuffle').onclick = shuffle;
+$('#bReset').onclick = reset;
+deckEl.onclick = function () { if (!S.busy) draw(1); };
+$('#rm').onchange = function () { S.reduce = this.checked; };
+
+$('#seg').onclick = function (e) {
+  var b = e.target.closest('button[data-v]');
+  if (!b) return;
+  S.variant = b.getAttribute('data-v');
+  Array.prototype.forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); });
+  $('#verTag').textContent = S.variant === 'a' ? '变体① 弧线翻面 · 340ms' : '变体② 直线贴底 · 260ms';
+};
+
+reset();
+})();
+</script>
+</body>
+</html>
