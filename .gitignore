@@ -16,6 +16,7 @@ Thumbs.db
 dist/
 site/
 output/
+.wrangler/
 
 # ---- 美术原图 / 大体积源文件（另存移动硬盘） ----
 art-src/
