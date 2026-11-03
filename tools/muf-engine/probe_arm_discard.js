@@ -162,18 +162,142 @@ console.log('\n=== 军备不进弃牌堆 · 裁决验证 ===\n');
   chk('E 对照：普通法术**必须**进弃牌堆', !!used && dc(P) === before + 1, '弃牌堆 ' + before + ' → ' + dc(P) + ' ' + ds(P));
 })();
 
-/* ---------- F 对照组：统帅牌 → 仍进弃牌堆（SD-13 依赖它） ---------- */
+/* ---------- F 统帅：**打出不进**，阵亡才进（2026-11-03 裁决，反转 10-19 裁决 A） ---------- */
 (function () {
   var g = mk('SD'), P = g.players[0];
   ready(g, 0);
   var id = 'CH-01';
-  if (!M.CMDR[id]) { chk('F 对照：统帅 CH-01 存在', false); return; }
+  if (!M.CMDR[id]) { chk('F 统帅 CH-01 存在', false); return; }
   var before = dc(P);
   var c = { uid: 7e5 + 2, def: M.CMDR[id], cardId: id, owner: 0, kind: 'commander' };
   P.hand.push(c);
   var ok = M.humanPlayAI(g, P, c, []);
-  chk('F 对照：统帅牌打出成功', ok === true);
-  chk('F 对照：统帅牌**仍**进弃牌堆', dc(P) === before + 1, id + ' ｜ 弃牌堆 ' + before + ' → ' + dc(P) + ' ' + ds(P));
+  chk('F 统帅牌打出成功', ok === true);
+  chk('F 统帅牌**打出时不进**弃牌堆', dc(P) === before, id + ' ｜ 弃牌堆 ' + before + ' → ' + dc(P) + ' ' + ds(P));
+  var u = M.benchUnits(P).filter(function (x) { return x.cardId === id; })[0];
+  chk('F 牌挂在单位身上（srcCard）', !!u && !!u.srcCard && u.srcCard.cardId === id,
+    u ? ('srcCard=' + (u.srcCard ? u.srcCard.cardId : '(无)')) : '(单位没上场)');
+  /* 让它阵亡 → 这时才入堆，且**必须是同一张牌实例**（kind 保持 commander，SD-13 靠它） */
+  if (u) {
+    M.damage(g, u, 999, 'combat');
+    chk('F 统帅**阵亡后**进弃牌堆', dc(P) === before + 1, '弃牌堆 ' + before + ' → ' + dc(P) + ' ' + ds(P));
+    var got = P.discard[P.discard.length - 1];
+    chk('F 入堆的是原牌实例且 kind=commander（SD-13 判据）',
+      !!got && got === c && got.kind === 'commander',
+      got ? ('同一实例=' + (got === c) + ' kind=' + got.kind) : '(空)');
+  }
+})();
+
+/* ---------- G 常规单位阵亡 → 必须进弃牌堆（2026-11-03 裁决的核心） ---------- */
+(function () {
+  var g = mk('SD'), P = g.players[0];
+  var u = putUnit(g, P, 'SD-01');
+  if (!u) { chk('G 构造：SD-01 上场', false); return; }
+  ready(g, 0);
+  var before = dc(P), sc = u.srcCard;
+  M.damage(g, u, 999, 'combat');
+  chk('G 常规单位阵亡 → 弃牌堆 +1', dc(P) === before + 1, '弃牌堆 ' + before + ' → ' + dc(P) + ' ' + ds(P));
+  chk('G 入堆的是打出时那张牌', !!sc && P.discard.indexOf(sc) >= 0,
+    sc ? ('cardId=' + sc.cardId + ' kind=' + sc.kind) : '(单位没有 srcCard)');
+})();
+
+/* ---------- H 召唤物 / 军备单位 → 不是 33 张牌库里的牌，不进 ---------- */
+(function () {
+  var g = mk('SD'), P = g.players[0];
+  ready(g, 0);
+  var before = dc(P);
+  /* 直接走 summon 造一个衍生单位（token:true） */
+  var ids = Object.keys(M.CARD).filter(function (k) { return M.CARD[k] && M.CARD[k].status === '衍生'; });
+  var su = null;
+  if (ids.length) su = M.summon(g, P, ids[0]);
+  if (!su) { chk('H 构造：召唤出衍生单位', false, '衍生卡表=' + (ids.join(',') || '(空)')); return; }
+  chk('H 构造：召唤物带 token 标记', su.token === true);
+  M.damage(g, su, 999, 'combat');
+  chk('H 召唤物阵亡**不进**弃牌堆', dc(P) === before, '弃牌堆 ' + before + ' → ' + dc(P) + ' ' + ds(P));
+})();
+
+/* ---------- I 军营满被替换 = **撕卡**，不是阵亡 → 不进 ---------- */
+(function () {
+  var g = mk('SD'), P = g.players[0];
+  /* 把军营塞满 7 格（全用低费常规单位），再多打 1 张触发替换 */
+  var cheap = Object.keys(M.CARD).filter(function (k) {
+    var d = M.CARD[k];
+    /* ⛔ 不能写 `!d.status`：卡面 status 是「已设计」，不是空 ⇒ 会把整个池子筛空（第一版就栽在这） */
+    return d && d.type === '单位' && d.status !== '衍生' && d.faction_code === 'SD' && (d.cost || 0) <= 2;
+  });
+  if (!cheap.length) { chk('I 构造：找得到 ≤2 费沙河单位', false); return; }
+  var last = null;
+  for (var i = 0; i < 8; i++) {
+    last = putUnit(g, P, cheap[i % cheap.length]);
+    if (!last) break;
+  }
+  ready(g, 0);
+  var n = M.benchCount(P);
+  chk('I 构造：军营已满 7 格', n === M.RULE.BENCH, '军营 ' + n + '/' + M.RULE.BENCH);
+  var before = dc(P);
+  var extra = putUnit(g, P, cheap[0]);                       // 第 8 张 → 替换最弱者
+  chk('I 构造：第 8 张仍能上场（替换成功）', !!extra);
+  chk('I 军营满替换**不进**弃牌堆（撕卡）', dc(P) === before, '弃牌堆 ' + before + ' → ' + dc(P) + ' ' + ds(P));
+})();
+
+/* ---------- J 技能结算（火攻）→ 与法术无关，不进弃牌堆 ---------- */
+(function () {
+  var g = mk('CB'), P = g.players[0], O = g.players[1];
+  var att = putUnit(g, P, 'CB-24');                          // 火计船：攻击时把「火攻」入栈（defer）
+  if (!att) { chk('J 构造：火计船上场', false); return; }
+  ready(g, 0);
+  g.phase = 'action'; g.active = 0; g.token = 0; g.attacksLeft = 1;
+  if (!M.declareAttack(g, P)) { chk('J 构造：宣告进攻', false); return; }
+  g.combat.beat = 3; g.active = 0;
+  if (!M.commitAttack(g, P, [att.uid], [])) { chk('J 构造：提交进攻', false); return; }
+  /* 拍到结算前，栈上应有一个**没有 card 字段**的技能项 */
+  var skill = g.stack.filter(function (it) { return it.defer && !it.card; })[0];
+  chk('J 技能项不带 card（所以走不到 toDiscard）', !!skill,
+    skill ? ('skillName=' + skill.skillName) : ('栈=' + JSON.stringify(g.stack.map(function (x) { return x.card ? 'card' : 'skill'; }))));
+  var before = dc(P);
+  var guard = 0;
+  while (g.combat && guard++ < 12) { M.pass(g, g.players[g.active]); M.step(g, null); }
+  var cbInDisc = P.discard.some(function (c) { return c.cardId === 'CB-24'; });
+  chk('J 火攻技能结算后弃牌堆**不增加**（攻击者存活）', !cbInDisc && dc(P) === before,
+    '弃牌堆 ' + before + ' → ' + dc(P) + ' ' + ds(P) + '｜攻击者' + (att.hp > 0 ? '存活' : '阵亡'));
+})();
+
+/* ---------- K 扩展位：回手 / 放逐已就位（现在没有卡用到，但路子必须先通） ----------
+ * 为什么现在就要测：`leaveBoard` 是"牌的去向表"，它的价值全在**未来**。
+ * 等真加回手卡时才发现这条路是断的，就等于白重构一次。 */
+(function () {
+  var g = mk('SD'), P = g.players[0];
+  /* ① 回手 */
+  var u = putUnit(g, P, 'SD-01');
+  if (!u) { chk('K 构造：SD-01 上场', false); return; }
+  var card = u.srcCard, hand0 = P.hand.length, dc0 = dc(P);
+  var back = M.leaveBoard(g, P, u, 'bounce');
+  chk('K 回手：牌**回到手牌**且是同一实例', P.hand.length === hand0 + 1 && P.hand.indexOf(card) >= 0 && back === card,
+    '手牌 ' + hand0 + ' → ' + P.hand.length + '｜同一实例=' + (back === card));
+  chk('K 回手：**不进**弃牌堆', dc(P) === dc0, '弃牌堆 ' + dc0 + ' → ' + dc(P) + ' ' + ds(P));
+  chk('K 回手：单位已离开场地', M.allUnits(P).indexOf(u) < 0, '场上 ' + M.allUnits(P).length + ' 个单位');
+  chk('K 回手后不会二次入堆（再调一次无副作用）', (function () {
+    var d1 = dc(P);
+    M.leaveBoard(g, P, u, 'death');                 // 已离场 → 必须被 _left 挡住
+    return dc(P) === d1;
+  })(), '弃牌堆 ' + ds(P));
+  /* ② 放逐：移出牌局（不进弃牌堆也不回手） */
+  var u2 = putUnit(g, P, 'SD-01');
+  if (u2) {
+    var h2 = P.hand.length, d2 = dc(P);
+    M.leaveBoard(g, P, u2, 'exile');
+    chk('K 放逐：既不回手也不进弃牌堆', P.hand.length === h2 && dc(P) === d2,
+      '手牌 ' + h2 + ' → ' + P.hand.length + '｜弃牌堆 ' + d2 + ' → ' + dc(P));
+  }
+  /* ③ 召唤物走回手：没有牌可给，不能崩、也不能凭空造牌 */
+  var ids = Object.keys(M.CARD).filter(function (k) { return M.CARD[k] && M.CARD[k].status === '衍生'; });
+  var su = ids.length ? M.summon(g, P, ids[0]) : null;
+  if (su) {
+    var h3 = P.hand.length, d3 = dc(P);
+    var r3 = M.leaveBoard(g, P, su, 'bounce');
+    chk('K 召唤物走回手：不造牌、不进堆', r3 === null && P.hand.length === h3 && dc(P) === d3,
+      '返回=' + r3 + '｜手牌 ' + h3 + ' → ' + P.hand.length);
+  }
 })();
 
 console.log('\n结果：' + (fails.length ? ('❌ ' + fails.length + ' 项未通过 → ' + fails.join(' / ')) : '✅ 全绿'));

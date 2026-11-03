@@ -21,6 +21,9 @@ import os
 import re
 import sys
 
+# ⭐ 界面块的漂移校验复用 splice_ui_v2 里的实现（两处口径必须一致，别再各写一份）
+from splice_ui_v2 import ui_drift
+
 ROOT = os.path.dirname(os.path.abspath(__file__))
 HTML = os.path.join(ROOT, 'demo', 'index.html')
 PARTS = ['data/slice_v1.js', 'core/engine.js', 'core/ai.js', 'data/precons_v1.js', 'data/bgm_v1.js']
@@ -97,11 +100,21 @@ def main():
             print('  ✏️  %-22s 已更新（%d → %d 字节）' % (p, len(have), len(want)))
 
     if check:
+        # ⭐ 2026-11-03：**界面块也要校验**（第 6 段）。原来这里只看 5 个 SYNC 段，
+        #   于是"反证时改坏的 demo 界面块"能一路混进提交（见 splice_ui_v2.py 顶部事故记录）。
+        ui_ok, ui_have, ui_want = ui_drift(html)
+        if ui_ok:
+            print('  ✅ %-22s 已同步（%d 字节）' % ('ui/ui_v2.js', ui_have))
+        else:
+            stale.append('ui/ui_v2.js')
+            print('  ❌ %-22s **与源文件不一致**（内联 %d 字节 ≠ 源 %d 字节）→ 请跑 python splice_ui_v2.py'
+                  % ('ui/ui_v2.js', ui_have, ui_want))
         if stale:
-            print('\n❌ demo/index.html 的内联脚本已过期 %d 段：%s（跑 python sync_demo.py 修复）'
+            print('\n❌ demo/index.html 的内联脚本已过期 %d 段：%s'
                   % (len(stale), '、'.join(stale)))
+            print('   修复：core/ data/ → python sync_demo.py ｜ ui/ → python splice_ui_v2.py')
             return 1
-        print('\n✅ demo/index.html 自包含且与源文件一致（%d/%d 段）' % (len(PARTS), len(PARTS)))
+        print('\n✅ demo/index.html 自包含且与源文件一致（%d/%d 段）' % (len(PARTS) + 1, len(PARTS) + 1))
         return 0
 
     if added or changed:

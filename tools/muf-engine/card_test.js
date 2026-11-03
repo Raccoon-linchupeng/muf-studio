@@ -176,15 +176,20 @@ C('SD-12', '亚历山大里亚的使节 2费2/2：【光环】我方生命值≥
   M.damage(s.g, find(s.P, 'SD-12'), 999, 'combat');        // 拆掉光环源
   return [on && big.atk === a0, '开光环 ' + a0 + '→' + (a0 + 1) + '；关光环 → ' + big.atk];
 });
-C('SD-13', '冥府归返 3费瞬时：将弃牌堆 1 张统帅牌移回牌库（统帅牌由"打出"自然进入弃牌堆）', function () {
+C('SD-13', '冥府归返 3费瞬时：将弃牌堆 1 张统帅牌移回牌库（统帅牌**阵亡后**才进入弃牌堆，2026-11-03 裁决）', function () {
   var s = scene('SD');
-  // ⭐ 2026-10-19 裁决 A：不再手工往弃牌堆塞牌 —— 打出统帅后它自己进弃牌堆
+  // ⭐ 2026-11-03 裁决：统帅牌**打出时不进弃牌堆**（牌跟着单位留在场上），**阵亡才进**。
+  //    ⇒ 这条用例必须先让它死一次，否则弃牌堆里根本没有统帅可捞。
   var cm = { uid: 91, def: M.CMDR['CH-01'], cardId: 'CH-01', owner: 0, kind: 'commander' };
   s.P.hand.push(cm); M.humanPlayAI(s.g, s.P, cm, []);
+  var afterPlay = s.P.discard.some(function (c) { return c.kind === 'commander'; });
+  var u = find(s.P, 'CH-01');
+  if (u) M.damage(s.g, u, 999, 'combat');                     // 阵亡 → 这才是入堆的时刻
   var reachable = s.P.discard.some(function (c) { return c.kind === 'commander'; });
   s.P.deck = []; cast(s, s.P, 'SD-13', []); flush(s);
-  return [reachable && s.P.deck.length === 1 && !s.P.discard.some(function (c) { return c.kind === 'commander'; }),
-    '打出统帅后弃牌堆有统帅=' + reachable + '；牌库 ' + s.P.deck.length + '；弃牌堆 ' + s.P.discard.map(function (c) { return c.cardId; }).join(',')];
+  return [!afterPlay && reachable && s.P.deck.length === 1 && !s.P.discard.some(function (c) { return c.kind === 'commander'; }),
+    '打出后弃牌堆有统帅=' + afterPlay + '（应 false）；阵亡后=' + reachable + '（应 true）；牌库 ' + s.P.deck.length
+    + '；弃牌堆 ' + s.P.discard.map(function (c) { return c.cardId; }).join(',')];
 });
 C('SD-14', '敕令四境 5费瞬时：我方各处统帅 +0/+2，并抽 1 张', function () {
   var s = scene('SD'); var cmi = { uid: 1, def: M.CMDR['CH-01'], cardId: 'CH-01', owner: 0, kind: 'commander' };
@@ -957,6 +962,27 @@ C('KW-拍7连打', '拍 7 **进攻方**在自己窗口里可**连打多张**；�
           + '｜守方过牌后：战斗=' + (g.combat === null ? '已结算 ✓' : '仍在 ✗')];
 });
 
+C('KW-拍7顺序', '拍 7 打法术**不交权**：仍是进攻方行动 → 进攻方点过牌才把机会交给对手 → 对手空过 = 连续第二次 → 结算栈与战斗（2026-11-03 用户口述时序）', function () {
+  var s = scene('GD');
+  var att = spawn(s, s.P, 'GD-02');            // 3/2
+  var blk = spawn(s, s.O, 'SD-01');            // 1/2
+  var g = toBeat7(s, att, blk);
+  var sp = give(s, s.P, 'SD-16');              // 坎新风【同步】
+  var played = asPlayer(s.P, function () { return M.humanPlayAI(g, s.P, sp, []); });
+  /* ⛔ 关键：法术打出后**行动权仍在进攻方**（`afterPlay` 只对单位/统帅交权） */
+  var keepTurn = played && g.active === s.P.idx && g.combat.pass7 === 0 && g.stack.length === 1;
+  /* 进攻方点「过牌」→ 交机会给对手；此时栈**不**结算、战斗**不**结算 */
+  M.pass(g, s.P); M.step(g, null);
+  var stackAfterPass = g.stack.length;          // ⚠️ 必须当场取：结算后再读会变成 0，详情会串味
+  var handed = !!g.combat && g.active === s.O.idx && stackAfterPass === 1 && g.combat.pass7 === 1;
+  /* 对手空过 = 连续第二次过牌 → 结算 */
+  M.pass(g, s.O); M.step(g, null);
+  var settled = g.combat === null && g.stack.length === 0;
+  return [keepTurn && handed && settled,
+    '打出后：行动权=P' + (keepTurn ? '1（进攻方 ✓ 未交权）' : '? ✗ 应仍为进攻方')
+    + '｜攻方过牌后：行动权=' + (handed ? '守方 ✓' : '? ✗') + ' 栈深 ' + stackAfterPass + '（应仍 1）'
+    + '｜守方空过后：战斗=' + (settled ? '已结算 ✓' : '仍在 ✗')];
+});
 C('KW-格挡者上战场', '【拍 5】格挡者要**摆上战场**（不是留在军营）—— 影响光环、与「战场中额外 +1」类效果', function () {
   var s = scene('GD');
   var att = spawn(s, s.P, 'GD-02');

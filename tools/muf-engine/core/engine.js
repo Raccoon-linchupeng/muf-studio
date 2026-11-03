@@ -332,11 +332,49 @@
     }
     applyHit(g, u, n, opts);
   }
+  // ==================== 单位离场（**唯一入口**） ====================
+  // ⭐ 2026-11-03：把"单位从场上消失"收敛成**一个函数 + 一张去向表**。
+  //    起因：牌的去向原先散在 killUnit（直接移除）和 pushBench（`b[gi] = null`）两处各写一遍，
+  //    每加一种离场玩法（回手 / 放逐 / 移回牌库 / 交换控制）都得回头改这两处 —— 漏一处就是"有时进有时不进"
+  //    （军备入弃牌堆就是这么踩的，见 #65）。
+  //    以后**只加一行 `LEAVE_ROUTE`，不要在各处直接 splice / 置 null**。
+  var LEAVE_ROUTE = {
+    death: 'discard',       // 阵亡 → 进弃牌堆（常规单位 / 统帅同口径；召唤物与军备单位除外）
+    obliterate: 'void',     // 撕卡（军营满被替换）→ 牌移出牌局
+    bounce: 'hand',         // 回手 → 牌回手牌（**预留**：现在没有卡用到，加卡时直接调本函数）
+    exile: 'void'           // 放逐 / 移出牌局 → 不进弃牌堆（**预留**）
+  };
+  function leaveBoard(g, p, u, cause, opts) {
+    opts = opts || {};
+    if (!u || u._left) return null;                  // 防重入：同一单位只离场一次
+    u._left = true;
+    // ① 摘出场地。默认 splice（与既有阵亡路径逐字节一致）；`keepSlot` 时只置 null，
+    //    保留定长格位（军营满替换要用它接位，见 pushBench）。
+    ['bench', 'field'].forEach(function (z) {
+      var i = p[z].indexOf(u);
+      if (i < 0) return;
+      if (opts.keepSlot) p[z][i] = null; else p[z].splice(i, 1);
+    });
+    // ② 那张**牌**去哪 —— 牌不是单位的附属品，它是牌库里的实体，所以去向必须显式声明。
+    var card = u.srcCard || null;
+    u.srcCard = null;                                // 交还归属：防止二次入堆（SD-13 会捞到两张）
+    var route = LEAVE_ROUTE[cause] || 'void';
+    if (u.token) return null;                        // 召唤物 / 军备单位：不在 33 张牌库里，没有牌可给
+    if (!card && (route === 'discard' || route === 'hand')) {
+      var d = CARD[u.cardId] || (CMDR && CMDR[u.cardId]);
+      if (d) card = inst(d, p.idx, u.isCommander ? 'commander' : 'regular');   // 兜底（测试直接造的单位）
+    }
+    if (route === 'discard' && card) toDiscard(g, p, card);
+    else if (route === 'hand' && card) pushHand(g, p, card);
+    return card;
+  }
   function killUnit(g, u) {
     var p = g.players[u.owner];
-    ['bench', 'field'].forEach(function (z) { var i = p[z].indexOf(u); if (i >= 0) p[z].splice(i, 1); });
+    if (u._left) return;                             // 已经离场（被替换 / 已阵亡）→ 不重复结算死亡
+    var goneCard = leaveBoard(g, p, u, 'death');     // 摘出场地 + 牌进弃牌堆
     u.hp = 0;
     log(g, '  └ ' + u.name + ' 阵亡');
+    if (goneCard) log(g, '  └ ' + (u.isCommander ? '统帅' : '单位') + '牌进入弃牌堆（弃牌堆我方 ' + p.discard.length + ' 张）');
     g.players[1 - u.owner].onDeathCount = (g.players[1 - u.owner].onDeathCount || 0); // 预留
     // 敌方指挥官"在场时敌方阵亡数"
     allUnits(g.players[1 - u.owner]).forEach(function (x) { if (x.isCommander) x.killCount++; });
@@ -689,7 +727,9 @@
       }
       if (gone) {
         var gi = benchSlotOf(p, gone);
-        if (gi >= 0) b[gi] = null;
+        /* ⭐ 撕卡：走 leaveBoard 的 'obliterate' 分支（牌移出牌局、不进弃牌堆）。
+         *   keepSlot ⇒ 只置 null 不 splice —— 新牌要**直接占用被替换者的格位**。 */
+        if (gi >= 0) leaveBoard(g, p, gone, 'obliterate', { keepSlot: true });
         slot = gi;                                  // 直接占用被替换者的格位
         log(g, '  └ 军营已满 → 替换掉【' + gone.name + '】（玩家指定=' + (opts.replaceUid != null) + '）');
       }
@@ -1519,14 +1559,17 @@
     if (c.kind === 'commander') {
       var liveCmd = cmdUnit(p, c.cardId);
       if (!liveCmd) {
-        var u = mkUnit(c.def, p.idx, { isCmd: true, level: 1 }); pushBench(g, p, u, opts.slot, opts);
+        var u = mkUnit(c.def, p.idx, { isCmd: true, level: 1 });
+        var placed = pushBench(g, p, u, opts.slot, opts);
+        // ⭐ 裁决（2026-11-03）：统帅牌**打出时不进弃牌堆**——牌跟着单位留在场上，
+        //    **阵亡才入堆**（与常规单位同一口径）。旧裁决（2026-10-19 A）作废。
+        //    ⇒ 弃牌堆的唯一来源变成「单位阵亡」，SD-13 因此从"捞打出的统帅"变为"捞阵亡的统帅"。
+        if (placed) u.srcCard = c;
         log(g, 'P' + (p.idx + 1) + ' 打出统帅【' + c.def.name + '】Lv1（' + u.atk + '/' + u.hp + '）');
         if (p.pendingBuff && p.pendingBuff.kind === 'unit') { buff(g, u, p.pendingBuff.atk, p.pendingBuff.hp, 'perm'); p.pendingBuff = null; }
         if (p.pendingBuff && p.pendingBuff.kind === 'commander') { buff(g, u, p.pendingBuff.atk, p.pendingBuff.hp, 'perm'); p.pendingBuff = null; }
         cmdTraits(g, p, u); cmdStatic(g, p, u); cmdOnPlay(g, p, u); applyAuras(g);
         syncCmdView(p);
-        toDiscard(g, p, c);                         // ⭐ 裁决（2026-10-19 A）：统帅牌打出后进弃牌堆
-        log(g, '  └ 统帅牌进入弃牌堆（SD-13 等以此判定）');
       } else {
         var lv = CMDR[c.cardId].levels[liveCmd.level || 1];   // 当前等级（1-based）→ 下一级那一行（0-based）
         buff(g, liveCmd, lv.atk_gain, lv.hp_gain, 'perm');
@@ -1537,8 +1580,9 @@
         if (c.cardId === 'GC-01' && liveCmd.level === 2) { foeOrder(g, p, function (e) { return e.hp >= 5; }).forEach(function (e) { damage(g, e, 2, 'spell'); }); log(g, '  └ 阿喀琉斯 Lv2：对敌方生命值≥5 的单位各 2 点'); }
         cmdOnUpgrade(g, p, liveCmd); applyAuras(g);
         syncCmdView(p);
-        toDiscard(g, p, c);                         // ⭐ 升级消耗的同名统帅牌也进弃牌堆
-        log(g, '  └ 升级消耗的统帅牌进入弃牌堆');
+        // ⭐ 裁决（2026-11-03）：升级消耗的同名统帅牌**也不进弃牌堆**——
+        //    它没有变成单位，也就没有"阵亡"这一步；入堆的唯一条件是单位阵亡。
+        log(g, '  └ 升级消耗的同名统帅牌离开牌局（不进弃牌堆）');
       }
       return 'commander';
     }
@@ -1547,7 +1591,9 @@
     if (c.def.type === '单位') {
       // ⚠️ 军营满 → 替换最弱的逻辑**只在 pushBench 里**（这里曾重复一份，改动时容易分叉）
       var nu = mkUnit(c.def, p.idx, { token: c.kind === 'arm' });
-      pushBench(g, p, nu, opts.slot, opts);      // opts.slot = 指定格位；opts.replaceUid = 满军营时替换谁
+      var placedU = pushBench(g, p, nu, opts.slot, opts);      // opts.slot = 指定格位；opts.replaceUid = 满军营时替换谁
+      // ⭐ 裁决（2026-11-03）：牌跟着单位留在场上，**阵亡才进弃牌堆**（弃牌堆的唯一来源）。
+      if (placedU && c.kind !== 'arm') nu.srcCard = c;
       log(g, 'P' + (p.idx + 1) + ' 打出单位【' + c.def.name + '】（' + nu.atk + '/' + nu.hp + '）');
       if (p.pendingBuff && p.pendingBuff.kind === 'unit') { buff(g, nu, p.pendingBuff.atk, p.pendingBuff.hp, 'perm'); p.pendingBuff = null; }
       // CB-06 丹杨兵：「本牌局我方下一张打出的**赤壁单位牌**获得 +1/+1（保留至生效）」
@@ -2448,6 +2494,9 @@
       return out.length ? out : null;
     },
     damage: damage, damageCity: damageCity, summon: summon, debuff: debuff, buff: buff, grantKw: grantKw,
+    // ⭐ 单位离场的唯一入口（cause: 'death' 阵亡 / 'obliterate' 撕卡 / 'bounce' 回手 / 'exile' 放逐）。
+    //   加"回手"类卡牌时直接 `M.leaveBoard(g, p, u, 'bounce')`，别再自己 splice。
+    leaveBoard: leaveBoard, LEAVE_ROUTE: LEAVE_ROUTE,
     ARM: ARM, CARD: CARD, CMDR: CMDR, RULE: R, CITY: CITY, FNAME: FNAME,
     newGame: newGame, log: log, checkWin: checkWin, whyNot: whyNot,
     validateDeck: function (faction, ids) { return validateDeck(faction, ids); },   // ⭐ 卡组合法性校验（样例卡组/测试用）

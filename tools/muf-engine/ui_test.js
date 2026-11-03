@@ -70,6 +70,28 @@ const noScript = html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<style[
 const visibleHit = [...noScript.matchAll(/>([^<>]{0,60}拍\s*[0-9][^<>]{0,60})</g)].map(m => m[1].trim());
 if (visibleHit.length) warn('玩家可见文本里出现「拍 N」：' + JSON.stringify(visibleHit.slice(0, 5)));
 
+// ⑤ ⭐ 产物新鲜度前置：demo 的界面块必须与 ui/ui_v2.js 一致。
+//    ⚠️ 2026-11-03 真实事故：某次做反证时把 `setAttackLane()` 里的 `ui.attackers[uid] = lane;` 注释掉，
+//    反证完**只还原了 ui_v2.js、没还原 demo**，坏 UI 被提交 ⇒ 本闸门空转 4001 步报红，
+//    而且看起来像"引擎/规则坏了"。**测过期产物的闸门 = 假绿/假红，结果不可信。**
+//    这里做的是**粗比对**（美术统一打码，不查图片名改动）；精确比对在
+//    `splice_ui_v2.py --check` / `sync_demo.py --check`（按 `_art_index.json` 的 sha 反查）。
+(function uiFreshness() {
+  const srcPath = path.join(ROOT, 'ui', 'ui_v2.js');
+  if (!fs.existsSync(srcPath)) return;            // 没有源（发布包只带 dist）就跳过
+  const mask = t => t.replace(/\r\n?/g, '\n')
+    .replace(/data:image\/[a-z]+;base64,[A-Za-z0-9+/=]+/g, '@@ART@@')
+    .replace(/art(?:-anchor|-cand)?\/[A-Za-z0-9_.\-/]+?\.jpg/g, '@@ART@@');
+  const blocks = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => m[1]);
+  const uiBlock = blocks.slice().reverse()
+    .find(b => b.indexOf('/*=== SYNC ') < 0 && b.indexOf('兼容垫片') < 0);
+  if (!uiBlock) { fail('demo/index.html 里找不到界面脚本块（结构被破坏）'); return; }
+  if (mask(uiBlock).trim() !== mask(fs.readFileSync(srcPath, 'utf8')).trim()) {
+    fail('demo/index.html 的界面块与 ui/ui_v2.js 不一致 —— 本闸门测的是**过期产物**，结果不可信。'
+      + '修复：python tools/muf-engine/splice_ui_v2.py → sync_demo.py → inline_art.py（顺序固定）');
+  }
+})();
+
 // ---------- 2. 起 DOM，真跑起来 ----------
 const errors = [];
 const vc = new VirtualConsole();
