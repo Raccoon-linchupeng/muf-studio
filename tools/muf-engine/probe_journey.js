@@ -214,6 +214,37 @@ try {
   chk('J14', '过关 → 补给 → 地图', false, '抛错：' + e.message);
 }
 
+/* ---------- 11. 营地节点（直接挪到营地处，只测 UI 分支，不改规则） ---------- */
+try {
+  const rr = w.JRN && w.JRN.run;
+  const ci = rr ? rr.route.indexOf('camp') : -1;
+  if (rr && ci >= 0) {
+    rr.node = ci;
+    w.jrOpenMap();
+    const goNode = d.getElementById('jnNodeGo');
+    if (goNode) goNode.click();
+    chk('J35', '营地节点打开营地补给', openCls('jnCamp'), (d.getElementById('jnCamp') || {}).className || '未创建');
+    const campSub = (d.getElementById('jnCampSub') || {}).textContent || '';
+    chk('J36', '营地写清层数与城血', /层/.test(campSub) && /城血/.test(campSub), campSub.trim());
+    const campCards = d.querySelectorAll('#jnCampDeck .jn-campcard');
+    chk('J37', '营地列出可整备的 8 张牌', campCards.length === 8, campCards.length + ' 张');
+    const before = Object.keys(rr.buffs || {}).length;
+    if (campCards[0]) campCards[0].click();
+    const cgo = d.getElementById('jnCampGo');
+    chk('J38', '营地带「继续」', !!cgo, cgo ? cgo.textContent : '无');
+    if (cgo) cgo.click();
+    chk('J39', '整备记进了 run.buffs', Object.keys(rr.buffs || {}).length > before,
+      JSON.stringify(rr.buffs || {}));
+    chk('J40', '营地结算后回到地图', openCls('jnMap')
+      && /第 \d+ \/ \d+ 层/.test((d.getElementById('jnMapSub') || {}).textContent || ''),
+      ((d.getElementById('jnMapSub') || {}).textContent || '').trim());
+  } else {
+    chk('J35', '路线里有营地节点', false, 'route=' + (rr ? rr.route.join('/') : '无 run'));
+  }
+} catch (e) {
+  chk('J35', '营地节点可用', false, '抛错：' + e.message);
+}
+
 /* ---------- 10. 标准模式不被污染 ---------- */
 try {
   w.startMatch();
