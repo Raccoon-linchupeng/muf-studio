@@ -16,8 +16,8 @@
     FOE_CITY: [20, 25, 30, 35, 40, 45, 50],           // 第 1..7 关
     HERO_CITY: { 'GC-01': 26, 'MC-03': 28, 'CC-02': 30, 'CH-01': 34 },
     LEVELS_BY_RANK: [4, 4, 5, 5, 6, 6, 7, 7],          // RANK 0..7 → 关卡数
-    HEAL_AT: [3, 6],                                    // 第 N 场结束后回血
-    HEAL: 8,
+    HEAL_AT: [3, 6],                                    // （已由营地节点取代，保留常量做兼容）
+    HEAL: 8,                                            // 营地回血量
     RAGE_FROM_RANK: 5,                                  // RANK≥5 起，第 5 回合开始狂暴
     RAGE_TURN: 5
   };
@@ -44,6 +44,18 @@
     return a.slice(0, Math.min(n, a.length));
   }
 
+  /* ---------------- 路线（一条路，无分支） ----------------
+     节点类型：battle / camp / boss。营地插在第 2、4 场战斗之后（不插在 Boss 之后）。
+     长度可变：RANK 0-1 是 4 场战斗，RANK 6-7 是 7 场，营地额外加节点。 */
+  function buildRoute(totalLevels) {
+    var route = [];
+    for (var i = 1; i <= totalLevels; i++) {
+      route.push(i === totalLevels ? 'boss' : 'battle');
+      if ((i === 2 || i === 4) && i < totalLevels) route.push('camp');
+    }
+    return route;
+  }
+
   /* ---------------- 建 run ---------------- */
   J.newRun = function (opt) {
     opt = opt || {};
@@ -56,16 +68,20 @@
       hero: hero,
       deck: opt.deck || pickN(hero.deck, 7, mulberry32(seed)),   // 10 选 7（暂随机，UI 阶段改为玩家选）
       city: cityMax, maxCity: cityMax,
-      level: 1,
+      level: 1,             // 第几场战斗（1-based，敌城梯度按它查）
+      node: 0,              // 当前走到路线上的第几个节点
+      route: buildRoute(R.LEVELS_BY_RANK[rank]),
       cmdLevel: 1,          // 统帅等级跨关保留（专属牌存在的前提）
       totalLevels: R.LEVELS_BY_RANK[rank],
+      buffs: {},            // 营地整备：{cardId: {a,h}} 永久 +攻击/+生命
       mods: {},          // 玩家：{cardId: [modId, ...]} —— 按卡 ID 记（牌序抽牌后会变）
       foePoolMods: {},   // 敌方：{cardId: [modId, ...]} —— 撒在 20 张池子上
       supplyLog: [],
       history: [], done: false, dead: false,
       log: []
     };
-    run.log.push('【征途】' + hero.name + '｜RANK ' + rank + '｜共 ' + run.totalLevels + ' 关｜城血 ' + cityMax);
+    run.log.push('【征途】' + hero.name + '｜RANK ' + rank + '｜' + run.totalLevels + ' 场战斗｜'
+      + run.route.length + ' 个节点｜城血 ' + cityMax);
     return run;
   };
 
@@ -107,6 +123,12 @@
         if (list) list.forEach(function (id) { g.MUF_MODS.equip(c, id, game.players[1]); });
       });
     }
+    // 营地整备：永久 +攻击/+生命（由 journey 的 onUnitCardPlaced / onCommanderSummoned 落到单位上）
+    game.players[0].deck.concat(game.players[0].hand).forEach(function (c) {
+      var bf = run.buffs && run.buffs[c.cardId];
+      if (bf && (bf.a || bf.h)) c.buff = { a: bf.a || 0, h: bf.h || 0 };
+    });
+
     // 等级跨关：把统帅补到 run.cmdLevel（新局默认 Lv1）
     if (run.cmdLevel > 1) {
       var cu = g.MUF.cmdUnits(game.players[0])[0];
@@ -146,14 +168,7 @@
     if (cm) run.cmdLevel = cm.level || 1;                // 等级继承
     run.log.push('【过关】第 ' + run.level + ' 关｜剩血 ' + run.city + '｜第 ' + game.turn + ' 回合');
 
-    // 回血节点
-    if (R.HEAL_AT.indexOf(run.level) >= 0) {
-      var before = run.city;
-      run.city = Math.min(run.maxCity, run.city + R.HEAL);
-      run.log.push('【补给】回血 ' + (run.city - before) + ' → ' + run.city + '/' + run.maxCity);
-    }
-
-    run.level += 1;
+    run.level += 1;                       // 回血已改由「营地」节点负责（见 J.campHeal）
     if (run.level > run.totalLevels) {
       run.level = run.totalLevels;
       run.done = true;
@@ -225,6 +240,90 @@
     });
     if (n) M.fx.log(game, '  └ 【狂暴】RANK ' + jr.rank + '：敌方 ' + n + ' 个单位攻击力 +1（第 ' + game.turn + ' 回合）');
     return n > 0;
+  };
+
+  /* ---------------- 路线推进 ---------------- */
+  J.nodeKind = function (run) {
+    if (!run || !run.route) return null;
+    return run.route[run.node] || null;
+  };
+  J.nodeIndexOfBoss = function (run) {
+    return run.route ? run.route.indexOf('boss') : -1;
+  };
+  J.advanceNode = function (run) {
+    if (!run) return null;
+    run.node = Math.min(run.node + 1, run.route.length);
+    if (run.node >= run.route.length) run.done = true;
+    return J.nodeKind(run);
+  };
+
+  /* ---------------- 营地补给 ----------------
+     一条路线上唯一「非战斗」的呼吸点：回血 + 整备一张牌（永久 +1/+1）。 */
+  J.campHeal = function (run) {
+    var before = run.city;
+    run.city = Math.min(run.maxCity, run.city + R.HEAL);
+    var got = run.city - before;
+    run.log.push('【营地】回血 ' + got + ' → ' + run.city + '/' + run.maxCity);
+    return got;
+  };
+  J.campUpgrade = function (run, cardId) {
+    if (!cardId) return null;
+    var bf = run.buffs[cardId] || (run.buffs[cardId] = { a: 0, h: 0 });
+    bf.a += 1; bf.h += 1;
+    run.log.push('【营地】整备 ' + cardId + ' → +1/+1（累计 +' + bf.a + '/+' + bf.h + '）');
+    return bf;
+  };
+
+  /* ---------------- 存档（按节点存） ----------------
+     localStorage 一条记录；只存可序列化字段，hero 存 id 读的时候查回整条。
+     ⚠️ run 里有 hero 对象 / log 数组，直接 JSON 化会带一堆无用数据，这里显式挑选。 */
+  var SAVE_KEY = 'muf_journey_run_v1';
+  function store() { try { return g.localStorage || null; } catch (e) { return null; } }
+
+  J.save = function (run) {
+    var ls = store(); if (!ls || !run) return false;
+    try {
+      ls.setItem(SAVE_KEY, JSON.stringify({
+        v: 1, seed: run.seed, rank: run.rank, heroId: run.hero.id, deck: run.deck,
+        city: run.city, maxCity: run.maxCity, level: run.level, node: run.node,
+        route: run.route, cmdLevel: run.cmdLevel, totalLevels: run.totalLevels,
+        mods: run.mods, foePoolMods: run.foePoolMods, buffs: run.buffs,
+        supplyLog: run.supplyLog, history: run.history,
+        done: run.done, dead: run.dead, ts: Date.now()
+      }));
+      return true;
+    } catch (e) { return false; }
+  };
+
+  J.hasSave = function () {
+    var ls = store(); if (!ls) return false;
+    try { return !!ls.getItem(SAVE_KEY); } catch (e) { return false; }
+  };
+
+  J.load = function () {
+    var ls = store(); if (!ls) return null;
+    var raw = null;
+    try { raw = ls.getItem(SAVE_KEY); } catch (e) { return null; }
+    if (!raw) return null;
+    var d = null;
+    try { d = JSON.parse(raw); } catch (e) { return null; }
+    if (!d || d.v !== 1) return null;
+    var hero = HEROES.filter(function (h) { return h.id === d.heroId; })[0];
+    if (!hero) return null;
+    return {
+      seed: d.seed, rank: d.rank, hero: hero, deck: d.deck || [],
+      city: d.city, maxCity: d.maxCity, level: d.level, node: d.node,
+      route: d.route || buildRoute(d.totalLevels || 4),
+      cmdLevel: d.cmdLevel || 1, totalLevels: d.totalLevels || 4,
+      mods: d.mods || {}, foePoolMods: d.foePoolMods || {}, buffs: d.buffs || {},
+      supplyLog: d.supplyLog || [], history: d.history || [],
+      done: !!d.done, dead: !!d.dead, log: ['【征途】读档：第 ' + ((d.node || 0) + 1) + ' 个节点']
+    };
+  };
+
+  J.clearSave = function () {
+    var ls = store(); if (!ls) return false;
+    try { ls.removeItem(SAVE_KEY); return true; } catch (e) { return false; }
   };
 
   /* ---------------- 自检 ---------------- */

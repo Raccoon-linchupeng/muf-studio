@@ -940,8 +940,10 @@ function jrRefreshHud() {
   var lv = JRN.lv || r.level;            // ⚠️ 用 JRN.lv 而不是 run.level：finishLevel 会 +1，结算期会串
   var p0 = G && G.players[0];
   var cnt = p0 ? ('　牌库 ' + p0.deck.length + ' · 手牌 ' + p0.hand.length) : '';
-  h.innerHTML = '<b style="color:#e0b34c">征 途</b>　第 ' + lv + ' / ' + r.totalLevels + ' 关'
-    + '　城血 ' + hp + ' · ' + r.maxCity + cnt + '　' + r.hero.name + '　RANK ' + r.rank;
+  var lvl = (r.route && r.route.length) ? ((r.node || 0) + 1) + ' / ' + r.route.length + ' 层' : (lv + ' / ' + r.totalLevels + ' 关');
+  h.innerHTML = '<b style="color:#e0b34c">征 途</b>　' + lvl
+    + '　第 ' + Math.min(r.level, r.totalLevels) + ' 战　城血 ' + hp + ' · ' + r.maxCity + cnt
+    + '　' + r.hero.name + '　RANK ' + r.rank;
   /* ⭐ 牌库循环的可见反馈：牌「洗回」时在牌库计数器旁飘一下。
      没有它，打出的牌只是从手里消失 —— 玩家不会知道它回了牌库（这是本模式的核心规则）。
      挂 body + position:fixed（见 MEMORY 的飘字铁律）。 */
@@ -1044,7 +1046,7 @@ function jrEnsureCss() {
     + 'box-shadow:0 3px 8px #000a}'
     + '.jn-actions{flex-direction:row!important;gap:14px;justify-content:center;align-items:center;margin:20px 0 6px}'
     + '.jn-actions .go{min-width:150px}'
-    + '.jn-actions .go[disabled]{opacity:.42;cursor:not-allowed;filter:grayscale(.4)}'+ '.jn-card{position:relative}'+ '#jnInfoCards{grid-template-columns:repeat(4,minmax(0,1fr));max-width:660px;margin:0 auto}'+ '.jn-card .modbadge{position:absolute;top:-6px;right:-6px;width:20px;height:23px;z-index:9;display:flex;align-items:center;justify-content:center;clip-path:polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);background:linear-gradient(160deg,#f7dfa8,#d9a63a);box-shadow:0 2px 6px #000a}'+ '.jn-card .modbadge b{font:800 11px/1 system-ui,sans-serif;color:#1c1403}'+ '.jn-card .modbadge.purple{background:linear-gradient(160deg,#cdb6e4,#7e62a0)}'+ '.jn-card .modbadge.purple b{color:#1a1322}';
+    + '.jn-actions .go[disabled]{opacity:.42;cursor:not-allowed;filter:grayscale(.4)}'+ '.jn-route{width:min(560px,92vw);display:flex;flex-direction:column;gap:8px;position:relative;z-index:2;margin-bottom:6px;padding-left:26px;border-left:1px solid rgba(224,179,76,.20);margin-left:10px}'+ '.jn-node{display:flex;align-items:center;gap:14px;padding:11px 16px;border-radius:11px;border:1px solid rgba(255,255,255,.10);background:rgba(255,255,255,.03);transition:.14s}'+ '.jn-node .nn-i{font:11.5px/1 var(--num,Georgia);color:#9a8f76;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#0d0c0a;border:1px solid rgba(224,179,76,.3);flex:0 0 auto;margin-left:-38px}'+ '.jn-node.cur .nn-i{background:linear-gradient(160deg,#f7dfa8,#d9a63a);color:#1c1403;border-color:#e0b34c;box-shadow:0 0 10px rgba(224,179,76,.5)}'+ '.jn-node.done .nn-i{border-color:rgba(120,180,150,.4);color:#7fbf9a}'+ '.jn-node .nn-b{flex:1;min-width:0}'+ '.jn-node .nn-t{font-family:var(--serif,Georgia);font-size:14.5px;letter-spacing:.08em;color:#e9e4d8}'+ '.jn-node .nn-d{font-size:11px;letter-spacing:.08em;color:#8f8674;margin-top:3px}'+ '.jn-node .nn-s{font-size:11px;letter-spacing:.1em;color:#6f675a}'+ '.jn-node.cur{border-color:rgba(224,179,76,.85);background:rgba(224,179,76,.10);box-shadow:0 0 0 1px rgba(224,179,76,.22),0 10px 28px #000a}'+ '.jn-node.cur .nn-t{color:#f3cd7e}'+ '.jn-node.done{opacity:.42}'+ '.jn-node.next{opacity:.62}'+ '.jn-go{font-family:var(--serif,Georgia);font-size:13px;letter-spacing:.16em;text-indent:.16em;padding:8px 22px;border:none;border-radius:9px;cursor:pointer;font-weight:700;color:#241a05;background:linear-gradient(180deg,#e8bb5c,#bd8a2e);box-shadow:0 6px 18px rgba(224,179,76,.28)}'+ '.jn-go:hover{transform:translateY(-1px)}'+ '.jn-campdeck{grid-template-columns:repeat(4,minmax(0,1fr))!important;max-width:680px}'+ '.jn-campcard.on .hcc{box-shadow:inset 0 0 0 2px rgba(224,179,76,.85),0 0 16px rgba(224,179,76,.25)}'+ '.jn-card{position:relative}'+ '#jnInfoCards{grid-template-columns:repeat(4,minmax(0,1fr));max-width:660px;margin:0 auto}'+ '.jn-card .modbadge{position:absolute;top:-6px;right:-6px;width:20px;height:23px;z-index:9;display:flex;align-items:center;justify-content:center;clip-path:polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);background:linear-gradient(160deg,#f7dfa8,#d9a63a);box-shadow:0 2px 6px #000a}'+ '.jn-card .modbadge b{font:800 11px/1 system-ui,sans-serif;color:#1c1403}'+ '.jn-card .modbadge.purple{background:linear-gradient(160deg,#cdb6e4,#7e62a0)}'+ '.jn-card .modbadge.purple b{color:#1a1322}';
   document.head.appendChild(st);
 }
 
@@ -1058,6 +1060,14 @@ function jrHeroCity(id) {
 function jrOpenPick() {
   JRP.hero = null; JRP.picks = []; JRP.rank = 0;
   jrPickPanel().classList.add('open');
+  // 有存档就给「继续上次」——不弹对话框，多一个按钮就行
+  var cont = document.getElementById('jnPickCont');
+  if (cont) {
+    var has = false;
+    try { has = !!(window.MUF_RUN && window.MUF_RUN.hasSave()); } catch (e) { has = false; }
+    cont.style.display = has ? '' : 'none';
+    cont.onclick = jrResume;
+  }
   jrRenderPick();
 }
 
@@ -1080,6 +1090,7 @@ function jrPickPanel() {
     + '<div class="n" id="jnPickCount">0 / 7</div></div>'
     + '<div class="dex-grid jn-deck" id="jnDeckGrid"></div></div>'
     + '<div class="title-btns jn-actions"><button class="home-btn" id="jnPickBack">返 回</button>'
+    + '<button class="home-btn" id="jnPickCont" style="display:none">继续上次</button>'
     + '<button class="go" id="jnPickGo" disabled>出 发</button></div>';
   document.body.appendChild(el);
   return el;
@@ -1233,6 +1244,164 @@ function jrShowInfo() {
     html || '<div style="grid-column:1/-1;text-align:center;color:#6f6a60;font-size:12px;padding:24px 0">没有可展示的牌</div>';
 }
 
+/* ============================================================================
+ * 征途 · 地图 / 营地 / 存档（2026-11-17）
+ * ----------------------------------------------------------------------------
+ * 一条路，无分支（用户裁决）：节点顺序固定，只有"当前节点"能进。
+ * 节点类型：battle（遭遇战）/ camp（营地补给）/ boss（关底）。
+ * 存档按节点存：进入节点前、节点结算后各存一次；关掉浏览器能续。
+ * ========================================================================== */
+var JRMAP = {};
+
+function jrNodeLabel(k) {
+  return k === 'camp' ? '营地补给' : (k === 'boss' ? '关底 · 机械造物主' : '遭遇战');
+}
+function jrNodeHint(k) {
+  return k === 'camp' ? '回血，并整备一张牌' : (k === 'boss' ? '最后一层' : '');
+}
+
+function jrMapPanel() {
+  var el = document.getElementById('jnMap');
+  if (el) return el;
+  jrEnsureCss();
+  try { if (!document.getElementById('mufVsCss')) ensureVsScreen(); } catch (e) { }
+  el = document.createElement('div');
+  el.className = 'vs-screen jn-screen';
+  el.id = 'jnMap';
+  el.innerHTML = '<div class="vs-plaque"><span class="ln"></span><h2>征 途</h2><span class="ln r"></span></div>'
+    + '<div class="vs-sub" id="jnMapSub"></div>'
+    + '<div class="jn-route" id="jnRoute"></div>'
+    + '<div class="title-btns jn-actions"><button class="home-btn" id="jnMapHome">回首页</button></div>';
+  document.body.appendChild(el);
+  document.getElementById('jnMapHome').onclick = function () {
+    var e2 = document.getElementById('jnMap'); if (e2) e2.classList.remove('open');
+    if (JRN.run && !JRN.run.dead && !JRN.run.done) { try { window.MUF_RUN.save(JRN.run); } catch (e) { } }
+    document.getElementById('titleScreen').classList.add('open');
+    try { BGM.play('home'); } catch (e) { }
+  };
+  return el;
+}
+
+function jrOpenMap() {
+  if (!JRN.run) return;
+  jrMapPanel().classList.add('open');
+  jrRenderMap();
+}
+
+function jrRenderMap() {
+  var r = JRN.run, box = document.getElementById('jnRoute');
+  if (!box) return;
+  document.getElementById('jnMapSub').textContent =
+    '第 ' + (r.node + 1) + ' / ' + r.route.length + ' 层　·　第 ' + Math.min(r.level, r.totalLevels) + ' 战'
+    + '　·　城血 ' + r.city + ' / ' + r.maxCity;
+  var html = '';
+  r.route.forEach(function (k, i) {
+    var st = i < r.node ? 'done' : (i === r.node ? 'cur' : 'next');
+    var right = (st === 'done') ? '已过'
+      : (st === 'cur' ? '<button class="jn-go" id="jnNodeGo">进 入</button>' : '未到');
+    html += '<div class="jn-node ' + st + '">'
+      + '<div class="nn-i">' + (i + 1) + '</div>'
+      + '<div class="nn-b"><div class="nn-t">' + jrNodeLabel(k) + '</div>'
+      + (jrNodeHint(k) ? '<div class="nn-d">' + jrNodeHint(k) + '</div>' : '') + '</div>'
+      + '<div class="nn-s">' + right + '</div></div>';
+  });
+  box.innerHTML = html;
+  var go = document.getElementById('jnNodeGo');
+  if (go) go.onclick = jrEnterNode;
+}
+
+function jrEnterNode() {
+  var r = JRN.run; if (!r) return;
+  try { window.MUF_RUN.save(r); } catch (e) { }        // 进节点前存档
+  var k = window.MUF_RUN.nodeKind(r);
+  var m = document.getElementById('jnMap'); if (m) m.classList.remove('open');
+  if (k === 'camp') { jrOpenCamp(); return; }
+  jrBeginLevel();                                       // battle / boss → 战前情报 → 开战
+}
+
+/* 节点结算完：推进 + 存档 + 回地图 */
+function jrAfterNode() {
+  var r = JRN.run; if (!r) return;
+  window.MUF_RUN.advanceNode(r);
+  if (r.done) { try { window.MUF_RUN.clearSave(); } catch (e) { } jrOpenMap(); return; }
+  try { window.MUF_RUN.save(r); } catch (e) { }
+  jrOpenMap();
+}
+
+/* ---------------- 营地补给 ---------------- */
+function jrCampPanel() {
+  var el = document.getElementById('jnCamp');
+  if (el) return el;
+  jrEnsureCss();
+  try { if (!document.getElementById('mufVsCss')) ensureVsScreen(); } catch (e) { }
+  el = document.createElement('div');
+  el.className = 'vs-screen jn-screen';
+  el.id = 'jnCamp';
+  el.innerHTML = '<div class="vs-plaque"><span class="ln"></span><h2>营 地 补 给</h2><span class="ln r"></span></div>'
+    + '<div class="vs-sub" id="jnCampSub"></div>'
+    + '<div class="jn-deckwrap"><div class="jn-deckhead">'
+    + '<div class="t" id="jnCampLead"></div><div class="n" id="jnCampPick"></div></div>'
+    + '<div class="dex-grid jn-deck jn-campdeck" id="jnCampDeck"></div></div>'
+    + '<div class="title-btns jn-actions"><button class="go" id="jnCampGo">继 续</button></div>';
+  document.body.appendChild(el);
+  document.getElementById('jnCampGo').onclick = function () {
+    if (JRMAP.pick) { try { window.MUF_RUN.campUpgrade(JRN.run, JRMAP.pick); } catch (e) { } }
+    var e2 = document.getElementById('jnCamp'); if (e2) e2.classList.remove('open');
+    JRMAP.pick = null;
+    jrAfterNode();
+  };
+  return el;
+}
+
+function jrOpenCamp() {
+  var r = JRN.run; if (!r) return;
+  var got = 0;
+  try { got = window.MUF_RUN.campHeal(r); } catch (e) { }
+  JRMAP.pick = null;
+  jrCampPanel().classList.add('open');
+  document.getElementById('jnCampSub').textContent =
+    '第 ' + ((r.node || 0) + 1) + ' / ' + r.route.length + ' 层　·　'
+    + (got > 0
+      ? ('你在营地歇了一晚，城血 +' + got + ' → ' + r.city + ' / ' + r.maxCity)
+      : ('城血已满　·　' + r.city + ' / ' + r.maxCity));
+  document.getElementById('jnCampLead').textContent = '整备一张牌（永久 +1/+1）';
+  document.getElementById('jnCampPick').textContent = '可不选';
+  var ids = r.deck.concat([r.hero.id]);
+  var html = '';
+  ids.forEach(function (cid) {
+    var def = jrDef(cid);
+    var v = def ? cardViewOf({ def: def, id: cid }) : null;
+    if (!v) return;
+    html += '<div class="jn-card jn-campcard" data-cid="' + cid + '">' + showcaseCard(v, '') + '</div>';
+  });
+  document.getElementById('jnCampDeck').innerHTML = html;
+  Array.prototype.forEach.call(document.querySelectorAll('#jnCampDeck .jn-campcard'), function (el) {
+    el.onclick = function () {
+      var cid = el.getAttribute('data-cid');
+      JRMAP.pick = (JRMAP.pick === cid) ? null : cid;
+      Array.prototype.forEach.call(document.querySelectorAll('#jnCampDeck .jn-campcard'), function (x) {
+        x.classList.toggle('on', x.getAttribute('data-cid') === JRMAP.pick);
+      });
+      var nm = '';
+      if (JRMAP.pick) { var d2 = jrDef(JRMAP.pick); nm = d2 ? d2.name : JRMAP.pick; }
+      document.getElementById('jnCampPick').textContent = JRMAP.pick ? ('整备：' + nm) : '可不选';
+    };
+  });
+}
+
+/* ---------------- 读档 ---------------- */
+function jrResume() {
+  var r = null;
+  try { r = window.MUF_RUN.load(); } catch (e) { r = null; }
+  if (!r) { toast('<span class="tag">征途</span>没有可续的旅程', 2400); return; }
+  tutStopAll();
+  _lastBanner = null; _feed = []; _drawerOpen = false;
+  JRN.on = true; JRN.away = false; JRN.finished = 0; JRN.result = null;
+  JRN.run = r; JRN.lv = r.level;
+  var el = document.getElementById('jnPick'); if (el) el.classList.remove('open');
+  jrOpenMap();
+}
+
 function startJourney(heroId, deck, rank) {
   if (!window.MUF_RUN || !window.MUF_JOURNEY) { toast('<span class="tag">征途</span>模块未加载', 2600); return; }
   tutStopAll();
@@ -1244,7 +1413,8 @@ function startJourney(heroId, deck, rank) {
     rank: (rank == null ? 0 : rank),
     seed: (typeof CFG !== 'undefined' && CFG.seed) || undefined
   });
-  jrBeginLevel();
+  try { window.MUF_RUN.save(JRN.run); } catch (e) { }   // 新局立刻存一次
+  jrOpenMap();                                          // 先进地图，由玩家点「进入」
 }
 
 /* 开一关：G 换成 run 层造的这一局，其余交给原有渲染 */
@@ -1293,6 +1463,7 @@ function renderJourneyEnd() {
     //    与左上角「第 N+1 关」自相矛盾。HUD 保持在刚打完的那一关，点「下一关」时由 jrBeginLevel 更新。
   }
   var r = JRN.run, won = JRN.result && JRN.result.win;
+  if (!won) { try { window.MUF_RUN.clearSave(); } catch (e) { } }
   el.className = 'fscreen open ' + (won ? 'win' : 'lose');
   document.getElementById('jnWord').textContent = won ? (r.done ? '通 关' : '过 关') : '城 破';
   var sub = [];
@@ -1446,7 +1617,7 @@ function jrRenderSupply() {
       + '对手拿走了：' + (rv.foeTook.length
         ? rv.foeTook.map(function (id) { var m = jrModDef(id); return m ? m.name : id; }).join('、')
         : '（没有可拿的）') + '</div>'
-      + '<button id="jnSupGo" class="go" style="cursor:pointer">进入第 ' + r.level + ' 关</button>';
+      + '<button id="jnSupGo" class="go" style="cursor:pointer">继 续</button>';
   } else {
     h += '<button id="jnSupOk" class="go" ' + (JRS.picks.length >= 2 ? '' : 'disabled')
       + ' style="cursor:' + (JRS.picks.length >= 2 ? 'pointer' : 'not-allowed') + '">确认（' + JRS.picks.length + '/2）</button>';
@@ -1485,7 +1656,7 @@ function jrRenderSupply() {
     var el2 = document.getElementById('jnSup');
     if (el2) el2.classList.remove('open');
     JRS.picks = []; JRS.sel = null; JRS.revealed = null; JRS.drawn = [];
-    jrBeginLevel();
+    jrAfterNode();                       // 补给属于"这一层的结算"，走完回地图
   };
 }
 

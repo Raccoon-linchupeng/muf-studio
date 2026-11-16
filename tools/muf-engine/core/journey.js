@@ -35,6 +35,8 @@
     // ③ 单位牌打出：道具拷到单位，牌立刻洗回牌库
     onUnitCardPlaced: function (game, p, c, u) {
       if (c.mods && c.mods.length) u.mods = c.mods.slice();
+      // 营地整备（永久 +1/+1）：在牌上记着，单位一上场就落到它身上
+      if (c.buff && (c.buff.a || c.buff.h)) M.fx.buff(game, u, c.buff.a || 0, c.buff.h || 0, 'perm', true);
       // 强化道具的"打出时"效果（由 journey_mods 提供，不抢钩子）
       if (g.MUF_MODS_HOOKS && g.MUF_MODS_HOOKS.unitPlaced) g.MUF_MODS_HOOKS.unitPlaced(game, p, c, u);
       u.srcCard = null;            // 牌已回库，单位不再持有牌
@@ -52,6 +54,7 @@
     // 首次召唤/重召统帅：牌回牌库（征途只有 1 张统帅牌，必须留在库里等升级）
     onCommanderSummoned: function (game, p, c, u) {
       if (g.MUF_MODS_HOOKS && g.MUF_MODS_HOOKS.commanderSummoned) g.MUF_MODS_HOOKS.commanderSummoned(game, p, c, u);
+      if (c.buff && (c.buff.a || c.buff.h)) M.fx.buff(game, u, c.buff.a || 0, c.buff.h || 0, 'perm', true);
       u.srcCard = null;
       p.deck.push(c);
     },
