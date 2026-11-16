@@ -63,29 +63,29 @@ function drive(maxSteps) {
 
 /* ---------- J1 首页入口 ---------- */
 const mj = d.getElementById('menuJourney');
-chk('J1', '首页「征途模式」按钮存在且可见', !!mj && vis(mj) && /征途/.test(mj.textContent || ''),
+chk('J1', '首页「征途模式」按钮存在且可见', !!mj && vis(mj) && /征\s*途/.test(mj.textContent || ''),
   mj ? '文案=' + mj.textContent.trim() : '按钮缺失');
 
 /* ---------- J2 选将 / 配牌 10 选 7 ---------- */
 if (mj && mj.onclick) mj.onclick();
 const pk = d.getElementById('jnPick');
 chk('J1a', '点击后打开选将 / 配牌面板', !!(pk && /open/.test(pk.className)), pk ? pk.className : '未创建');
-const heroes = d.querySelectorAll('#jnPick .jnpick-hero');
+const heroes = d.querySelectorAll('#jnPick .jn-hero');
 chk('J1b', '列出 4 位统帅', heroes.length === 4, heroes.length + ' 位');
 chk('J1c', '还没选够 7 张时「出发」不可点', (() => {
   const g = d.getElementById('jnPickGo'); return !!(g && g.disabled);
 })(), (d.getElementById('jnPickGo') || {}).textContent || '无出发键');
 
 heroes[0].click();
-const cards0 = d.querySelectorAll('#jnPick .jnpick-card');
+const cards0 = d.querySelectorAll('#jnPick .jn-card');
 chk('J1d', '选中统帅后列出他配的 10 张', cards0.length === 10, cards0.length + ' 张');
 
-const rankBtns = d.querySelectorAll('#jnPick .jnpick-rank');
+const rankBtns = d.querySelectorAll('#jnPick .jn-rank');
 chk('J1g', 'RANK 0–7 都可选', rankBtns.length === 8, rankBtns.length + ' 个选项');
 if (rankBtns[6]) rankBtns[6].click();            // 选 RANK 6：7 关 + 关底 Boss
 
 for (let i = 0; i < 7; i++) {                     // 面板每次点选都会重渲染 ⇒ 每步重新取节点
-  const cs = d.querySelectorAll('#jnPick .jnpick-card');
+  const cs = d.querySelectorAll('#jnPick .jn-card');
   if (cs[i]) cs[i].click();
 }
 const goBtn = d.getElementById('jnPickGo');
@@ -205,7 +205,7 @@ try {
         info ? info.className : '未创建');
       const infoCards = d.querySelectorAll('#jnInfoCards > div');
       chk('J22c', '列全敌方这一关的牌', infoCards.length >= 7, '列出 ' + infoCards.length + ' 张');
-      const infoTxt = (d.getElementById('jnInfoBox') || {}).textContent || '';
+      const infoTxt = (d.getElementById('jnInfo') || {}).textContent || '';
       chk('J22d', '写清对面是谁', /对面是/.test(infoTxt), infoTxt.trim().slice(0, 46));
       const infoGo = d.getElementById('jnInfoGo');
       chk('J22e', '情报面板有「开战」键', !!infoGo, infoGo ? infoGo.textContent : '无');

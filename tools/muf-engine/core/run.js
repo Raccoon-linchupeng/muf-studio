@@ -237,6 +237,7 @@
     };
   };
 
+  J.RULE = R;          // ⭐ 2026-11-16：界面要读 HERO_CITY / LEVELS_BY_RANK（别去读 engine 的 RULE，键不一样）
   g.MUF_RUN = J;
   console.log('[run] run 层就绪：敌方池 ' + FOE_POOL.length + ' 张');
 })(globalThis);

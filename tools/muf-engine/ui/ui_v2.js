@@ -1001,21 +1001,58 @@ function jrDef(id) {
   return null;
 }
 function jrHeroes() { return window.MUF_JOURNEY_HEROES || []; }
-function jrHeroCity(fac) {
-  try { return (window.MUF && window.MUF.RULE && window.MUF.RULE.HERO_CITY) ? (window.MUF.RULE.HERO_CITY[fac] || '?') : '?'; }
-  catch (e) { return '?'; }
+
+/* ---- 征途选将屏：复用 VS 屏的视觉语言（.vs-screen / .vs-plaque / .dex-grid / .hc.show）---- */
+function jrEnsureCss() {
+  if (document.getElementById('jnCss')) return;
+  var st = document.createElement('style');
+  st.id = 'jnCss';
+  st.textContent = ''
+    + '.jn-heroes{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;position:relative;z-index:2;margin:2px 0 18px}'
+    + '.jn-hero{width:196px;border-radius:12px;overflow:hidden;background:#141210;border:1px solid rgba(224,179,76,.22);'
+    + 'cursor:pointer;text-align:left;padding:0;transition:transform .16s,border-color .16s,box-shadow .16s}'
+    + '.jn-hero:hover{transform:translateY(-3px);border-color:rgba(224,179,76,.5)}'
+    + '.jn-hero.on{border-color:rgba(224,179,76,.9);box-shadow:0 0 0 1px rgba(224,179,76,.35),0 14px 34px #000a}'
+    + '.jn-hero .vb{height:104px;background-size:cover;background-position:center 20%;position:relative}'
+    + '.jn-hero .vb::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,9,7,.10) 0%,rgba(12,11,9,.55) 58%,#141210 100%)}'
+    + '.jn-hero .tx{padding:0 13px 12px;position:relative;z-index:1;margin-top:-22px}'
+    + '.jn-hero .nn{font-family:var(--serif,Georgia,serif);font-size:17px;letter-spacing:.06em;color:#f4ecdb}'
+    + '.jn-hero .mt{font-size:11px;letter-spacing:.1em;color:#9a9080;margin-top:5px}'
+    + '.jn-hero .mt b{color:#cfc4ac;font-weight:400}'
+    + '.jn-hero .mt .hp{color:#d98b7a}'
+    + '.jn-ranks{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;position:relative;z-index:2}'
+    + '.jn-rank{font:12px/1 Georgia,serif;letter-spacing:.08em;padding:7px 13px;border-radius:20px;color:#a49a86;'
+    + 'border:1px solid rgba(224,179,76,.22);background:rgba(224,179,76,.04);cursor:pointer;transition:.14s}'
+    + '.jn-rank:hover{color:#cfc4ac;border-color:rgba(224,179,76,.45)}'
+    + '.jn-rank.on{color:#1c1403;background:linear-gradient(160deg,#f7dfa8,#d9a63a);border-color:#e0b34c;font-weight:700}'
+    + '.jn-rank i{font-style:normal;opacity:.62;margin-left:5px;font-size:10.5px}'
+    + '.jn-rank.on i{opacity:.72}'
+    + '.jn-ranksub{font-size:11.5px;letter-spacing:.14em;color:#8f8674;position:relative;z-index:2;margin:9px 0 18px;text-align:center}'
+    + '.jn-deckwrap{width:100%;max-width:1120px;display:flex;flex-direction:column;min-height:0;position:relative;z-index:2}'
+    + '.jn-deckhead{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px;padding:0 2px}'
+    + '.jn-deckhead .t{font-size:11.5px;letter-spacing:.2em;color:#9a9080}'
+    + '.jn-deckhead .n{font-size:12px;letter-spacing:.1em;color:#8f8674}'
+    + '.jn-deckhead .n.ok{color:#e0b34c}'
+    + '.jn-screen{justify-content:flex-start;padding-top:26px}'+ '.jn-deck{flex:1 1 auto;min-height:0;overflow-y:auto;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;padding-bottom:4px;align-items:start}'+ '.jn-deck .hc{height:auto}'+ '.jn-deck .hcc{height:auto;aspect-ratio:512/682}'
+    + '.jn-deck .hc{height:auto;margin:0 auto}'
+    + '.jn-card{cursor:pointer;position:relative;border-radius:12px;transition:transform .14s}'
+    + '.jn-card:hover{transform:translateY(-3px)}'
+    + '.jn-card.off{opacity:.5}'
+    + '.jn-card.on .hcc{box-shadow:inset 0 0 0 2px rgba(224,179,76,.85),0 0 16px rgba(224,179,76,.25)}'
+    + '.jn-card .tick{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;'
+    + 'background:linear-gradient(160deg,#f7dfa8,#d9a63a);color:#1c1403;font:800 13px/22px system-ui;text-align:center;z-index:9;'
+    + 'box-shadow:0 3px 8px #000a}'
+    + '.jn-actions{flex-direction:row!important;gap:14px;justify-content:center;align-items:center;margin:20px 0 6px}'
+    + '.jn-actions .go{min-width:150px}'
+    + '.jn-actions .go[disabled]{opacity:.42;cursor:not-allowed;filter:grayscale(.4)}'+ '.jn-card{position:relative}'+ '#jnInfoCards{grid-template-columns:repeat(4,minmax(0,1fr));max-width:660px;margin:0 auto}'+ '.jn-card .modbadge{position:absolute;top:-6px;right:-6px;width:20px;height:23px;z-index:9;display:flex;align-items:center;justify-content:center;clip-path:polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);background:linear-gradient(160deg,#f7dfa8,#d9a63a);box-shadow:0 2px 6px #000a}'+ '.jn-card .modbadge b{font:800 11px/1 system-ui,sans-serif;color:#1c1403}'+ '.jn-card .modbadge.purple{background:linear-gradient(160deg,#cdb6e4,#7e62a0)}'+ '.jn-card .modbadge.purple b{color:#1a1322}';
+  document.head.appendChild(st);
 }
 
-function jrPickPanel() {
-  var el = document.getElementById('jnPick');
-  if (el) return el;
-  el = document.createElement('div');
-  el.className = 'fscreen'; el.id = 'jnPick';
-  el.innerHTML = '<div id="jnPickBox" style="width:min(820px,94vw);max-height:88vh;overflow:auto;'
-    + 'padding:26px 30px;border-radius:16px;background:rgba(18,23,30,.96);'
-    + 'border:1px solid rgba(224,179,76,.42);color:#e9e4d8"></div>';
-  document.body.appendChild(el);
-  return el;
+function jrHeroCity(id) {
+  try {
+    var R = (window.MUF_RUN && window.MUF_RUN.RULE) || null;
+    return (R && R.HERO_CITY && R.HERO_CITY[id]) ? R.HERO_CITY[id] : '';
+  } catch (e) { return ''; }
 }
 
 function jrOpenPick() {
@@ -1024,174 +1061,176 @@ function jrOpenPick() {
   jrRenderPick();
 }
 
-function jrRenderPick() {
-  var box = document.getElementById('jnPickBox'); if (!box) return;
-  var hs = jrHeroes();
-  var h = '<div style="font:500 20px/1.2 Georgia,serif;letter-spacing:.16em;color:#e0b34c;margin-bottom:4px">征 途</div>'
-    + '<div style="font:12px/1.7 Georgia,serif;color:#8a877f;margin-bottom:18px">'
-    + '先选一位统帅，再从配牌里选 7 张。8 张牌库会一直循环，打出去就洗回来。</div>';
+function jrPickPanel() {
+  var el = document.getElementById('jnPick');
+  if (el) return el;
+  jrEnsureCss();
+  // ⚠️ `.vs-screen` 那套样式属于 VS 屏（ensureVsScreen 里注入），只有点过「开始对战」才存在。
+  //    这里必须确保它已注入，否则 .vs-screen 没有样式 ⇒ 面板「打开了但看不见」。
+  try { if (!document.getElementById('mufVsCss')) ensureVsScreen(); } catch (e) { }
+  el = document.createElement('div');
+  el.className = 'vs-screen jn-screen';
+  el.id = 'jnPick';
+  el.innerHTML = '<div class="vs-plaque"><span class="ln"></span><h2>征 途</h2><span class="ln r"></span></div>'
+    + '<div class="vs-sub">先选统帅，再从配牌里选 <b>7</b> 张 · 八张牌库一直循环，打出去就洗回来</div>'
+    + '<div class="jn-heroes" id="jnHeroRow"></div>'
+    + '<div class="jn-ranks" id="jnRankRow"></div>'
+    + '<div class="jn-ranksub" id="jnRankSub"></div>'
+    + '<div class="jn-deckwrap"><div class="jn-deckhead"><div class="t">选 7 张进牌库</div>'
+    + '<div class="n" id="jnPickCount">0 / 7</div></div>'
+    + '<div class="dex-grid jn-deck" id="jnDeckGrid"></div></div>'
+    + '<div class="title-btns jn-actions"><button class="home-btn" id="jnPickBack">返 回</button>'
+    + '<button class="go" id="jnPickGo" disabled>出 发</button></div>';
+  document.body.appendChild(el);
+  return el;
+}
 
-  /* ---- 四位统帅 ---- */
-  h += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px">';
+function jrRenderPick() {
+  var box = document.getElementById('jnPick');
+  if (!box) return;
+  var LV = [4, 4, 5, 5, 6, 6, 7, 7];
+
+  /* ---- 四位统帅：立绘 + 城血 + 节奏 ---- */
+  var hs = jrHeroes();
+  var heroesHtml = '';
   hs.forEach(function (x) {
     var on = JRP.hero && JRP.hero.id === x.id;
-    h += '<button class="jnpick-hero" data-hid="' + x.id + '" style="cursor:pointer;text-align:left;'
-      + 'padding:11px 14px;border-radius:11px;min-width:150px;'
-      + 'background:' + (on ? 'rgba(224,179,76,.16)' : 'rgba(255,255,255,.03)') + ';'
-      + 'border:1px solid ' + (on ? 'rgba(224,179,76,.85)' : 'rgba(255,255,255,.12)') + ';color:#e9e4d8">'
-      + '<div style="font:500 15px/1.3 Georgia,serif">' + x.name + '</div>'
-      + '<div style="font:11px/1.6 Georgia,serif;color:#8a877f">城血 ' + jrHeroCity(x.id) + ' · 配牌 ' + x.deck.length + ' 张</div>'
-      + '</button>';
+    var art = (typeof cmdArt === 'function') ? cmdArt(x.id, 1) : '';
+    var city = jrHeroCity(x.id);
+    heroesHtml += '<button class="jn-hero' + (on ? ' on' : '') + '" data-hid="' + x.id + '">'
+      + '<div class="vb" style="' + (art ? 'background-image:url(\'' + art + '\')' : '') + '"></div>'
+      + '<div class="tx"><div class="nn">' + escAttr(x.name) + '</div>'
+      + '<div class="mt"><span class="hp">城血 ' + (city || '—') + '</span>'
+      + '　·　' + escAttr(x.style || '') + '　·　配牌 ' + x.deck.length + '</div></div></button>';
   });
-  h += '</div>';
+  document.getElementById('jnHeroRow').innerHTML = heroesHtml;
 
-  /* ---- 难度 RANK 0–7：规格书 §8 的口径是「不是更难，是更长」----
-     ⚠️ 只写**已实装**的东西：关卡数、RANK≥5 的狂暴、最后一关的 Boss。
-        规格书 §8 里 RANK 1「敌方起始能量 +1」/ RANK 3「首领强化」/ RANK 7「Boss 再升一级」
-        三条**引擎尚未实装**，这里不写，免得承诺了做不到的事。 */
-  var LV = [4, 4, 5, 5, 6, 6, 7, 7];
-  h += '<div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px">'
-    + '<div style="font:13px/1.4 Georgia,serif;color:#c9c4b8">走到第几层</div>'
-    + '<div style="font:11.5px/1.4 Georgia,serif;color:#8a877f">RANK 越高，这趟越长</div></div>'
-    + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">';
+  /* ---- RANK 0–7：规格书 §8「不是更难，是更长」---- */
+  var ranksHtml = '';
   for (var ri = 0; ri < 8; ri++) {
-    var onR = (JRP.rank === ri);
-    h += '<button class="jnpick-rank" data-r="' + ri + '" style="cursor:pointer;padding:7px 10px;border-radius:8px;'
-      + 'font:12px/1.35 Georgia,serif;background:' + (onR ? 'rgba(224,179,76,.16)' : 'rgba(255,255,255,.03)') + ';'
-      + 'border:1px solid ' + (onR ? 'rgba(224,179,76,.85)' : 'rgba(255,255,255,.12)') + ';'
-      + 'color:' + (onR ? '#e9e4d8' : '#a8a49a') + '">RANK ' + ri
-      + '<span style="color:#8a877f">　' + LV[ri] + ' 关</span></button>';
+    ranksHtml += '<button class="jn-rank' + (JRP.rank === ri ? ' on' : '') + '" data-r="' + ri + '">'
+      + 'RANK ' + ri + '<i>' + LV[ri] + ' 关</i></button>';
   }
-  h += '</div>';
-  var rb = [];
-  if (JRP.rank >= 5) rb.push('第 5 回合起敌方狂暴');
-  if (JRP.rank >= 6) rb.push('关底 Boss');
-  h += '<div style="font:11.5px/1.6 Georgia,serif;color:#8d8b84;margin-bottom:18px">RANK ' + JRP.rank
-    + ' · ' + LV[JRP.rank] + ' 关' + (rb.length ? ' · ' + rb.join(' · ') : '') + '</div>';
+  document.getElementById('jnRankRow').innerHTML = ranksHtml;
+  var sub = ['RANK ' + JRP.rank, LV[JRP.rank] + ' 关'];
+  if (JRP.rank >= 5) sub.push('第 5 回合起敌方狂暴');
+  if (JRP.rank >= 6) sub.push('关底 Boss');
+  document.getElementById('jnRankSub').textContent = sub.join('　·　');
 
-  /* ---- 选中统帅的 10 张 ---- */
-  if (JRP.hero) {
-    h += '<div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px">'
-      + '<div style="font:13px/1.4 Georgia,serif;color:#c9c4b8">选 7 张进牌库</div>'
-      + '<div style="font:12px/1.4 Georgia,serif;color:' + (JRP.picks.length === 7 ? '#e0b34c' : '#8a877f') + '">'
-      + JRP.picks.length + ' / 7</div></div>'
-      + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px">';
+  /* ---- 10 张配牌：真实卡面 ---- */
+  var grid = document.getElementById('jnDeckGrid');
+  if (!JRP.hero) {
+    grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:#6f6a60;font-size:12px;letter-spacing:.14em;padding:26px 0">先选一位统帅</div>';
+  } else {
+    var cardsHtml = '';
     JRP.hero.deck.forEach(function (cid) {
-      var d = jrDef(cid) || { name: cid, type: '?', cost: 0 };
+      var def = jrDef(cid);
+      // ⚠️ 征途专属卡不在 M.CARD 里（要 arm 才注入）⇒ 直接传 def 给 cardViewOf 会走到 defOf(x.id) 查不到。
+      //    包一层 {def:...} 让它命中 defOf 的第一条分支。
+      var v = def ? cardViewOf({ def: def, id: cid }) : null;
+      if (!v) { cardsHtml += '<div class="jn-card off" data-cid="' + cid + '">' + escAttr(cid) + '</div>'; return; }
       var on = JRP.picks.indexOf(cid) >= 0;
-      var isU = d.type === '单位';
-      h += '<button class="jnpick-card" data-cid="' + cid + '" style="cursor:pointer;width:132px;text-align:left;'
-        + 'padding:9px 10px;border-radius:9px;'
-        + 'background:' + (on ? 'rgba(224,179,76,.14)' : 'rgba(255,255,255,.03)') + ';'
-        + 'border:1px solid ' + (on ? 'rgba(224,179,76,.8)' : 'rgba(255,255,255,.12)') + ';color:#e9e4d8">'
-        + '<div style="font:500 12.5px/1.4 Georgia,serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'
-        + (d.name || cid) + '</div>'
-        + '<div style="font:11px/1.5 Georgia,serif;color:#8a877f">' + d.cost + ' 费 · ' + (isU ? (d.atk + '/' + d.hp) : '法术')
-        + '</div></button>';
+      var full = !on && JRP.picks.length >= 7;
+      cardsHtml += '<div class="jn-card' + (on ? ' on' : '') + (full ? ' off' : '') + '" data-cid="' + cid + '">'
+        + (on ? '<span class="tick">✓</span>' : '') + showcaseCard(v, '') + '</div>';
     });
-    h += '</div>';
+    grid.innerHTML = cardsHtml;
   }
 
-  /* ---- 底部 ---- */
-  h += '<div style="display:flex;gap:12px;justify-content:flex-end;align-items:center">'
-    + '<button id="jnPickBack" class="home-btn" style="cursor:pointer">返回</button>'
-    + '<button id="jnPickGo" class="go" ' + (JRP.hero && JRP.picks.length === 7 ? '' : 'disabled')
-    + ' style="cursor:' + (JRP.hero && JRP.picks.length === 7 ? 'pointer' : 'not-allowed') + '">出发</button></div>';
-  box.innerHTML = h;
+  var cnt = document.getElementById('jnPickCount');
+  if (cnt) {
+    cnt.textContent = JRP.picks.length + ' / 7';
+    cnt.className = 'n' + (JRP.picks.length === 7 ? ' ok' : '');
+  }
+  var go = document.getElementById('jnPickGo');
+  if (go) go.disabled = !(JRP.hero && JRP.picks.length === 7);
 
-  Array.prototype.forEach.call(box.querySelectorAll('.jnpick-hero'), function (el) {
-    el.onclick = function () { JRP.hero = jrHeroes().filter(function (x) { return x.id === el.getAttribute('data-hid'); })[0] || null; JRP.picks = []; jrRenderPick(); };
+  /* ---- 绑定 ---- */
+  Array.prototype.forEach.call(box.querySelectorAll('.jn-hero'), function (el) {
+    el.onclick = function () {
+      var id = el.getAttribute('data-hid');
+      if (JRP.hero && JRP.hero.id === id) return;
+      JRP.hero = hs.filter(function (x) { return x.id === id; })[0] || null;
+      JRP.picks = [];
+      jrRenderPick();
+    };
   });
-  Array.prototype.forEach.call(box.querySelectorAll('.jnpick-rank'), function (el) {
+  Array.prototype.forEach.call(box.querySelectorAll('.jn-rank'), function (el) {
     el.onclick = function () { JRP.rank = +el.getAttribute('data-r') || 0; jrRenderPick(); };
   });
-  Array.prototype.forEach.call(box.querySelectorAll('.jnpick-card'), function (el) {
+  Array.prototype.forEach.call(box.querySelectorAll('.jn-card'), function (el) {
     el.onclick = function () {
       var cid = el.getAttribute('data-cid');
       var i = JRP.picks.indexOf(cid);
       if (i >= 0) JRP.picks.splice(i, 1);
       else if (JRP.picks.length < 7) JRP.picks.push(cid);
-      else { toast('<span class="tag">已满 7 张</span>牌库只能带 7 张，先取消一张', 2000); return; }
+      else { toast('<span class="tag">已满 7 张</span>先取消一张再选', 2000); return; }
       jrRenderPick();
     };
   });
   var back = document.getElementById('jnPickBack');
   if (back) back.onclick = function () {
-    var el = document.getElementById('jnPick'); if (el) el.classList.remove('open');
+    var el2 = document.getElementById('jnPick'); if (el2) el2.classList.remove('open');
     document.getElementById('titleScreen').classList.add('open');
   };
-  var go = document.getElementById('jnPickGo');
-  if (go) go.onclick = function () {
+  var go2 = document.getElementById('jnPickGo');
+  if (go2) go2.onclick = function () {
     if (!JRP.hero || JRP.picks.length !== 7) return;
-    var el = document.getElementById('jnPick'); if (el) el.classList.remove('open');
-    var heroId = JRP.hero.id, deck = JRP.picks.slice(), rk = JRP.rank;
-    startJourney(heroId, deck, rk);
+    var el3 = document.getElementById('jnPick'); if (el3) el3.classList.remove('open');
+    startJourney(JRP.hero.id, JRP.picks.slice(), JRP.rank);
   };
 }
 
-/* ============================================================================
- * 征途 · 战前情报（每关开打前看敌方 8 张 + 谁带了强化）
- * ----------------------------------------------------------------------------
- * 口径（交接文档 §8 P1-4 / LoR 做法）：**只给现状，不给预测**。
- *   · 列的是这一关实际抽到的牌，不是池子；强化按牌实例上的 mods 读，不是按池子猜
- *   · 藏起来的是"路线"（这里没有路线），不是敌人
- * ========================================================================== */
+/* ---- 战前情报：同一套 VS 屏语言 + 真实卡面（只给现状，不给预测）---- */
 function jrInfoPanel() {
   var el = document.getElementById('jnInfo');
   if (el) return el;
+  jrEnsureCss();
+  try { if (!document.getElementById('mufVsCss')) ensureVsScreen(); } catch (e) { }
   el = document.createElement('div');
-  el.className = 'fscreen'; el.id = 'jnInfo';
-  el.innerHTML = '<div id="jnInfoBox" style="width:min(780px,94vw);max-height:88vh;overflow:auto;'
-    + 'padding:26px 30px;border-radius:16px;background:rgba(18,23,30,.96);'
-    + 'border:1px solid rgba(224,179,76,.42);color:#e9e4d8"></div>';
+  el.className = 'vs-screen jn-screen';
+  el.id = 'jnInfo';
+  el.innerHTML = '<div class="vs-plaque"><span class="ln"></span><h2>战 前 情 报</h2><span class="ln r"></span></div>'
+    + '<div class="vs-sub" id="jnInfoSub"></div>'
+    + '<div class="jn-deckwrap"><div class="jn-deckhead">'
+    + '<div class="t" id="jnInfoLead"></div><div class="n" id="jnInfoCity"></div></div>'
+    + '<div class="dex-grid jn-deck" id="jnInfoCards"></div></div>'
+    + '<div class="title-btns jn-actions"><button class="go" id="jnInfoGo">开 战</button></div>';
   document.body.appendChild(el);
+  document.getElementById('jnInfoGo').onclick = function () {
+    var e2 = document.getElementById('jnInfo'); if (e2) e2.classList.remove('open');
+    advance();
+  };
   return el;
 }
 
 function jrShowInfo() {
   if (!G || !JRN.run) return;
+  jrInfoPanel().classList.add('open');
   var foe = G.players[1], me0 = G.players[0];
   var cmdU = (foe.bench || []).filter(function (u) { return u && u.isCommander; })[0] ||
              (foe.field || []).filter(function (u) { return u && u.isCommander; })[0];
-  var cards = (foe.hand || []).concat(foe.deck || []);
   var seen = {}, list = [];
-  cards.forEach(function (c) { if (c && !seen[c.uid]) { seen[c.uid] = 1; list.push(c); } });
-
-  var h = '<div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:4px">'
-    + '<div style="font:500 20px/1.2 Georgia,serif;letter-spacing:.16em;color:#e0b34c">战 前 情 报</div>'
-    + '<div style="font:12px/1.6 Georgia,serif;color:#8a877f">第 ' + JRN.lv + ' 关 · 敌城 '
-    + (foe.cityHp + ' / ' + foe.maxCityHp) + '　我方城血 ' + me0.cityHp + ' / ' + me0.maxCityHp + '</div></div>'
-    + '<div style="font:13px/1.8 Georgia,serif;color:#c9c4b8;margin-bottom:16px">'
-    + '对面是 <b style="color:#e9e4d8">' + escAttr(cmdU ? cmdU.name : (JRN.run.foe ? JRN.run.foe.name : '未知统帅')) + '</b>'
-    + '，这一关带这 ' + list.length + ' 张牌：</div>';
-
-  h += '<div id="jnInfoCards" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px">';
-  list.forEach(function (c) {
-    var def = jrDef(c.cardId) || {};
-    var mods = c.mods || [];
-    var isU = def.type === '单位';
-    var modTxt = mods.length
-      ? '<div style="font:11px/1.5 Georgia,serif;color:#e0b34c;margin-top:3px">'
-        + mods.map(function (id) { var m = jrModDef(id); return m ? m.name : id; }).join('·') + '</div>'
-      : '';
-    h += '<div style="width:150px;padding:9px 10px;border-radius:9px;'
-      + 'background:' + (mods.length ? 'rgba(224,179,76,.12)' : 'rgba(255,255,255,.03)') + ';'
-      + 'border:1px solid ' + (mods.length ? 'rgba(224,179,76,.7)' : 'rgba(255,255,255,.12)') + '">'
-      + '<div style="font:500 12.5px/1.4 Georgia,serif">' + escAttr(def.name || c.cardId) + '</div>'
-      + '<div style="font:11px/1.5 Georgia,serif;color:#8a877f">' + (def.cost || 0) + ' 费 · '
-      + (isU ? ((def.atk || 0) + '/' + (def.hp || 0)) : '法术') + '</div>'
-      + modTxt + '</div>';
+  (foe.hand || []).concat(foe.deck || []).forEach(function (c) {
+    if (c && !seen[c.uid]) { seen[c.uid] = 1; list.push(c); }
   });
-  h += '</div>';
 
-  h += '<div style="display:flex;justify-content:flex-end">'
-    + '<button id="jnInfoGo" class="go" style="cursor:pointer">开 战</button></div>';
-  jrInfoPanel().classList.add('open');          // ⚠️ 必须先建面板：下面要往 #jnInfoBox 里写
-  document.getElementById('jnInfoBox').innerHTML = h;
-  document.getElementById('jnInfoGo').onclick = function () {
-    document.getElementById('jnInfo').classList.remove('open');
-    advance();
-  };
+  document.getElementById('jnInfoSub').textContent =
+    '第 ' + JRN.lv + ' 关　对面是 ' + (cmdU ? cmdU.name : (JRN.run.foe ? JRN.run.foe.name : '未知统帅'));
+  document.getElementById('jnInfoLead').textContent = '它这一关带 ' + list.length + ' 张牌';
+  document.getElementById('jnInfoCity').textContent =
+    '敌城 ' + foe.cityHp + ' / ' + foe.maxCityHp + '　·　我方 ' + me0.cityHp + ' / ' + me0.maxCityHp;
+
+  var html = '';
+  list.forEach(function (c) {
+    var def = jrDef(c.cardId);
+    var v = def ? cardViewOf({ def: def, id: c.cardId }) : null;
+    var mods = c.mods || [];
+    html += '<div class="jn-card">' + (v ? showcaseCard(v, '') : escAttr(c.cardId))
+      + (mods.length ? jrModBadge(mods) : '') + '</div>';
+  });
+  document.getElementById('jnInfoCards').innerHTML =
+    html || '<div style="grid-column:1/-1;text-align:center;color:#6f6a60;font-size:12px;padding:24px 0">没有可展示的牌</div>';
 }
 
 function startJourney(heroId, deck, rank) {
