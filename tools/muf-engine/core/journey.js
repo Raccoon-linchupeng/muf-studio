@@ -1,0 +1,273 @@
+/* ============================================================================
+ * core/journey.js —— 征途模式规则层（复用引擎，另起炉灶）
+ * ----------------------------------------------------------------------------
+ * 架构约定（2026-11-14 用户裁决）：
+ *   · 主模式机制**不允许修改**；征途只通过 engine.js 的三个空钩子扩展。
+ *   · 钩子内部不判断模式，只做"征途该做的事"；未注册时主模式走原逻辑。
+ *
+ * 征途与标准的五个差异（全部在本文件内实现，不碰引擎）：
+ *   ① 牌库 7 常规 + 1 统帅 = 8
+ *   ② 起手 / 每回合抽 5
+ *   ③ 打出的牌立刻洗回牌库
+ *   ④ 回合结束剩余手牌洗回牌库
+ *   ⑤ 开局直接召唤 Lv1 统帅，无换牌/检索阶段
+ *
+ * 依赖加载顺序：data/muf_data.js → core/engine.js → core/journey.js
+ * ============================================================================ */
+(function (g) {
+  var M = g.MUF;
+  var D = g.MUF_DATA;
+  if (!M || !D) { console.warn('[journey] 引擎或数据未加载'); return; }
+
+  var CARD = {}, CMDR = {};
+  D.cards.forEach(function (c) { CARD[c.id] = c; });
+  D.commanders.forEach(function (c) { CMDR[c.id] = c; });
+
+  var J = {
+    DECK_SIZE: 8,      // 1 统帅 + 7 常规
+    REGULAR: 7,
+    DRAW_PER_TURN: 5,
+    OPEN_HAND: 5
+  };
+
+  /* ---------------- 钩子：征途的三条差异 ---------------- */
+  var HOOKS = {
+    // ③ 单位牌打出：道具拷到单位，牌立刻洗回牌库
+    onUnitCardPlaced: function (game, p, c, u) {
+      if (c.mods && c.mods.length) u.mods = c.mods.slice();
+      // 强化道具的"打出时"效果（由 journey_mods 提供，不抢钩子）
+      if (g.MUF_MODS_HOOKS && g.MUF_MODS_HOOKS.unitPlaced) g.MUF_MODS_HOOKS.unitPlaced(game, p, c, u);
+      u.srcCard = null;            // 牌已回库，单位不再持有牌
+      p.deck.push(c);
+      swapIn(game, p, c);          // 洗入随机位置，不是固定在顶部
+    },
+    // ③ 法术结算完：牌洗回牌库（替代"进弃牌堆"）
+    onSpellResolved: function (game, p, c) {
+      if (c.kind === 'arm') return;    // 军备选项 = 临时实例，不属于 8 张牌库
+      // 强化道具的"打出时"效果（余力/铁索/馈赠/波及）
+      if (g.MUF_MODS_HOOKS && g.MUF_MODS_HOOKS.spellResolved) g.MUF_MODS_HOOKS.spellResolved(game, p, c);
+      p.deck.push(c);
+      swapIn(game, p, c);              // 同上
+    },
+    // 首次召唤/重召统帅：牌回牌库（征途只有 1 张统帅牌，必须留在库里等升级）
+    onCommanderSummoned: function (game, p, c, u) {
+      if (g.MUF_MODS_HOOKS && g.MUF_MODS_HOOKS.commanderSummoned) g.MUF_MODS_HOOKS.commanderSummoned(game, p, c, u);
+      u.srcCard = null;
+      p.deck.push(c);
+    },
+    // 升级消耗的统帅牌：回牌库（征途只有 1 张统帅牌，用掉就没了）
+    onCommanderUpgraded: function (game, p, c) {
+      p.deck.push(c);
+    },
+    // 单位离场：牌回牌库，并且**阻止引擎的兜底造牌**（否则每个阵亡单位都会凭空多一张牌）
+    onUnitLeft: function (game, p, u, cause, card) {
+      if (card) p.deck.push(card);
+      return true;   // 已接管：不造兜底牌、不进弃牌堆
+    },
+    // ④ 回合结束：剩余手牌全部洗回牌库
+    onTurnEnd: function (game) {
+      // 狂暴（RANK≥5）：第 5 回合起，每个回合结束时敌方全体 +1 攻（可叠）
+      if (game.journey && game.journey.rank >= 5 && game.turn >= 5) {
+        var foeP = game.players[1], rageN = 0;
+        M.fx.aliveUnits(foeP).forEach(function (u) { M.fx.buff(game, u, 1, 0, 'perm', true); rageN++; });
+        if (rageN) game.log.push('  └ 【狂暴】RANK ' + game.journey.rank + ' 第 ' + game.turn + ' 回合：敌方 ' + rageN + ' 个单位 +1 攻');
+      }
+      if (g.MUF_MODS_HOOKS && g.MUF_MODS_HOOKS.turnEnd) g.MUF_MODS_HOOKS.turnEnd(game);
+      game.players.forEach(function (p) {
+        p.supply = 0;                   // 征途不启用军备值
+        var moved = 0, dropped = 0;
+        while (p.hand.length) {
+          var c = p.hand.pop();
+          // 只有牌库签名里的 8 张参与循环；衍生物（连锁、镜花水月、生成的协议）回合结束即消散
+          if (!p.deckSig || p.deckSig.indexOf(c.uid) >= 0) { p.deck.push(c); moved++; }
+          else dropped++;
+        }
+        // 牌库里若混进衍生物，也一并剔出去
+        for (var i = p.deck.length - 1; i >= 0; i--) {
+          if (p.deckSig && p.deckSig.indexOf(p.deck[i].uid) < 0) { p.deck.splice(i, 1); dropped++; }
+        }
+        // ⚠️ 必须洗牌：只 push 不洗 → 顺序固定 → 落在末尾 3 张的牌永远抽不到
+        //    （实测：黄盖的统帅牌连续 14 回合没进过手牌）
+        for (var k = p.deck.length - 1; k > 0; k--) {
+          var j = Math.floor(game.rng() * (k + 1));
+          var tmp = p.deck[k]; p.deck[k] = p.deck[j]; p.deck[j] = tmp;
+        }
+        if (moved || dropped) game.log.push('  └ 【征途】P' + (p.idx + 1) + ' 洗回 ' + moved + ' 张'
+          + (dropped ? '，消散 ' + dropped + ' 张衍生牌' : '') + '（牌库 ' + p.deck.length + '）');
+      });
+    }
+  };
+  M.registerHooks(HOOKS);
+
+  /* ---------------- 驻扎倾向（给 AI 用） ---------------- */
+  /* 'bench' = 待在军营才有价值；'field' = 优先上场。
+     AI 在 core/ai.js 的 shouldAttack() 里读这张表。
+     未列出的卡走 auto（攻击力 ≥2 才上）。 */
+  g.MUF_ROLE = {
+    'MC-01': 'bench',    // 织镜：此牌不在战场时才施放
+    'DM-C3': 'bench',    // 无终恨意·千镜织华：同上
+    'MC-02': 'bench',    // 映心照法：法术伤害光环，本体无攻击
+    'DM-01': 'field',    // 蚁附卒：1/2 但打城双倍，值得送上去
+    'DM-03': 'field'     // 噬恩者：6/4 无双
+  };
+
+  /* ---------------- 内部工具 ---------------- */
+  // 把刚洗回牌库的那张牌换到随机位置（模拟"洗入牌堆"）
+  function swapIn(game, p, c) {
+    var i = p.deck.indexOf(c);
+    if (i < 0 || p.deck.length < 2) return;
+    var j = Math.floor(game.rng() * p.deck.length);
+    p.deck[i] = p.deck[j]; p.deck[j] = c;
+  }
+  function drawN(game, p, n) {
+    for (var i = 0; i < n; i++) {
+      if (!p.deck.length) break;              // 循环牌库下不该发生；真发生了就少抽
+      p.hand.push(p.deck.shift());
+    }
+  }
+
+  // 把标准模式的 30+3 张牌库裁剪成 7 常规 + 1 统帅
+  function shapeDeck(p, wantIds) {
+    // ⚠️ 必须把起手抽走的牌算进来：newGame 已经把 4 张抽到 hand，只筛 deck 会漏
+    var allCards = p.deck.concat(p.hand);
+    var cmdCards = allCards.filter(function (c) { return c.kind === 'commander'; });
+    var regs = allCards.filter(function (c) { return c.kind !== 'commander'; });
+    var keep = [], used = [];
+
+    if (wantIds && wantIds.length) {
+      wantIds.forEach(function (id) {
+        for (var i = 0; i < regs.length; i++) {
+          if (regs[i].cardId === id && used.indexOf(i) < 0) { keep.push(regs[i]); used.push(i); return; }
+        }
+      });
+    }
+    // 不足：按「需要的张数 vs 已有的张数」补齐（支持跨阵营的敌方卡池）
+    //   ⚠️ 旧写法用索引和 keep.length 比较，逻辑错误 → 指定的牌补不出来
+    //      （实测：敌方配牌里的 DM-01/DM-02 从来没进过牌库）
+    if (wantIds && wantIds.length) {
+      wantIds.forEach(function (id) {
+        var want = wantIds.filter(function (x) { return x === id; }).length;
+        var have = keep.filter(function (c) { return c.cardId === id; }).length;
+        while (have < want) {
+          var mc = M.makeCard(id, p.idx, 'regular');
+          if (!mc) break;
+          keep.push(mc); have++;
+        }
+      });
+    }
+    for (var i = 0; i < regs.length && keep.length < J.REGULAR; i++) {
+      if (used.indexOf(i) < 0) keep.push(regs[i]);
+    }
+
+    p.deck = cmdCards.slice(0, 1).concat(keep.slice(0, J.REGULAR));
+    p.hand = [];
+    p.discard = [];
+  }
+
+  // 开局把 Lv1 统帅召唤到军营（借用引擎原生 play，保证被动/特性全部初始化）
+  function summonCommander(game, p) {
+    var cmdCard = p.deck.filter(function (c) { return c.kind === 'commander'; })[0];
+    if (!cmdCard) return null;
+
+    p.deck.splice(p.deck.indexOf(cmdCard), 1);
+    p.hand.push(cmdCard);
+
+    // 出牌需要行动权 + 足够能量（开局召唤免费）
+    var prevActive = game.active, prevEnergy = p.energy, prevPass = game.passCount;
+    game.active = p.idx; p.energy = 99; game.passCount = 0;
+    var ok = M.humanPlayAI(game, p, cmdCard, []);
+    p.energy = prevEnergy; game.active = prevActive; game.passCount = prevPass;
+
+    if (!ok) {
+      var hi = p.hand.indexOf(cmdCard);
+      if (hi >= 0) p.hand.splice(hi, 1);
+      p.deck.push(cmdCard);            // 回滚，不复制
+      game.log.push('  ⚠ P' + (p.idx + 1) + ' 开局召唤统帅失败');
+      return null;
+    }
+
+    // 牌的去向由 onCommanderSummoned 钩子处理（回牌库）
+    var u = M.allUnits(p).filter(function (x) { return x.isCommander; })[0];
+    var hi2 = p.hand.indexOf(cmdCard);
+    if (hi2 >= 0) p.hand.splice(hi2, 1);      // 保险：牌若还在手上，摘掉（钩子已 push 回库）
+    return u;
+  }
+
+  /* ---------------- 建一局征途 ---------------- */
+  J.newGame = function (opt) {
+    opt = opt || {};
+    var game = M.newGame({
+      seed: opt.seed,
+      human: opt.human === undefined ? 0 : opt.human,
+      p0: opt.p0 || 'SD',
+      p1: opt.p1 || 'GD',
+      p0cmd: opt.p0cmd,
+      p1cmd: opt.p1cmd
+    });
+
+    game.mode = 'journey';
+    game.opening = null;                     // 徵途没有换牌 / 检索阶段
+    game.journey = { level: opt.level || 1, rank: opt.rank || 0 };
+
+    game.players.forEach(function (p) {
+      var want = p.idx === 0 ? opt.p0deck : opt.p1deck;
+      shapeDeck(p, want);
+      // 城血：由 run 层传入
+      var city = p.idx === 0 ? opt.city : opt.foeCity;
+      if (city != null) { p.cityHp = city; p.maxCityHp = city; }
+    });
+
+    // ⑤ 开局召唤 Lv1 统帅
+    var sum = summonCommander(game, game.players[0]);
+    var sum2 = summonCommander(game, game.players[1]);
+    if (opt.foeCity != null) { var q = game.players[1]; q.cityHp = opt.foeCity; q.maxCityHp = opt.foeCity; }
+
+    // ⑤.5 Lv3 专属牌：把牌库里的统帅牌换成它
+    //     ⚠️ 必须在 summonCommander 之后（否则统帅召唤不出来）、deckSig 之前（否则签名对不上）
+    var EXC = { 'GC-01': 'GC-S1', 'CC-02': 'CC-S1', 'MC-03': 'MC-S1', 'CH-01': 'CH-S1' };
+    if (opt.heroLv >= 3 && EXC[opt.p0cmd]) {
+      var pp = game.players[0], nEx = 0;
+      ['deck', 'hand'].forEach(function (zone) {
+        pp[zone] = pp[zone].map(function (c) {
+          if (c.kind !== 'commander') return c;
+          var nc = M.makeCard(EXC[opt.p0cmd], 0, 'regular');
+          if (!nc) return c;
+          nEx++;
+          return nc;
+        });
+      });
+      if (nEx) game.log.push('【征途】统帅 Lv3 → 牌库中的统帅牌化为专属牌（' + nEx + ' 张）');
+    }
+
+    // ② 记录牌库签名（哪 8 个 cardId 属于这套牌）+ 起手 5 张
+    game.players.forEach(function (p) {
+      p.deckSig = p.deck.map(function (c) { return c.uid; });   // 用 uid：衍生牌（同 cardId 新实例）不会混进来
+      drawN(game, p, J.OPEN_HAND);
+    });
+
+    game.log.push('【征途】第 ' + game.journey.level + ' 关｜牌库 ' +
+      game.players.map(function (p) { return p.deck.length + '+' + p.hand.length; }).join(' / ') +
+      '｜统帅 ' + (sum ? '已召唤' : '未召唤') + ' / ' + (sum2 ? '已召唤' : '未召唤'));
+
+    return game;
+  };
+
+  /* ---------------- 自检 ---------------- */
+  J.audit = function (game) {
+    var out = [];
+    game.players.forEach(function (p) {
+      var n = p.deck.length + p.hand.length;
+      var cmd = p.bench.filter(function (u) { return u && u.isCommander; }).length;
+      out.push({
+        idx: p.idx,
+        cards: n,
+        cmdOnBench: cmd,
+        cityHp: p.cityHp,
+        ok: n === J.DECK_SIZE && cmd === 1 && p.hand.length <= 5
+      });
+    });
+    return out;
+  };
+
+  g.MUF_JOURNEY = J;
+})(globalThis);

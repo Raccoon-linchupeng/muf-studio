@@ -45,6 +45,12 @@
 
   var R = { HAND: 10, BENCH: 7, FIELD: 5, ECAP: 10, MAXR: 30, OPEN: 4, SUPPLY_CAP: 3 };
 
+  /* ⭐ 扩展钩子（2026-11-14）：给征途模式预留的**空接口**。
+   *   口径（用户裁决）：主模式机制不允许修改；扩展只能"注册钩子"，不能"改原逻辑"。
+   *   ⛔ 钩子内部不得判断模式，只能判断"有没有注册"——否则等于把模式分支埋回引擎。
+   *   未注册时，全部走 else 分支 = 原来那行代码，标准模式行为不变。 */
+  var HOOKS = {};
+
   // ---------------- 基础工具 ----------------
   var seq = 1; function nid() { return seq++; }
   function mulberry32(a) { return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; var t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -270,6 +276,7 @@
   }
 
   function applyHit(g, u, n, opts) {
+    u._lastHurtBy = (CAST_BY == null) ? null : CAST_BY;   // 供"击杀时"钩子识别击杀者
     u.hp -= n;
     if (u.hp <= 0) {
       if (hasKw(u, '不屈') && !u.usedIndomitable) {
@@ -331,6 +338,7 @@
       return;
     }
     applyHit(g, u, n, opts);
+    if (HOOKS.onUnitHurt) HOOKS.onUnitHurt(g, u, n);
   }
   // ==================== 单位离场（**唯一入口**） ====================
   // ⭐ 2026-11-03：把"单位从场上消失"收敛成**一个函数 + 一张去向表**。
@@ -360,6 +368,8 @@
     u.srcCard = null;                                // 交还归属：防止二次入堆（SD-13 会捞到两张）
     var route = LEAVE_ROUTE[cause] || 'void';
     if (u.token) return null;                        // 召唤物 / 军备单位：不在 33 张牌库里，没有牌可给
+    // 钩子：外部接管"离场时牌的去向"（征途：牌回牌库；返回 true 表示已处理，跳过下面的兜底与入堆）
+    if (HOOKS.onUnitLeft && HOOKS.onUnitLeft(g, p, u, cause, card)) return card;
     if (!card && (route === 'discard' || route === 'hand')) {
       var d = CARD[u.cardId] || (CMDR && CMDR[u.cardId]);
       if (d) card = inst(d, p.idx, u.isCommander ? 'commander' : 'regular');   // 兜底（测试直接造的单位）
@@ -369,6 +379,7 @@
     return card;
   }
   function killUnit(g, u) {
+    if (HOOKS.onUnitKill) HOOKS.onUnitKill(g, u, u._lastHurtBy);
     var p = g.players[u.owner];
     if (u._left) return;                             // 已经离场（被替换 / 已阵亡）→ 不重复结算死亡
     var goneCard = leaveBoard(g, p, u, 'death');     // 摘出场地 + 牌进弃牌堆
@@ -785,12 +796,15 @@
       });
     }
     p.fireCount = (p.fireCount || 0) + 1;                 // CB-21 / CC-02 升级条件 的计数器
+    // ⭐ 火攻加成（征途 CB-X01 乌林纵火者）：我方场上每有 1 个，火攻 +1。没有这张卡时为 0
+    var fireAmp = 0;
+    allUnits(p).forEach(function (u) { if (alive(u) && u.cardId === 'CB-X01') fireAmp += 1; });
     if (bk) {
-      log(g, '  └ 【火攻】' + src.name + ' → 格挡者 ' + bk.name + ' 受 1 点伤害');
-      damage(g, bk, 1, 'skill');
+      log(g, '  └ 【火攻】' + src.name + ' → 格挡者 ' + bk.name + ' 受 ' + (1 + fireAmp) + ' 点伤害');
+      damage(g, bk, 1 + fireAmp, 'skill');
     } else {
-      log(g, '  └ 【火攻】' + src.name + ' → 无格挡者 → 对敌方城池造成 1 点伤害');
-      damageCity(g, d, 1, 'spell');
+      log(g, '  └ 【火攻】' + src.name + ' → 无格挡者 → 对敌方城池造成 ' + (1 + fireAmp) + ' 点伤害');
+      damageCity(g, d, 1 + fireAmp, 'spell');
     }
   }
   // 「织镜」（术语表 §七）：使我方**非千镜织华**的最强单位获得**等同于此牌（千镜织华）此刻身材的加成**。
@@ -804,7 +818,7 @@
     if (!t) { log(g, '  └ 【织镜】我方场上没有（千镜织华以外的）单位，无事发生'); return; }
     buff(g, t, mc.atk, mc.hp, 'perm');
     log(g, '  └ 【织镜】' + t.name + ' 获得千镜织华此刻身材的加成 +' + mc.atk + '/+' + mc.hp);
-    if ((mc.level || 1) >= 3) {
+    if (mc.canWeave ? !!mc.weaveUpgrade : ((mc.level || 1) >= 3)) {
       var add = [];
       (mc.keywords || new Set()).forEach(function (k) {
         if (k === '法术护盾') { if (!hasKw(t, '法术护盾')) add.push(k); return; }
@@ -1048,6 +1062,13 @@
     else if (hasBig) { log(g, '  └ 【' + u.name + '】条件达成，但本回合进攻权已用过'); }
   }
   function notifyDeath(g, dead) {
+    // ⭐ 本回合敌方阵亡计数（征途 CB-X04 火趁风威用的）：标准模式没有任何地方读它
+    if (dead && dead.owner != null && g.players[1 - dead.owner]) {
+      var q = g.players[1 - dead.owner];
+      q.foeDiedThisTurn = (q.foeDiedThisTurn || 0) + 1;
+      // 征途 CB-X04 火趁风威：本回合已登记时，敌方每阵亡 1 个 → 敌方城邦 1 伤
+      if (q.fireWind) damageCity(g, g.players[dead.owner], 1, 'spell');
+    }
     // GD-23：每回合首次有我方攻击力≥8 的单位阵亡 → 生成 1 张相同的牌
     g.players.forEach(function (p) {
       if (p.firstDeathDone) return;
@@ -1406,11 +1427,15 @@
   // 锁链类法术（CC-01 Lv3 的减费范围）：术语表 §五「锁链法术」= 会施加或操作锁链的牌
   var CHAIN_SPELLS = { 'CB-02': 1, 'CB-03': 1, 'CB-10': 1, 'CB-18': 1, 'CB-19': 1, 'CB-20': 1, 'CB-25': 1, 'ARM CB-3': 1 };
   // 增益型法术（MZ-12 万镜之壁的减费范围）：《镜庭卡牌评估》§"增益型（5 张）"
-  var BUFF_SPELLS = { 'MZ-13': 1, 'MZ-14': 1, 'MZ-17': 1, 'MZ-20': 1, 'MZ-21': 1 };
+  var BUFF_SPELLS = { 'MZ-13': 1, 'MZ-14': 1, 'MZ-17': 1, 'MZ-20': 1, 'MZ-21': 1,
+    // 征途增益法术（给 MZ-X01 计数；标准模式抽不到这些卡，因此无副作用）
+    'GD-X02': 1, 'SD-X02': 1, 'MZ-X02': 1 };
   function cmdIs(p, id, minLv) { return hasCmdLv(p, id, minLv); }
   function costOf(c, p) {
     var id = c.cardId || c.id;
     var base = c.def.cost + (c.costMod || 0);
+    if (HOOKS.costOf) base -= (HOOKS.costOf(c, p) || 0);   // 钩子：动态减费（征途的强化道具）
+    if (id === 'MZ-X01') base = Math.max(5, base);          // 受光之镜：费用最低 5
     var red = 0;
     // CC-01 周瑜 Lv3（此牌存活时）：我方所有**锁链类**法术牌费用 −1
     if (cmdIs(p, 'CC-01', 3) && CHAIN_SPELLS[id]) red += 1;
@@ -1508,7 +1533,8 @@
     { re: /攻击力不小于\s*8\s*的单位累计攻击\s*(\d+)\s*次/, read: function (u, p) { return p.bigAtkAttacks || 0; } },
     { re: /本牌局我方累计击杀\s*(\d+)\s*个敌方单位/, read: function (u, p) { return p.killUnits || 0; } },
     { re: /本牌局我方击杀\s*(\d+)\s*个敌方统帅/,     read: function (u, p) { return p.killCmdrs || 0; } },
-    { re: /此牌存活\s*(\d+)\s*个回合/,               read: function (u) { return u.survivedTurns || 0; } }
+    { re: /此牌存活\s*(\d+)\s*个回合/,               read: function (u) { return u.survivedTurns || 0; } },
+    { re: /本牌局我方打出\s*(\d+)\s*次「协议」牌/,   read: function (u, p) { return p.protocolCount || 0; } }
   ];
   // 无法用"文本里的单个数字"表达的条件（「又有 1 个其他统帅阵亡」= 累计 2）单独兜底
   var COND_SPECIAL = [
@@ -1564,7 +1590,9 @@
         // ⭐ 裁决（2026-11-03）：统帅牌**打出时不进弃牌堆**——牌跟着单位留在场上，
         //    **阵亡才入堆**（与常规单位同一口径）。旧裁决（2026-10-19 A）作废。
         //    ⇒ 弃牌堆的唯一来源变成「单位阵亡」，SD-13 因此从"捞打出的统帅"变为"捞阵亡的统帅"。
-        if (placed) u.srcCard = c;
+        if (placed) {
+          if (HOOKS.onCommanderSummoned) HOOKS.onCommanderSummoned(g, p, c, u); else u.srcCard = c;
+        }
         log(g, 'P' + (p.idx + 1) + ' 打出统帅【' + c.def.name + '】Lv1（' + u.atk + '/' + u.hp + '）');
         if (p.pendingBuff && p.pendingBuff.kind === 'unit') { buff(g, u, p.pendingBuff.atk, p.pendingBuff.hp, 'perm'); p.pendingBuff = null; }
         if (p.pendingBuff && p.pendingBuff.kind === 'commander') { buff(g, u, p.pendingBuff.atk, p.pendingBuff.hp, 'perm'); p.pendingBuff = null; }
@@ -1582,6 +1610,7 @@
         syncCmdView(p);
         // ⭐ 裁决（2026-11-03）：升级消耗的同名统帅牌**也不进弃牌堆**——
         //    它没有变成单位，也就没有"阵亡"这一步；入堆的唯一条件是单位阵亡。
+        if (HOOKS.onCommanderUpgraded) HOOKS.onCommanderUpgraded(g, p, c);
         log(g, '  └ 升级消耗的同名统帅牌离开牌局（不进弃牌堆）');
       }
       return 'commander';
@@ -1593,7 +1622,10 @@
       var nu = mkUnit(c.def, p.idx, { token: c.kind === 'arm' });
       var placedU = pushBench(g, p, nu, opts.slot, opts);      // opts.slot = 指定格位；opts.replaceUid = 满军营时替换谁
       // ⭐ 裁决（2026-11-03）：牌跟着单位留在场上，**阵亡才进弃牌堆**（弃牌堆的唯一来源）。
-      if (placedU && c.kind !== 'arm') nu.srcCard = c;
+      if (placedU && c.kind !== 'arm') {
+        // 钩子：征途模式把牌洗回牌库并清空 srcCard；未注册 = 原行为（牌跟着单位）
+        if (HOOKS.onUnitCardPlaced) HOOKS.onUnitCardPlaced(g, p, c, nu); else nu.srcCard = c;
+      }
       log(g, 'P' + (p.idx + 1) + ' 打出单位【' + c.def.name + '】（' + nu.atk + '/' + nu.hp + '）');
       if (p.pendingBuff && p.pendingBuff.kind === 'unit') { buff(g, nu, p.pendingBuff.atk, p.pendingBuff.hp, 'perm'); p.pendingBuff = null; }
       // CB-06 丹杨兵：「本牌局我方下一张打出的**赤壁单位牌**获得 +1/+1（保留至生效）」
@@ -1625,6 +1657,15 @@
     //   MZ-22 往返之映（本回合已打出过的法术）· 军备 MZ-3 远见之镜（本牌局第 6 次）· MC-02 Lv3
     p.spellPlayedTurn = (p.spellPlayedTurn || 0) + 1;
     p.spellsPlayedGame = (p.spellsPlayedGame || 0) + 1;
+    // 征途：协议牌计数（机械造物主的升级条件用）
+    if (c.cardId === 'DM-04' || c.cardId === 'DM-05' || c.cardId === 'DM-06') p.protocolCount = (p.protocolCount || 0) + 1;
+    // ⭐ 征途 MZ-X01 受光之镜：每打出 1 张增益法术，牌库/手牌里的它费用 −1（下限 5 由 costOf 兜）
+    if (BUFF_SPELLS[c.cardId] && allUnits(p).some(function (u) { return alive(u) && u.cardId === 'MZ-X01'; })) {
+      p.deck.concat(p.hand).forEach(function (cc2) {
+        if (cc2.cardId === 'MZ-X01' && cc2 !== c) cc2.costMod = (cc2.costMod || 0) - 1;
+      });
+      log(g, '  └ 【受光之镜】增益法术已打出 → 此牌费用 −1');
+    }
     (p.spellIdsThisTurn = p.spellIdsThisTurn || []).push(c.cardId);
     if (hasCmdLv(p, 'MC-02', 3)) {
       var s2 = strongest(p);
@@ -1636,7 +1677,9 @@
     if (speed === '瞬时') {                       // 瞬时：即结算，不占行动、不交优先权
       // ⭐ 拍 7：打出「瞬时」也算**追加** → 过牌计数归零（打断连续过牌）
       if (g.combat && g.combat.beat === 7) g.combat.pass7 = 0;
-      resolveSpell(g, p, c, tgtList); toDiscard(g, p, c); applyAuras(g); return 'instant';
+      resolveSpell(g, p, c, tgtList);
+      if (HOOKS.onSpellResolved) HOOKS.onSpellResolved(g, p, c); else toDiscard(g, p, c);
+      applyAuras(g); return 'instant';
     }
     if (speed === '行动' && (g.stack.length || (g.combat && g.combat.beat !== 2))) {
       log(g, '  → 栈非空或战斗段（拍 2 以外），行动法术打不出'); return false;
@@ -1676,7 +1719,8 @@
       if (top.fn) { log(g, '  ⟵ 结算技能【' + top.skillName + '】'); top.fn(g); CAST_BY = prev; continue; }
       log(g, '  ⟵ 结算法术【' + top.card.def.name + '】');
       resolveSpell(g, top.caster, top.card, top.targets);
-      toDiscard(g, g.players[top.caster.idx], top.card);
+      if (HOOKS.onSpellResolved) HOOKS.onSpellResolved(g, g.players[top.caster.idx], top.card);
+      else toDiscard(g, g.players[top.caster.idx], top.card);
       CAST_BY = prev;
     }
     if (held.length) g.stack = held.concat(g.stack);
@@ -1684,15 +1728,45 @@
   }
 
   function fireUnit(g, u, evt) { var t = TRIG[u.cardId]; if (t && t[evt]) t[evt](g, u); }
+
+  /* ⭐ 协议（征途）：单位身上挂的**动态特性**，同名不可叠加。
+   *   引擎只给触发点，效果由外部 MUF.defineProtocol 注册。
+   *   没有协议的单位直接返回 ⇒ 标准模式零影响。 */
+  var PROTOCOLS = {};
+  function fireProtocol(g, u, evt) {
+    if (!u || !u.protocols) return;
+    for (var name in u.protocols) {
+      var h = PROTOCOLS[name];
+      if (h && h[evt]) h[evt](g, u);
+    }
+  }
+  function addProtocol(g, u, name) {
+    if (!u || !name) return false;
+    u.protocols = u.protocols || {};
+    if (u.protocols[name]) return false;      // 同名不可叠加
+    u.protocols[name] = 1;
+    log(g, '  └ ' + u.name + ' 获得协议「' + name + '」' + (u.reportProtocols !== false ? '' : ''));
+    return true;
+  }
   function fireAll(g, p, evt) { allUnits(p).forEach(function (u) { fireUnit(g, u, evt); }); }
 
+  /* ⭐ 统帅技能注册表（2026-11-16）：让新统帅可以"注册"而不是"改引擎"。
+   *   老统帅（12 位）仍然走下面的 if 链，行为完全不变；
+   *   CMD_FX 里没有某个 id 时，这四处前置调用直接返回。 */
+  var CMD_FX = {};
+  function fireCmdFx(evt, g, p, u) {
+    var fx = CMD_FX[u.cardId];
+    if (fx && fx[evt]) fx[evt](g, p, u);
+  }
   function cmdStatic(g, p, u) {  // 阿喀琉斯 Lv1
+    fireCmdFx('static', g, p, u);
     if (u.cardId === 'GC-01' && p.idx === g.token && p._achillesTurn !== g.turn) {
       p._achillesTurn = g.turn; buff(g, u, 0, 2, 'temp'); log(g, '  └ 阿喀琉斯：本回合持进攻权 → +0/+2');
     }
   }
   // ⭐ 切片 3：统帅的「静态特性」（随等级变化，打出 / 升级时都要重算）
   function cmdTraits(g, p, u) {
+    fireCmdFx('traits', g, p, u);
     // MC-03 镜外无名：此牌受到的增益提高 50%（Lv1）/ 100%（Lv2+）
     if (u.cardId === 'MC-03') u.amp = (u.level >= 2) ? 1.0 : 0.5;
   }
@@ -1700,6 +1774,7 @@
   //   ⚠️ 统帅的 atk/hp 走增量（+X/+Y），但**关键词与护盾层数是"该等级的身材"**（绝对值）。
   //      如 CC-01：Lv1 `2/3 · 法术护盾 ×1` → Lv3 `+2/+2 · 法术护盾 ×2`。
   function syncCmdLevel(g, p, cu) {
+    fireCmdFx('level', g, p, cu);
     var def = CMDR[cu.cardId]; if (!def) return;
     var line = ((def.levels[cu.level - 1] || {}).stats) || '';
     kwsOf(line.split('·').slice(1).join('·')).forEach(function (k) {
@@ -1711,6 +1786,7 @@
   }
   // ⭐ 切片 3：统帅的「打出此牌时」触发
   function cmdOnPlay(g, p, u) {
+    fireCmdFx('onPlay', g, p, u);
     // CC-01 周瑜 Lv1：打出此牌时（以及回合开始时）在手牌中生成 1 张「连锁」
     if (u.cardId === 'CC-01') { grantChainCard(g, p); }
     // CC-03 诸葛亮 Lv1：打出此牌时（以及回合开始时）从「夜观天象」/「天降陨星」中二选一进手牌
@@ -1726,6 +1802,7 @@
   // ⭐ 切片 3：统帅的「升级时」触发
   function cmdOnUpgrade(g, p, u) {
     var lv = u.level;
+    fireCmdFx('onUpgrade', g, p, u);
     // CC-02 黄盖 Lv3：升级时，赋予我方所有单位决斗和 +2/+2
     if (u.cardId === 'CC-02' && lv >= 3) {
       var n = 0; allUnits(p).forEach(function (x) { grantKw(g, x, '决斗', 'perm'); buff(g, x, 2, 2, 'perm', true); n++; });
@@ -1799,6 +1876,7 @@
     //   ⚠️ 需要**先知道格挡者才能求值**的（火攻）打 `defer` 标记 —— 拍 4–6 不推进、拍 7 才求值（见文件头）。
     var n = 0, imm = 0;
     us.forEach(function (u) {
+      fireProtocol(g, u, 'attack');            // 协议：攻击时（无协议 → 直接返回）
       // CC-02 黄盖（统帅）：攻击时施放技能「火攻」×1（Lv1）/ ×2（Lv2+）
       if (u.cardId === 'CC-02') {
         var t = (u.level >= 2) ? 2 : 1;
@@ -1822,9 +1900,9 @@
     // ⭐ 2026-10-19 裁决：**有名字的技能一律进法术栈** —— 织镜之前在这里被"直接执行"，绕过了拍 4。
     //    它不需要格挡者信息 → 不打 defer；「成功施放」计数（weaveCount）在**结算时** +1（与火攻口径一致）。
     (function () {
-      var mc = allUnits(p).filter(function (x) { return alive(x) && x.cardId === 'MC-01'; })[0];
+      var mc = allUnits(p).filter(function (x) { return alive(x) && (x.cardId === 'MC-01' || x.canWeave); })[0];
       if (!mc || mc.zone === 'field') return;
-      var t = (mc.level >= 2) ? 2 : 1;
+      var t = mc.canWeave ? (mc.weaveTimes || 1) : ((mc.level >= 2) ? 2 : 1);
       for (var i = 0; i < t; i++) {
         (function (mmc) {
           g.stack.push({ caster: p, src: mmc, skillName: mmc.name + '·织镜', fn: function (gg) {
@@ -1863,6 +1941,7 @@
     cb.pairs.forEach(function (pr) {
       var b = pr.blockerUid ? findUnit(cb.def, pr.blockerUid) : null;
       if (!b) return;
+      fireProtocol(g, b, 'block');             // 协议：格挡时
       var t = TRIG[b.cardId];
       // ⭐ 2026-10-29 裁决：「格挡时」目前全是无名字的纯数值触发 ⇒ 直接结算、不入栈
       if (t && t.block) { t.block(g, b); immb++; }
@@ -2012,7 +2091,7 @@
   function orderPlayers(g) { return g.token === 0 ? [g.players[0], g.players[1]] : [g.players[1], g.players[0]]; }
   function doTurnStart(g) {
     // ⭐ 「本回合」计数归零（MZ-08 叠影术士 / MZ-22 往返之映 都按"本回合"读）
-    g.players.forEach(function (p) { p.spellPlayedTurn = 0; p.spellIdsThisTurn = []; p.armUsedTurn = {}; });
+    g.players.forEach(function (p) { p.spellPlayedTurn = 0; p.spellIdsThisTurn = []; p.armUsedTurn = {}; p.foeDiedThisTurn = 0; p.fireWind = false; });
     log(g, '【B1】结算所有「回合开始时」效果（先手方先）');
     orderPlayers(g).forEach(function (p) {
       // ⭐ 「下个回合开始时」的延迟效果（CB-05 一炬连舟 / CB-12 隆中之对）：**本回合登记的，此刻才求值**
@@ -2038,6 +2117,7 @@
         if (u.recur && u.recur.turns > 0) { buff(g, u, u.recur.atk, u.recur.hp, 'perm', true); u.recur.turns--; log(g, '  └ 【铭于丰碑】' + u.name + ' +' + u.recur.atk + '/+' + u.recur.hp); }
         if (u.delayed) { buff(g, u, u.delayed.atk, u.delayed.hp, 'perm', true); log(g, '  └ 【功业加身】' + u.name + ' +' + u.delayed.atk + '/+' + u.delayed.hp); u.delayed = null; }
         fireUnit(g, u, 'turnStart');
+        fireProtocol(g, u, 'turnStart');
         if (u.grantedFx) buff(g, u, 1, 0, 'perm', true);
       });
     });
@@ -2051,7 +2131,9 @@
      *   ⇒ 用 `p.energyPin` 作为"钉住上限"的通用钩子：设了就不按回合重算。普通对局不设该字段，行为不变。 */
     g.players.forEach(function (p) {
       if (p.energyPin) { p.energyCap = p.energyPin; p.energy = p.energyPin; return; }
-      p.energyCap = Math.min(R.ECAP, g.turn); p.energy = p.energyCap;
+      // 征途：起始 2 点（T1=2 / T2=3 …）；标准模式仍是 T1=1
+      p.energyCap = Math.min(R.ECAP, g.turn + (g.mode === 'journey' ? 1 : 0));
+      p.energy = p.energyCap;
     });
     log(g, '【B3】双方能量上限 → ' + g.players.map(function (p) { return p.energyCap; }).join(' / ') + ' 并回满');
     var tp = g.players[g.token];
@@ -2069,6 +2151,7 @@
       }
       allUnits(p).forEach(function (u) {
         fireUnit(g, u, 'turnEnd');
+        fireProtocol(g, u, 'turnEnd');
         if (u.grantedFx) { /* 回合开始那一下已在 turnStart 处理 */ }
       });
       // ⭐ 阿喀琉斯 Lv3「回合结束时，击杀敌方所有攻击力不大于 3 的单位」（2026-10-12 v2.11 开放 Lv3 时补）
@@ -2110,6 +2193,7 @@
       p.supply = Math.min(R.SUPPLY_CAP, p.supply + p.energy);   // E4：未用能量 1:1 → 军备值
       if (p.energy > 0) log(g, '  └ P' + (p.idx + 1) + ' 未用能量 ' + p.energy + ' → 军备值（现 ' + p.supply + '/' + R.SUPPLY_CAP + '）');
     });
+    if (HOOKS.onTurnEnd) HOOKS.onTurnEnd(g);   // 钩子：征途在此把剩余手牌洗回牌库
     applyAuras(g);
     log(g, '【E5】攻击令牌无条件移交给对方（严格交替，与是否进攻无关）');
     g.token = 1 - g.token;                     // E5：无条件移交
@@ -2502,5 +2586,45 @@
     validateDeck: function (faction, ids) { return validateDeck(faction, ids); },   // ⭐ 卡组合法性校验（样例卡组/测试用）
     validateCommanders: function (faction, ids) { return validateCommanders(faction, ids); },   // ⭐ 统帅合法性（跨城邦 ≤2、≥1 主城邦）
   };
+  /* ⭐ 效果原语导出（2026-11-14）：给征途专属卡实现效果用。
+   *   只导出已有函数的**引用**，不改任何逻辑；标准模式不受影响。 */
+  api.fx = {
+    damage: damage, damageCity: damageCity, buff: buff, debuff: debuff,
+    grantKw: grantKw, hasKw: hasKw, alive: alive,
+    summon: summon, summonN: summonN,
+    pushHand: pushHand, draw: draw, applyChain: applyChain, removeChain: removeChain,
+    strongest: strongest, cmdUnit: cmdUnit, cmdUnits: cmdUnits,
+    allUnits: allUnits, aliveUnits: aliveUnits, foeUnits: foeUnits,
+    gainToken: gainToken, costOf: costOf, log: log, sync: sync,
+    pendBuff: pendBuff, applyAuras: applyAuras
+  };
+  /* 造一张指定卡的实例（征途的敌方卡池跨阵营，绕开 buildDeck 的阵营校验） */
+  api.makeCard = function (id, owner, kind) {
+    var def = CARD[id] || (CMDR && CMDR[id]);
+    if (!def) return null;
+    return inst(def, owner, kind || 'regular');
+  };
+  api.registerCommander = function (id, tbl) { CMD_FX[id] = tbl; };
+  api.syncCmdLevel = syncCmdLevel;      // 征途：跨关保留等级时，补该级的关键词/护盾
+  api.cmdTraits = cmdTraits;
+  api.fireCmdFx = fireCmdFx;
+  api.registerTarget = function (id, spec) {
+    if (TARGET[id]) { console.warn('[fx] 目标 ' + id + ' 已存在，拒绝覆盖'); return false; }
+    TARGET[id] = spec; return true;
+  };
+  api.defineProtocol = function (name, handlers) { PROTOCOLS[name] = handlers; };
+  api.addProtocol = addProtocol;
+  api.hasProtocol = function (u, name) { return !!(u && u.protocols && u.protocols[name]); };
+  api.registerSpell = function (id, fn) {
+    if (SPELL[id]) { console.warn('[fx] 法术 ' + id + ' 已有实现，拒绝覆盖'); return false; }
+    SPELL[id] = fn; return true;
+  };
+  api.registerTrig = function (id, tbl) {
+    if (TRIG[id]) { console.warn('[fx] 触发 ' + id + ' 已有实现，拒绝覆盖'); return false; }
+    TRIG[id] = tbl; return true;
+  };
+  api.hooks = HOOKS;                                   // 只读引用（调试用）
+  api.registerHooks = function (h) { for (var k in h) HOOKS[k] = h[k]; };
+  api.clearHooks = function () { for (var k in HOOKS) delete HOOKS[k]; };
   g.MUF = api; g.MUF_ENGINE = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

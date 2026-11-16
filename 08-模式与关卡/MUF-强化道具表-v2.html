@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>征途模式 · 强化道具表 v2</title>
+<style>
+:root{
+  --bg:#F4F1EA; --card:#FFFDF9; --line:#E3DCD0; --line2:#CFC6B6;
+  --t1:#26251F; --t2:#66625A; --t3:#98928A;
+  --a:#54789B; --b:#A05142;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--t1);
+  font-family:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  font-size:13.5px;line-height:1.6;padding:24px 24px 90px}
+.wrap{max-width:1080px;margin:0 auto}
+h1{font-size:20px;font-weight:600}
+.sub{color:var(--t2);margin-top:5px;font-size:13px}
+.tip{background:#EDE8DE;border-left:3px solid #B39A6A;border-radius:4px;
+  padding:11px 15px;font-size:12.5px;color:#57534B;line-height:1.8;margin:14px 0 20px}
+.tip b{color:#3E3A33}
+
+.gtitle{display:flex;align-items:baseline;gap:10px;margin:24px 0 10px;padding-bottom:6px;
+  border-bottom:1px solid var(--line2)}
+.gtitle span{font-size:15px;font-weight:600}
+.gtitle em{font-size:12px;color:var(--t3);font-style:normal}
+.gtitle .cnt{margin-left:auto;font-size:12px;color:var(--t2)}
+
+.card{background:var(--card);border:1px solid var(--line);border-radius:9px;
+  margin-bottom:9px;padding:11px 14px;display:grid;
+  grid-template-columns:34px 1fr 1fr;gap:8px 14px;align-items:start}
+.card:hover{border-color:#BFB6A5}
+.idx{font-size:11px;color:#B0A99B;padding-top:3px;font-variant-numeric:tabular-nums}
+.row1{display:flex;align-items:center;gap:8px}
+.nm{font-size:14px;font-weight:600;border:none;background:transparent;
+  border-bottom:1px dashed transparent;padding:0 2px;width:110px;color:var(--t1);
+  font-family:inherit}
+.nm:hover{border-bottom-color:var(--line2)}
+.nm:focus{outline:none;border-bottom-color:#8C8474;background:#FBF8F1}
+.tp{font-size:11px;padding:1px 8px;border-radius:9px;border:none;font-family:inherit;
+  cursor:pointer;appearance:none;text-align:center}
+.tp.t1{background:#DCE7F2;color:#3D6690}
+.tp.t2{background:#FAE3DE;color:#9C4A3A}
+.tp.t3{background:#E2ECDC;color:#4F6E3E}
+.tp.t4{background:#EDE4F2;color:#6B5480}
+.vpwrap{margin-left:auto;display:flex;align-items:center;gap:4px;font-size:11.5px;color:var(--t3)}
+.vp{width:46px;border:1px solid var(--line2);border-radius:4px;background:#FBF8F1;
+  text-align:center;font-size:12px;font-family:inherit;padding:1px 3px;
+  font-variant-numeric:tabular-nums;color:var(--t1)}
+.vp:focus{outline:none;border-color:#8C8474;background:#fff}
+.stk{display:flex;align-items:center;gap:4px;font-size:11.5px;color:var(--t3);cursor:pointer}
+.stk input{width:13px;height:13px;accent-color:#3E3A33}
+
+.fld{grid-column:2/4;display:grid;grid-template-columns:46px 1fr;gap:3px 8px;align-items:start}
+.lb{font-size:11px;color:#8C867C;padding-top:5px;white-space:nowrap}
+.fx{width:100%;border:1px solid transparent;border-radius:5px;background:#FAF6EE;
+  padding:4px 8px;font-size:12.5px;font-family:inherit;color:#3E3A33;line-height:1.5;
+  resize:vertical;min-height:30px}
+.fx:hover{border-color:var(--line2)}
+.fx:focus{outline:none;border-color:#8C8474;background:#fff}
+.fx.dim{background:#F7F3EA;color:#8A8478}
+
+.dash{display:flex;gap:9px;margin:18px 0 10px;flex-wrap:wrap}
+.stat{flex:1;min-width:110px;background:var(--card);border:1px solid var(--line);
+  border-radius:8px;padding:8px 13px}
+.stat .k{font-size:11px;color:var(--t3)}
+.stat .v{font-size:19px;font-weight:600;font-variant-numeric:tabular-nums}
+
+footer{position:fixed;left:0;right:0;bottom:0;background:rgba(255,253,249,.97);
+  border-top:1px solid var(--line2);padding:10px 24px;z-index:40;backdrop-filter:blur(6px)}
+.fin{max-width:1080px;margin:0 auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.fin .msg{font-size:12px;color:var(--t2)}
+.btn{border:1px solid var(--line2);background:none;color:var(--t2);
+  padding:6px 14px;border-radius:14px;cursor:pointer;font-size:12.5px;font-family:inherit}
+.btn:hover{border-color:#A79C88;color:var(--t1)}
+.btn.pri{background:#3E3A33;color:#F7F4ED;border-color:#3E3A33}
+.btn.pri:hover{background:#26251F;color:#fff}
+.ml{margin-left:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>征途模式 · 强化道具表 <span style="font-size:13px;color:#98928A">v2</span></h1>
+  <div class="sub">12 个道具 · 池 A（统帅+单位）4 个 / 池 B（法术）8 个 · 全部字段可直接改</div>
+
+  <div class="tip">
+    <b>这一版相比上一版的改动：</b>参考 LoR 英雄之路的 Item 系统，每条都补了「<b>需求</b>」（只对特定牌可用，防止道具空转）和「<b>代价</b>」；类型扩成四类——<b>属性 / 代价 / 触发 / 规则</b>，不再全是纯增益。<br>
+    <b>VP 目标 ≈ 2.0</b>（对应"一次强化 = +1/+1 = 2 VP"）。改完后底部会显示合计与均值，偏离太多就要调。
+  </div>
+
+  <div class="dash" id="dash"></div>
+  <div id="app"></div>
+</div>
+<footer><div class="fin" id="fin"></div></footer>
+
+<script>
+const TYPES = [
+  {k:'attr',  n:'属性', cls:'t1'},
+  {k:'cost',  n:'代价', cls:'t2'},
+  {k:'trig',  n:'触发', cls:'t3'},
+  {k:'rule',  n:'规则', cls:'t4'}
+];
+
+const POOL_A = [
+{name:'殉道', type:'cost', vp:2, stack:true,
+ effect:'打出此牌以及此牌阵亡时，对敌方城邦造成 1 点伤害',
+ req:'无',
+ cost:'此牌 −0/−2（装备即生效，生命值最低为 1）'},
+
+{name:'愈坚', type:'trig', vp:2.5, stack:true,
+ effect:'受到伤害并存活时，此牌获得 +0/+2',
+ req:'无',
+ cost:'无'},
+
+{name:'淬炼', type:'trig', vp:2.5, stack:true,
+ effect:'回合开始时，此牌获得 +2/+0 或 +0/+2（随机）',
+ req:'无',
+ cost:'无'},
+
+{name:'首功', type:'attr', vp:2, stack:false,
+ effect:'赋予此牌【决斗】；此牌击杀单位时，我方获得 2 点能量',
+ req:'无',
+ cost:'无'}
+];
+
+const POOL_B = [
+{name:'速记', type:'rule', vp:1.6, stack:true,
+ effect:'此牌费用 −1',
+ req:'无',
+ cost:'无'},
+
+{name:'战利', type:'trig', vp:1.5, stack:true,
+ effect:'若此牌击杀了单位，我方召唤 1 个「火计船」',
+ req:'只能给伤害型法术牌',
+ cost:'无'},
+
+{name:'余力', type:'trig', vp:2, stack:true,
+ effect:'打出此牌时抽 1 张牌；若无牌可抽，改为赋予我方最强单位 +2/+2',
+ req:'无',
+ cost:'无'},
+
+{name:'浓缩', type:'cost', vp:1.5, stack:true,
+ effect:'此牌的法术伤害 +1',
+ req:'只能给伤害型法术牌',
+ cost:'此牌费用 +1'},
+
+{name:'铁索', type:'trig', vp:2, stack:true,
+ effect:'打出此牌时，赋予两名最弱敌方单位【锁链】',
+ req:'无',
+ cost:'无'},
+
+{name:'背水', type:'rule', vp:1.6, stack:true,
+ effect:'我方城邦血量少于一半时，此牌费用 −2',
+ req:'无',
+ cost:'无'},
+
+{name:'馈赠', type:'trig', vp:1.5, stack:true,
+ effect:'打出此牌时，赋予我方最强单位 +1/+1',
+ req:'无',
+ cost:'无'},
+
+{name:'波及', type:'trig', vp:1.5, stack:true,
+ effect:'打出此牌时，对敌方最弱单位造成 2 点伤害',
+ req:'无',
+ cost:'无'}
+];
+
+const DATA = {A:POOL_A, B:POOL_B};
+const SKEY = 'muf_items_v2';
+
+function typeOf(k){ return TYPES.find(t=>t.k===k) || TYPES[0]; }
+
+function cardHTML(pool, x, i){
+  const idx = (pool==='A'?'A':(i+1)) ;
+  const t = typeOf(x.type);
+  return `<div class="card" data-pool="${pool}" data-i="${i}">
+    <div class="idx">${pool}${i+1}</div>
+    <div class="row1" style="grid-column:2/4">
+      <input class="nm" data-f="name" value="${x.name}">
+      <select class="tp ${t.cls}" data-f="type">
+        ${TYPES.map(z=>`<option value="${z.k}"${z.k===x.type?' selected':''}>${z.n}</option>`).join('')}
+      </select>
+      <label class="stk"><input type="checkbox" data-f="stack"${x.stack?' checked':''}>可叠</label>
+      <span class="vpwrap">VP <input class="vp" type="number" data-f="vp" value="${x.vp}" step="0.5"></span>
+    </div>
+    <div class="fld">
+      <div class="lb">效果</div><textarea class="fx" data-f="effect" rows="1">${x.effect}</textarea>
+      <div class="lb">需求</div><textarea class="fx dim" data-f="req" rows="1">${x.req}</textarea>
+      <div class="lb">代价</div><textarea class="fx dim" data-f="cost" rows="1">${x.cost}</textarea>
+    </div>
+  </div>`;
+}
+
+function render(){
+  document.getElementById('app').innerHTML =
+    '<div class="gtitle"><span>池 A · 统帅 + 常规单位牌</span><em>4 个</em><span class="cnt" data-cnt="A"></span></div>' +
+    POOL_A.map((x,i)=>cardHTML('A',x,i)).join('') +
+    '<div class="gtitle"><span>池 B · 法术牌</span><em>8 个</em><span class="cnt" data-cnt="B"></span></div>' +
+    POOL_B.map((x,i)=>cardHTML('B',x,i)).join('');
+  bindAll(); refresh();
+}
+
+function bindAll(){
+  document.querySelectorAll('.card').forEach(card=>{
+    const pool = card.dataset.pool, i = +card.dataset.i;
+    card.querySelectorAll('[data-f]').forEach(el=>{
+      const f = el.dataset.f;
+      const ev = el.type==='checkbox' ? 'change' : 'input';
+      el.addEventListener(ev, ()=>{
+        if(el.type==='checkbox') DATA[pool][i][f] = el.checked;
+        else if(el.type==='number') DATA[pool][i][f] = parseFloat(el.value)||0;
+        else DATA[pool][i][f] = el.value;
+        if(f==='type'){
+          el.className = 'tp ' + typeOf(el.value).cls;
+        }
+        autoGrow(el);
+        refresh();
+      });
+      autoGrow(el);
+    });
+  });
+}
+
+function autoGrow(el){
+  if(el.tagName!=='TEXTAREA') return;
+  el.style.height='auto';
+  el.style.height = (el.scrollHeight+2)+'px';
+}
+
+function statOf(pool){
+  const arr = DATA[pool];
+  const sum = arr.reduce((s,x)=>s+(+x.vp||0),0);
+  return {n:arr.length, sum, avg: arr.length? sum/arr.length : 0};
+}
+
+function refresh(){
+  let n=0,sum=0,cost=0,trig=0,rule=0,attr=0;
+  ['A','B'].forEach(p=>{
+    DATA[p].forEach(x=>{
+      n++; sum += +x.vp||0;
+      if(x.type==='cost')cost++; else if(x.type==='trig')trig++;
+      else if(x.type==='rule')rule++; else attr++;
+    });
+    const s = statOf(p);
+    const el = document.querySelector(`[data-cnt="${p}"]`);
+    if(el) el.textContent = `合计 ${s.sum.toFixed(1)} · 均值 ${s.avg.toFixed(2)}`;
+  });
+  const avg = n? sum/n : 0;
+  document.getElementById('dash').innerHTML = `
+    <div class="stat"><div class="k">道具数</div><div class="v">${n}</div></div>
+    <div class="stat"><div class="k">VP 合计 / 均值</div><div class="v">${sum.toFixed(1)} <span style="font-size:13px;color:#98928A">/ ${avg.toFixed(2)}</span></div></div>
+    <div class="stat"><div class="k">属性 / 代价 / 触发 / 规则</div><div class="v" style="font-size:16px">${attr} / ${cost} / ${trig} / ${rule}</div></div>`;
+  document.getElementById('fin').innerHTML =
+    `<span class="msg">共 12 个 · 均值 ${avg.toFixed(2)} VP（目标 ≈ 2.0）</span>
+     <span class="msg" style="color:${Math.abs(avg-2)>0.3?'#C25B4C':'#5F8A5C'}">${Math.abs(avg-2)>0.3?'偏离目标':'接近目标'}</span>
+     <button class="btn ml" id="rst">恢复初始</button>
+     <button class="btn pri" id="cpy">复制结果</button>`;
+  document.getElementById('rst').onclick = ()=>{
+    if(!confirm('恢复到初始版本？')) return;
+    try{ localStorage.removeItem(SKEY); }catch(e){}
+    location.reload();
+  };
+  document.getElementById('cpy').onclick = copyAll;
+  save();
+}
+
+function copyAll(){
+  const T = {attr:'属性', cost:'代价', trig:'触发', rule:'规则'};
+  const L = ['MUF 征途 · 强化道具表 v2', ''];
+  ['A','B'].forEach(p=>{
+    L.push(p==='A' ? '【池 A · 统帅 + 常规单位牌】' : '【池 B · 法术牌】');
+    DATA[p].forEach((x,i)=>{
+      L.push(`${p}${i+1} ${x.name} ｜ ${T[x.type]} ｜ VP ${x.vp} ｜ ${x.stack?'可叠':'不可叠'}`);
+      L.push(`   效果：${x.effect}`);
+      L.push(`   需求：${x.req}`);
+      L.push(`   代价：${x.cost}`);
+    });
+    L.push('');
+  });
+  const s = statOf('A'), s2 = statOf('B');
+  L.push(`合计：池A ${s.sum.toFixed(1)}（均值 ${s.avg.toFixed(2)}）／ 池B ${s2.sum.toFixed(1)}（均值 ${s2.avg.toFixed(2)}）`);
+  const txt = L.join('\n');
+  navigator.clipboard.writeText(txt).then(()=>{
+    const b = document.getElementById('cpy');
+    b.textContent='已复制';
+    setTimeout(()=>b.textContent='复制结果',1500);
+  }).catch(()=>alert(txt));
+}
+
+function save(){
+  try{
+    localStorage.setItem(SKEY, JSON.stringify({v:2, A:POOL_A, B:POOL_B}));
+  }catch(e){}
+}
+function load(){
+  try{
+    const s = JSON.parse(localStorage.getItem(SKEY)||'null');
+    if(!s || s.v!==2) return;
+    if(Array.isArray(s.A)) s.A.forEach((x,i)=>{ if(POOL_A[i]) Object.assign(POOL_A[i], x); });
+    if(Array.isArray(s.B)) s.B.forEach((x,i)=>{ if(POOL_B[i]) Object.assign(POOL_B[i], x); });
+  }catch(e){}
+}
+
+load();
+render();
+</script>
+</body>
+</html>

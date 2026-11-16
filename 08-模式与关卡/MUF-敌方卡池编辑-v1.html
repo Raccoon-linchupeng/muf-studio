@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>征途模式 · 敌方卡池编辑</title>
+<style>
+:root{
+  --bg:#F4F1EA; --card:#FFFDF9; --line:#E3DCD0; --line2:#CFC6B6;
+  --t1:#26251F; --t2:#66625A; --t3:#98928A;
+  --dup:#4A6E8A; --dupbg:#F3F7FA;
+  --empty:#C9C2B4;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--t1);
+  font-family:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  font-size:13.5px;line-height:1.6;padding:22px 22px 90px}
+.wrap{max-width:1080px;margin:0 auto}
+h1{font-size:20px;font-weight:600}
+.sub{color:var(--t2);margin-top:4px;font-size:13px}
+.tip{background:#EDE8DE;border-left:3px solid #B39A6A;border-radius:4px;
+  padding:10px 15px;font-size:12.5px;color:#57534B;line-height:1.8;margin:13px 0 18px}
+.tip b{color:#3E3A33}
+.tip .rd{color:#B4483C;font-weight:600}
+
+.dash{display:flex;gap:9px;margin-bottom:18px;flex-wrap:wrap}
+.stat{flex:1;min-width:110px;background:var(--card);border:1px solid var(--line);
+  border-radius:8px;padding:8px 13px}
+.stat .k{font-size:11px;color:var(--t3)}
+.stat .v{font-size:19px;font-weight:600;font-variant-numeric:tabular-nums}
+.stat .v em{font-size:13px;font-weight:400;color:var(--t3);font-style:normal}
+.stat.warn .v{color:var(--dup)}
+
+.gtitle{display:flex;align-items:baseline;gap:10px;margin:22px 0 8px;padding-bottom:6px;
+  border-bottom:1px solid var(--line2)}
+.gtitle span{font-size:15px;font-weight:600}
+.gtitle em{font-size:12px;color:var(--t3);font-style:normal}
+
+.slot{background:var(--card);border:1px solid var(--line);border-radius:9px;
+  padding:9px 13px;margin-bottom:7px;display:grid;
+  grid-template-columns:26px 62px 1fr 54px 96px 26px;gap:6px 8px;align-items:center}
+.slot.dup{border-color:#C3D5E2;background:var(--dupbg)}
+input[readonly],textarea[readonly],select:disabled{background:#EDE8DE;color:#8A8478;cursor:not-allowed;border-color:transparent}
+.slot.empty{background:#FAF7F0;border-style:dashed}
+.n{font-size:11px;color:#B0A99B;text-align:center;font-variant-numeric:tabular-nums}
+input,textarea,select{border:1px solid transparent;background:#F7F3EA;border-radius:5px;
+  font-family:inherit;font-size:12.5px;color:var(--t1);padding:2px 6px;width:100%}
+input:hover,textarea:hover,select:hover{border-color:var(--line2)}
+input:focus,textarea:focus,select:focus{outline:none;border-color:#8C8474;background:#fff}
+.i-id{font-size:11px;text-align:center;color:#8A8478}
+.i-nm{font-weight:600}
+.i-c{text-align:center;font-variant-numeric:tabular-nums}
+.i-ah{text-align:center;font-variant-numeric:tabular-nums;font-size:12px}
+textarea{resize:vertical;min-height:26px;line-height:1.5}
+.efrow{grid-column:2/7;display:grid;grid-template-columns:52px 1fr;gap:4px 8px;align-items:start}
+.lb{font-size:10.5px;color:#9A9488;padding-top:5px;white-space:nowrap}
+.tag{font-size:10px;padding:0 6px;border-radius:8px;line-height:16px;
+  white-space:nowrap;text-align:center}
+.tag.dup{background:#DDE7F1;color:var(--dup)}
+.tag.new{background:#E2ECDC;color:#4F6E3E}
+.tag.blank{background:#EFEADF;color:#9A9488}
+.clr{border:none;background:none;color:#C0B9AA;cursor:pointer;font-size:14px;
+  padding:0;line-height:1;font-family:inherit}
+.clr:hover{color:var(--dup)}
+
+footer{position:fixed;left:0;right:0;bottom:0;background:rgba(255,253,249,.97);
+  border-top:1px solid var(--line2);padding:9px 22px;z-index:40;backdrop-filter:blur(6px)}
+.fin{max-width:1080px;margin:0 auto;display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.fin .msg{font-size:12px;color:var(--t2)}
+.btn{border:1px solid var(--line2);background:none;color:var(--t2);
+  padding:6px 14px;border-radius:14px;cursor:pointer;font-size:12.5px;font-family:inherit}
+.btn:hover{border-color:#A79C88;color:var(--t1)}
+.btn.pri{background:#3E3A33;color:#F7F4ED;border-color:#3E3A33}
+.btn.pri:hover{background:#26251F;color:#fff}
+.ml{margin-left:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>征途模式 · 敌方卡池编辑</h1>
+  <div class="sub">8 单位 + 12 法术 · 所有字段可改 · 空槽留给你自己写</div>
+
+  <div class="tip">
+    <b>4 张与我方配牌共用</b>（CB-17 江夏守军 / CB-15 连弩齐射 / MZ-19 缚于镜中 / SD-09 尼罗河泛滥）——敌我使用同一张牌、同一套数值。
+    <b>这四张的字段已锁定</b>，以我方配牌为准；我方那边改动时，这里要同步（当前内容已对齐）。<br>
+    <b>空槽 = 你自己设计的卡</b>：直接填 ID、名称、费用、效果即可，没有格式限制。
+  </div>
+
+  <div class="dash" id="dash"></div>
+
+  <div class="gtitle"><span>单位</span><em>8 槽</em></div>
+  <div id="slotU"></div>
+
+  <div class="gtitle"><span>法术</span><em>12 槽</em></div>
+  <div id="slotS"></div>
+</div>
+<footer><div class="fin" id="fin"></div></footer>
+
+<script>
+/* dup = 与我方配牌重合时，对应哪位统帅 */
+const U = [
+{id:'SD-10',n:'米坦尼的降卒',c:6,a:2,h:5,e:'格挡时，此牌获得 +3/+3'},
+{id:'SD-15',n:'眼镜蛇神瓦吉特',c:7,a:2,h:6,e:'亡语：对敌方所有生命值不大于 3 的单位造成 3 点伤害'},
+{id:'CB-13',n:'屯田吏',c:3,a:2,h:2,e:'亡语：在手牌中生成 2 张「连锁」'},
+{id:'CB-17',n:'江夏守军',c:4,a:3,h:5,e:'每有 1 个我方赤壁单位阵亡，此牌获得 +1/+1',dup:'黄盖'},
+{id:'MZ-02',n:'镜卫军',c:2,a:0,h:2,e:'亡语：抽 1 张法术牌'},
+{id:'',n:'',c:'',a:'',h:'',e:''},
+{id:'',n:'',c:'',a:'',h:'',e:''},
+{id:'',n:'',c:'',a:'',h:'',e:''}
+];
+
+const S = [
+{id:'GD-15',n:'尼刻的加冕',c:3,s:'慢速',e:'赋予 1 个我方攻击力不小于 8 的单位无双'},
+{id:'GD-24',n:'碎甲之矛',c:3,s:'快速',e:'对 1 个敌方单位造成 2 点伤害；若该单位有法术护盾，则造成 3 次 2 点伤害'},
+{id:'CB-05',n:'一炬连舟',c:4,s:'快速',e:'立即以及下个回合开始时，对同 1 个敌方单位造成 2 点伤害'},
+{id:'CB-15',n:'连弩齐射',c:5,s:'慢速',e:'对 1 个敌方单位造成 1 点伤害，共 5 次',dup:'黄盖'},
+{id:'CB-18',n:'沿索之火',c:3,s:'瞬发',e:'本回合，所有被施加锁链的敌方单位获得 −2/−0'},
+{id:'MZ-19',n:'缚于镜中',c:3,s:'慢速',e:'使 1 个敌方单位本回合无法进攻或格挡',dup:'镜外无名'},
+{id:'MZ-20',n:'万镜重光',c:5,s:'快速',e:'赋予我方所有单位 +1/+1'},
+{id:'SD-09',n:'尼罗河泛滥',c:3,s:'快速',e:'对 1 个生命值不小于 8 的敌方单位造成 5 点伤害',dup:'拉美西斯'},
+{id:'SD-20',n:'围城七月',c:2,s:'慢速',e:'对 1 个敌方单位造成 2 点伤害，若此牌造成击杀，则在手牌中复制 1 张此牌'},
+{id:'',n:'',c:'',s:'快速',e:''},
+{id:'',n:'',c:'',s:'快速',e:''},
+{id:'',n:'',c:'',s:'快速',e:''}
+];
+
+const SPEEDS = ['瞬发','快速','慢速'];
+
+function tagOf(x){
+  if(x.dup) return `<span class="tag dup">与我方${x.dup}共用 · 数值锁定</span>`;
+  if(x.id) return `<span class="tag new">复用现有卡</span>`;
+  return `<span class="tag blank">待设计</span>`;
+}
+
+function slotU(x, i){
+  const blank = !x.id && !x.n && !x.e;
+  return `<div class="slot ${x.dup?'dup':''} ${blank?'empty':''}" data-k="u" data-i="${i}">
+    <div class="n">${i+1}</div>
+    <input class="i-id" data-f="id" value="${x.id}" placeholder="新卡ID"${x.dup?' readonly':''}>
+    <input class="i-nm" data-f="n" value="${x.n}" placeholder="卡名"${x.dup?' readonly':''}>
+    <input class="i-c" data-f="c" value="${x.c}" placeholder="费"${x.dup?' readonly':''}>
+    <div style="display:flex;gap:4px;align-items:center">
+      <input class="i-ah" data-f="a" value="${x.a}" placeholder="攻"${x.dup?' readonly':''}>
+      <span style="color:#C6C0B4;font-size:11px">/</span>
+      <input class="i-ah" data-f="h" value="${x.h}" placeholder="血"${x.dup?' readonly':''}>
+    </div>
+    <button class="clr" title="清空">×</button>
+    <div class="efrow"><div class="lb">效果</div>
+      <textarea data-f="e" rows="1"${x.dup?" readonly":""}>${x.e}</textarea></div>
+    <div class="efrow" style="grid-column:2/7"><div class="lb">状态</div><div>${tagOf(x)}</div></div>
+  </div>`;
+}
+
+function slotS(x, i){
+  const blank = !x.id && !x.n && !x.e;
+  return `<div class="slot ${x.dup?'dup':''} ${blank?'empty':''}" data-k="s" data-i="${i}">
+    <div class="n">${i+1}</div>
+    <input class="i-id" data-f="id" value="${x.id}" placeholder="新卡ID"${x.dup?' readonly':''}>
+    <input class="i-nm" data-f="n" value="${x.n}" placeholder="卡名"${x.dup?' readonly':''}>
+    <input class="i-c" data-f="c" value="${x.c}" placeholder="费"${x.dup?' readonly':''}>
+    <select data-f="s"${x.dup?' disabled':''}>${SPEEDS.map(z=>`<option${z===x.s?' selected':''}>${z}</option>`).join('')}</select>
+    <button class="clr" title="清空">×</button>
+    <div class="efrow"><div class="lb">效果</div>
+      <textarea data-f="e" rows="1">${x.e}</textarea></div>
+    <div class="efrow" style="grid-column:2/7"><div class="lb">状态</div><div>${tagOf(x)}</div></div>
+  </div>`;
+}
+
+function render(){
+  document.getElementById('slotU').innerHTML = U.map(slotU).join('');
+  document.getElementById('slotS').innerHTML = S.map(slotS).join('');
+  bind(); grow(); refresh();
+}
+
+function bind(){
+  document.querySelectorAll('.slot').forEach(el=>{
+    const k = el.dataset.k, i = +el.dataset.i, arr = k==='u'?U:S;
+    el.querySelectorAll('[data-f]').forEach(inp=>{
+      inp.oninput = ()=>{
+        arr[i][inp.dataset.f] = inp.value;
+        if(inp.dataset.f==='id' && inp.value){ delete arr[i].dup; }
+        grow(); refresh();
+      };
+    });
+    el.querySelector('.clr').onclick = ()=>{
+      arr[i] = k==='u' ? {id:'',n:'',c:'',a:'',h:'',e:''} : {id:'',n:'',c:'',s:'快速',e:''};
+      render();
+    };
+  });
+}
+
+function grow(){
+  document.querySelectorAll('textarea').forEach(t=>{
+    t.style.height='auto'; t.style.height=(t.scrollHeight+2)+'px';
+  });
+}
+
+function filled(arr){ return arr.filter(x=>x.id||x.n||x.e).length; }
+function dups(){ return U.concat(S).filter(x=>x.dup).length; }
+
+function refresh(){
+  const fu=filled(U), fs=filled(S), d=dups();
+  document.getElementById('dash').innerHTML = `
+    <div class="stat"><div class="k">单位</div><div class="v">${fu} <em>/ 8</em></div></div>
+    <div class="stat"><div class="k">法术</div><div class="v">${fs} <em>/ 12</em></div></div>
+    <div class="stat"><div class="k">与我方共用</div><div class="v">${d}</div></div>`;
+  const ok = fu===8 && fs===12;
+  document.getElementById('fin').innerHTML =
+    `<span class="msg" style="color:${ok?'#3F6B3C':'#8A7343'}">${
+      ok ? '已齐 20 张且无重合' :
+      [fu<8?`缺 ${8-fu} 单位`:'' , fs<12?`缺 ${12-fs} 法术`:''].filter(Boolean).join(' · ') || '数量已齐'
+    }</span>
+     <button class="btn ml" id="cpy">复制结果</button>`;
+  document.getElementById('cpy').onclick = copy;
+  save();
+}
+
+function copy(){
+  const L = ['征途模式 · 敌方卡池',''];
+  L.push(`【单位 ${filled(U)}/8】`);
+  U.forEach((x,i)=>{
+    if(!(x.id||x.n||x.e)) return;
+    L.push(`  ${i+1}. ${x.id||'（新卡）'} ${x.n||'（未命名）'} ${x.c||'?'}费 ${x.a||'?'}/${x.h||'?'}｜${x.e||'（无效果）'}${x.dup?`  ⚠️与我方${x.dup}重合`:''}`);
+  });
+  L.push('');
+  L.push(`【法术 ${filled(S)}/12】`);
+  S.forEach((x,i)=>{
+    if(!(x.id||x.n||x.e)) return;
+    L.push(`  ${i+1}. ${x.id||'（新卡）'} ${x.n||'（未命名）'} ${x.c||'?'}费 ${x.s||''}｜${x.e||'（无效果）'}${x.dup?`  ⚠️与我方${x.dup}重合`:''}`);
+  });
+  const txt = L.join('\n');
+  navigator.clipboard.writeText(txt).then(()=>{
+    const b=document.getElementById('cpy'); b.textContent='已复制';
+    setTimeout(()=>b.textContent='复制结果',1500);
+  }).catch(()=>alert(txt));
+}
+
+function save(){
+  try{ localStorage.setItem('muf_enemy_pool', JSON.stringify({U,S})); }catch(e){}
+}
+function load(){
+  try{
+    const s=JSON.parse(localStorage.getItem('muf_enemy_pool')||'null');
+    if(!s) return;
+    if(Array.isArray(s.U)) s.U.forEach((x,i)=>{ if(U[i]) Object.assign(U[i],x); });
+    if(Array.isArray(s.S)) s.S.forEach((x,i)=>{ if(S[i]) Object.assign(S[i],x); });
+  }catch(e){}
+}
+
+load();
+render();
+</script>
+</body>
+</html>

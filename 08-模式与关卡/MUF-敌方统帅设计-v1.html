@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>征途模式 · 敌方统帅设计</title>
+<style>
+:root{
+  --bg:#F4F1EA; --card:#FFFDF9; --line:#E3DCD0; --line2:#CFC6B6;
+  --t1:#26251F; --t2:#66625A; --t3:#98928A;
+  --ori:#8A8478; --oribg:#F7F4EC;
+  --boss:#7A4A5A;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--t1);
+  font-family:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  font-size:13.5px;line-height:1.6;padding:22px 22px 88px}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:20px;font-weight:600}
+.sub{color:var(--t2);margin-top:4px;font-size:13px}
+.tip{background:#EDE8DE;border-left:3px solid #B39A6A;border-radius:4px;
+  padding:10px 15px;font-size:12.5px;color:#57534B;line-height:1.8;margin:13px 0 18px}
+.tip b{color:#3E3A33}
+
+.hero{background:var(--card);border:1px solid var(--line);border-radius:10px;
+  margin-bottom:14px;overflow:hidden}
+.hero.boss{border-color:#D9C2C8}
+.hh{display:flex;align-items:center;gap:9px;padding:9px 14px;background:#F8F4EB;
+  border-bottom:1px solid var(--line)}
+.hero.boss .hh{background:#F7EEF1}
+.hh .idx{font-size:11px;color:#B0A99B;font-variant-numeric:tabular-nums}
+.hh input.nm{flex:1;font-size:14px;font-weight:600;border:1px solid transparent;
+  background:transparent;border-radius:5px;padding:2px 7px;font-family:inherit;color:var(--t1)}
+.hh input.nm:hover{border-color:var(--line2);background:#fff}
+.hh input.nm:focus{outline:none;border-color:#8C8474;background:#fff}
+.hh .fac{font-size:11.5px;color:var(--t3);white-space:nowrap}
+.hh .cost{display:flex;align-items:center;gap:4px;font-size:11.5px;color:var(--t3);white-space:nowrap}
+.hh input.c{width:40px;border:1px solid var(--line2);border-radius:4px;background:#fff;
+  text-align:center;font-size:12px;font-family:inherit;padding:1px;color:var(--t1)}
+
+.body{padding:10px 14px 12px}
+.artrow{display:flex;align-items:center;gap:8px;margin-bottom:9px}
+.artrow .lb{font-size:11px;color:#8C867C;white-space:nowrap}
+.artrow input{flex:1;border:1px solid var(--line2);border-radius:5px;background:#FBF8F1;
+  font-size:12px;font-family:inherit;padding:3px 8px;color:var(--t1)}
+.artrow input:focus{outline:none;border-color:#8C8474;background:#fff}
+
+.lv{display:grid;grid-template-columns:34px 1fr 250px;gap:8px 12px;
+  padding:8px 0;border-top:1px dashed var(--line2);align-items:start}
+.lv:first-of-type{border-top:none;padding-top:2px}
+.lvt{font-size:11px;font-weight:600;color:#9A9488;padding-top:5px}
+.f{display:grid;grid-template-columns:52px 1fr;gap:3px 7px;align-items:start}
+.flb{font-size:10.5px;color:#9A9488;padding-top:5px;white-space:nowrap}
+input.fx,textarea.fx{border:1px solid transparent;border-radius:5px;background:#FAF6EE;
+  font-family:inherit;font-size:12.3px;color:#3E3A33;padding:3px 7px;width:100%;line-height:1.5}
+input.fx:hover,textarea.fx:hover{border-color:var(--line2)}
+input.fx:focus,textarea.fx:focus{outline:none;border-color:#8C8474;background:#fff}
+textarea.fx{resize:vertical;min-height:26px}
+.ori{background:var(--oribg);border-radius:6px;padding:6px 9px;font-size:11px;
+  color:var(--ori);line-height:1.55}
+.ori b{color:#6B665E;font-weight:600}
+.ori div{margin-top:3px}
+.ori div:first-child{margin-top:0}
+
+footer{position:fixed;left:0;right:0;bottom:0;background:rgba(255,253,249,.97);
+  border-top:1px solid var(--line2);padding:9px 22px;z-index:40;backdrop-filter:blur(6px)}
+.fin{max-width:1240px;margin:0 auto;display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.fin .msg{font-size:12px;color:var(--t2)}
+.btn{border:1px solid var(--line2);background:none;color:var(--t2);
+  padding:6px 14px;border-radius:14px;cursor:pointer;font-size:12.5px;font-family:inherit}
+.btn:hover{border-color:#A79C88;color:var(--t1)}
+.btn.pri{background:#3E3A33;color:#F7F4ED;border-color:#3E3A33}
+.btn.pri:hover{background:#26251F;color:#fff}
+.ml{margin-left:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>征途模式 · 敌方统帅设计</h1>
+  <div class="sub">3 位「无终恨意」+ 1 位关底 · 左边改，右边是原版对照</div>
+
+  <div class="tip">
+    <b>无终恨意 = 原统帅的堕落版</b>：同一副面孔、暗黑系卡面，但身材、效果、升级条件都可以改。
+    右边灰框是原版，方便你对照“堕落”改了什么。<br>
+    <b>第 4 位是关底 Boss</b>，从空白开始，由你完整设计。
+  </div>
+
+  <div id="app"></div>
+</div>
+<footer><div class="fin" id="fin"></div></footer>
+
+<script>
+const HEROES = [
+{
+  idx:1, boss:false, fac:'沙河王座',
+  name:'无终恨意·图特摩斯三世', cost:4,
+  art:'暗黑系：原为金甲法老，改为干枯的裹尸布与生锈战车；王冠歪斜，眼窝空。',
+  lv:[
+    {stats:'4/4', ab:'回合结束时，此牌和我方最强的 1 个非统帅单位各获得 +1/+1', cond:'此牌在场时，完成 1 次击杀'},
+    {stats:'+2/+2', ab:'升级时，立即召唤 1 个法老战车；回合开始时，若场上没有法老战车，则立即召唤 1 个', cond:'此牌在场时，完成 3 次击杀'},
+    {stats:'+2/+2', ab:'回合开始时，此牌和我方最强的 1 个非统帅单位各获得 +2/+2', cond:'—'}
+  ],
+  ori:{
+    name:'图特摩斯三世·帝国的征服者', cost:4,
+    lv:[
+      {stats:'4/4', ab:'回合结束时，此牌和我方最强的 1 个非统帅单位各获得 +1/+1', cond:'完成 1 次击杀'},
+      {stats:'+2/+2', ab:'升级时召唤 1 个法老战车；回合开始若场上没有则召唤', cond:'完成 3 次击杀'},
+      {stats:'+2/+2', ab:'回合开始时，此牌和最强非统帅单位各 +2/+2'}
+    ]
+  }
+},
+{
+  idx:2, boss:false, fac:'赤壁',
+  name:'无终恨意·周瑜', cost:3,
+  art:'暗黑系：原为白袍儒将，改为焦黑的袍角与半张烧毁的脸；手中不是羽扇，是一截烧断的船索。',
+  lv:[
+    {stats:'2/3 · 法术护盾 ×1', ab:'打出此牌时以及回合开始时，在手牌中生成 1 张法术牌「连锁」', cond:'我方为 4 个敌方单位施加锁链'},
+    {stats:'+2/+2', ab:'回合开始时，对 1 个敌方最弱且未被施加锁链的单位施加锁链；若所有敌方单位都被施加锁链，则我方获得 3 点军备值', cond:'我方为 8 个敌方单位施加锁链'},
+    {stats:'+2/+2 · 法术护盾 ×2', ab:'此牌存活时，我方所有锁链类型法术牌费用 −1', cond:'—'}
+  ],
+  ori:{
+    name:'周瑜·江东大都督', cost:3,
+    lv:[
+      {stats:'2/3 · 法术护盾 ×1', ab:'打出时以及回合开始时，在手牌中生成 1 张「连锁」', cond:'为 4 个敌方单位施加锁链'},
+      {stats:'+2/+2', ab:'回合开始对最弱未锁链单位施锁链；全锁则获 3 点军备值', cond:'为 8 个敌方单位施加锁链'},
+      {stats:'+2/+2 · 法术护盾 ×2', ab:'存活时我方所有锁链类法术费用 −1'}
+    ]
+  }
+},
+{
+  idx:3, boss:false, fac:'镜庭',
+  name:'无终恨意·千镜织华', cost:2,
+  art:'暗黑系：原为万镜环绕的增幅之主，改为镜面全部碎裂、每一片里映着的都是同一张扭曲的脸。',
+  lv:[
+    {stats:'1/2', ab:'我方攻击时，若此牌不在战场，则施放技能「织镜」', cond:'我方施放 2 次「织镜」'},
+    {stats:'+1/+1', ab:'我方攻击时，若此牌不在战场，则施放 2 次技能「织镜」', cond:'我方施放 6 次「织镜」'},
+    {stats:'+1/+1 · 法术护盾 ×1', ab:'「织镜」强化：额外赋予我方最强的 1 个单位此牌的特性（不可叠加的特性不会重复赋予）', cond:'—'}
+  ],
+  ori:{
+    name:'千镜织华·增幅之主', cost:2,
+    lv:[
+      {stats:'1/2', ab:'我方攻击时，若此牌不在战场，则施放「织镜」', cond:'施放 2 次「织镜」'},
+      {stats:'+1/+1', ab:'我方攻击时，若此牌不在战场，则施放 2 次「织镜」', cond:'施放 6 次「织镜」'},
+      {stats:'+1/+1 · 法术护盾 ×1', ab:'「织镜」强化：额外赋予最强单位此牌的特性'}
+    ]
+  }
+},
+{
+  idx:4, boss:true, fac:'（待定）',
+  name:'（关底 Boss 待命名）', cost:'',
+  art:'',
+  lv:[
+    {stats:'', ab:'', cond:''},
+    {stats:'', ab:'', cond:''},
+    {stats:'', ab:'', cond:''}
+  ],
+  ori:null
+}
+];
+
+const LVNAME = ['Lv1','Lv2','Lv3'];
+
+function heroHTML(h){
+  const lvs = h.lv.map((x,i)=>`
+    <div class="lv">
+      <div class="lvt">${LVNAME[i]}</div>
+      <div class="f">
+        <div class="flb">身材</div>
+        <input class="fx" data-h="${h.idx}" data-lv="${i}" data-f="stats" value="${x.stats}" placeholder="如 4/4 · 疾步">
+        <div class="flb">能力</div>
+        <textarea class="fx" data-h="${h.idx}" data-lv="${i}" data-f="ab" rows="1" placeholder="技能描述">${x.ab}</textarea>
+        <div class="flb">${i<2?'升级条件':'—'}</div>
+        ${i<2
+          ? `<input class="fx" data-h="${h.idx}" data-lv="${i}" data-f="cond" value="${x.cond}" placeholder="到下一级的条件">`
+          : `<div style="padding-top:4px;color:#C0B9AA;font-size:11px">满级</div>`}
+      </div>
+      <div class="ori">${h.ori ? `
+        <div><b>原版身材</b> ${h.ori.lv[i].stats}</div>
+        <div><b>原版能力</b> ${h.ori.lv[i].ab}</div>
+        ${h.ori.lv[i].cond && h.ori.lv[i].cond!=='—' ? `<div><b>原版条件</b> ${h.ori.lv[i].cond}</div>` : ''}
+      ` : '<div style="color:#C0B9AA">空白模板 · 从零设计</div>'}</div>
+    </div>`).join('');
+
+  return `<div class="hero ${h.boss?'boss':''}">
+    <div class="hh">
+      <div class="idx">${h.boss?'BOSS':'#'+h.idx}</div>
+      <input class="nm" data-h="${h.idx}" data-f="name" value="${h.name}" placeholder="名称">
+      <div class="fac">${h.fac}</div>
+      <div class="cost">费 <input class="c" data-h="${h.idx}" data-f="cost" value="${h.cost}" placeholder="—"></div>
+    </div>
+    <div class="body">
+      <div class="artrow"><div class="lb">卡面美术</div>
+        <input data-h="${h.idx}" data-f="art" value="${h.art}" placeholder="暗黑系方向描述"></div>
+      ${lvs}
+    </div>
+  </div>`;
+}
+
+function render(){
+  document.getElementById('app').innerHTML = HEROES.map(heroHTML).join('');
+  bind(); grow(); refresh();
+}
+
+function bind(){
+  document.querySelectorAll('[data-h]').forEach(el=>{
+    el.oninput = ()=>{
+      const h = HEROES.find(x=>x.idx === +el.dataset.h);
+      const f = el.dataset.f;
+      if(el.dataset.lv !== undefined) h.lv[+el.dataset.lv][f] = el.value;
+      else h[f] = el.value;
+      grow(); refresh();
+    };
+  });
+}
+
+function grow(){
+  document.querySelectorAll('textarea').forEach(t=>{
+    t.style.height='auto'; t.style.height=(t.scrollHeight+2)+'px';
+  });
+}
+
+function refresh(){
+  const done = HEROES.filter(h=>h.name && !h.name.includes('待命名') && h.lv[0].ab).length;
+  document.getElementById('fin').innerHTML =
+    `<span class="msg">已填 ${done} / 4 位</span>
+     <button class="btn ml" id="cpy">复制结果</button>`;
+  document.getElementById('cpy').onclick = copy;
+  save();
+}
+
+function copy(){
+  const L = ['征途模式 · 敌方统帅',''];
+  HEROES.forEach(h=>{
+    L.push(`【${h.boss?'关底 BOSS':'#'+h.idx}】${h.name}　${h.fac}　${h.cost} 费`);
+    if(h.art) L.push(`  美术：${h.art}`);
+    h.lv.forEach((x,i)=>{
+      if(!x.stats && !x.ab) return;
+      L.push(`  ${LVNAME[i]} ${x.stats}｜${x.ab}`);
+      if(i<2 && x.cond) L.push(`    ↑ ${x.cond}`);
+    });
+    L.push('');
+  });
+  const txt = L.join('\n');
+  navigator.clipboard.writeText(txt).then(()=>{
+    const b=document.getElementById('cpy'); b.textContent='已复制';
+    setTimeout(()=>b.textContent='复制结果',1500);
+  }).catch(()=>alert(txt));
+}
+
+function save(){
+  try{ localStorage.setItem('muf_boss_heroes', JSON.stringify(HEROES)); }catch(e){}
+}
+function load(){
+  try{
+    const s = JSON.parse(localStorage.getItem('muf_boss_heroes')||'null');
+    if(!Array.isArray(s)) return;
+    s.forEach((x,i)=>{ if(HEROES[i]){ HEROES[i].name=x.name; HEROES[i].cost=x.cost; HEROES[i].art=x.art; HEROES[i].lv=x.lv; } });
+  }catch(e){}
+}
+
+load();
+render();
+</script>
+</body>
+</html>

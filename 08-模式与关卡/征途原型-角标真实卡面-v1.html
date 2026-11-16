@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>征途 · 角标在真实卡面上的表现</title>
+<style>
+:root{
+  --gold:#e0b34c; --gold-lt:#f0d69a; --gold-dk:#8a6a24;
+  --tx:#e9e4d8; --tx2:#cfc7b6; --tx3:#8d8b84;
+  --serif:Georgia,"Songti SC","SimSun",serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:
+    radial-gradient(1100px 500px at 50% -10%, #26303c 0%, transparent 60%),
+    linear-gradient(180deg,#12171e 0%,#0d1117 100%);
+  color:var(--tx);font-family:var(--serif);font-size:14px;padding:24px 24px 70px;min-height:100vh}
+body::before{content:'';position:fixed;inset:0;pointer-events:none;opacity:.03;
+  background-image:radial-gradient(#fff .5px,transparent .5px);background-size:3px 3px}
+.wrap{max-width:1220px;margin:0 auto;position:relative}
+h1{font-size:19px;font-weight:400;letter-spacing:.14em;color:var(--gold-lt);
+  text-shadow:0 0 18px rgba(224,179,76,.25)}
+.sub{color:var(--tx3);font-size:12.5px;margin-top:5px;letter-spacing:.04em}
+
+.sec{margin:28px 0 14px;display:flex;align-items:baseline;gap:12px;
+  padding-bottom:7px;border-bottom:1px solid rgba(224,179,76,.18)}
+.sec .bar{width:3px;height:15px;background:linear-gradient(180deg,var(--gold),var(--gold-dk));border-radius:2px}
+.sec span{font-size:15px;letter-spacing:.1em}
+.sec em{font-size:11.5px;color:var(--tx3);font-style:normal}
+.sec .hint{margin-left:auto;font-size:11px;color:#6d6a62;letter-spacing:.06em}
+
+/* ═══ 卡（真立绘） ═══ */
+.card{position:relative;border-radius:7px;overflow:visible;
+  background:#1a2029;border:1px solid rgba(224,179,76,.16);
+  display:flex;flex-direction:column;transition:.15s}
+.card.hasmod{border-color:rgba(224,179,76,.55);
+  box-shadow:0 0 0 1px rgba(224,179,76,.18), 0 0 16px rgba(224,179,76,.14)}
+.card .art{position:relative;flex:1;overflow:hidden;border-radius:6px 6px 0 0;
+  background:#0e1319}
+.card .art img{width:100%;height:100%;object-fit:cover;display:block}
+.card .art::after{content:'';position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(180deg,transparent 55%,rgba(10,13,18,.85) 100%)}
+.card .cost{position:absolute;top:-7px;left:-7px;width:21px;height:21px;border-radius:50%;
+  background:linear-gradient(160deg,#f0d69a,#c99a32);color:#241a05;
+  display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:700;
+  font-family:system-ui,sans-serif;box-shadow:0 2px 6px rgba(0,0,0,.5);z-index:3}
+.card .nm{font-size:11px;color:var(--tx);text-align:center;line-height:1.3;
+  padding:4px 4px 2px;letter-spacing:.02em;background:rgba(26,32,41,.95)}
+.card .bar3{display:flex;align-items:center;justify-content:space-between;
+  padding:2px 6px 4px;background:rgba(26,32,41,.95);border-radius:0 0 6px 6px;
+  font-size:10.5px;font-family:system-ui,sans-serif}
+.card .bar3 .a{color:#e8a296}
+.card .bar3 .h{color:#9cc0a0}
+.card .bar3 .t{font-size:9px;color:#8d8b84;letter-spacing:.08em}
+
+/* 角标：首字（1 件）/ 数字（多件）+ 池色 */
+.badge{position:absolute;top:-9px;right:-9px;width:23px;height:26px;z-index:4;
+  display:flex;align-items:center;justify-content:center;
+  clip-path:polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);
+  background:linear-gradient(160deg,#f7dfa8,#d9a63a);
+  /* 深色底上要"跳出来"：先深描边再金晕 */
+  filter:drop-shadow(0 0 0 rgba(0,0,0,0)) drop-shadow(0 2px 5px rgba(0,0,0,.65))
+         drop-shadow(0 0 9px rgba(224,179,76,.45))}
+.badge b{font-size:12.5px;color:#1c1403;font-weight:800;line-height:1;
+  font-family:system-ui,sans-serif;letter-spacing:-.02em}
+.badge.purple{background:linear-gradient(160deg,#c9b2e0,#7e62a0)}
+.badge.purple b{color:#1e1626}
+
+/* 立绘底部：已装道具的首字串（压在图上，不占卡高） */
+.modstrip{position:absolute;left:0;right:0;bottom:0;display:flex;gap:2px;justify-content:center;
+  padding:2px 0 3px;z-index:2;pointer-events:none}
+.modstrip i{font-style:normal;font-size:10px;line-height:1;color:#f7dfa8;
+  text-shadow:0 0 2px #000,0 1px 4px #000,0 0 7px #000;opacity:1;
+  font-weight:600;letter-spacing:-.02em}
+.modstrip i.p{color:#c9b2e0}
+
+/* ═══ 场景 1：手牌 ═══ */
+.hand{display:flex;gap:10px;align-items:flex-end;padding:14px 0 6px}
+.hand .card{width:104px;height:146px}
+.hand .card:nth-child(3){transform:translateY(-10px)}
+
+/* ═══ 场景 2：战场 ═══ */
+.board{display:flex;gap:22px;padding:14px 0 6px;align-items:center}
+.slot{width:96px;height:132px;border-radius:7px;border:1px dashed rgba(255,255,255,.08);
+  display:flex;align-items:center;justify-content:center;font-size:10px;color:#3f3d38}
+.slot .card{width:96px;height:132px}
+
+/* ═══ 场景 3：补给选择 ═══ */
+.supply{display:flex;gap:18px;align-items:flex-start;padding:12px 0 6px}
+.bigcard{width:190px}
+.bigcard .card{width:190px;height:266px}
+.bigcard .card .nm{font-size:14px;padding:7px 6px 3px}
+.bigcard .card .bar3{font-size:13px;padding:4px 10px 7px}
+.bigcard .card .cost{width:28px;height:28px;font-size:15px;top:-9px;left:-9px}
+.bigcard .badge{width:34px;height:38px;top:-13px;right:-13px}
+.bigcard .badge b{font-size:19px}
+.bigcard .modstrip{gap:3px;padding:4px 0 5px}
+.bigcard .modstrip i{font-size:12px}
+
+.detail{flex:1;background:rgba(35,43,54,.6);border:1px solid rgba(224,179,76,.18);
+  border-radius:9px;padding:14px 16px}
+.detail h4{font-size:12px;letter-spacing:.12em;color:var(--tx3);font-weight:400;margin-bottom:10px}
+.detail .modrow{display:flex;align-items:center;gap:10px;padding:7px 0;
+  border-top:1px solid rgba(255,255,255,.05)}
+.detail .modrow:first-of-type{border-top:none}
+.detail .hex{width:22px;height:24px;flex:none;display:flex;align-items:center;justify-content:center;
+  clip-path:polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);
+  background:linear-gradient(160deg,#f0d69a,#c99a32);color:#241a05;
+  font-size:11px;font-weight:700;font-family:system-ui,sans-serif}
+.detail .hex.p{background:linear-gradient(160deg,#c9b2e0,#7e62a0);color:#1e1626}
+.detail .mn{font-size:13px;color:var(--tx);letter-spacing:.04em}
+.detail .mx{font-size:11.5px;color:var(--tx3);margin-left:auto;letter-spacing:.04em}
+
+.note{background:rgba(224,179,76,.05);border-left:2px solid rgba(224,179,76,.35);
+  border-radius:3px;padding:10px 15px;font-size:12.5px;color:var(--tx3);line-height:1.85;margin:14px 0 0}
+.note b{color:var(--gold-lt);font-weight:400}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>角 标 · 真 实 卡 面 测 试</h1>
+  <div class="sub">用 <code>art-src/</code> 的真实立绘，在三种状态下看角标会不会毁掉卡面</div>
+
+  <!-- 场景 1 -->
+  <div class="sec"><div class="bar"></div><span>场景一 · 手牌</span>
+    <em>横排、密集、尺寸最小</em>
+    <div class="hint">这是角标最容易崩的地方</div></div>
+  <div class="hand" id="hand"></div>
+  <div class="note">
+    <b>看什么</b>：装 4 件的那张（第 4 张），立绘底部的首字串会不会糊在画面上认不出来；
+    以及<b>角标和隔壁卡的距离</b>——现在 gap 是 10px，角标向外凸 7px。
+  </div>
+
+  <!-- 场景 2 -->
+  <div class="sec"><div class="bar"></div><span>场景二 · 战场</span>
+    <em>5 格，单位对峙</em>
+    <div class="hint">卡更大，但背景杂乱</div></div>
+  <div class="board" id="board"></div>
+  <div class="note">
+    场上的卡是<b>被敌方盯着看</b>的，角标在这里的作用是"提示这张牌不好惹"。
+    如果角标在杂乱的战场背景上不显眼，就得加阴影。
+  </div>
+
+  <!-- 场景 3 -->
+  <div class="sec"><div class="bar"></div><span>场景三 · 补给选择</span>
+    <em>大图 + 详情，正在做决策</em>
+    <div class="hint">这里最该看清"装了什么"</div></div>
+  <div class="supply">
+    <div class="bigcard" id="bigcard"></div>
+    <div class="detail" id="detail"></div>
+  </div>
+  <div class="note">
+    补给时卡放大了，角标和首字串都能看清。<b>但这里真正需要的是"装了什么、值不值"</b>——
+    所以详情栏把四件道具的名字和效果都列出来了，角标只负责"有几件"。
+  </div>
+</div>
+
+<script>
+const SHORT = {MD:'殉',YJ:'愈',CL:'淬',SG:'首',SJ:'速',ZL:'战',YL:'余',NS:'浓',TS:'铁',BS:'背',KF:'馈',BJ:'波'};
+const POOL  = {MD:'A',YJ:'A',CL:'A',SG:'A',SJ:'B',ZL:'B',YL:'B',NS:'B',TS:'B',BS:'B',KF:'B',BJ:'B'};
+const FULL  = {MD:'殉道',YJ:'愈坚',CL:'淬炼',SG:'首功',SJ:'速记',ZL:'战利',YL:'余力',NS:'浓缩',TS:'铁索',BS:'背水',KF:'馈赠',BJ:'波及'};
+const FX    = {MD:'打出与阵亡时，对敌方城邦各 1 伤',YJ:'受伤而存活时 +0/+2',CL:'回合开始，随机 +2/+0 或 +0/+2',
+  SG:'赋予决斗；击杀时我方得 2 能量',SJ:'此牌费用 −1',ZL:'此牌击杀单位时，召唤 1 个火计船',
+  YL:'打出时抽 1 张；无牌可抽则给最强 +2/+2',NS:'此牌法术伤害 +1',TS:'打出时，给两名最弱敌人上锁链',
+  BS:'城血少于一半时，此牌费用 −2',KF:'打出时，给最强单位 +1/+1',BJ:'打出时，对最弱敌人 2 点伤害'};
+
+/* 真实卡数据（ID → 立绘目录、名称、费用、身材） */
+const CARDS = [
+  {id:'CB-02', fac:'CB', n:'连环锁',   cost:5, t:'法术'},
+  {id:'CB-17', fac:'CB', n:'江夏守军', cost:4, t:'单位', a:3, h:5},
+  {id:'GD-11', fac:'GD', n:'阿尔戈号的水手', cost:4, t:'单位', a:5, h:2},
+  {id:'SD-18', fac:'SD', n:'鳄鱼神索贝克', cost:6, t:'单位', a:6, h:5},
+  {id:'MZ-19', fac:'MZ', n:'缚于镜中', cost:3, t:'法术'},
+  {id:'GD-04', fac:'GD', n:'阿尔忒弥斯的箭', cost:2, t:'法术'}
+];
+const MODSETS = [[], ['TS'], ['TS','KF'], ['TS','KF','BJ'], ['TS','KF','BJ','SJ'], ['MD']];
+
+function src(c){ return '_thumb/' + c.id + '.jpg'; }
+
+function cardHTML(c, mods, big){
+  const has = mods.length > 0;
+  const anyB = mods.some(m => POOL[m] === 'B');
+  const bar = c.t === '法术'
+    ? `<div class="bar3"><span class="a">—</span><span class="t">法术</span><span class="h">—</span></div>`
+    : `<div class="bar3"><span class="a">⚔ ${c.a}</span><span class="t">单位</span><span class="h">♥ ${c.h}</span></div>`;
+  return `<div class="card ${has?'hasmod':''}">
+    <div class="cost">${c.cost}</div>
+    ${has?`<div class="badge ${anyB?'purple':''}"><b>${mods.length===1?SHORT[mods[0]]:mods.length}</b></div>`:''}
+    <div class="art">
+      <img src="${src(c)}" alt="${c.n}" onerror="this.style.display='none'">
+      ${mods.length?`<div class="modstrip">${mods.map(m=>`<i class="${POOL[m]==='B'?'p':''}">${SHORT[m]}</i>`).join('')}</div>`:''}
+    </div>
+    <div class="nm">${c.n}</div>
+    ${bar}
+  </div>`;
+}
+
+/* 场景 1：手牌 6 张，道具数递增 */
+document.getElementById('hand').innerHTML = CARDS.map((c,i)=>
+  cardHTML(c, MODSETS[i], false)).join('');
+
+/* 场景 2：战场 5 格（1 空） */
+document.getElementById('board').innerHTML = [
+  cardHTML(CARDS[1], ['TS','KF'], false),
+  cardHTML(CARDS[2], ['TS','KF','BJ','SJ'], false),
+  cardHTML(CARDS[3], ['MD'], false),
+  `<div class="slot">空 格</div>`,
+  cardHTML(CARDS[4], [], false)
+].join('');
+
+/* 场景 3：补给大图 + 详情 */
+const BIG = CARDS[2], BIGMODS = ['TS','KF','BJ','SJ'];
+document.getElementById('bigcard').innerHTML = cardHTML(BIG, BIGMODS, true);
+document.getElementById('detail').innerHTML =
+  `<h4>「${BIG.n}」已装 ${BIGMODS.length} 件</h4>` +
+  BIGMODS.map(m=>`<div class="modrow">
+    <span class="hex ${POOL[m]==='B'?'p':''}">${SHORT[m]}</span>
+    <span class="mn">${FULL[m]}</span>
+    <span class="mx">${FX[m]}</span>
+  </div>`).join('') +
+  `<div class="modrow" style="margin-top:6px;border-top:1px solid rgba(255,255,255,.08)">
+    <span class="mn" style="color:#6d6a62;font-size:11.5px">还剩 0 件可装（上限 4）</span>
+  </div>`;
+</script>
+</body>
+</html>

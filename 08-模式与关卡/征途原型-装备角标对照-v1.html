@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>征途 · 装备角标方案对照</title>
+<style>
+:root{
+  --deep:#12171e; --panel:#232b36;
+  --gold:#e0b34c; --gold-lt:#f0d69a; --gold-dk:#8a6a24;
+  --tx:#e9e4d8; --tx2:#cfc7b6; --tx3:#8d8b84;
+  --serif:Georgia,"Songti SC","SimSun",serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:
+    radial-gradient(1100px 500px at 50% -10%, #26303c 0%, transparent 60%),
+    linear-gradient(180deg,#12171e 0%,#0d1117 100%);
+  color:var(--tx);font-family:var(--serif);font-size:14px;padding:26px 24px 60px;min-height:100vh}
+body::before{content:'';position:fixed;inset:0;pointer-events:none;opacity:.03;
+  background-image:radial-gradient(#fff .5px,transparent .5px);background-size:3px 3px}
+.wrap{max-width:1200px;margin:0 auto;position:relative}
+h1{font-size:20px;font-weight:400;letter-spacing:.14em;color:var(--gold-lt);
+  text-shadow:0 0 18px rgba(224,179,76,.25)}
+.sub{color:var(--tx3);font-size:12.5px;margin-top:6px;letter-spacing:.04em}
+
+.sec{margin:30px 0 12px;display:flex;align-items:baseline;gap:12px;
+  padding-bottom:8px;border-bottom:1px solid rgba(224,179,76,.18)}
+.sec .bar{width:3px;height:15px;background:linear-gradient(180deg,var(--gold),var(--gold-dk));border-radius:2px}
+.sec span{font-size:15px;letter-spacing:.1em}
+.sec em{font-size:11.5px;color:var(--tx3);font-style:normal}
+.sec .tag{margin-left:auto;font-size:10.5px;padding:1px 8px;border-radius:9px;
+  background:rgba(224,179,76,.14);color:var(--gold-lt);letter-spacing:.08em}
+
+.row{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}
+.cell{text-align:center}
+.cell .cap{font-size:10.5px;color:var(--tx3);letter-spacing:.08em;margin-top:7px}
+
+/* ── 卡面（接近游戏卡） ── */
+.card{width:104px;height:140px;position:relative;border-radius:7px;
+  background:linear-gradient(170deg,#242b36,#1a2029);
+  border:1px solid rgba(224,179,76,.16);
+  display:flex;flex-direction:column;padding:7px 6px 5px;
+  transition:.15s}
+.card:hover{border-color:rgba(224,179,76,.4);transform:translateY(-2px)}
+.card.hasmod{border-color:rgba(224,179,76,.5);
+  background:linear-gradient(170deg,#2c2620,#1c1812)}
+.card .cost{position:absolute;top:-7px;left:-7px;width:20px;height:20px;border-radius:50%;
+  background:linear-gradient(160deg,#f0d69a,#c99a32);color:#241a05;
+  display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;
+  font-family:system-ui,sans-serif}
+.card .nm{font-size:11.5px;color:var(--tx);line-height:1.35;text-align:center;margin-top:8px;letter-spacing:.02em}
+.card .tp{font-size:9px;color:var(--tx3);text-align:center;margin-top:3px;letter-spacing:.06em}
+.card .art{flex:1;margin:6px 2px 4px;border-radius:4px;
+  background:linear-gradient(150deg,rgba(224,179,76,.08),rgba(255,255,255,.02));
+  border:1px dashed rgba(255,255,255,.06);
+  display:flex;align-items:center;justify-content:center;font-size:9px;color:#4a473f}
+
+/* ── 方案 A：纯数字角标 ── */
+.badge{position:absolute;top:-7px;right:-7px;width:19px;height:21px;z-index:2;
+  display:flex;align-items:center;justify-content:center;
+  clip-path:polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);
+  background:linear-gradient(160deg,#f0d69a,#c99a32);
+  box-shadow:0 2px 6px rgba(0,0,0,.45)}
+.badge b{font-size:10.5px;color:#241a05;font-weight:700;line-height:1;font-family:system-ui,sans-serif}
+.badge.purple{background:linear-gradient(160deg,#c9b2e0,#7e62a0)}
+.badge.purple b{color:#1e1626}
+
+/* ── 方案 B/C：下方首字串 ── */
+.mods{display:flex;gap:2px;justify-content:center;margin-top:2px;min-height:11px}
+.mods i{font-style:normal;font-size:9.5px;line-height:1;color:#c99a32;opacity:.92}
+.mods i.p{color:#b9a3d0}
+
+/* ── 方案 D：多枚小六边形叠加 ── */
+.stack{position:absolute;top:-8px;right:-10px;display:flex;z-index:2}
+.stack .hb{width:16px;height:18px;margin-left:-5px;
+  display:flex;align-items:center;justify-content:center;
+  clip-path:polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);
+  background:linear-gradient(160deg,#f0d69a,#c99a32);
+  box-shadow:0 2px 5px rgba(0,0,0,.5);
+  font-size:9px;color:#241a05;font-weight:700;font-family:system-ui,sans-serif}
+.stack .hb:nth-child(1){z-index:4}
+.stack .hb:nth-child(2){z-index:3;filter:brightness(.94)}
+.stack .hb:nth-child(3){z-index:2;filter:brightness(.88)}
+.stack .hb:nth-child(4){z-index:1;filter:brightness(.82)}
+
+.note{background:rgba(224,179,76,.05);border-left:2px solid rgba(224,179,76,.35);
+  border-radius:3px;padding:10px 15px;font-size:12.5px;color:var(--tx3);line-height:1.85;margin:12px 0 0}
+.note b{color:var(--gold-lt);font-weight:400}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>装 备 角 标 · 方 案 对 照</h1>
+  <div class="sub">同一张「连环锁」，分别装 0 / 1 / 2 / 3 / 4 件强化道具</div>
+
+  <div class="sec"><div class="bar"></div><span>方案 A · 纯数字</span>
+    <em>LoR 原版做法</em><div class="tag">信息量最低</div></div>
+  <div class="row" id="rowA"></div>
+  <div class="note">
+    优点：<b>绝对不占版面</b>，任何卡面都塞得下。<br>
+    缺点：<b>只知道有几件，不知道是什么</b>。玩家得点开才看得见。
+  </div>
+
+  <div class="sec"><div class="bar"></div><span>方案 B · 首字 / 数字双层</span>
+    <em>1 件显示首字，多件显示数字 + 下方列字</em><div class="tag">信息最全</div></div>
+  <div class="row" id="rowB"></div>
+  <div class="note">
+    优点：装 1 件时直接认出是什么（「铁」= 铁索）；装多件时角标给数量、下方给明细。<br>
+    缺点：<b>下方那一行占了卡面高度</b>，长卡名的牌（如「阿尔戈号的水手」）会挤。
+  </div>
+
+  <div class="sec"><div class="bar"></div><span>方案 C · 只有下方首字串</span>
+    <em>不放角标</em><div class="tag">最干净</div></div>
+  <div class="row" id="rowC"></div>
+  <div class="note">
+    优点：<b>卡面最干净</b>，不破坏轮廓。<br>
+    缺点：手牌横排时，<b>下方那行容易被下一张牌盖住</b>；而且没有"几件"的即时感。
+  </div>
+
+  <div class="sec"><div class="bar"></div><span>方案 D · 多枚六边形叠放</span>
+    <em>每一件一个小六边形</em><div class="tag">最有质感</div></div>
+  <div class="row" id="rowD"></div>
+  <div class="note">
+    优点：<b>一眼数得清</b>，而且像真实的宝石嵌在卡上，有重量感。<br>
+    缺点：装 4 件时<b>这串会很长</b>（约 60px），手牌密排时会压到隔壁的牌。
+  </div>
+</div>
+
+<script>
+const SHORT = {MD:'殉',YJ:'愈',CL:'淬',SG:'首',SJ:'速',ZL:'战',YL:'余',NS:'浓',TS:'铁',BS:'背',KF:'馈',BJ:'波'};
+const POOL  = {MD:'A',YJ:'A',CL:'A',SG:'A',SJ:'B',ZL:'B',YL:'B',NS:'B',TS:'B',BS:'B',KF:'B',BJ:'B'};
+const SETS = [
+  [],
+  ['TS'],
+  ['TS','KF'],
+  ['TS','KF','BJ'],
+  ['TS','KF','BJ','SJ']
+];
+const CAP = ['装 0 件','装 1 件','装 2 件','装 3 件','装 4 件'];
+
+function card(mods, scheme){
+  const has = mods.length > 0;
+  const anyB = mods.some(m => POOL[m] === 'B');
+  let badge = '', extra = '';
+
+  if (scheme === 'A') {
+    if (has) badge = `<div class="badge ${anyB?'purple':''}"><b>${mods.length}</b></div>`;
+  }
+  if (scheme === 'B') {
+    if (has) badge = `<div class="badge ${anyB?'purple':''}"><b>${mods.length===1?SHORT[mods[0]]:mods.length}</b></div>`;
+    extra = `<div class="mods">${mods.map(m=>`<i class="${POOL[m]==='B'?'p':''}">${SHORT[m]}</i>`).join('')}</div>`;
+  }
+  if (scheme === 'C') {
+    extra = `<div class="mods">${mods.map(m=>`<i class="${POOL[m]==='B'?'p':''}">${SHORT[m]}</i>`).join('')}</div>`;
+  }
+  if (scheme === 'D') {
+    if (has) badge = `<div class="stack">${mods.map(m=>`<span class="hb">${SHORT[m]}</span>`).join('')}</div>`;
+  }
+
+  return `<div class="card ${has?'hasmod':''}">
+    ${badge}
+    <div class="cost">5</div>
+    <div class="nm">连环锁</div>
+    <div class="tp">法术</div>
+    <div class="art">立绘</div>
+    ${extra}
+  </div>`;
+}
+
+['A','B','C','D'].forEach(k=>{
+  const el = document.getElementById('row'+k);
+  el.innerHTML = SETS.map((mods,i)=>
+    `<div class="cell">${card(mods,k)}<div class="cap">${CAP[i]}</div></div>`
+  ).join('');
+});
+</script>
+</body>
+</html>

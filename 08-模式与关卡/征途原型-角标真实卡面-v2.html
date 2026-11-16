@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>征途 · 角标（真实卡面结构）</title>
+<style>
+/* ═══ 配色与字体沿用 ui_v2.js ═══ */
+:root{
+  --ink:#e9e4d8; --gold:#e0b34c; --gold-lt:#f0d69a;
+  --serif:Georgia,"Songti SC","SimSun",serif;
+  --hw:150px;                    /* 手牌宽（游戏是 clamp(130,9.6vw,186)） */
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:
+    radial-gradient(1100px 520px at 50% -10%,#26303c 0%,transparent 60%),
+    linear-gradient(180deg,#12171e 0%,#0d1117 100%);
+  color:var(--ink);font-family:var(--serif);font-size:14px;padding:24px 24px 60px;min-height:100vh}
+body::before{content:'';position:fixed;inset:0;pointer-events:none;opacity:.03;
+  background-image:radial-gradient(#fff .5px,transparent .5px);background-size:3px 3px}
+.wrap{max-width:1240px;margin:0 auto;position:relative}
+h1{font-size:19px;font-weight:400;letter-spacing:.14em;color:var(--gold-lt)}
+.sub{color:#8d8b84;font-size:12.5px;margin-top:5px}
+.sec{margin:26px 0 12px;display:flex;align-items:baseline;gap:12px;
+  padding-bottom:7px;border-bottom:1px solid rgba(224,179,76,.18)}
+.sec .bar{width:3px;height:15px;background:linear-gradient(180deg,var(--gold),#8a6a24);border-radius:2px}
+.sec span{font-size:15px;letter-spacing:.1em}
+.sec em{font-size:11.5px;color:#8d8b84;font-style:normal}
+.sec .hint{margin-left:auto;font-size:11px;color:#6d6a62}
+
+/* ══════════════════════════════════════════════════════════════
+   卡面：严格照抄 ui_v2.js 的结构
+   .hc > .hcc > (.costgem / .ha / .hnm / .heff / .st)
+   ══════════════════════════════════════════════════════════════ */
+.hc{position:relative;width:var(--hw);height:calc(var(--hw) * 1.388);
+  border-radius:11px;transition:.15s;flex:0 0 auto}
+.hc:hover{transform:translateY(-4px)}
+.hcc{position:absolute;inset:0;border-radius:11px;overflow:hidden;
+  display:flex;flex-direction:column;
+  background:linear-gradient(175deg,#232a34 0%,#161b22 100%);
+  border:1px solid #3a4450;
+  box-shadow:0 4px 14px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.05)}
+.hcc.sd{border-color:#57471d}
+.hcc.cb{border-color:#6e3724}
+.hcc.gd{border-color:#3d4d63}
+.hcc.mz{border-color:#4a3b5c}
+
+/* 费用宝钻：28px 菱形，左上 */
+.costgem{position:absolute;top:5px;left:6px;z-index:7;width:28px;height:28px;
+  transform:rotate(45deg);border-radius:6px;display:grid;place-items:center;
+  background:linear-gradient(150deg,#f0d089,#bd8a2e);border:1.5px solid #f6d98f;
+  box-shadow:0 2px 6px #0009,inset 0 1px 1px rgba(255,255,255,.65)}
+.costgem b{transform:rotate(-45deg);font-size:13px;color:#2a1f08;
+  font-family:system-ui,sans-serif;font-weight:700;line-height:1}
+
+/* 立绘区 */
+.ha{flex:1;min-height:0;position:relative;overflow:hidden;background:#0e1319}
+.ha img{width:100%;height:100%;object-fit:cover;display:block}
+.ha::after{content:'';position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(180deg,transparent 62%,rgba(16,20,26,.9) 100%)}
+
+/* 卡名 */
+.hnm{flex:0 0 auto;font-family:var(--serif);font-size:13px;color:var(--ink);
+  text-align:center;padding:3px 8px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* 效果文本：最多 2 行（游戏里 -webkit-line-clamp:2） */
+.heff{font-size:9.5px;line-height:1.3;min-height:24px;padding:2px 8px 3px;color:#bfb9ab;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-align:center}
+
+/* 身材条 */
+.st{display:flex;justify-content:center;gap:14px;font-size:12px;color:#cfc7b6;
+  padding:0 8px 7px;margin-bottom:0;font-family:system-ui,sans-serif}
+.st .a{color:#e8a296}.st .h{color:#9cc0a0}.st .sp{color:#a9bfd8;font-size:10.5px}
+
+/* ══════ 角标（新增部分） ══════ */
+.hc .badge{position:absolute;top:-9px;right:-9px;width:24px;height:27px;z-index:8;
+  display:flex;align-items:center;justify-content:center;
+  clip-path:polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);
+  background:linear-gradient(160deg,#f7dfa8,#d9a63a);
+  filter:drop-shadow(0 2px 5px rgba(0,0,0,.7)) drop-shadow(0 0 9px rgba(224,179,76,.5))}
+.hc .badge b{font-size:13px;color:#1c1403;font-weight:800;line-height:1;
+  font-family:system-ui,sans-serif}
+.hc .badge.purple{background:linear-gradient(160deg,#cdb6e4,#7e62a0)}
+.hc .badge.purple b{color:#1a1322}
+/* 装了道具的卡：边框微亮（和游戏的 .up 升级态同款手法） */
+.hc.hasmod .hcc{box-shadow:inset 0 0 0 1px rgba(224,179,76,.55),0 0 14px rgba(224,179,76,.25),0 4px 14px rgba(0,0,0,.55)}
+
+/* ══════ 场景 ══════ */
+.hand{display:flex;gap:8px;align-items:flex-end;padding:16px 0 8px}
+.hand .hc{margin:0}
+.board{display:flex;gap:20px;padding:16px 0 8px;align-items:center}
+.slot{width:130px;height:180px;border-radius:11px;border:1px dashed rgba(255,255,255,.08);
+  display:grid;place-items:center;font-size:10px;color:#3f3d38}
+
+.note{background:rgba(224,179,76,.05);border-left:2px solid rgba(224,179,76,.35);
+  border-radius:3px;padding:10px 15px;font-size:12.5px;color:#8d8b84;line-height:1.85;margin:14px 0 0}
+.note b{color:var(--gold-lt);font-weight:400}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>角 标 · 真 实 卡 面 结 构</h1>
+  <div class="sub">
+    结构照抄 <code>ui_v2.js</code>：<code>.hc &gt; .hcc &gt; .costgem / .ha / .hnm / .heff / .st</code>　
+    手牌宽 <code>clamp(130px, 9.6vw, 186px)</code>，这里取 150px
+  </div>
+
+  <div class="sec"><div class="bar"></div><span>手牌区</span>
+    <em>道具 0 → 4 件</em><div class="hint">角标挂在 .hc 上，避开左上角的费用菱形</div></div>
+  <div class="hand" id="hand"></div>
+
+  <div class="sec"><div class="bar"></div><span>战场区</span>
+    <em>5 格，含空格</em><div class="hint">杂背景下的可见性</div></div>
+  <div class="board" id="board"></div>
+
+  <div class="note">
+    <b>和之前那版的原型差在哪</b>：之前是「立绘铺满 + 底部三段条」——那是我编的。
+    真实卡面是<b>费用菱形压在立绘左上、立绘只占中段、下面依次是卡名 / 效果两行 / 身材</b>。
+    <br>角标放右上角，正好和左上的费用菱形形成对角，不打架。
+  </div>
+</div>
+
+<script>
+const SHORT={MD:'殉',YJ:'愈',CL:'淬',SG:'首',SJ:'速',ZL:'战',YL:'余',NS:'浓',TS:'铁',BS:'背',KF:'馈',BJ:'波'};
+const POOL ={MD:'A',YJ:'A',CL:'A',SG:'A',SJ:'B',ZL:'B',YL:'B',NS:'B',TS:'B',BS:'B',KF:'B',BJ:'B'};
+
+/* 真实卡牌数据（取自 muf_data） */
+const CARDS=[
+ {id:'CB-02',fac:'cb',n:'连环锁',cost:5,eff:'对 1 个敌方单位施加锁链；若已被施加，则改为 2 点伤害'},
+ {id:'CB-17',fac:'cb',n:'江夏守军',cost:4,a:3,h:5,eff:'每有 1 个我方赤壁单位阵亡，此牌 +1/+1'},
+ {id:'GD-11',fac:'gd',n:'阿尔戈号的水手',cost:4,a:5,h:2,eff:'决斗 · 攻击时获得疾步'},
+ {id:'SD-18',fac:'sd',n:'鳄鱼神索贝克',cost:6,a:6,h:5,eff:'疾步'},
+ {id:'MZ-19',fac:'mz',n:'缚于镜中',cost:3,eff:'使 1 个敌方单位本回合无法进攻或格挡'},
+ {id:'GD-04',fac:'gd',n:'阿尔忒弥斯的箭',cost:2,eff:'对 1 个敌方单位造成 3 点伤害'}
+];
+const MODSETS=[[],['TS'],['TS','KF'],['TS','KF','BJ'],['TS','KF','BJ','SJ'],['MD']];
+
+function src(c){ return '_thumb/'+c.id+'.jpg'; }
+
+function cardHTML(c, mods){
+  const has=mods.length>0, anyB=mods.some(m=>POOL[m]==='B');
+  const st = c.a!=null
+    ? `<div class="st"><span class="a">⚔ ${c.a}</span><span class="h">♥ ${c.h}</span></div>`
+    : `<div class="st"><span class="sp">法术</span></div>`;
+  return `<div class="hc ${has?'hasmod':''}">
+    <div class="hcc ${c.fac}">
+      <span class="costgem"><b>${c.cost}</b></span>
+      <div class="ha"><img src="${src(c)}" alt=""></div>
+      <div class="hnm">${c.n}</div>
+      <div class="heff">${c.eff}</div>
+      ${st}
+    </div>
+    ${has?`<div class="badge ${anyB?'purple':''}"><b>${mods.length===1?SHORT[mods[0]]:mods.length}</b></div>`:''}
+  </div>`;
+}
+
+document.getElementById('hand').innerHTML = CARDS.map((c,i)=>cardHTML(c,MODSETS[i])).join('');
+document.getElementById('board').innerHTML = [
+  cardHTML(CARDS[1],['TS','KF']),
+  cardHTML(CARDS[2],['TS','KF','BJ','SJ']),
+  cardHTML(CARDS[3],['MD']),
+  `<div class="slot">空 格</div>`,
+  cardHTML(CARDS[4],[])
+].join('');
+</script>
+</body>
+</html>

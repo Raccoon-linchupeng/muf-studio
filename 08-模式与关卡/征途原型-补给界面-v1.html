@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>征途 · 补给</title>
+<style>
+/* ═══ 视觉语言取自 ui_v2.js：深底 #12171e / 金 #e0b34c / 米白 #e9e4d8 / Georgia ═══ */
+:root{
+  --deep:#12171e; --bg:#181e27; --panel:#232b36; --panel2:#2a3340;
+  --gold:#e0b34c; --gold-lt:#f0d69a; --gold-dk:#8a6a24;
+  --tx:#e9e4d8; --tx2:#cfc7b6; --tx3:#8d8b84;
+  --danger:#b4544a; --ok:#7a9a5e;
+  --serif:Georgia,"Songti SC","SimSun",serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  background:
+    radial-gradient(1200px 600px at 50% -10%, #26303c 0%, transparent 60%),
+    linear-gradient(180deg, #12171e 0%, #0d1117 100%);
+  color:var(--tx); font-family:var(--serif);
+  font-size:14px; line-height:1.6; padding:28px 26px 104px;
+  min-height:100%;
+}
+body::before{ /* 极轻的噪点，避免纯色平板的"网页感" */
+  content:''; position:fixed; inset:0; pointer-events:none; opacity:.035;
+  background-image:radial-gradient(#fff 0.5px, transparent 0.5px);
+  background-size:3px 3px;
+}
+.wrap{max-width:1180px;margin:0 auto;position:relative}
+
+/* ── 顶部 ── */
+.top{display:flex;align-items:center;gap:16px;padding-bottom:12px;
+  border-bottom:1px solid rgba(224,179,76,.18)}
+h1{font-size:21px;font-weight:400;letter-spacing:.14em;color:var(--gold-lt);
+  text-shadow:0 0 18px rgba(224,179,76,.25)}
+.top .lv{font-size:12px;letter-spacing:.1em;color:var(--tx3)}
+.top .hp{margin-left:auto;font-size:12.5px;color:var(--tx2);letter-spacing:.04em}
+.top .hp b{color:var(--gold);font-size:15px}
+
+/* ── 引导句 ── */
+.lead{font-size:13px;color:var(--tx2);margin:14px 0 2px;letter-spacing:.02em}
+.lead b{color:var(--gold-lt);font-weight:400}
+.lead .warn{color:#d98a7c}
+
+/* ── 分区标题 ── */
+.sect{display:flex;align-items:baseline;gap:12px;margin:24px 0 12px}
+.sect .bar{width:3px;height:15px;background:linear-gradient(180deg,var(--gold),var(--gold-dk));border-radius:2px}
+.sect span{font-size:15px;letter-spacing:.1em;color:var(--tx)}
+.sect em{font-size:11.5px;color:var(--tx3);font-style:normal;letter-spacing:.06em}
+.sect .st{margin-left:auto;font-size:12px;color:var(--tx3)}
+.sect .st b{color:var(--gold);font-size:14px}
+
+/* ── 道具卡（像卡牌，不像表格） ── */
+.pool{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.item{
+  position:relative;cursor:pointer;border-radius:9px;padding:12px 12px 10px;
+  background:linear-gradient(165deg,#2b2419 0%,#1a1510 100%);
+  border:1px solid rgba(224,179,76,.22);
+  box-shadow:0 2px 10px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.04);
+  transition:transform .14s ease, box-shadow .14s ease, border-color .14s;
+  display:flex;flex-direction:column;gap:5px;min-height:150px;
+}
+.item::after{ /* 顶部一道极细的金边高光 */
+  content:'';position:absolute;left:12px;right:12px;top:0;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(224,179,76,.5),transparent);
+}
+.item:hover{transform:translateY(-3px);border-color:rgba(224,179,76,.45);
+  box-shadow:0 8px 22px rgba(0,0,0,.55), 0 0 0 1px rgba(224,179,76,.12) inset}
+.item.on{border-color:var(--gold);
+  box-shadow:0 0 0 1px var(--gold) inset, 0 0 24px rgba(224,179,76,.22), 0 8px 22px rgba(0,0,0,.5);
+  background:linear-gradient(165deg,#3a2f1c 0%,#241c11 100%)}
+.item.taken{opacity:.5;filter:saturate(.5);cursor:default;border-color:rgba(180,84,74,.3)}
+.item.taken:hover{transform:none;box-shadow:0 2px 10px rgba(0,0,0,.4)}
+
+.item .nm{font-size:15px;color:var(--gold-lt);letter-spacing:.06em;
+  display:flex;align-items:center;gap:7px}
+.item .tp{font-size:9.5px;padding:1px 7px;border-radius:8px;letter-spacing:.08em;
+  font-family:system-ui,sans-serif;line-height:15px}
+.tp.t1{background:rgba(90,130,170,.22);color:#9cc0e0;border:1px solid rgba(90,130,170,.35)}
+.tp.t2{background:rgba(180,84,74,.2);color:#e8a296;border:1px solid rgba(180,84,74,.35)}
+.tp.t3{background:rgba(122,154,94,.2);color:#b8d49a;border:1px solid rgba(122,154,94,.35)}
+.tp.t4{background:rgba(140,110,170,.2);color:#c9b2e0;border:1px solid rgba(140,110,170,.35)}
+.item .fx{font-size:12px;color:var(--tx2);line-height:1.55;flex:1}
+.item .cost{font-size:11px;color:#c98a7e;letter-spacing:.02em}
+.item .vp{font-size:10.5px;color:var(--tx3);letter-spacing:.06em;
+  border-top:1px solid rgba(255,255,255,.05);padding-top:5px}
+.item .mk{position:absolute;top:-8px;left:12px;font-size:9.5px;letter-spacing:.1em;
+  padding:1px 9px;border-radius:9px;font-family:system-ui,sans-serif;line-height:16px}
+.mk.me{background:linear-gradient(90deg,#e8bb5c,#bd8a2e);color:#241a05;font-weight:600}
+.mk.foe{background:linear-gradient(90deg,#a04a3e,#7a3428);color:#f7e3df}
+
+/* ── 两栏结果 ── */
+.zone{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:16px}
+.box{background:linear-gradient(180deg,rgba(35,43,54,.85),rgba(26,32,41,.85));
+  border:1px solid rgba(224,179,76,.14);border-radius:10px;padding:13px 15px}
+.box.mine{border-color:rgba(224,179,76,.3)}
+.box.foe{border-color:rgba(180,84,74,.28)}
+.box h3{font-size:12px;letter-spacing:.12em;color:var(--tx3);margin-bottom:9px;
+  display:flex;gap:8px;align-items:center;font-weight:400}
+.box h3 i{width:5px;height:5px;border-radius:50%;display:block}
+.box.mine h3 i{background:var(--gold)}
+.box.foe h3 i{background:var(--danger)}
+.box h3 .n{font-size:10.5px;color:#6d6a62;letter-spacing:.06em}
+.slotrow{display:flex;gap:8px;flex-wrap:wrap;min-height:34px;align-items:center}
+.chip{font-size:12.5px;padding:4px 12px;border-radius:14px;letter-spacing:.04em;
+  background:rgba(224,179,76,.12);color:var(--gold-lt);border:1px solid rgba(224,179,76,.28);
+  display:flex;align-items:center;gap:7px}
+.chip.foe{background:rgba(180,84,74,.12);color:#e0a89e;border-color:rgba(180,84,74,.3)}
+.chip .x{cursor:pointer;color:#7a6a52;font-family:system-ui;font-size:14px;line-height:1}
+.chip .x:hover{color:var(--danger)}
+.empty{font-size:12px;color:#5d5a53;letter-spacing:.06em}
+.chip.locked{background:rgba(122,154,94,.12);color:#a9c48d;border-color:rgba(122,154,94,.3);cursor:default}
+.chip.locked .to{color:#7d8a6d;font-size:11px}
+.chip.locked .lk{font-size:9.5px;color:#6d8a5a;border:1px solid rgba(122,154,94,.35);
+  border-radius:6px;padding:0 4px;line-height:13px}
+.item[data-lock="true"]{cursor:not-allowed;opacity:.55}
+.item[data-lock="true"]:hover{transform:none;border-color:rgba(224,179,76,.22);box-shadow:0 2px 10px rgba(0,0,0,.4)}
+.mk.done{background:rgba(122,154,94,.25);color:#b8d49a;border:1px solid rgba(122,154,94,.4)}
+.chip.active{background:rgba(224,179,76,.26);border-color:var(--gold);
+  box-shadow:0 0 12px rgba(224,179,76,.25)}
+.chip.active::before{content:'';width:5px;height:5px;border-radius:50%;
+  background:var(--gold);box-shadow:0 0 6px var(--gold)}
+.revealbox{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;max-width:640px}
+.rev{background:linear-gradient(170deg,#20262f,#171c24);border:1px solid rgba(224,179,76,.14);
+  border-radius:9px;padding:14px 12px;text-align:center;transition:.2s}
+.rev .nm{font-size:14px;color:var(--tx2);letter-spacing:.06em}
+.rev .st{font-size:11px;color:#5d5a53;letter-spacing:.2em;margin-top:6px}
+.rev.taken{border-color:rgba(180,84,74,.5);background:linear-gradient(170deg,#2b1e1c,#1c1413)}
+.rev.taken .nm{color:#e0a89e}
+.rev.taken .st{color:#b4544a;letter-spacing:.24em}
+
+/* ── 选牌区 ── */
+.board{display:grid;grid-template-columns:repeat(8,1fr);gap:9px;margin-top:4px}
+.slotc{background:linear-gradient(170deg,#242b36,#1a2029);
+  border:1px solid rgba(224,179,76,.16);border-radius:8px;padding:10px 6px;
+  text-align:center;cursor:pointer;transition:.13s;position:relative;min-height:86px;
+  display:flex;flex-direction:column;justify-content:center;gap:3px}
+.slotc:hover{border-color:rgba(224,179,76,.4);transform:translateY(-2px)}
+.slotc.on{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset,0 0 18px rgba(224,179,76,.18)}
+.slotc.full{opacity:.35;cursor:not-allowed}
+.slotc.full:hover{transform:none}
+.slotc .cn{font-size:12px;color:var(--tx);letter-spacing:.03em;line-height:1.3}
+.slotc .cc{font-size:10.5px;color:var(--tx3);letter-spacing:.04em}
+.slotc .cm{display:flex;gap:3px;justify-content:center;margin-top:4px;min-height:7px}
+.slotc .why{font-size:9.5px;color:#6d4a44;letter-spacing:.04em;margin-top:3px}
+/* ⭐ 装备角标：六边形 + 数量（学 LoR 英雄之路的 Item 标记） */
+.slotc .badge{position:absolute;top:-7px;right:-7px;width:19px;height:21px;
+  display:flex;align-items:center;justify-content:center;z-index:2;
+  clip-path:polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);
+  background:linear-gradient(160deg,#f0d69a,#c99a32);
+  box-shadow:0 2px 6px rgba(0,0,0,.45)}
+.slotc .badge b{font-size:10.5px;color:#241a05;font-weight:700;line-height:1;
+  font-family:system-ui,sans-serif;letter-spacing:0}
+.slotc.hasmod{border-color:rgba(224,179,76,.5);background:linear-gradient(170deg,#2c2620,#1c1812)}
+/* 池 A = 金（单位/统帅用）· 池 B = 紫（法术用） */
+.slotc .badge.a{background:linear-gradient(160deg,#f0d69a,#c99a32)}
+.slotc .badge.b{background:linear-gradient(160deg,#c9b2e0,#7e62a0)}
+.slotc .badge.b b{color:#1e1626}
+/* 卡面下方：已装道具的首字串 */
+.slotc .mods{display:flex;gap:2px;justify-content:center;margin-top:3px}
+.slotc .mods i{font-style:normal;font-size:9.5px;line-height:1;
+  color:#c99a32;letter-spacing:0;opacity:.9}
+.slotc .mods i:nth-child(n+4){opacity:.5}
+.slotc .cm i{width:6px;height:6px;border-radius:50%;display:block;
+  background:var(--gold);box-shadow:0 0 5px rgba(224,179,76,.6)}
+.slotc .cm i.f{background:#8c6ea0;box-shadow:0 0 5px rgba(140,110,160,.6)}
+
+/* ── 底部 ── */
+footer{position:fixed;left:0;right:0;bottom:0;z-index:40;
+  background:linear-gradient(180deg,rgba(18,23,30,.6),rgba(13,17,23,.97));
+  border-top:1px solid rgba(224,179,76,.2);padding:12px 26px;backdrop-filter:blur(8px)}
+.fin{max-width:1180px;margin:0 auto;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.fin .msg{font-size:12.5px;color:var(--tx3);letter-spacing:.05em}
+.fin .msg b{color:var(--gold);font-size:14px}
+.btn{border:1px solid rgba(224,179,76,.3);background:rgba(224,179,76,.06);
+  color:var(--gold-lt);padding:8px 20px;border-radius:16px;cursor:pointer;
+  font-size:13px;font-family:var(--serif);letter-spacing:.1em;transition:.15s}
+.btn:hover{background:rgba(224,179,76,.14);border-color:var(--gold)}
+.btn.pri{background:linear-gradient(90deg,#e8bb5c,#bd8a2e);color:#241a05;
+  border-color:#e8bb5c;font-weight:600;box-shadow:0 0 18px rgba(224,179,76,.3)}
+.btn.pri:hover{background:linear-gradient(90deg,#f2ca77,#d29a36)}
+.ml{margin-left:auto}
+
+.hint{background:rgba(224,179,76,.05);border-left:2px solid rgba(224,179,76,.4);
+  border-radius:3px;padding:10px 15px;font-size:12px;color:var(--tx3);
+  line-height:1.8;margin:18px 0 0;letter-spacing:.02em}
+.hint b{color:var(--gold-lt);font-weight:400}
+.hidden{display:none}
+.step{display:inline-block;background:rgba(224,179,76,.16);color:var(--gold-lt);
+  font-size:10.5px;padding:1px 8px;border-radius:8px;line-height:16px;margin-right:6px;
+  font-family:system-ui,sans-serif;letter-spacing:.08em}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1>补 给</h1>
+    <div class="lv">第 3 关后 · RANK 2</div>
+    <div class="hp">城血 <b>21</b> <span style="color:#5d5a53">/ 30</span></div>
+  </div>
+
+  <div class="lead">
+    <span class="step">壹</span>从这 <b>五件</b> 里带走 <b>两件</b>。<span class="warn">剩下的，会落到它们手里。</span>
+  </div>
+
+  <div class="sect"><div class="bar"></div><span>拾 取</span><em>抽五取二</em>
+    <div class="st">已取 <b id="cnt">0</b> / 2</div></div>
+  <div class="pool" id="pool"></div>
+
+  <div class="zone">
+    <div class="box mine">
+      <h3><i></i>你带走的 <span class="n">待嵌进牌里</span></h3>
+      <div class="slotrow" id="mine"><div class="empty">尚未拾取</div></div>
+    </div>
+    <div class="box foe">
+      <h3><i></i>它们会拿走的 <span class="n">RANK 2 · 取二</span></h3>
+      <div class="slotrow" id="foe"><div class="empty" style="letter-spacing:.2em">？ ？ ？</div></div>
+    </div>
+  </div>
+
+  <div id="step2" class="hidden">
+    <div class="sect"><div class="bar"></div><span>嵌 入</span><em>点一张牌，装当前这件</em>
+      <div class="st" id="curpick">当前：—</div></div>
+    <div class="board" id="board"></div>
+  </div>
+
+  <!-- 揭示层 -->
+  <div id="reveal" class="hidden">
+    <div class="sect"><div class="bar"></div><span>它 们 的 收 获</span><em>已被取走</em></div>
+    <div class="revealbox" id="revbox"></div>
+  </div>
+
+  <div class="hint">
+    <b>这一屏要验证三件事：</b><br>
+    ① 五张并排时，能不能一眼看出「哪张必须抢」；<br>
+    ② 右边「它们会拿走的」——够不够让你因为不想给而改选；<br>
+    ③ 「先点道具再点牌」这两下，烦不烦。
+  </div>
+</div>
+<footer><div class="fin" id="fin"></div></footer>
+
+<script>
+const MODS = [
+  {id:'MD',n:'殉道',t:'代价',c:2,vp:2.0,stack:true,pool:'A',e:'打出与阵亡时，对敌方城邦各 1 伤',cost:'此牌 −0/−2'},
+  {id:'YJ',n:'愈坚',t:'触发',c:2.5,vp:2.5,stack:true,pool:'A',e:'受伤而存活时，此牌 +0/+2',cost:''},
+  {id:'CL',n:'淬炼',t:'触发',c:3,vp:2.5,stack:true,pool:'A',e:'回合开始，随机 +2/+0 或 +0/+2',cost:''},
+  {id:'SG',n:'首功',t:'属性',c:2,vp:2.0,stack:false,pool:'A',e:'赋予决斗；击杀时我方得 2 点能量',cost:''},
+  {id:'SJ',n:'速记',t:'规则',c:2,vp:1.6,stack:true,pool:'B',e:'此牌费用 −1',cost:''},
+  {id:'ZL',n:'战利',t:'触发',c:2,vp:1.5,stack:true,pool:'B',e:'此牌击杀单位时，召唤 1 个火计船',cost:''},
+  {id:'YL',n:'余力',t:'触发',c:3,vp:2.0,stack:true,pool:'B',e:'打出时抽 1 张；无牌可抽则给最强 +2/+2',cost:''},
+  {id:'NS',n:'浓缩',t:'代价',c:3,vp:1.5,stack:true,pool:'B',e:'此牌法术伤害 +1',cost:'费用 +1'},
+  {id:'TS',n:'铁索',t:'触发',c:3,vp:2.0,stack:true,pool:'B',e:'打出时，给两名最弱敌人上锁链',cost:''},
+  {id:'BS',name:'背水',n:'背水',t:'规则',c:3,vp:1.6,stack:true,pool:'B',e:'城血少于一半时，此牌费用 −2',cost:''},
+  {id:'KF',n:'馈赠',t:'触发',c:2,vp:1.5,stack:true,pool:'B',e:'打出时，给最强单位 +1/+1',cost:''},
+  {id:'BJ',n:'波及',t:'触发',c:2,vp:1.5,stack:true,pool:'B',e:'打出时，对最弱敌人 2 点伤害',cost:''}
+];
+const TPMAP={'属性':'t1','代价':'t2','触发':'t3','规则':'t4'};
+const DRAWN=['TS','MD','SJ','YJ','ZL'];
+const FOE_TAKE=2;
+const CARDS=[
+  {id:'CC-02',n:'黄盖',t:'统帅',cost:3},
+  {id:'CB-X01',n:'乌林纵火者',t:'单位',cost:2},
+  {id:'CB-17',n:'江夏守军',t:'单位',cost:4},
+  {id:'CB-21',n:'同时发火',t:'法术',cost:6},
+  {id:'CB-02',n:'军令连坐',t:'法术',cost:5},
+  {id:'CB-15',n:'连弩齐射',t:'法术',cost:5},
+  {id:'CB-X02',n:'连环锁',t:'法术',cost:3},
+  {id:'CB-X04',n:'火趁风威',t:'法术',cost:4}
+];
+const byId=id=>MODS.find(m=>m.id===id);
+/* 道具首字（当图标用：一个字就能认出是什么） */
+const SHORT = {MD:'殉',YJ:'愈',CL:'淬',SG:'首',SJ:'速',ZL:'战',YL:'余',NS:'浓',TS:'铁',BS:'背',KF:'馈',BJ:'波'};
+
+/* 状态：一次只拿一件，嵌完才能拿下一件；嵌入即定局 */
+let held=null;          // 当前手里待嵌的那一件（null = 没拿）
+let assigned=[];        // 已嵌入的 [{modId, card}] —— 不可撤销
+let phase='pick';       // pick | reveal
+let foeTook=[];
+const TARGET=2;         // 本次补给可拿 2 件
+
+function assignedCount(){ return assigned.length; }
+function canPickMore(){ return phase==='pick' && held===null && assignedCount()<TARGET; }
+
+/* ---------- 道具池 ---------- */
+function renderPool(){
+  document.getElementById('pool').innerHTML=DRAWN.map(id=>{
+    const m=byId(id);
+    const on=(held===id);
+    const done=assigned.some(a=>a.modId===id);
+    return `<div class="item ${on?'on':''}" data-id="${id}" data-lock="${done||!canPickMore()&&!on}">
+      ${on?'<span class="mk me">手 中</span>':''}
+      ${done?'<span class="mk done">已 嵌</span>':''}
+      <div class="nm">${m.n}<span class="tp ${TPMAP[m.t]}">${m.t}</span></div>
+      <div class="fx">${m.e}</div>
+      ${m.cost?`<div class="cost">${m.cost}</div>`:''}
+      <div class="vp">VP ${m.vp.toFixed(1)} · ${m.stack?'可叠':'不可叠'} · ${m.pool}池</div>
+    </div>`;
+  }).join('');
+
+  document.querySelectorAll('.item').forEach(el=>{
+    el.onclick=()=>{
+      const id=el.dataset.id;
+      if(assigned.some(a=>a.modId===id)) return;        // 已嵌过，不能重拿
+      if(held===id){ held=null; renderAll(); return; }  // 取消手里的（还没嵌，可以放回）
+      if(!canPickMore()) return;                        // 手里已有 / 已满 2 件 → 不能再拿
+      held=id; renderAll();
+    };
+  });
+}
+
+/* ---------- 手里 / 已嵌 ---------- */
+function renderMine(){
+  const box=document.getElementById('mine');
+  const parts=[];
+  assigned.forEach(a=>{
+    parts.push(`<div class="chip locked">${byId(a.modId).n}<span class="to">→ ${a.card}</span><span class="lk">锁</span></div>`);
+  });
+  if(held){
+    parts.push(`<div class="chip active">${byId(held).n}<span class="x" data-drop="1">×</span></div>`);
+  }
+  box.innerHTML = parts.length ? parts.join('') : '<div class="empty">尚未拾取</div>';
+  const x=box.querySelector('[data-drop]');
+  if(x) x.onclick=e=>{ e.stopPropagation(); held=null; renderAll(); };
+}
+
+/* ---------- 对手（确认后才揭示） ---------- */
+function renderFoe(){
+  const box=document.getElementById('foe');
+  if(phase!=='reveal'){
+    box.innerHTML='<div class="empty" style="letter-spacing:.25em;color:#4a473f">？ ？ ？</div>';
+    return;
+  }
+  box.innerHTML=foeTook.length
+    ? foeTook.map(id=>`<div class="chip foe">${byId(id).n}</div>`).join('')
+    : '<div class="empty">—</div>';
+}
+
+/* ---------- 嵌牌 ---------- */
+function renderBoard(){
+  const step2=document.getElementById('step2');
+  if(!held || phase!=='pick'){ step2.classList.add('hidden'); return; }
+  step2.classList.remove('hidden');
+
+  const need=byId(held);
+  document.getElementById('curpick').innerHTML =
+    `手中：<b style="color:var(--gold)">${need.n}</b>　` +
+    `<span style="color:${need.pool==='A'?'#9cc0e0':'#c9b2e0'}">只能装 ${need.pool==='A'?'单位/统帅':'法术'}牌</span>` +
+    `　→ 点一张牌，<span style="color:#c98a7e">嵌入后不可撤回</span>`;
+
+  document.getElementById('board').innerHTML=CARDS.map(c=>{
+    const list=assigned.filter(a=>a.card===c.n).map(a=>a.modId);
+    const full=list.length>=4;
+    const isSpell=c.t==='法术';
+    const poolOk=(need.pool==='A' ? !isSpell : isSpell);
+    const ok=poolOk && !full;
+    let why='';
+    if(!poolOk) why = need.pool==='A' ? '只能装单位' : '只能装法术';
+    else if(full) why='已满 4 件';
+    return `<div class="slotc ${full||!poolOk?'full':''} ${list.length?'hasmod':''}" data-card="${c.n}" data-ok="${ok}">
+      <div class="cn">${c.n}</div>
+      <div class="cc">${c.cost} 费 · ${c.t}</div>
+      ${list.length?`<div class="badge ${list.some(x=>byId(x).pool==='B')?'b':'a'}"><b>${list.length===1?SHORT[list[0]]:list.length}</b></div>`:''}
+      ${list.length?`<div class="mods">${list.map(x=>`<i>${SHORT[x]}</i>`).join('')}</div>`:(why?`<div class="why">${why}</div>`:'<div class="cm"></div>')}
+    </div>`;
+  }).join('');
+
+  document.querySelectorAll('.slotc').forEach(el=>{
+    el.onclick=()=>{
+      if(el.dataset.ok!=='true') return;
+      assigned.push({ modId: held, card: el.dataset.card });
+      held=null;                       // 嵌完才能拿下一件
+      renderAll();
+    };
+  });
+}
+
+/* ---------- 揭示 ---------- */
+function renderReveal(){
+  if(phase!=='reveal') return;
+  const usedIds=assigned.map(a=>a.modId);
+  const rest=DRAWN.filter(x=>!usedIds.includes(x));
+  document.getElementById('revbox').innerHTML=rest.map(id=>{
+    const m=byId(id), taken=foeTook.includes(id);
+    return `<div class="rev ${taken?'taken':''}">
+      <div class="nm">${m.n}</div>
+      <div class="st">${taken?'被 取 走':'作 废'}</div>
+    </div>`;
+  }).join('');
+}
+
+function renderAll(){
+  renderPool(); renderMine(); renderFoe(); renderBoard(); renderReveal();
+  const n=assignedCount();
+  document.getElementById('cnt').textContent=n;
+
+  const fin=document.getElementById('fin');
+  if(phase==='pick'){
+    const ready = n===TARGET;
+    let hint = '';
+    if(held) hint = `手里还拿着「${byId(held).n}」，先把它嵌进一张牌`;
+    else if(n<TARGET) hint = `再拿 ${TARGET-n} 件`;
+    fin.innerHTML = `<span class="msg">${hint}</span>
+      <button class="btn pri ml" id="ok" ${ready?'':'disabled'}>确 认 补 给</button>`;
+    const ok=document.getElementById('ok');
+    if(ok) ok.onclick=()=>{
+      const usedIds=assigned.map(a=>a.modId);
+      const rest=DRAWN.filter(x=>!usedIds.includes(x)).slice();
+      for(let i=rest.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [rest[i],rest[j]]=[rest[j],rest[i]]; }
+      foeTook=rest.slice(0,FOE_TAKE);
+      phase='reveal'; renderAll();
+    };
+  } else {
+    fin.innerHTML = `<span class="msg" style="color:#8a9a76">它们带走了 ${foeTook.map(x=>byId(x).n).join('、')}</span>
+      <button class="btn pri ml" id="go">下 一 关</button>`;
+    const go=document.getElementById('go');
+    if(go) go.onclick=()=>alert('（原型到此为止）\n下一关敌人已暗中装好这两件。');
+  }
+}
+renderAll();
+</script>
+</body>
+</html>

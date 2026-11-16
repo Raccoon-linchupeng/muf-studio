@@ -123,10 +123,30 @@
     },
 
     // ============ 共用小工具 ============
+    /* ⭐ 驻扎倾向（2026-11-16）：数据驱动，卡牌可以声明"我更适合待在哪"。
+     *   'bench' = 军营型（上场会失去光环/触发，如织镜、锁链、削攻光环）
+     *   'field' = 前线型（优先上场）
+     *   'auto'  = 未声明，走原有"看攻击力"逻辑
+     *   表在 MUF_ROLE（征途层注册）；标准模式不注册 ⇒ 全部 auto ⇒ 行为不变。 */
+    roleOf: function (u) {
+      var tbl = g.MUF_ROLE || {};
+      return tbl[u.cardId] || 'auto';
+    },
+    /* ⭐ 该不该主动上场（2026-11-16，第二版）
+     *   上一版写了「atk ≥2 才上」，结果把 1/2 的小兵全钉死在军营，
+     *   双方战场连续 13 回合全空、谁也不进攻 —— 击杀类升级条件因此永远达不成。
+     *   现在只按显式标记判断：'bench' 不上，其余一律照旧（攻击力 >0 就能上）。
+     *   想表达"这张牌上场亏"的，请在 MUF_ROLE 里写 'bench'，不要靠数值猜。 */
+    shouldAttack: function (u) {
+      return AI.roleOf(u) !== 'bench';
+    },
+    isBenchOnly: function (u) { return !AI.shouldAttack(u); },
     // 可进攻单位（按攻击力降序），最多取战场列数
     attackerCandidates: function (game, p) {
       var M = g.MUF;
-      var cand = M.aliveUnits(p).filter(function (u) { return u.atk > 0 || M.hasAttackTrigger(u); });
+      var cand = M.aliveUnits(p).filter(function (u) {
+        return (u.atk > 0 || M.hasAttackTrigger(u)) && !AI.isBenchOnly(u);
+      });
       cand.sort(function (a, b) { return b.atk - a.atk; });
       return cand.slice(0, M.RULE.FIELD);
     },
@@ -193,7 +213,9 @@
     },
     commitAttack: function (game, p) {
       var M = g.MUF, r = game.rng;
-      var cand = M.aliveUnits(p).filter(function (u) { return u.atk > 0 || M.hasAttackTrigger(u); });
+      var cand = M.aliveUnits(p).filter(function (u) {
+        return (u.atk > 0 || M.hasAttackTrigger(u)) && !AI.isBenchOnly(u);
+      });
       var send = [];
       cand.forEach(function (u) { if (send.length < M.RULE.FIELD && r() < 0.7) send.push(u); });
       M.aiCommitAttack(game, p, send.map(function (u) { return u.uid; }), []);
@@ -216,7 +238,18 @@
       var gs = M.groups(game, p, id) || [], out = [];
       gs.forEach(function (x) {
         var pool = x.pool.slice(), n = x.grp.n || 1;
-        for (var i = 0; i < n && pool.length; i++) out.push(pool.splice(Math.floor(game.rng() * pool.length), 1)[0]);
+        // ⭐ 友方目标按「身材总和」从大到小选，而不是随机
+        //   理由：给单位 +X/+Y 的法术，砸在最强单位上收益最大；
+        //   而统帅通常是场上最强的（且升级条件常与血量挂钩，如拉美西斯「血 ≥10」）。
+        //   旧实现随机选，实测出现「+0/+5 砸给 2/5 小兵、统帅 20 回合升不了级」。
+        if (x.grp.side === 'ally') {
+          pool.sort(function (a, b) {
+            var sa = (a.atk + a.hp) + (a.isCommander ? 3 : 0);   // 统帅优先（同身材时）
+            var sb = (b.atk + b.hp) + (b.isCommander ? 3 : 0);
+            return sb - sa;
+          });
+        }
+        for (var i = 0; i < n && pool.length; i++) out.push(pool.splice(0, 1)[0]);
       });
       return out;
     }
@@ -229,7 +262,9 @@
       var M = g.MUF;
       if (game.stack && game.stack.length) { this.respond(game, p); return; }   // 响应窗口
       if (p.idx === game.token && game.attacksLeft > 0 && !game.combat) {       // 拍 1：宣布进攻
-        var cand = M.aliveUnits(p).filter(function (u) { return !M.hasKw(u, '无法行动') && (u.atk > 0 || M.hasAttackTrigger(u)); });
+        var cand = M.aliveUnits(p).filter(function (u) {
+          return !M.hasKw(u, '无法行动') && (u.atk > 0 || M.hasAttackTrigger(u)) && !AI.isBenchOnly(u);
+        });
         if (cand.length) { M.declareAttack(game, p); return; }
       }
       var opts = AI.playOptions(game, p);
