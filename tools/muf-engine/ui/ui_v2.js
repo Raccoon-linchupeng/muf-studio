@@ -272,6 +272,25 @@ function cmdFace(id, extra) {
   var p = Math.max(0, Math.min(100, Math.round((fy * 0.451 - 1) * 4)));
   return 'background-image:url(\'' + src + '\');background-size:cover;background-position:center ' + p + '%' + (extra ? ';' + extra : '');
 }
+/* ⭐ 2026-11-06 取框公式：把 512×682 的立绘按「头顶落在框高 headAt 处」裁进 w×h 的框里。
+ *   zoom=1 等价于 cover；zoom>1 = 拉近看脸。
+ *   旧版 cmdFace 用 `(fy*0.451-1)*4` 这个**方形头像的经验公式**，套到 342×208 的宽横幅上会偏低 ~30px，
+ *   于是 8 套预组里有 4 套把统帅的头切在框外。改成按真实框尺寸反算，任何比例都对。 */
+function faceCrop(src, w, h, fy, headAt, zoom) {
+  if (!src) return '';
+  var IW = 512, IH = 682;
+  fy = (fy == null) ? 52 : fy;
+  zoom = zoom || 1;
+  headAt = (headAt == null) ? 0.2 : headAt;
+  // ⚠️ CMD_FY **不是**"头顶百分比"，而是原始量尺：头顶% = 3 + fy*0.451（见 CMD_FY 注释）
+  var headPct = Math.max(0, Math.min(100, 3 + fy * 0.451));
+  var scale = Math.max(w / IW, h / IH) * zoom;
+  var sh = IH * scale, over = sh - h;
+  var p = over > 0 ? ((headPct / 100) * sh - h * headAt) / over : 0;
+  p = Math.max(0, Math.min(1, p));
+  return 'background-image:url(\'' + src + '\');background-size:' + Math.round(IW * scale) + 'px auto;'
+    + 'background-position:50% ' + Math.round(p * 100) + '%;background-repeat:no-repeat';
+}
 function deckGateBg(d) {
   var code = (d && d.faction) || '';
   var fk = (typeof facMeta === 'function' && d && d.faction_code) ? d.faction_code : code;
@@ -862,6 +881,7 @@ function human(fn, aiDelayMs) {
 }
 function startMatch(noAdvance, opts) {
   tutStopAll();                                          // ⭐ 开任何新局都先清教学状态（出口契约）
+  jrLeave();                                             // ⭐ 征途 → 标准：摘钩子、收 HUD、关面板
   _lastBanner = null; _feed = []; _drawerOpen = false;
   ensureStyles(); ensureDrawer();
   opts = opts || {};
@@ -884,6 +904,145 @@ function startMatch(noAdvance, opts) {
   $('#coachScreen').classList.remove('open');
   $('#endScreen').classList.remove('open', 'win', 'lose');
   if (!noAdvance) advance();
+}
+
+/* ============================================================================
+ * 征途模式（PvE 爬塔）：入口 + 单局闭环（2026-11-16）
+ * ----------------------------------------------------------------------------
+ * 边界：**标准模式的流程一行不改**。
+ *   · 标准局仍走 startMatch()，进来第一件事 jrLeave() —— 摘掉征途钩子（否则从征途退回主页
+ *     再开标准局，会带着 8 张循环牌库的钩子跑）。
+ *   · 征途局由 MUF_RUN.startLevel() 造 G，渲染 / 交互 / 演出全部复用现有实现。
+ *   · 结算**不碰 #endScreen**（它的按钮绑死在 startMatch 上），另建 #jnEnd 覆盖层。
+ * 尚未接入（后续任务，别当成已做）：补给抽 5 选 2（C4）、配牌 10 选 7（D1）、战前情报（D2）。
+ * ========================================================================== */
+var JRN = { on: false, run: null, away: false, finished: 0, result: null, lv: 0 };
+
+function jrHud() {
+  var h = document.getElementById('jnHud');
+  if (!h) {
+    h = document.createElement('div');
+    h.id = 'jnHud';
+    h.style.cssText = 'position:fixed;left:14px;top:10px;z-index:60;display:none;'
+      + 'font:12px/1.5 Georgia,serif;color:#e9e4d8;background:rgba(18,23,30,.84);'
+      + 'border:1px solid rgba(224,179,76,.45);border-radius:10px;padding:6px 12px;'
+      + 'pointer-events:none;letter-spacing:.04em';
+    document.body.appendChild(h);
+  }
+  return h;
+}
+function jrRefreshHud() {
+  var h = jrHud(), r = JRN.run;
+  if (!JRN.on || !r) { h.style.display = 'none'; return; }
+  h.style.display = 'block';
+  var hp = (G && G.players[0]) ? G.players[0].cityHp : r.city;
+  var lv = JRN.lv || r.level;            // ⚠️ 用 JRN.lv 而不是 run.level：finishLevel 会 +1，结算期会串
+  h.innerHTML = '<b style="color:#e0b34c">征 途</b>　第 ' + lv + ' / ' + r.totalLevels + ' 关'
+    + '　城血 ' + hp + ' · ' + r.maxCity + '　' + r.hero.name + '　RANK ' + r.rank;
+}
+
+/* 从征途退回标准（或回首页）：摘钩子 + 收 HUD + 关面板 */
+function jrLeave() {
+  if (JRN.on && window.MUF_JOURNEY && window.MUF_JOURNEY.disarm) {
+    try { window.MUF_JOURNEY.disarm(); } catch (e) { }
+  }
+  JRN.on = false; JRN.run = null; JRN.away = false; JRN.finished = 0; JRN.result = null; JRN.lv = 0;
+  var h = document.getElementById('jnHud'); if (h) h.style.display = 'none';
+  var je = document.getElementById('jnEnd'); if (je) je.classList.remove('open', 'win', 'lose');
+}
+
+function startJourney(heroId) {
+  if (!window.MUF_RUN || !window.MUF_JOURNEY) { toast('<span class="tag">征途</span>模块未加载', 2600); return; }
+  tutStopAll();
+  _lastBanner = null; _feed = []; _drawerOpen = false;
+  JRN.on = true; JRN.away = false; JRN.finished = 0; JRN.result = null;
+  JRN.run = window.MUF_RUN.newRun({
+    hero: heroId || 'GC-01',
+    rank: (typeof CFG !== 'undefined' && CFG.rank) || 0,
+    seed: (typeof CFG !== 'undefined' && CFG.seed) || undefined
+  });
+  jrBeginLevel();
+}
+
+/* 开一关：G 换成 run 层造的这一局，其余交给原有渲染 */
+function jrBeginLevel() {
+  if (!JRN.run) return;
+  G = window.MUF_RUN.startLevel(JRN.run);
+  JRN.lv = JRN.run.level;
+  try { BGM.play('home'); } catch (e) { }
+  ui = { sel: null, pickAtk: null, attackers: {}, pairs: {}, spell: null, spec: null, tgt: [], tmap: {}, busy: false, placeUnit: null, drag: null, fxGen: 0, fxBusy: false };
+  ['titleScreen', 'coachScreen', 'endScreen', 'deckScreen', 'dexScreen'].forEach(function (id) {
+    var e = document.getElementById(id); if (e) e.classList.remove('open', 'win', 'lose');
+  });
+  var je = document.getElementById('jnEnd'); if (je) je.classList.remove('open', 'win', 'lose');
+  jrRefreshHud();
+  advance();
+}
+
+function jrEndPanel() {
+  var el = document.getElementById('jnEnd');
+  if (el) return el;
+  el = document.createElement('div');
+  el.className = 'fscreen'; el.id = 'jnEnd';
+  el.innerHTML = '<div style="max-width:540px;padding:34px 40px;border-radius:16px;'
+    + 'background:rgba(18,23,30,.95);border:1px solid rgba(224,179,76,.4);text-align:center">'
+    + '<div id="jnWord" style="font:500 30px/1.2 Georgia,serif;letter-spacing:.26em;color:#e0b34c;margin-bottom:16px"></div>'
+    + '<div id="jnSub" style="font:14px/1.9 Georgia,serif;color:#c9c4b8;min-height:56px"></div>'
+    + '<div id="jnBtns" style="margin-top:24px;display:flex;gap:12px;justify-content:center;flex-wrap:wrap"></div>'
+    + '</div>';
+  document.body.appendChild(el);
+  return el;
+}
+
+function renderJourneyEnd() {
+  if (JRN.away || !JRN.run) return;
+  if (!G || G.winner === null) return;
+  var el = jrEndPanel();
+  if (el.classList.contains('open')) return;              // 同 renderEnd：避免每帧重入（音效会重放）
+
+  var win = G.winner === G.human;
+  if (JRN.finished !== JRN.run.level) {                   // finishLevel 只能调一次
+    JRN.finished = JRN.run.level;
+    JRN.result = window.MUF_RUN.finishLevel(JRN.run, G);
+    // ⚠️ 这里**不刷新 HUD**：finishLevel 已经把 run.level +1，此时刷新会让「第 N 关结束」的面板
+    //    与左上角「第 N+1 关」自相矛盾。HUD 保持在刚打完的那一关，点「下一关」时由 jrBeginLevel 更新。
+  }
+  var r = JRN.run, won = JRN.result && JRN.result.win;
+  el.className = 'fscreen open ' + (won ? 'win' : 'lose');
+  document.getElementById('jnWord').textContent = won ? (r.done ? '通 关' : '过 关') : '城 破';
+  var sub = [];
+  if (won) {
+    sub.push('第 ' + (r.level - 1) + ' 关结束，城血剩 ' + r.city + ' / ' + r.maxCity);
+    if (r.done) sub.push('RANK ' + r.rank + ' 完成 —— 这条征途走到了头。');
+  } else {
+    sub.push('第 ' + r.level + ' 关城破，征途止步于第 ' + r.level + ' 关。');
+  }
+  document.getElementById('jnSub').innerHTML = sub.join('<br>');
+  try { SFX.play('result'); } catch (e) { }
+  try { BGM.duck(); } catch (e) { }
+
+  var box = document.getElementById('jnBtns');
+  box.innerHTML = '';
+  function btn(label, cls, fn) {
+    var b = document.createElement('button'); b.className = cls; b.textContent = label;
+    b.onclick = fn; box.appendChild(b);
+  }
+  if (won && !r.done) {
+    btn('下一关', 'go', function () { el.classList.remove('open', 'win', 'lose'); jrBeginLevel(); });
+  } else {
+    btn('再走一次', 'go', function () {
+      el.classList.remove('open', 'win', 'lose');
+      var hero = r.hero.id; startJourney(hero);
+    });
+  }
+  btn('回首页', 'home-btn', function () {
+    el.classList.remove('open', 'win', 'lose');
+    JRN.away = true;                                      // 阻止 renderEnd 再次弹回来
+    try { window.MUF_JOURNEY.disarm(); } catch (e) { }
+    var h = document.getElementById('jnHud'); if (h) h.style.display = 'none';
+    document.getElementById('titleScreen').classList.add('open');
+    try { BGM.play('home'); } catch (e) { }
+  });
 }
 
 /* ============================================================================
@@ -922,6 +1081,7 @@ function render() {
   if (!G) return;
   if (renderHold()) { _renderPending = true; return; }      // ⭐ 演出期只登记，播完补一次
   try { renderAll(); } catch (e) { toast('<span class="tag">渲染异常</span>' + e.message, 4000); throw e; }
+  if (JRN.on) { try { jrRefreshHud(); } catch (e) { } }   // 城血是活的：每帧同步一次（只是文本）
 }
 function renderAll() {
   syncDrafts();
@@ -1900,7 +2060,8 @@ function renderStack() {
     + list.map(function (it, i) {
         var ord = i + 1;                                 // ⭐ 方案 C：序位徽标（位置即顺序，数字辅助）
         var card = it.card;
-        var img = card ? ART[card.cardId] : '';
+        // ⭐ 2026-11-06：军备卡的 id 是 'ARM SD-1' 这种形态，图在 ARM_ART 里 ⇒ ART[...] 取不到会退化成首字
+        var img = card ? (ART[card.cardId] || armUnitImg(card.cardId) || '') : '';
         var nm = it.skillName || (card ? card.def.name : '效果');
         var who = it.caster ? (it.caster.idx === G.human ? '我方' : '敌方') : '';
         var eff = card ? (card.def.effect || '') : '';
@@ -2086,6 +2247,7 @@ function endStatsHtml(s) {
 }
 function renderEnd() {
   if (G.winner === null) return;
+  if (JRN.on) { renderJourneyEnd(); return; }     // ⭐ 征途：走自己的结算面板，不碰标准结算屏
   if (G.tutMatch) return;                       // ⭐ 教学局：结算屏由 B4 完成幕顶替（2026-10-28）
   var es0 = $('#endScreen');
   if (es0.classList.contains('open')) return;   // ⭐ 2026-10-28 修「胜利音效反复播放」：
@@ -3126,9 +3288,24 @@ function oneEvent(e, ctx) {
     }
     if (!host) return;
     var d = document.createElement('div');
-    d.className = 'cc dying ' + fac((M.CARD[e.u.cardId] || {}).faction_code);
-    d.style.position = 'absolute'; d.style.inset = '0'; d.style.pointerEvents = 'none'; d.style.zIndex = '30';
-    d.innerHTML = '<div class="cbar"><span class="nm">' + escAttr(e.u.name) + '</span></div>';
+    var fcode = fac((M.CARD[e.u.cardId] || {}).faction_code);
+    d.className = 'cc dying ' + fcode;
+    // ⭐ 2026-11-06：尺寸必须**等于卡面**（原来 inset:0 填满格子：军营 niche 有 2px 内边距 + 1px 边框
+    //   ⇒ 翻转卡比卡面大 4px 且偏左上 2px）。这里按 host 的内容盒算，军营/战场都精确。
+    var cs = getComputedStyle(host);
+    var pl = parseFloat(cs.paddingLeft) || 0, pr = parseFloat(cs.paddingRight) || 0;
+    var pt = parseFloat(cs.paddingTop) || 0, pb = parseFloat(cs.paddingBottom) || 0;
+    var bl = parseFloat(cs.borderLeftWidth) || 0, br2 = parseFloat(cs.borderRightWidth) || 0;
+    var bt = parseFloat(cs.borderTopWidth) || 0, bb = parseFloat(cs.borderBottomWidth) || 0;
+    // ⚠️ 用 clientWidth（= 内容盒 + padding，不含 border）算，别用 calc(100% - …)：
+    //    百分比是相对 **padding 盒** 解析的，会再少 2px（实测 93.2 vs 目标 95.2）。
+    d.style.cssText = 'position:absolute;pointer-events:none;z-index:30;'
+      + 'left:' + (pl + bl) + 'px;top:' + (pt + bt) + 'px;'
+      + 'width:' + (host.clientWidth - pl - pr) + 'px;height:' + (host.clientHeight - pt - pb) + 'px';
+    // ⭐ 翻转的必须是「那一张卡」本身：立绘 + 名字条（旧版只塞了名字条 ⇒ 翻的是一张空卡）
+    var art = ART[e.u.cardId] || armUnitImg(e.u.cardId) || '';
+    d.innerHTML = '<div class="ca">' + (art ? '<img src="' + art + '" alt="">' : motifSvg(fcode)) + '</div>'
+      + '<div class="cbar"><span class="nm">' + escAttr(e.u.name) + '</span></div>';
     if (!/relative|absolute/.test(host.style.position)) host.style.position = 'relative';
     host.appendChild(d);
     feedAdd(tagOf(e.u.owner) + ' <b>' + escAttr(e.u.name) + '</b> 阵亡');
@@ -4727,7 +4904,7 @@ function ensureVsScreen() {
     + '.vs-card .fac .dot{width:4px;height:4px;border-radius:50%;background:var(--fac,#e0b34c)}'
     + '.vs-card .nm{font-family:var(--serif,Georgia,serif);font-size:24px;letter-spacing:.06em;color:#f4ecdb;margin:7px 0 0}'
     + '.vs-card .cmdrow{display:flex;gap:6px;margin-top:9px}'
-    + '.vs-card .cmdrow i{display:block;width:36px;height:42px;border-radius:5px;background-size:cover;background-position:center 12%;'
+    + '.vs-card .cmdrow i{display:block;width:36px;height:36px;border-radius:6px;background-size:cover;background-position:center 12%;'
     + 'border:1px solid rgba(224,179,76,.5);box-shadow:0 4px 12px #000a}'
     + '.vs-card .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}'
     + '.vs-card .chips span{font-size:10.5px;letter-spacing:.12em;padding:3px 8px;border-radius:20px;color:#cfc4ac;'
@@ -4902,8 +5079,8 @@ function openVsPick() {
   ensureVsScreen();
   var saved = null; try { saved = localStorage.getItem('muf_precon'); } catch (e) { }
   _vsPick = (saved != null && +saved >= 0 && +saved < vsDecks().length) ? +saved : preconDefault();
+  document.getElementById('vsScreen').classList.add('open');   // ⭐ 先 open 再 render：faceCrop 要读真实框尺寸
   vsRender();
-  document.getElementById('vsScreen').classList.add('open');
 }
 function closeVsPick() { var el = document.getElementById('vsScreen'); if (el) el.classList.remove('open'); }
 function vsSelect(i) {
@@ -4958,7 +5135,17 @@ function vsRender() {
   // ⭐ 2026-10-28 方案 A：大卡背景 = 主统帅 Lv1 立绘（压暗），自建卡组退回城邦门楼图
   var bgEl = document.getElementById('vsBg');
   var prim = (d.commanders && d.commanders[0] && ART[d.commanders[0]]) ? d.commanders[0] : null;
-  if (bgEl) bgEl.style.cssText = prim ? cmdFace(prim) : 'background-image:url(\'' + deckGateBg(d) + '\');background-size:cover;background-position:center';
+  if (bgEl) {
+    if (prim) {
+      // ⭐ 2026-11-06：按横幅**真实尺寸**把头顶压在 20% 高度处（旧版套方形头像公式 ⇒ 4/8 套切头）
+      var br0 = bgEl.getBoundingClientRect();
+      var bw = Math.round(br0.width) || 342, bh = Math.round(br0.height) || 208;
+      var fy0 = (typeof CMD_FY !== 'undefined' && CMD_FY[prim] != null) ? CMD_FY[prim] : 52;
+      bgEl.style.cssText = faceCrop(cmdArt(prim, 1), bw, bh, fy0, 0.2);
+    } else {
+      bgEl.style.cssText = 'background-image:url(\'' + deckGateBg(d) + '\');background-size:cover;background-position:center';
+    }
+  }
   // 统帅头像行（去重，最多 3 个）
   var row = document.getElementById('vsCmdRow');
   if (row) {
@@ -4966,7 +5153,10 @@ function vsRender() {
     ((d.commanders || [])).forEach(function (cid) {
       if (seen[cid] || !ART[cid]) return;
       seen[cid] = 1;
-      faces += '<i style="' + cmdFace(cid) + '" title="' + escAttr((M.CMDR[cid] && M.CMDR[cid].name) || cid) + '"></i>';
+      // ⭐ 2026-11-06：头像框 1:1 + 拉近 2.2 倍取脸（旧版 36×42 的 cover 实际显示的是"整个人"）
+      var fy1 = (typeof CMD_FY !== 'undefined' && CMD_FY[cid] != null) ? CMD_FY[cid] : 52;
+      faces += '<i style="' + faceCrop(cmdArt(cid, 1), 36, 36, fy1, 0.18, 2.2) + '" title="'
+        + escAttr((M.CMDR[cid] && M.CMDR[cid].name) || cid) + '"></i>';
     });
     row.innerHTML = faces;
   }
@@ -5951,6 +6141,13 @@ function bindUi() {
   //    绑定放在这里；异常兜底：选择屏出错就直接开局，绝不让按钮变死键。
   var mStart = $('#menuStart'), mTut = $('#menuTut'), mDex = $('#menuDex'), mShop = $('#menuShop'), mDecks = $('#menuDecks');
   if (mStart) mStart.onclick = function () { try { openVsPick(); } catch (e) { toast('选择屏异常：' + e.message + '（已直接开局）', 3000); startMatch(); } };
+  /* ⭐ 2026-11-16：征途入口。异常也要有回声 —— 静默失败会表现成"按钮点了没反应"，
+     和 2026-10-24 那次"商店占位"是同一类体验事故。 */
+  var mJrn = $('#menuJourney');
+  if (mJrn) mJrn.onclick = function () {
+    try { startJourney(); }
+    catch (e) { toast('<span class="tag">征途</span>开局异常：' + e.message, 4200); }
+  };
   if (mTut) mTut.onclick = function () { $('#titleScreen').classList.remove('open'); openTutSelect(); };
   if (mDex) mDex.onclick = function () { openDex(); };
   /* ⭐ 2026-10-24 S1-3：商店仍是占位，但要点是"先说清楚"，不是"点完才说"。

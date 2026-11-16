@@ -26,7 +26,26 @@ from splice_ui_v2 import ui_drift
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 HTML = os.path.join(ROOT, 'demo', 'index.html')
-PARTS = ['data/slice_v1.js', 'core/engine.js', 'core/ai.js', 'data/precons_v1.js', 'data/bgm_v1.js']
+PARTS = [
+    'data/slice_v1.js',
+    'core/engine.js',
+    # ⭐ 2026-11-16 征途段。**顺序与 node 侧的加载顺序不同，故意的**：
+    #   node 测试把 journey_cards 放在 engine 之前（数据在加载期就进 CARD 表）；
+    #   demo 单文件必须放在 engine **之后** —— 征途数据靠 MUF_JOURNEY.arm() 开局注入，
+    #   加载期注入会让标准模式的图鉴/卡组编辑凭空多出 24 张征途卡。
+    #   ⚠️ 改这段顺序前先读 core/journey.js 的 injectData 注释。
+    'data/journey_cards.js',
+    'data/journey_commanders.js',
+    'data/journey_heroes.js',
+    'core/journey_effects.js',
+    'core/journey_commander_fx.js',
+    'core/journey.js',
+    'core/journey_mods.js',
+    'core/run.js',
+    'core/ai.js',
+    'data/precons_v1.js',
+    'data/bgm_v1.js',
+]
 
 # 标记块：<script>/*=== SYNC <相对路径> ===*/ …内容… /*=== /SYNC ===*/</script>
 # ⚠️ 换行必须写 `\r?\n`：index.html 是 CRLF，而正则里的字面 `\n` 匹配不到 `\r\n`
@@ -70,13 +89,23 @@ def main():
     found = {m.group(1): m.group(2) for m in PAT.finditer(html)}
     missing = [p for p in PARTS if p not in found]
     if missing:
-        # 自动补块：插到**最后一段 <script>（界面脚本）之前** —— UI 依赖 MUF_* 全局，必须排在它前面
-        pos = html.rfind('<script>')
-        if pos < 0:
-            print('❌ 找不到 <script> 插入点，无法补块：' + '、'.join(missing))
-            return 2
-        ins = ''.join(block(p, src_text(p, nl), nl) + nl for p in missing)
-        html = html[:pos] + ins + html[pos:]
+        # 自动补块：必须按 PARTS 顺序落位，**不能一股脑插到最后一个 <script> 前**。
+        #   ⚠️ 2026-11-16 踩到：原来统一插到界面脚本之前，结果 journey_cards 落到 engine 之后，
+        #      而 node 侧的加载顺序要求它在 engine 之前 —— 直接用会让征途卡进不了 CARD 表。
+        #   demo 侧的正确顺序见 PARTS 上方注释（征途数据在 engine 之后，靠 arm() 注入）。
+        for p in missing:
+            anchor = None
+            for q in PARTS[PARTS.index(p) + 1:]:
+                m = re.search(r'<script>/\*=== SYNC ' + re.escape(q) + r' ===\*/', html)
+                if m:
+                    anchor = m.start()
+                    break
+            if anchor is None:                       # 末尾段（bgm）→ 落在界面脚本之前
+                anchor = html.rfind('<script>')
+            if anchor < 0:
+                print('❌ 找不到插入点，无法补块：' + p)
+                return 2
+            html = html[:anchor] + block(p, src_text(p, nl), nl) + nl + html[anchor:]
         found = {m.group(1): m.group(2) for m in PAT.finditer(html)}
         added.extend(missing)
         print('  ➕ 自动补标记块：' + '、'.join(missing))

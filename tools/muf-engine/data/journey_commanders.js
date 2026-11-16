@@ -87,8 +87,11 @@
     }
   ];
 
+  // ⭐ 2026-11-16：同 journey_cards —— 引擎已加载时只暂存，由 MUF_JOURNEY.arm() 开局注入
+  var LATE = !!(g.MUF && g.MUF.CMDR);
   var added = 0;
-  NEW.forEach(function (c) { if (!EXIST[c.id]) { D.commanders.push(c); added++; } });
+  if (!LATE) NEW.forEach(function (c) { if (!EXIST[c.id]) { D.commanders.push(c); added++; } });
   g.MUF_JOURNEY_COMMANDERS = NEW;
   if (added) console.log('[journey_commanders] 已注入 ' + added + ' 位敌方统帅');
+  if (LATE) console.log('[journey_commanders] 暂存 ' + NEW.length + ' 位敌方统帅（开局 arm 时才进 CMDR 表）');
 })(globalThis);

@@ -1,0 +1,147 @@
+/* ============================================================================
+ * probe_journey.js · 征途模式端到端闸门（2026-11-16）
+ * ----------------------------------------------------------------------------
+ * 判据原则（同 probe_ux）：落在**玩家能看到/能点到**的层 ——
+ *   按钮是否可见可点、HUD 文本、手牌张数、牌库数字、结算面板是否真的弹出来。
+ *   只断言"引擎里有这个方法"= 假绿，不算数。
+ *
+ * 覆盖：首页入口 → 开局不变量 → 打穿一关 → 结算面板 → 再来一次 → 回首页 → 标准局不被污染
+ * 不覆盖（还没做，别当已绿）：补给抽 5 选 2、配牌 10 选 7、战前情报、敌方强化可见
+ *
+ * 运行：node probe_journey.js
+ * ========================================================================== */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const { JSDOM } = require('./jsdom_loader');
+
+const HTML = (() => {
+  const i = process.argv.indexOf('--target');
+  return i > 0 ? path.resolve(process.argv[i + 1]) : path.join(__dirname, 'demo', 'index.html');
+})();
+const html = fs.readFileSync(HTML, 'utf8');
+const dom = new JSDOM(html, { runScripts: 'dangerously', pretendToBeVisual: true, url: 'file:///' });
+const w = dom.window, d = w.document;
+
+const out = [];
+function chk(id, name, ok, detail) {
+  out.push({ id, name, ok: !!ok, detail: detail || '' });
+  console.log(`  ${ok ? '✅' : '❌'} ${id} ${name}${detail ? '  —— ' + detail : ''}`);
+}
+function vis(el) {
+  if (!el) return false;
+  const s = w.getComputedStyle(el);
+  return s.display !== 'none' && s.visibility !== 'hidden' && s.opacity !== '0';
+}
+const handCount = () => d.querySelectorAll('#hand .hc').length;
+const deckNum = () => {
+  const t = (d.getElementById('deckInfo') || {}).textContent || '';
+  const m = /我方 牌库 (\d+)/.exec(t);
+  return m ? +m[1] : -1;
+};
+const hudText = () => (d.getElementById('jnHud') || {}).textContent || '';
+
+/* 像玩家一样点：开局键 → 主按钮，直到分胜负 */
+function drive(maxSteps) {
+  let steps = 0;
+  for (let i = 0; i < (maxSteps || 3000); i++) {
+    if (!w.G || w.G.winner !== null) break;
+    const ob = d.getElementById('opk');
+    if (ob && ob.onclick) { ob.onclick(); steps++; continue; }
+    const pk = d.getElementById('cmdPick');
+    if (pk && pk.classList.contains('open')) {
+      const c0 = d.querySelector('#pkRow .pk-card'); if (c0) c0.click();
+      const ok = d.getElementById('pkOk');
+      if (ok && !ok.disabled && ok.onclick) { ok.onclick(); steps++; continue; }
+    }
+    const mb = d.getElementById('mainBtn');
+    if (!mb || mb.disabled || !mb.onclick) break;
+    mb.onclick(); steps++;
+  }
+  return steps;
+}
+
+/* ---------- J1 首页入口 ---------- */
+const mj = d.getElementById('menuJourney');
+chk('J1', '首页「征途模式」按钮存在且可见', !!mj && vis(mj) && /征途/.test(mj.textContent || ''),
+  mj ? '文案=' + mj.textContent.trim() : '按钮缺失');
+
+/* ---------- J2 点击进局 ---------- */
+if (mj && mj.onclick) mj.onclick();
+chk('J2', '点击后进入征途局（mode=journey）', !!w.G && w.G.mode === 'journey',
+  w.G ? 'mode=' + w.G.mode : '没有开局');
+
+/* ---------- J3 开局不变量（玩家可见层） ---------- */
+chk('J3', 'HUD 显示关卡与城血', /第 1 \//.test(hudText()) && /城血/.test(hudText()), hudText().trim());
+chk('J4', '起手 5 张', handCount() === 5, '手牌 ' + handCount() + ' 张');
+const dn = deckNum();
+chk('J5', '牌库 + 手牌 = 8（恒循环）', dn >= 0 && dn + handCount() === 8, '牌库 ' + dn + ' + 手牌 ' + handCount());
+const benchCards = d.querySelectorAll('#myBench .cc').length;   // ⚠️ 棋盘卡是 .cc，手牌才是 .hc
+chk('J6', '军营里开局站着 1 张统帅', benchCards === 1, '军营卡面 ' + benchCards + ' 张');
+
+/* ---------- J7 打穿一关 ---------- */
+let steps = 0;
+try { steps = drive(3000); } catch (e) { chk('J7', '驱动整局不抛错', false, e.message); }
+chk('J7', '驱动整局不抛错', true, steps + ' 步');
+chk('J8', '分出了胜负', !!w.G && w.G.winner !== null, w.G ? 'winner=' + w.G.winner : '无 G');
+
+/* ---------- J9 结算面板 ---------- */
+const je = d.getElementById('jnEnd');
+const jeOpen = !!(je && /open/.test(je.className));
+chk('J9', '征途结算面板弹出（不是标准结算屏）', jeOpen, je ? je.className : '面板未创建');
+const es = d.getElementById('endScreen');
+chk('J10', '标准结算屏没有被误用', !(es && /open/.test(es.className)), es ? es.className : '');
+const word = (d.getElementById('jnWord') || {}).textContent || '';
+chk('J11', '结论文案合法（过关/通关/城破）', /过 关|通 关|城 破/.test(word), word.trim());
+chk('J12', '结算面板有可点的按钮', (d.querySelectorAll('#jnBtns button').length >= 1),
+  '按钮 ' + d.querySelectorAll('#jnBtns button').length + ' 个');
+
+/* ---------- J13 再来一次（阵亡分支） ---------- */
+const again = Array.prototype.filter.call(d.querySelectorAll('#jnBtns button'), b => /再走一次/.test(b.textContent))[0];
+if (again) {
+  again.click();
+  chk('J13', '「再走一次」回到第 1 关', /第 1 \//.test(hudText()) && !!w.G && w.G.winner === null, hudText().trim());
+} else {
+  chk('J13', '「再走一次」回到第 1 关', false, '没找到按钮（可能是过关分支，见 J14）');
+}
+
+/* ---------- J14 过关 → 下一关（用敌城清零构造，只测 UI 分支，不动引擎） ---------- */
+try {
+  if (w.G && w.G.winner === null) { w.G.players[1].cityHp = 0; }
+  drive(400);
+  const winPanel = d.getElementById('jnEnd');
+  const wonWord = (d.getElementById('jnWord') || {}).textContent || '';
+  const nextBtn = Array.prototype.filter.call(d.querySelectorAll('#jnBtns button'), b => /下一关/.test(b.textContent))[0];
+  if (nextBtn) {
+    const beforeLv = hudText();
+    nextBtn.click();
+    chk('J14', '「下一关」推进到第 2 关', /第 2 \//.test(hudText()) && !!w.G && w.G.winner === null,
+      beforeLv.trim() + ' → ' + hudText().trim());
+    chk('J15', '第 2 关开局牌数仍为 8', deckNum() + handCount() === 8, '牌库 ' + deckNum() + ' + 手牌 ' + handCount());
+  } else {
+    chk('J14', '「下一关」推进到第 2 关', false, '结算词=' + wonWord.trim() + '（未进入过关分支）');
+  }
+} catch (e) {
+  chk('J14', '「下一关」推进到第 2 关', false, '抛错：' + e.message);
+}
+
+/* ---------- J16 回首页后标准局不被污染 ---------- */
+try {
+  const home = Array.prototype.filter.call(d.querySelectorAll('#jnBtns button'), b => /回首页/.test(b.textContent))[0];
+  if (home) home.click();
+  const hooksLeft = Object.keys(w.MUF.hooks || {});
+  chk('J16', '回首页后征途钩子已摘除', hooksLeft.length === 0, hooksLeft.join(',') || '空');
+  chk('J17', '回首页后 MUF_ROLE 已移除', !w.MUF_ROLE, String(w.MUF_ROLE));
+  w.startMatch();
+  chk('J18', '随后开标准局：mode 不是 journey', !!w.G && w.G.mode !== 'journey', w.G ? 'mode=' + w.G.mode : '无 G');
+  chk('J19', '标准局手牌回到 4 张（不是征途的 5）', handCount() === 4, '手牌 ' + handCount() + ' 张');
+  chk('J20', '标准局牌库不是 8（33 张制）', deckNum() > 8, '牌库 ' + deckNum());
+} catch (e) {
+  chk('J16', '回首页后标准局不被污染', false, '抛错：' + e.message);
+}
+
+const bad = out.filter(o => !o.ok);
+console.log('\n' + '='.repeat(56));
+console.log(bad.length ? `❌ ${bad.length} / ${out.length} 条不达标：` + bad.map(b => b.id).join(' ')
+  : `✅ 全部通过（${out.length} 条）`);
+process.exit(bad.length ? 1 : 0);

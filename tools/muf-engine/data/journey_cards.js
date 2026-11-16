@@ -337,14 +337,25 @@
   "status": "征途专属"
  }
 ];
-  var added = 0;
-  NEW.forEach(function (c) {
-    if (EXIST[c.id]) return;           // 幂等：重复加载不会重复插入
-    var card = {};
-    for (var k in c) if (k !== 'fx') card[k] = c[k];
-    D.cards.push(card);
-    added++;
+  // ⭐ 2026-11-16：两段式注入。
+  //   · 引擎**还没**加载（node 测试顺序：slice → cards → engine）⇒ 直接进 D.cards，engine 建表时收进去。
+  //   · 引擎**已经**加载（demo 单文件顺序：engine → cards）⇒ 只暂存，等 MUF_JOURNEY.arm() 在开局那一刻
+  //     同时写 CARD / D.cards。否则标准模式的卡牌图鉴与卡组编辑会凭空多出 24 张征途卡。
+  var LATE = !!(g.MUF && g.MUF.CARD);
+  var DEFS = NEW.map(function (c) {
+    var o = {};
+    for (var k in c) if (k !== 'fx') o[k] = c[k];     // fx 是设计标注，引擎不读（原实现也是剥掉的）
+    return o;
   });
-  g.MUF_JOURNEY_CARDS = NEW;
+  var added = 0;
+  if (!LATE) {
+    DEFS.forEach(function (card) {
+      if (EXIST[card.id]) return;           // 幂等：重复加载不会重复插入
+      D.cards.push(card);
+      added++;
+    });
+  }
+  g.MUF_JOURNEY_CARDS = DEFS;
   if (added) console.log('[journey_cards] 已注入 ' + added + ' 张征途专属卡');
+  if (LATE) console.log('[journey_cards] 暂存 ' + DEFS.length + ' 张征途专属卡（开局 arm 时才进 CARD 表）');
 })(globalThis);

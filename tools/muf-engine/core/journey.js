@@ -97,13 +97,43 @@
       });
     }
   };
-  M.registerHooks(HOOKS);
+  /* ⭐ 2026-11-16：钩子 / 角色表 / CARD 注入改为 **开局才启用（arm）**，不再加载期注册。
+     原因：demo 是自包含单文件，journey 模块会一并内联进主产物。若加载即注册，
+     标准对局会立刻套上征途规则（8 张循环 / 抽 5），且 AI 读到 MUF_ROLE 会把织镜按 bench 处理。
+     node 测试不受影响 —— J.newGame 里第一句就 arm()。 */
+  function injectData() {
+    var n = 0;
+    (g.MUF_JOURNEY_CARDS || []).forEach(function (def) {
+      if (M.CARD[def.id]) return;
+      M.CARD[def.id] = def;
+      if (D.cards.indexOf(def) < 0) D.cards.push(def);
+      n++;
+    });
+    (g.MUF_JOURNEY_COMMANDERS || []).forEach(function (def) {
+      if (M.CMDR[def.id]) return;
+      M.CMDR[def.id] = def;
+      if (D.commanders.indexOf(def) < 0) D.commanders.push(def);
+      n++;
+    });
+    return n;
+  }
+  J.arm = function () {
+    injectData();
+    M.registerHooks(HOOKS);
+    if (g.MUF_MODS_HOOKS && g.MUF_MODS_HOOKS.arm) g.MUF_MODS_HOOKS.arm();
+    g.MUF_ROLE = ROLE;
+  };
+  J.disarm = function () {
+    M.clearHooks();
+    if (g.MUF_MODS_HOOKS && g.MUF_MODS_HOOKS.disarm) g.MUF_MODS_HOOKS.disarm();
+    if (g.MUF_ROLE) delete g.MUF_ROLE;
+  };
 
   /* ---------------- 驻扎倾向（给 AI 用） ---------------- */
   /* 'bench' = 待在军营才有价值；'field' = 优先上场。
      AI 在 core/ai.js 的 shouldAttack() 里读这张表。
      未列出的卡走 auto（攻击力 ≥2 才上）。 */
-  g.MUF_ROLE = {
+  var ROLE = {
     'MC-01': 'bench',    // 织镜：此牌不在战场时才施放
     'DM-C3': 'bench',    // 无终恨意·千镜织华：同上
     'MC-02': 'bench',    // 映心照法：法术伤害光环，本体无攻击
@@ -196,6 +226,7 @@
   /* ---------------- 建一局征途 ---------------- */
   J.newGame = function (opt) {
     opt = opt || {};
+    J.arm();                                 // ⭐ 开局才挂钩子 / 注入征途卡（见 arm 注释）
     var game = M.newGame({
       seed: opt.seed,
       human: opt.human === undefined ? 0 : opt.human,
@@ -207,6 +238,7 @@
 
     game.mode = 'journey';
     game.opening = null;                     // 徵途没有换牌 / 检索阶段
+    game.pending = {};                       // ⭐ 无换牌阶段 ⇒ 直接可出牌（`{}` = 无待结；null 会被 onHandClick 拦）
     game.journey = { level: opt.level || 1, rank: opt.rank || 0 };
 
     game.players.forEach(function (p) {

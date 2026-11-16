@@ -230,8 +230,16 @@
   // ⚠️ 这里的 unitPlaced / commanderSummoned / turnEnd 由 journey.js 在**它自己的钩子里**调用，
   //    不走 registerHooks —— 否则会覆盖 journey 的循环牌库逻辑（牌会被 push 两次）。
   g.MUF_MODS_HOOKS = H;
-  if (H.onUnitHurt) M.registerHooks({ onUnitHurt: H.onUnitHurt });
-  if (H.onUnitKill) M.registerHooks({ onUnitKill: H.onUnitKill });
+  // ⭐ 2026-11-16：同样改成开局才挂（demo 单文件会把本文件一起内联进主产物）。
+  //   标准模式没有 u.mods，这两个钩子即便挂着也是空转 —— 但"空转"仍是多一次函数调用，
+  //   而且与 journey.js 的 arm/disarm 必须同生命周期，否则从征途退回主页再开标准局会残留。
+  H.arm = function () {
+    if (H.onUnitHurt) M.registerHooks({ onUnitHurt: H.onUnitHurt });
+    if (H.onUnitKill) M.registerHooks({ onUnitKill: H.onUnitKill });
+  };
+  H.disarm = function () {
+    if (M.hooks) { delete M.hooks.onUnitHurt; delete M.hooks.onUnitKill; }
+  };
 
   console.log('[mods] 已注册 12 个强化道具');
 })(globalThis);
