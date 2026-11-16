@@ -79,6 +79,11 @@ chk('J5', '牌库 + 手牌 = 8（恒循环）', dn >= 0 && dn + handCount() === 
 const benchCards = d.querySelectorAll('#myBench .cc').length;   // ⚠️ 棋盘卡是 .cc，手牌才是 .hc
 chk('J6', '军营里开局站着 1 张统帅', benchCards === 1, '军营卡面 ' + benchCards + ' 张');
 
+/* ---------- J6b 军备值不该出现（2026-11-16 用户报的 BUG） ---------- */
+const dock = d.getElementById('armdock');
+chk('J6b', '征途里没有军备柱（军备值不启用）', !vis(dock) && (dock ? dock.innerHTML === '' : true),
+  dock ? 'display=' + w.getComputedStyle(dock).display + ' 内容 ' + dock.innerHTML.length + ' 字节' : '无节点');
+
 /* ---------- J7 打穿一关 ---------- */
 let steps = 0;
 try { steps = drive(3000); } catch (e) { chk('J7', '驱动整局不抛错', false, e.message); }
@@ -105,24 +110,61 @@ if (again) {
   chk('J13', '「再走一次」回到第 1 关', false, '没找到按钮（可能是过关分支，见 J14）');
 }
 
-/* ---------- J14 过关 → 下一关（用敌城清零构造，只测 UI 分支，不动引擎） ---------- */
+/* ---------- J14 过关 → 补给（抽 5 选 2）→ 下一关 ---------- */
+/* 用敌城清零构造过关分支：只测 UI 分支，不改引擎规则 */
 try {
-  if (w.G && w.G.winner === null) { w.G.players[1].cityHp = 0; }
+  if (w.G && w.G.winner === null) w.G.players[1].cityHp = 0;
   drive(400);
-  const winPanel = d.getElementById('jnEnd');
-  const wonWord = (d.getElementById('jnWord') || {}).textContent || '';
-  const nextBtn = Array.prototype.filter.call(d.querySelectorAll('#jnBtns button'), b => /下一关/.test(b.textContent))[0];
-  if (nextBtn) {
-    const beforeLv = hudText();
-    nextBtn.click();
-    chk('J14', '「下一关」推进到第 2 关', /第 2 \//.test(hudText()) && !!w.G && w.G.winner === null,
-      beforeLv.trim() + ' → ' + hudText().trim());
-    chk('J15', '第 2 关开局牌数仍为 8', deckNum() + handCount() === 8, '牌库 ' + deckNum() + ' + 手牌 ' + handCount());
-  } else {
-    chk('J14', '「下一关」推进到第 2 关', false, '结算词=' + wonWord.trim() + '（未进入过关分支）');
+  const supBtn = Array.prototype.filter.call(d.querySelectorAll('#jnBtns button'), b => /补给/.test(b.textContent))[0];
+  chk('J14', '过关后给出「补给」入口', !!supBtn, supBtn ? supBtn.textContent : '没有补给按钮（可能未进入过关分支）');
+  if (supBtn) {
+    supBtn.click();
+    const sp = d.getElementById('jnSup');
+    chk('J15', '补给面板打开', !!(sp && /open/.test(sp.className)), sp ? sp.className : '未创建');
+    const mods = d.querySelectorAll('#jnSup .jnmod');
+    chk('J16', '抽出 5 件道具', mods.length === 5, '道具 ' + mods.length + ' 件');
+    chk('J17', '确认键默认不可点（未选满 2）', (() => {
+      const ok = d.getElementById('jnSupOk'); return !!(ok && ok.disabled);
+    })(), (d.getElementById('jnSupOk') || {}).textContent || '无确认键');
+
+    // 选第 1 件 → 出现可选宿主
+    mods[0].click();
+    const tg1 = d.querySelectorAll('#jnSup .jntgt');
+    chk('J18', '选中道具后列出 8 张宿主牌', tg1.length === 8, '宿主 ' + tg1.length + ' 张');
+    const pickOne = () => {
+      const t = Array.prototype.filter.call(d.querySelectorAll('#jnSup .jntgt'), x => !x.disabled)[0];
+      if (t) { t.click(); return true; } return false;
+    };
+    const p1 = pickOne();
+    chk('J19', '第一件可以嵌入', p1, '已选 ' + (d.getElementById('jnSupOk') || {}).textContent);
+
+    // 选第 2 件
+    const mods2 = d.querySelectorAll('#jnSup .jnmod');
+    for (let i = 1; i < mods2.length; i++) {
+      mods2[i].click();
+      if (pickOne()) break;
+    }
+    const okBtn = d.getElementById('jnSupOk');
+    chk('J20', '选满 2 件后确认键可点', !!(okBtn && !okBtn.disabled), (okBtn || {}).textContent || '无');
+    if (okBtn && !okBtn.disabled) okBtn.click();
+
+    const reveal = (d.getElementById('jnSupFoot') || {}).textContent || '';
+    chk('J21', '确认后才揭示对手拿走了什么', /对手拿走了/.test(reveal), reveal.trim().slice(0, 60));
+    const go = d.getElementById('jnSupGo');
+    chk('J22', '补给面板给出「进入第 2 关」', !!go, go ? go.textContent : '无');
+    if (go) {
+      go.click();
+      chk('J23', '进入第 2 关且局面重置', /第 2 \//.test(hudText()) && !!w.G && w.G.winner === null,
+        hudText().trim());
+      chk('J24', '第 2 关开局牌数仍为 8', deckNum() + handCount() === 8,
+        '牌库 ' + deckNum() + ' + 手牌 ' + handCount());
+      chk('J25', '强化已带到第 2 关（run.mods 非空）',
+        !!(w.JRN && w.JRN.run && Object.keys(w.JRN.run.mods).length > 0),
+        w.JRN && w.JRN.run ? Object.keys(w.JRN.run.mods).join(',') : '');
+    }
   }
 } catch (e) {
-  chk('J14', '「下一关」推进到第 2 关', false, '抛错：' + e.message);
+  chk('J14', '过关 → 补给 → 下一关', false, '抛错：' + e.message);
 }
 
 /* ---------- J16 回首页后标准局不被污染 ---------- */
@@ -130,14 +172,17 @@ try {
   const home = Array.prototype.filter.call(d.querySelectorAll('#jnBtns button'), b => /回首页/.test(b.textContent))[0];
   if (home) home.click();
   const hooksLeft = Object.keys(w.MUF.hooks || {});
-  chk('J16', '回首页后征途钩子已摘除', hooksLeft.length === 0, hooksLeft.join(',') || '空');
-  chk('J17', '回首页后 MUF_ROLE 已移除', !w.MUF_ROLE, String(w.MUF_ROLE));
+  chk('J26', '回首页后征途钩子已摘除', hooksLeft.length === 0, hooksLeft.join(',') || '空');
+  chk('J27', '回首页后 MUF_ROLE 已移除', !w.MUF_ROLE, String(w.MUF_ROLE));
   w.startMatch();
-  chk('J18', '随后开标准局：mode 不是 journey', !!w.G && w.G.mode !== 'journey', w.G ? 'mode=' + w.G.mode : '无 G');
-  chk('J19', '标准局手牌回到 4 张（不是征途的 5）', handCount() === 4, '手牌 ' + handCount() + ' 张');
-  chk('J20', '标准局牌库不是 8（33 张制）', deckNum() > 8, '牌库 ' + deckNum());
+  chk('J28', '随后开标准局：mode 不是 journey', !!w.G && w.G.mode !== 'journey', w.G ? 'mode=' + w.G.mode : '无 G');
+  chk('J29', '标准局手牌回到 4 张（不是征途的 5）', handCount() === 4, '手牌 ' + handCount() + ' 张');
+  chk('J30', '标准局牌库不是 8（33 张制）', deckNum() > 8, '牌库 ' + deckNum());
+  // 对照组：军备柱必须回来 —— 否则就是"一刀切隐藏"，把标准模式也砍了
+  chk('J31', '标准局军备柱恢复（对照组）', vis(d.getElementById('armdock')),
+    'display=' + w.getComputedStyle(d.getElementById('armdock')).display);
 } catch (e) {
-  chk('J16', '回首页后标准局不被污染', false, '抛错：' + e.message);
+  chk('J26', '回首页后标准局不被污染', false, '抛错：' + e.message);
 }
 
 const bad = out.filter(o => !o.ok);

@@ -7002,7 +7002,7 @@ function renderJourneyEnd() {
     b.onclick = fn; box.appendChild(b);
   }
   if (won && !r.done) {
-    btn('下一关', 'go', function () { el.classList.remove('open', 'win', 'lose'); jrBeginLevel(); });
+    btn('补给', 'go', function () { el.classList.remove('open', 'win', 'lose'); jrOpenSupply(); });
   } else {
     btn('再走一次', 'go', function () {
       el.classList.remove('open', 'win', 'lose');
@@ -7017,6 +7017,164 @@ function renderJourneyEnd() {
     document.getElementById('titleScreen').classList.add('open');
     try { BGM.play('home'); } catch (e) { }
   });
+}
+
+/* ============================================================================
+ * 征途 · 补给（抽 5 选 2 → 逐件嵌入 → 确认后才揭示敌方拿走什么）
+ * ----------------------------------------------------------------------------
+ * 规则口径（规格书 §5.2）：
+ *   · 抽 5 个道具（两池混抽，可重复）→ 玩家选 2 个、并自己决定装到哪张牌
+ *   · 池 A 只能装单位/统帅牌，池 B 只能装法术牌；每张牌上限 4 个
+ *   · 剩余 3 个由敌方按 RANK 拿走 1–3 个，随机撒到它 20 张池子上
+ * ⭐ 敌方拿走什么**必须确认后才揭示**（已验收原型的裁决）：提前显示会让玩家
+ *    对"确定的损失"算账，而不是对"不确定的风险"下注。
+ * ========================================================================== */
+var JRS = { drawn: [], picks: [], sel: null, revealed: null };
+
+function jrSupPanel() {
+  var el = document.getElementById('jnSup');
+  if (el) return el;
+  el = document.createElement('div');
+  el.className = 'fscreen'; el.id = 'jnSup';
+  el.innerHTML = '<div id="jnSupBox" style="width:min(760px,94vw);max-height:88vh;overflow:auto;'
+    + 'padding:26px 30px;border-radius:16px;background:rgba(18,23,30,.96);'
+    + 'border:1px solid rgba(224,179,76,.42);color:#e9e4d8"></div>';
+  document.body.appendChild(el);
+  return el;
+}
+
+function jrModDef(id) { return (window.MUF_MODS && window.MUF_MODS.byId) ? window.MUF_MODS.byId[id] : null; }
+function jrSupCardDef(id) {
+  var C = window.MUF_CARD || (window.MUF && window.MUF.CARD);
+  var K = window.MUF_CMDR || (window.MUF && window.MUF.CMDR);
+  return (C && C[id]) || (K && K[id]) || null;
+}
+function jrIsCommanderCard(id) { return !!(window.MUF && window.MUF.CMDR && window.MUF.CMDR[id]); }
+
+/* 这一件道具能不能装到这张牌上（池 + 上限 4） */
+function jrCanTake(modId, cardId) {
+  var m = jrModDef(modId), def = jrSupCardDef(cardId);
+  if (!m || !def) return false;
+  var isUnit = jrIsCommanderCard(cardId) || def.type === '单位';
+  if (m.pool === 'A' && !isUnit) return false;
+  if (m.pool === 'B' && isUnit) return false;
+  var already = ((JRN.run.mods[cardId] || []).length);
+  var pending = JRS.picks.filter(function (p) { return p.cardId === cardId; }).length;
+  return already + pending < 4;
+}
+
+function jrOpenSupply() {
+  if (!JRN.run) return;
+  var s = window.MUF_RUN.beginSupply(JRN.run);
+  JRS.drawn = (s && s.drawn) ? s.drawn.slice() : [];
+  JRS.picks = []; JRS.sel = null; JRS.revealed = null;
+  if (!JRS.drawn.length) { jrBeginLevel(); return; }        // 没有道具池就别把玩家卡在空面板里
+  jrSupPanel().classList.add('open');                      // ⚠️ 必须先建面板再渲染：renderSupply 要往 #jnSupBox 里写
+  jrRenderSupply();
+}
+
+function jrRenderSupply() {
+  var r = JRN.run, box = document.getElementById('jnSupBox');
+  if (!box) return;
+  var pickedIdx = {};
+  JRS.picks.forEach(function (p) { pickedIdx[p.i] = p.cardId; });
+
+  var h = '<div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:6px">'
+    + '<div style="font:500 20px/1.2 Georgia,serif;letter-spacing:.16em;color:#e0b34c">补 给</div>'
+    + '<div style="font:12px/1.6 Georgia,serif;color:#8d8b84">第 ' + (JRN.lv) + ' 关后 · 抽 5 选 2 · 已选 '
+    + JRS.picks.length + ' / 2</div></div>'
+    + '<div style="font:12px/1.7 Georgia,serif;color:#a8a49a;margin-bottom:14px">'
+    + '你选走的，敌人拿不到。剩下的会被捡走。</div>';
+
+  /* ---- 五个道具 ---- */
+  h += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px">';
+  JRS.drawn.forEach(function (id, i) {
+    var m = jrModDef(id); if (!m) return;
+    var isPicked = pickedIdx[i] !== undefined;
+    var on = (JRS.sel && JRS.sel.i === i);
+    h += '<div class="jnmod" data-i="' + i + '" style="cursor:pointer;flex:0 0 136px;padding:10px 11px;'
+      + 'border-radius:10px;background:' + (isPicked ? 'rgba(224,179,76,.16)' : (on ? 'rgba(224,179,76,.10)' : 'rgba(255,255,255,.03)'))
+      + ';border:1px solid ' + (isPicked ? 'rgba(224,179,76,.85)' : (on ? 'rgba(224,179,76,.6)' : 'rgba(255,255,255,.12)')) + ';'
+      + 'opacity:' + (isPicked ? '.55' : '1') + '">'
+      + '<div style="font:500 13px/1.4 Georgia,serif;color:#e9e4d8">' + m.name
+      + (isPicked ? '<span style="color:#e0b34c;font-size:11px">　已装</span>' : '') + '</div>'
+      + '<div style="font:11px/1.5 Georgia,serif;color:#8d8b84;margin:2px 0 4px">池 ' + m.pool + ' · ' + m.type + '</div>'
+      + '<div style="font:11px/1.6 Georgia,serif;color:#c9c4b8">' + m.text + '</div>'
+      + (m.req ? '<div style="font:11px/1.5 Georgia,serif;color:#d19a5a;margin-top:4px">' + m.req + '</div>' : '')
+      + '</div>';
+  });
+  h += '</div>';
+
+  /* ---- 选中的道具 → 装到哪张牌 ---- */
+  if (JRS.sel) {
+    var selId = JRS.drawn[JRS.sel.i], selMod = jrModDef(selId);
+    h += '<div style="font:12px/1.6 Georgia,serif;color:#a8a49a;margin-bottom:8px">'
+      + '「' + (selMod ? selMod.name : '') + '」装到哪张牌？</div>'
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap">';
+    var targets = r.deck.concat([r.hero.id]);
+    targets.forEach(function (cid) {
+      var def = jrSupCardDef(cid); if (!def) return;
+      var ok = jrCanTake(selId, cid);
+      var cnt = (r.mods[cid] || []).length;
+      h += '<button class="jntgt" data-cid="' + cid + '" ' + (ok ? '' : 'disabled') + ' style="cursor:'
+        + (ok ? 'pointer' : 'not-allowed') + ';padding:8px 10px;border-radius:8px;text-align:left;'
+        + 'font:12px/1.4 Georgia,serif;background:rgba(255,255,255,.04);border:1px solid '
+        + (ok ? 'rgba(255,255,255,.18)' : 'rgba(255,255,255,.08)') + ';color:' + (ok ? '#e9e4d8' : '#6b6862') + '">'
+        + def.name + '<span style="color:#8d8b84">　' + (jrIsCommanderCard(cid) ? '统帅' : def.type) + '</span>'
+        + (cnt ? '<span style="color:#e0b34c">　+' + cnt + '</span>' : '') + '</button>';
+    });
+    h += '</div>';
+  }
+
+  /* ---- 底部：确认 / 揭示 ---- */
+  h += '<div id="jnSupFoot" style="margin-top:20px;display:flex;gap:12px;justify-content:flex-end;align-items:center">';
+  if (JRS.revealed) {
+    var rv = JRS.revealed;
+    h += '<div style="margin-right:auto;font:13px/1.7 Georgia,serif;color:#d19a5a">'
+      + '对手拿走了：' + (rv.foeTook.length
+        ? rv.foeTook.map(function (id) { var m = jrModDef(id); return m ? m.name : id; }).join('、')
+        : '（没有可拿的）') + '</div>'
+      + '<button id="jnSupGo" class="go" style="cursor:pointer">进入第 ' + r.level + ' 关</button>';
+  } else {
+    h += '<button id="jnSupOk" class="go" ' + (JRS.picks.length >= 2 ? '' : 'disabled')
+      + ' style="cursor:' + (JRS.picks.length >= 2 ? 'pointer' : 'not-allowed') + '">确认（' + JRS.picks.length + '/2）</button>';
+  }
+  h += '</div>';
+  box.innerHTML = h;
+
+  /* ---- 绑定 ---- */
+  Array.prototype.forEach.call(box.querySelectorAll('.jnmod'), function (el) {
+    el.onclick = function () {
+      if (JRS.revealed) return;
+      var i = +el.getAttribute('data-i');
+      if (JRS.picks.some(function (p) { return p.i === i; })) return;   // 已装的不能反悔（与原型一致）
+      JRS.sel = { i: i }; jrRenderSupply();
+    };
+  });
+  Array.prototype.forEach.call(box.querySelectorAll('.jntgt'), function (el) {
+    el.onclick = function () {
+      if (!JRS.sel || JRS.revealed) return;
+      var cid = el.getAttribute('data-cid'), i = JRS.sel.i;
+      if (!jrCanTake(JRS.drawn[i], cid)) return;
+      JRS.picks.push({ modId: JRS.drawn[i], cardId: cid, i: i });
+      JRS.sel = null; jrRenderSupply();
+    };
+  });
+  var ok = document.getElementById('jnSupOk');
+  if (ok) ok.onclick = function () {
+    if (JRS.picks.length < 2) return;
+    JRS.revealed = window.MUF_RUN.resolveSupply(JRN.run, JRS.picks.map(function (p) {
+      return { modId: p.modId, cardId: p.cardId };
+    })) || { foeTook: [] };
+    jrRenderSupply();
+  };
+  var go = document.getElementById('jnSupGo');
+  if (go) go.onclick = function () {
+    var el2 = document.getElementById('jnSup');
+    if (el2) el2.classList.remove('open');
+    JRS.picks = []; JRS.sel = null; JRS.revealed = null; JRS.drawn = [];
+    jrBeginLevel();
+  };
 }
 
 /* ============================================================================
@@ -7821,6 +7979,16 @@ function renderHand(p) {
 }
 
 function renderArm(p) {
+  /* ⭐ 2026-11-16（用户报的 BUG）：征途**不启用军备值**（规格书 §3／§11），整根军备柱都不该出现。
+     以前只是 `p.supply` 每回合被清零，柱子上照样写「军备值 0 / N」+ 三张买不起的牌
+     ⇒ 玩家读到的不是"这个模式没有军备"，而是"有军备但我点不动"。
+     ⛔ 不要改成"灰条 + 本模式不启用"的占位文案：那是拿加字补结构的洞。 */
+  var dock = document.getElementById('armdock');
+  if (typeof JRN !== 'undefined' && JRN.on) {
+    if (dock) { dock.style.display = 'none'; dock.innerHTML = ''; }
+    return;
+  }
+  if (dock) dock.style.display = '';
   var arms = D.armaments.filter(function (x) { return x.faction_code === p.faction; });
   arms.sort(function (x, y) { return x.tier - y.tier; });
   var html = '<div class="cap"><span>军备值</span><b>' + p.supply + ' / ' + RN.SUPPLY_CAP + '</b></div><div class="armcards">';
