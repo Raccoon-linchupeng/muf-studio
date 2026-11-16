@@ -80,6 +80,10 @@ heroes[0].click();
 const cards0 = d.querySelectorAll('#jnPick .jnpick-card');
 chk('J1d', '选中统帅后列出他配的 10 张', cards0.length === 10, cards0.length + ' 张');
 
+const rankBtns = d.querySelectorAll('#jnPick .jnpick-rank');
+chk('J1g', 'RANK 0–7 都可选', rankBtns.length === 8, rankBtns.length + ' 个选项');
+if (rankBtns[6]) rankBtns[6].click();            // 选 RANK 6：7 关 + 关底 Boss
+
 for (let i = 0; i < 7; i++) {                     // 面板每次点选都会重渲染 ⇒ 每步重新取节点
   const cs = d.querySelectorAll('#jnPick .jnpick-card');
   if (cs[i]) cs[i].click();
@@ -92,6 +96,10 @@ if (goBtn && !goBtn.disabled) goBtn.click();
 /* ---------- J2 进局 ---------- */
 chk('J2', '出发后进入征途局（mode=journey）', !!w.G && w.G.mode === 'journey',
   w.G ? 'mode=' + w.G.mode : '没有开局');
+chk('J1h', 'RANK 6 生效：一共 7 关', !!(w.JRN && w.JRN.run && w.JRN.run.rank === 6
+  && w.JRN.run.totalLevels === 7),
+  w.JRN && w.JRN.run ? ('rank=' + w.JRN.run.rank + ' 共 ' + w.JRN.run.totalLevels + ' 关') : '');
+chk('J1i', 'HUD 显示 RANK 6', /RANK 6/.test(hudText()), hudText().trim());
 chk('J1f', '牌库就是玩家选的那 7 张', (() => {
   if (!w.JRN || !w.JRN.run) return false;
   const dk = w.JRN.run.deck.slice();
