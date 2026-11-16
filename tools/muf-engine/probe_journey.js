@@ -100,6 +100,13 @@ chk('J1f', '牌库就是玩家选的那 7 张', (() => {
 })(), (w.JRN && w.JRN.run ? 'run.deck=' + w.JRN.run.deck.join(',') : ''));
 
 /* ---------- J3 开局不变量（玩家可见层） ---------- */
+const info1 = d.getElementById('jnInfo');
+chk('J2b', '第 1 关开打前也给战前情报', !!(info1 && /open/.test(info1.className)),
+  info1 ? info1.className : '未创建');
+if (info1 && /open/.test(info1.className)) {
+  const g1 = d.getElementById('jnInfoGo');
+  if (g1) g1.click();
+}
 chk('J3', 'HUD 显示关卡与城血', /第 1 \//.test(hudText()) && /城血/.test(hudText()), hudText().trim());
 chk('J4', '起手 5 张', handCount() === 5, '手牌 ' + handCount() + ' 张');
 const dn = deckNum();
@@ -133,6 +140,8 @@ chk('J12', '结算面板有可点的按钮', (d.querySelectorAll('#jnBtns button
 const again = Array.prototype.filter.call(d.querySelectorAll('#jnBtns button'), b => /再走一次/.test(b.textContent))[0];
 if (again) {
   again.click();
+  const i2b = d.getElementById('jnInfo');                 // 每关开打前都有情报面板，要走过去
+  if (i2b && /open/.test(i2b.className)) { const g2b = d.getElementById('jnInfoGo'); if (g2b) g2b.click(); }
   chk('J13', '「再走一次」回到第 1 关', /第 1 \//.test(hudText()) && !!w.G && w.G.winner === null, hudText().trim());
 } else {
   chk('J13', '「再走一次」回到第 1 关', false, '没找到按钮（可能是过关分支，见 J14）');
@@ -182,6 +191,18 @@ try {
     chk('J22', '补给面板给出「进入第 2 关」', !!go, go ? go.textContent : '无');
     if (go) {
       go.click();
+      /* ---- 战前情报（只给现状，不给预测） ---- */
+      const info = d.getElementById('jnInfo');
+      chk('J22b', '开打前弹出战前情报', !!(info && /open/.test(info.className)),
+        info ? info.className : '未创建');
+      const infoCards = d.querySelectorAll('#jnInfoCards > div');
+      chk('J22c', '列全敌方这一关的牌', infoCards.length >= 7, '列出 ' + infoCards.length + ' 张');
+      const infoTxt = (d.getElementById('jnInfoBox') || {}).textContent || '';
+      chk('J22d', '写清对面是谁', /对面是/.test(infoTxt), infoTxt.trim().slice(0, 46));
+      const infoGo = d.getElementById('jnInfoGo');
+      chk('J22e', '情报面板有「开战」键', !!infoGo, infoGo ? infoGo.textContent : '无');
+      if (infoGo) infoGo.click();
+
       chk('J23', '进入第 2 关且局面重置', /第 2 \//.test(hudText()) && !!w.G && w.G.winner === null,
         hudText().trim());
       chk('J24', '第 2 关开局牌数仍为 8', deckNum() + handCount() === 8,

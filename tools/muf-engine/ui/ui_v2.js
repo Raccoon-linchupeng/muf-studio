@@ -1102,6 +1102,71 @@ function jrRenderPick() {
   };
 }
 
+/* ============================================================================
+ * 征途 · 战前情报（每关开打前看敌方 8 张 + 谁带了强化）
+ * ----------------------------------------------------------------------------
+ * 口径（交接文档 §8 P1-4 / LoR 做法）：**只给现状，不给预测**。
+ *   · 列的是这一关实际抽到的牌，不是池子；强化按牌实例上的 mods 读，不是按池子猜
+ *   · 藏起来的是"路线"（这里没有路线），不是敌人
+ * ========================================================================== */
+function jrInfoPanel() {
+  var el = document.getElementById('jnInfo');
+  if (el) return el;
+  el = document.createElement('div');
+  el.className = 'fscreen'; el.id = 'jnInfo';
+  el.innerHTML = '<div id="jnInfoBox" style="width:min(780px,94vw);max-height:88vh;overflow:auto;'
+    + 'padding:26px 30px;border-radius:16px;background:rgba(18,23,30,.96);'
+    + 'border:1px solid rgba(224,179,76,.42);color:#e9e4d8"></div>';
+  document.body.appendChild(el);
+  return el;
+}
+
+function jrShowInfo() {
+  if (!G || !JRN.run) return;
+  var foe = G.players[1], me0 = G.players[0];
+  var cmdU = (foe.bench || []).filter(function (u) { return u && u.isCommander; })[0] ||
+             (foe.field || []).filter(function (u) { return u && u.isCommander; })[0];
+  var cards = (foe.hand || []).concat(foe.deck || []);
+  var seen = {}, list = [];
+  cards.forEach(function (c) { if (c && !seen[c.uid]) { seen[c.uid] = 1; list.push(c); } });
+
+  var h = '<div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:4px">'
+    + '<div style="font:500 20px/1.2 Georgia,serif;letter-spacing:.16em;color:#e0b34c">战 前 情 报</div>'
+    + '<div style="font:12px/1.6 Georgia,serif;color:#8a877f">第 ' + JRN.lv + ' 关 · 敌城 '
+    + (foe.cityHp + ' / ' + foe.maxCityHp) + '　我方城血 ' + me0.cityHp + ' / ' + me0.maxCityHp + '</div></div>'
+    + '<div style="font:13px/1.8 Georgia,serif;color:#c9c4b8;margin-bottom:16px">'
+    + '对面是 <b style="color:#e9e4d8">' + escAttr(cmdU ? cmdU.name : (JRN.run.foe ? JRN.run.foe.name : '未知统帅')) + '</b>'
+    + '，这一关带这 ' + list.length + ' 张牌：</div>';
+
+  h += '<div id="jnInfoCards" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px">';
+  list.forEach(function (c) {
+    var def = jrDef(c.cardId) || {};
+    var mods = c.mods || [];
+    var isU = def.type === '单位';
+    var modTxt = mods.length
+      ? '<div style="font:11px/1.5 Georgia,serif;color:#e0b34c;margin-top:3px">'
+        + mods.map(function (id) { var m = jrModDef(id); return m ? m.name : id; }).join('·') + '</div>'
+      : '';
+    h += '<div style="width:150px;padding:9px 10px;border-radius:9px;'
+      + 'background:' + (mods.length ? 'rgba(224,179,76,.12)' : 'rgba(255,255,255,.03)') + ';'
+      + 'border:1px solid ' + (mods.length ? 'rgba(224,179,76,.7)' : 'rgba(255,255,255,.12)') + '">'
+      + '<div style="font:500 12.5px/1.4 Georgia,serif">' + escAttr(def.name || c.cardId) + '</div>'
+      + '<div style="font:11px/1.5 Georgia,serif;color:#8a877f">' + (def.cost || 0) + ' 费 · '
+      + (isU ? ((def.atk || 0) + '/' + (def.hp || 0)) : '法术') + '</div>'
+      + modTxt + '</div>';
+  });
+  h += '</div>';
+
+  h += '<div style="display:flex;justify-content:flex-end">'
+    + '<button id="jnInfoGo" class="go" style="cursor:pointer">开 战</button></div>';
+  jrInfoPanel().classList.add('open');          // ⚠️ 必须先建面板：下面要往 #jnInfoBox 里写
+  document.getElementById('jnInfoBox').innerHTML = h;
+  document.getElementById('jnInfoGo').onclick = function () {
+    document.getElementById('jnInfo').classList.remove('open');
+    advance();
+  };
+}
+
 function startJourney(heroId, deck) {
   if (!window.MUF_RUN || !window.MUF_JOURNEY) { toast('<span class="tag">征途</span>模块未加载', 2600); return; }
   tutStopAll();
@@ -1129,7 +1194,8 @@ function jrBeginLevel() {
   });
   var je = document.getElementById('jnEnd'); if (je) je.classList.remove('open', 'win', 'lose');
   jrRefreshHud();
-  advance();
+  try { render(); } catch (e) { }            // 先把牌桌画出来（情报面板是覆盖层，底下要看得见）
+  jrShowInfo();                             // ⭐ 每关开打前先给敌方现状（只给现状，不给预测）
 }
 
 function jrEndPanel() {
