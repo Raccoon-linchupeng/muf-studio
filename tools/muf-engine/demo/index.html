@@ -481,6 +481,20 @@ body:has(:is(#titleScreen,.vs-screen,#coachScreen,#endScreen,#deckScreen,#dexScr
 .hc{width:var(--hw);flex:0 0 auto;margin:0 -16px;height:100%;transition:.15s;position:relative;border-radius:11px}
 .hc:hover{transform:translateY(-16px);z-index:6}
 .hc.dis{filter:brightness(.6) saturate(.7)}
+/* ⭐ 2026-11-16 征途强化角标。手牌用外挂六边形（.hcc 才有 overflow:hidden，.hc 没有）；
+   棋盘卡**不能**外挂 —— .cc 是 overflow:hidden，角标会被裁掉，所以走名字条上的 ◆N。 */
+.hc .modbadge{position:absolute;top:-8px;right:-8px;width:22px;height:25px;z-index:8;display:flex;
+  align-items:center;justify-content:center;
+  clip-path:polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);
+  background:linear-gradient(160deg,#f7dfa8,#d9a63a);filter:drop-shadow(0 2px 4px rgba(0,0,0,.65))}
+.hc .modbadge b{font:800 12px/1 system-ui,sans-serif;color:#1c1403}
+.hc .modbadge.purple{background:linear-gradient(160deg,#cdb6e4,#7e62a0)}
+.hc .modbadge.purple b{color:#1a1322}
+.hc.hasmod .hcc{box-shadow:inset 0 0 0 1px rgba(224,179,76,.5),0 0 12px rgba(224,179,76,.22),0 4px 14px rgba(0,0,0,.55)}
+.cc .cbar .modc{flex:0 0 auto;font:700 9.5px/1 var(--num);color:#e0b34c;padding-right:2px}
+@keyframes jrRise{from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(-24px)}}
+.jrfloat{position:fixed;z-index:90;pointer-events:none;font:700 12px/1 Georgia,serif;color:#e0b34c;
+  text-shadow:0 1px 3px rgba(0,0,0,.9);animation:jrRise .9s ease-out forwards}
 .hcc{width:100%;height:100%;border-radius:11px;overflow:hidden;position:relative;display:flex;flex-direction:column;
   background:linear-gradient(180deg,#2c2417,#161109);border:1.5px solid #6e5a24;
   box-shadow:0 10px 18px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,255,255,.08)}
@@ -6356,6 +6370,7 @@ function unitViewOf(u) {
     kws: kws, img: cmdArt(u.cardId, u.level) || armUnitImg(u.cardId) || '', type: '单位',
     shield: (u.shield > 0 ? u.shield : 0),                  // ⭐ 法术护盾层数（此前 1 层和 3 层看不出区别）
     chain: !!u.chain,                                       // ⭐ 锁链状态（此前界面上毫无提示）
+    mods: (u.mods || []).slice(),                           // ⭐ 2026-11-16 征途强化：跟着牌上棋盘也要看得见
     lv: u.isCommander ? u.level : 0, isCmd: !!u.isCommander
   };
 }
@@ -6911,8 +6926,37 @@ function jrRefreshHud() {
   h.style.display = 'block';
   var hp = (G && G.players[0]) ? G.players[0].cityHp : r.city;
   var lv = JRN.lv || r.level;            // ⚠️ 用 JRN.lv 而不是 run.level：finishLevel 会 +1，结算期会串
+  var p0 = G && G.players[0];
+  var cnt = p0 ? ('　牌库 ' + p0.deck.length + ' · 手牌 ' + p0.hand.length) : '';
   h.innerHTML = '<b style="color:#e0b34c">征 途</b>　第 ' + lv + ' / ' + r.totalLevels + ' 关'
-    + '　城血 ' + hp + ' · ' + r.maxCity + '　' + r.hero.name + '　RANK ' + r.rank;
+    + '　城血 ' + hp + ' · ' + r.maxCity + cnt + '　' + r.hero.name + '　RANK ' + r.rank;
+  /* ⭐ 牌库循环的可见反馈：牌「洗回」时在牌库计数器旁飘一下。
+     没有它，打出的牌只是从手里消失 —— 玩家不会知道它回了牌库（这是本模式的核心规则）。
+     挂 body + position:fixed（见 MEMORY 的飘字铁律）。 */
+  if (p0) {
+    var sig = p0.deck.length + '/' + p0.hand.length;
+    if (JRN._sig && JRN._sig !== sig && p0.deck.length > JRN._lastDeck) {
+      jrFloat('↻ 回库', p0.deck.length - JRN._lastDeck);
+    }
+    JRN._sig = sig; JRN._lastDeck = p0.deck.length;
+  }
+}
+
+/* 飘字：固定挂在 body 上，不参与布局，不做判定 */
+function jrFloat(text, n) {
+  if (!JRN.on) return;
+  var anchor = document.getElementById('deckInfo');
+  var x = 60, y = 120;
+  if (anchor && anchor.getBoundingClientRect) {
+    var r2 = anchor.getBoundingClientRect();
+    if (r2 && r2.width) { x = r2.left + 8; y = r2.top - 8; }
+  }
+  var el = document.createElement('div');
+  el.className = 'jrfloat';
+  el.textContent = text + (n > 1 ? ' ' + n : '');
+  el.style.left = x + 'px'; el.style.top = y + 'px';
+  document.body.appendChild(el);
+  setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 1000);
 }
 
 /* 从征途退回标准（或回首页）：摘钩子 + 收 HUD + 关面板 */
@@ -6921,17 +6965,139 @@ function jrLeave() {
     try { window.MUF_JOURNEY.disarm(); } catch (e) { }
   }
   JRN.on = false; JRN.run = null; JRN.away = false; JRN.finished = 0; JRN.result = null; JRN.lv = 0;
+  JRN._sig = null; JRN._lastDeck = 0;
   var h = document.getElementById('jnHud'); if (h) h.style.display = 'none';
   var je = document.getElementById('jnEnd'); if (je) je.classList.remove('open', 'win', 'lose');
 }
 
-function startJourney(heroId) {
+/* ============================================================================
+ * 征途 · 选将 + 配牌 10 选 7（2026-11-16）
+ * ----------------------------------------------------------------------------
+ * 规则口径（规格书 §3 / §11）：每位统帅配 10 张，玩家选 7 张，加上统帅牌 = 8 张牌库。
+ * ⚠️ 这里**不 arm**：征途卡还没进 CARD 表，取定义要走 jrDef()（CARD → CMDR → 暂存表 → 原始数据）。
+ * ========================================================================== */
+var JRP = { hero: null, picks: [] };
+
+function jrDef(id) {
+  var C = (window.MUF && window.MUF.CARD) || {}, K = (window.MUF && window.MUF.CMDR) || {};
+  if (C[id]) return C[id];
+  if (K[id]) return K[id];
+  var stash = window.MUF_JOURNEY_CARDS || [];
+  for (var i = 0; i < stash.length; i++) if (stash[i].id === id) return stash[i];
+  var D = window.MUF_DATA;
+  if (D && D.cards) for (var j = 0; j < D.cards.length; j++) if (D.cards[j].id === id) return D.cards[j];
+  return null;
+}
+function jrHeroes() { return window.MUF_JOURNEY_HEROES || []; }
+function jrHeroCity(fac) {
+  try { return (window.MUF && window.MUF.RULE && window.MUF.RULE.HERO_CITY) ? (window.MUF.RULE.HERO_CITY[fac] || '?') : '?'; }
+  catch (e) { return '?'; }
+}
+
+function jrPickPanel() {
+  var el = document.getElementById('jnPick');
+  if (el) return el;
+  el = document.createElement('div');
+  el.className = 'fscreen'; el.id = 'jnPick';
+  el.innerHTML = '<div id="jnPickBox" style="width:min(820px,94vw);max-height:88vh;overflow:auto;'
+    + 'padding:26px 30px;border-radius:16px;background:rgba(18,23,30,.96);'
+    + 'border:1px solid rgba(224,179,76,.42);color:#e9e4d8"></div>';
+  document.body.appendChild(el);
+  return el;
+}
+
+function jrOpenPick() {
+  JRP.hero = null; JRP.picks = [];
+  jrPickPanel().classList.add('open');
+  jrRenderPick();
+}
+
+function jrRenderPick() {
+  var box = document.getElementById('jnPickBox'); if (!box) return;
+  var hs = jrHeroes();
+  var h = '<div style="font:500 20px/1.2 Georgia,serif;letter-spacing:.16em;color:#e0b34c;margin-bottom:4px">征 途</div>'
+    + '<div style="font:12px/1.7 Georgia,serif;color:#8a877f;margin-bottom:18px">'
+    + '先选一位统帅，再从配牌里选 7 张。8 张牌库会一直循环，打出去就洗回来。</div>';
+
+  /* ---- 四位统帅 ---- */
+  h += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:18px">';
+  hs.forEach(function (x) {
+    var on = JRP.hero && JRP.hero.id === x.id;
+    h += '<button class="jnpick-hero" data-hid="' + x.id + '" style="cursor:pointer;text-align:left;'
+      + 'padding:11px 14px;border-radius:11px;min-width:150px;'
+      + 'background:' + (on ? 'rgba(224,179,76,.16)' : 'rgba(255,255,255,.03)') + ';'
+      + 'border:1px solid ' + (on ? 'rgba(224,179,76,.85)' : 'rgba(255,255,255,.12)') + ';color:#e9e4d8">'
+      + '<div style="font:500 15px/1.3 Georgia,serif">' + x.name + '</div>'
+      + '<div style="font:11px/1.6 Georgia,serif;color:#8a877f">城血 ' + jrHeroCity(x.id) + ' · 配牌 ' + x.deck.length + ' 张</div>'
+      + '</button>';
+  });
+  h += '</div>';
+
+  /* ---- 选中统帅的 10 张 ---- */
+  if (JRP.hero) {
+    h += '<div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px">'
+      + '<div style="font:13px/1.4 Georgia,serif;color:#c9c4b8">选 7 张进牌库</div>'
+      + '<div style="font:12px/1.4 Georgia,serif;color:' + (JRP.picks.length === 7 ? '#e0b34c' : '#8a877f') + '">'
+      + JRP.picks.length + ' / 7</div></div>'
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:20px">';
+    JRP.hero.deck.forEach(function (cid) {
+      var d = jrDef(cid) || { name: cid, type: '?', cost: 0 };
+      var on = JRP.picks.indexOf(cid) >= 0;
+      var isU = d.type === '单位';
+      h += '<button class="jnpick-card" data-cid="' + cid + '" style="cursor:pointer;width:132px;text-align:left;'
+        + 'padding:9px 10px;border-radius:9px;'
+        + 'background:' + (on ? 'rgba(224,179,76,.14)' : 'rgba(255,255,255,.03)') + ';'
+        + 'border:1px solid ' + (on ? 'rgba(224,179,76,.8)' : 'rgba(255,255,255,.12)') + ';color:#e9e4d8">'
+        + '<div style="font:500 12.5px/1.4 Georgia,serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'
+        + (d.name || cid) + '</div>'
+        + '<div style="font:11px/1.5 Georgia,serif;color:#8a877f">' + d.cost + ' 费 · ' + (isU ? (d.atk + '/' + d.hp) : '法术')
+        + '</div></button>';
+    });
+    h += '</div>';
+  }
+
+  /* ---- 底部 ---- */
+  h += '<div style="display:flex;gap:12px;justify-content:flex-end;align-items:center">'
+    + '<button id="jnPickBack" class="home-btn" style="cursor:pointer">返回</button>'
+    + '<button id="jnPickGo" class="go" ' + (JRP.hero && JRP.picks.length === 7 ? '' : 'disabled')
+    + ' style="cursor:' + (JRP.hero && JRP.picks.length === 7 ? 'pointer' : 'not-allowed') + '">出发</button></div>';
+  box.innerHTML = h;
+
+  Array.prototype.forEach.call(box.querySelectorAll('.jnpick-hero'), function (el) {
+    el.onclick = function () { JRP.hero = jrHeroes().filter(function (x) { return x.id === el.getAttribute('data-hid'); })[0] || null; JRP.picks = []; jrRenderPick(); };
+  });
+  Array.prototype.forEach.call(box.querySelectorAll('.jnpick-card'), function (el) {
+    el.onclick = function () {
+      var cid = el.getAttribute('data-cid');
+      var i = JRP.picks.indexOf(cid);
+      if (i >= 0) JRP.picks.splice(i, 1);
+      else if (JRP.picks.length < 7) JRP.picks.push(cid);
+      else { toast('<span class="tag">已满 7 张</span>牌库只能带 7 张，先取消一张', 2000); return; }
+      jrRenderPick();
+    };
+  });
+  var back = document.getElementById('jnPickBack');
+  if (back) back.onclick = function () {
+    var el = document.getElementById('jnPick'); if (el) el.classList.remove('open');
+    document.getElementById('titleScreen').classList.add('open');
+  };
+  var go = document.getElementById('jnPickGo');
+  if (go) go.onclick = function () {
+    if (!JRP.hero || JRP.picks.length !== 7) return;
+    var el = document.getElementById('jnPick'); if (el) el.classList.remove('open');
+    var heroId = JRP.hero.id, deck = JRP.picks.slice();
+    startJourney(heroId, deck);
+  };
+}
+
+function startJourney(heroId, deck) {
   if (!window.MUF_RUN || !window.MUF_JOURNEY) { toast('<span class="tag">征途</span>模块未加载', 2600); return; }
   tutStopAll();
   _lastBanner = null; _feed = []; _drawerOpen = false;
   JRN.on = true; JRN.away = false; JRN.finished = 0; JRN.result = null;
   JRN.run = window.MUF_RUN.newRun({
     hero: heroId || 'GC-01',
+    deck: (deck && deck.length === 7) ? deck : undefined,
     rank: (typeof CFG !== 'undefined' && CFG.rank) || 0,
     seed: (typeof CFG !== 'undefined' && CFG.seed) || undefined
   });
@@ -6943,6 +7109,7 @@ function jrBeginLevel() {
   if (!JRN.run) return;
   G = window.MUF_RUN.startLevel(JRN.run);
   JRN.lv = JRN.run.level;
+  JRN._sig = null; JRN._lastDeck = G.players[0].deck.length;   // 换关时重置「回库」计数基线
   try { BGM.play('home'); } catch (e) { }
   ui = { sel: null, pickAtk: null, attackers: {}, pairs: {}, spell: null, spec: null, tgt: [], tmap: {}, busy: false, placeUnit: null, drag: null, fxGen: 0, fxBusy: false };
   ['titleScreen', 'coachScreen', 'endScreen', 'deckScreen', 'dexScreen'].forEach(function (id) {
@@ -7006,7 +7173,8 @@ function renderJourneyEnd() {
   } else {
     btn('再走一次', 'go', function () {
       el.classList.remove('open', 'win', 'lose');
-      var hero = r.hero.id; startJourney(hero);
+      var hero = r.hero.id, dk = r.deck.slice();     // 沿用这一局选的配牌，别偷偷换一套
+      startJourney(hero, dk);
     });
   }
   btn('回首页', 'home-btn', function () {
@@ -8662,6 +8830,8 @@ function ccCard(u, o) {
   // ⭐ 统帅唯一区别 = 名字与能力文本金色（用户裁决：不要金框/角饰/徽/放大）
   var cmdAb = isCmd && u.rules
     ? '<div class="cabl">' + escAttr(String(u.rules).replace(/（Lv\d+）/g, '')) + '</div>' : '';
+  var modMark = (u.mods && u.mods.length)
+    ? '<b class="modc" title="强化道具 ×' + u.mods.length + '">◆' + u.mods.length + '</b>' : '';
   return '<div class="cc ' + u.faction + (u.chain ? ' chained' : '') + (isCmd ? ' cmd' : '') + '" data-detail="' + u.id + '" data-uid="' + u.uid + '" title="' + escAttr(u.name) + '">'
     + '<div class="ca">' + artHtml(u) + ord + kwRow(u.shield > 0 ? (u.kws || []).filter(function (k) { return k !== '法术护盾'; }) : u.kws, shkw) + chain + ribbon + lv + '</div>' + cmdAb
     // ⭐ 2026-10-27：攻/血胶囊**移出 .cbar**（提升为 .cc 的直接子节点）。
@@ -8669,9 +8839,24 @@ function ccCard(u, o) {
     //   把 .cbar 改成 absolute 后，胶囊的锚点变成那条 24px 窄条 ⇒ 全挤到名字行里。
     + '<span class="stp atk">⚔' + u.atk + '</span>'
     + '<span class="stp hp' + (u.hurt != null ? ' hurt' : '') + '">❤' + (u.hpCur != null ? u.hpCur : u.hp) + hp + '</span>'
-    + '<div class="cbar"><span class="nm">' + escAttr(shortName(u.name)) + '</span></div></div>';
+    + '<div class="cbar"><span class="nm">' + escAttr(shortName(u.name)) + '</span>' + modMark + '</div></div>';
 }
+/* 强化角标（手牌用六边形）：1 个道具显首字、多个显数量；含池 B 的变紫（与已验收原型一致） */
+var MOD_SHORT = { MD: '殉', YJ: '愈', CL: '淬', SG: '首', SJ: '速', ZL: '战', YL: '余', NS: '浓', TS: '铁', BS: '背', KF: '馈', BJ: '波' };
+function jrModBadge(mods) {
+  if (!mods || !mods.length) return '';
+  var anyB = false;
+  for (var i = 0; i < mods.length; i++) {
+    var m = jrModDef(mods[i]);
+    if (m && m.pool === 'B') { anyB = true; break; }
+  }
+  var txt = (mods.length === 1) ? (MOD_SHORT[mods[0]] || '◆') : String(mods.length);
+  var tip = mods.map(function (id) { var m2 = jrModDef(id); return m2 ? m2.name : id; }).join('、');
+  return '<span class="modbadge' + (anyB ? ' purple' : '') + '" title="强化：' + escAttr(tip) + '"><b>' + txt + '</b></span>';
+}
+
 function handCard(u, inst) {
+  var mods = (inst && inst.mods) ? inst.mods : [];      // ⭐ 征途强化挂在牌实例上
   var art = u.img ? imgTag(u)
     : ((u.type === '单位' || u.type === '统帅') ? motifSvg(u.faction) : '<div class="spellglyph">' + (SPG[u.id] || '✦') + '</div>');
   var isU = (u.type === '单位' || u.type === '统帅');
@@ -8682,10 +8867,10 @@ function handCard(u, inst) {
   var up = null;
   try { if (isCmdH && G && inst && inst.kind === 'commander' && M.upgradeInfo) up = M.upgradeInfo(G, me(), inst); } catch (e) { }
   var upBar = up ? '<div class="upbar" title="场上已有同名统帅，打出此牌即升级它">升级 · Lv' + up.next + '</div>' : '';
-  return '<div class="hc' + (ok ? '' : ' dis') + (isCmdH ? ' cmd' : '') + (up ? ' up' : '') + '" data-detail="' + u.id + '" data-uid="' + u.uid + '" title="' + escAttr(u.name + (up ? '（打出=升级至 Lv' + up.next + '）' : '')) + '"><div class="hcc ' + u.faction + '">'
+  return '<div class="hc' + (ok ? '' : ' dis') + (isCmdH ? ' cmd' : '') + (up ? ' up' : '') + (mods.length ? ' hasmod' : '') + '" data-detail="' + u.id + '" data-uid="' + u.uid + '" title="' + escAttr(u.name + (up ? '（打出=升级至 Lv' + up.next + '）' : '')) + '"><div class="hcc ' + u.faction + '">'
     + '<span class="costgem"><b>' + u.cost + '</b></span>'
     + '<div class="ha">' + art + kwRow(u.kws) + '</div>' + '<div class="hnm">' + escAttr(shortName(u.name)) + '</div>' + upBar
-    + '<div class="heff">' + escAttr(u.eff || '') + '</div>' + st + '</div></div>';
+    + '<div class="heff">' + escAttr(u.eff || '') + '</div>' + st + '</div>' + jrModBadge(mods) + '</div>';
 }
 
 /* ============================================================================
@@ -12287,8 +12472,8 @@ function bindUi() {
      和 2026-10-24 那次"商店占位"是同一类体验事故。 */
   var mJrn = $('#menuJourney');
   if (mJrn) mJrn.onclick = function () {
-    try { startJourney(); }
-    catch (e) { toast('<span class="tag">征途</span>开局异常：' + e.message, 4200); }
+    try { jrOpenPick(); }
+    catch (e) { toast('<span class="tag">征途</span>选将异常：' + e.message, 4200); }
   };
   if (mTut) mTut.onclick = function () { $('#titleScreen').classList.remove('open'); openTutSelect(); };
   if (mDex) mDex.onclick = function () { openDex(); };

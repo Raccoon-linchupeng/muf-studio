@@ -66,10 +66,38 @@ const mj = d.getElementById('menuJourney');
 chk('J1', '首页「征途模式」按钮存在且可见', !!mj && vis(mj) && /征途/.test(mj.textContent || ''),
   mj ? '文案=' + mj.textContent.trim() : '按钮缺失');
 
-/* ---------- J2 点击进局 ---------- */
+/* ---------- J2 选将 / 配牌 10 选 7 ---------- */
 if (mj && mj.onclick) mj.onclick();
-chk('J2', '点击后进入征途局（mode=journey）', !!w.G && w.G.mode === 'journey',
+const pk = d.getElementById('jnPick');
+chk('J1a', '点击后打开选将 / 配牌面板', !!(pk && /open/.test(pk.className)), pk ? pk.className : '未创建');
+const heroes = d.querySelectorAll('#jnPick .jnpick-hero');
+chk('J1b', '列出 4 位统帅', heroes.length === 4, heroes.length + ' 位');
+chk('J1c', '还没选够 7 张时「出发」不可点', (() => {
+  const g = d.getElementById('jnPickGo'); return !!(g && g.disabled);
+})(), (d.getElementById('jnPickGo') || {}).textContent || '无出发键');
+
+heroes[0].click();
+const cards0 = d.querySelectorAll('#jnPick .jnpick-card');
+chk('J1d', '选中统帅后列出他配的 10 张', cards0.length === 10, cards0.length + ' 张');
+
+for (let i = 0; i < 7; i++) {                     // 面板每次点选都会重渲染 ⇒ 每步重新取节点
+  const cs = d.querySelectorAll('#jnPick .jnpick-card');
+  if (cs[i]) cs[i].click();
+}
+const goBtn = d.getElementById('jnPickGo');
+chk('J1e', '选满 7 张后「出发」可点', !!(goBtn && !goBtn.disabled), (goBtn || {}).textContent || '无');
+const pickedDeck = (w.JRP && w.JRP.picks) ? w.JRP.picks.slice() : [];
+if (goBtn && !goBtn.disabled) goBtn.click();
+
+/* ---------- J2 进局 ---------- */
+chk('J2', '出发后进入征途局（mode=journey）', !!w.G && w.G.mode === 'journey',
   w.G ? 'mode=' + w.G.mode : '没有开局');
+chk('J1f', '牌库就是玩家选的那 7 张', (() => {
+  if (!w.JRN || !w.JRN.run) return false;
+  const dk = w.JRN.run.deck.slice();
+  if (dk.length !== 7 || pickedDeck.length !== 7) return false;
+  return pickedDeck.every(id => dk.indexOf(id) >= 0);
+})(), (w.JRN && w.JRN.run ? 'run.deck=' + w.JRN.run.deck.join(',') : ''));
 
 /* ---------- J3 开局不变量（玩家可见层） ---------- */
 chk('J3', 'HUD 显示关卡与城血', /第 1 \//.test(hudText()) && /城血/.test(hudText()), hudText().trim());
@@ -161,6 +189,22 @@ try {
       chk('J25', '强化已带到第 2 关（run.mods 非空）',
         !!(w.JRN && w.JRN.run && Object.keys(w.JRN.run.mods).length > 0),
         w.JRN && w.JRN.run ? Object.keys(w.JRN.run.mods).join(',') : '');
+
+      /* ---- 强化角标 & 牌库循环的可见性 ---- */
+      chk('J25b', 'HUD 显示「牌库 / 手牌」（循环可见）', /牌库 \d+ · 手牌 \d+/.test(hudText()),
+        hudText().trim());
+      const badgeHtml = (typeof w.jrModBadge === 'function') ? w.jrModBadge(['MD']) : '';
+      chk('J25c', '角标渲染可用（六边形 + 首字）',
+        /modbadge/.test(badgeHtml) && /殉/.test(badgeHtml), badgeHtml.slice(0, 80));
+      // 带强化的牌若恰好抽在手上，卡面必须有角标；不在手上就只记录（牌库里的牌没有 DOM）
+      const modIds = Object.keys((w.JRN && w.JRN.run && w.JRN.run.mods) || {});
+      const inHand = modIds.filter(id => d.querySelector('#hand .hc[data-detail="' + id + '"]'));
+      const badgeEls = d.querySelectorAll('#hand .hc .modbadge');
+      if (inHand.length) {
+        chk('J25d', '手上的强化牌带角标', badgeEls.length > 0, '角标 ' + badgeEls.length + ' 个');
+      } else {
+        console.log('  ·  J25d 跳过：本关手牌没抽到带强化的牌（' + modIds.join(',') + ' 在牌库里）');
+      }
     }
   }
 } catch (e) {
