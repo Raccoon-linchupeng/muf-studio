@@ -58,7 +58,22 @@ jobs:
       - name: Audit
         run: node tools/muf-engine/audit_proto.js
 
-      - name: Headless (200 games)
+      - name: Journey engine tests
+        run: |
+          node tools/muf-engine/journey_test.js 60
+          node tools/muf-engine/journey_run_test.js 2
+          node tools/muf-engine/journey_supply_test.js
+
+      - name: Headless baseline (50 games, must stay 7/43)
+        run: |
+          out=$(node tools/muf-engine/headless_test.js 50)
+          echo "$out" | grep -E "沙河胜|中位" || true
+          echo "$out" | grep -qF "沙河胜 7 ｜ 苍穹胜 43 ｜ 平局 0 ｜ 崩溃 0" || {
+            echo "::error::标准模式基线漂移 —— 期望「沙河 7 / 苍穹 43 / 平 0 / 崩 0」。征途的钩子改动碰到主模式逻辑了，先回滚再查。"
+            exit 1
+          }
+
+      - name: Headless (200 games, crash coverage)
         run: node tools/muf-engine/headless_test.js 200
 
       - name: Probes
