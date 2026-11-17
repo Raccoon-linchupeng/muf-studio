@@ -3739,7 +3739,7 @@ body.is-narrow #narrowGate{display:grid}
  },
  {
   "id": "DM-04",
-  "name": "歼灭协议",
+  "name": "协议·歼灭",
   "faction_code": "DM",
   "type": "法术",
   "cost": 5,
@@ -3752,7 +3752,7 @@ body.is-narrow #narrowGate{display:grid}
  },
  {
   "id": "DM-05",
-  "name": "坚守协议",
+  "name": "协议·坚守",
   "faction_code": "DM",
   "type": "法术",
   "cost": 5,
@@ -3765,7 +3765,7 @@ body.is-narrow #narrowGate{display:grid}
  },
  {
   "id": "DM-06",
-  "name": "升级协议",
+  "name": "协议·升级",
   "faction_code": "DM",
   "type": "法术",
   "cost": 5,
@@ -6468,6 +6468,18 @@ function statsOf(d) {
 
 /* ---------------- 视图层（引擎对象 → 卡面数据） ---------------- */
 /* ⭐ 2026-10-21：统帅数据里 name 是「周瑜·江东大都督」——卡面只显示本名，称号进详情 */
+/* 卡面名字：⛔ 不要一律截 '·'。
+ *   统帅  —— 「本名·称号」⇒ 卡面只显示本名（排版定稿）
+ *   其他卡 —— 「类别·具体」语义相反（协议·歼灭），截断会变成「协议」「协议」「协议」
+ *              ⇒ 非统帅一律显示全名。
+ *   ⚠️ 2026-11-17：协议系列是大版本「协议单位/协议法术」的前身，命名会继续用 '·' 分层。 */
+function isCommanderView(x) {
+  return !!(x && (x.isCmd || x.isCommander || x.type === '统帅' || (x.levels && x.levels[0])));
+}
+function cardName(x) {
+  var n = String((x && x.name) != null ? x.name : '');
+  return isCommanderView(x) ? shortName(n) : n;
+}
 function shortName(n) { var s = String(n == null ? '' : n), i = s.indexOf('·'); return i > 0 ? s.slice(0, i) : s; }
 function cmdTitle(n) { var s = String(n == null ? '' : n), i = s.indexOf('·'); return i > 0 ? s.slice(i + 1) : ''; }
 /* 卡面关键词徽章：⭐ 2026-10-21 改为「立绘下部居中 + 只显示小图标」
@@ -9302,7 +9314,7 @@ function ccCard(u, o) {
     //   把 .cbar 改成 absolute 后，胶囊的锚点变成那条 24px 窄条 ⇒ 全挤到名字行里。
     + '<span class="stp atk">⚔' + u.atk + '</span>'
     + '<span class="stp hp' + (u.hurt != null ? ' hurt' : '') + '">❤' + (u.hpCur != null ? u.hpCur : u.hp) + hp + '</span>'
-    + '<div class="cbar"><span class="nm">' + escAttr(shortName(u.name)) + '</span>' + modMark + '</div></div>';
+    + '<div class="cbar"><span class="nm">' + escAttr(cardName(u)) + '</span>' + modMark + '</div></div>';
 }
 /* 强化角标（手牌用六边形）：1 个道具显首字、多个显数量；含池 B 的变紫（与已验收原型一致） */
 var MOD_SHORT = { MD: '殉', YJ: '愈', CL: '淬', SG: '首', SJ: '速', ZL: '战', YL: '余', NS: '浓', TS: '铁', BS: '背', KF: '馈', BJ: '波' };
@@ -9332,7 +9344,7 @@ function handCard(u, inst) {
   var upBar = up ? '<div class="upbar" title="场上已有同名统帅，打出此牌即升级它">升级 · Lv' + up.next + '</div>' : '';
   return '<div class="hc' + (ok ? '' : ' dis') + (isCmdH ? ' cmd' : '') + (up ? ' up' : '') + (mods.length ? ' hasmod' : '') + '" data-detail="' + u.id + '" data-uid="' + u.uid + '" title="' + escAttr(u.name + (up ? '（打出=升级至 Lv' + up.next + '）' : '')) + '"><div class="hcc ' + u.faction + '">'
     + '<span class="costgem"><b>' + u.cost + '</b></span>'
-    + '<div class="ha">' + art + kwRow(u.kws) + '</div>' + '<div class="hnm">' + escAttr(shortName(u.name)) + '</div>' + upBar
+    + '<div class="ha">' + art + kwRow(u.kws) + '</div>' + '<div class="hnm">' + escAttr(cardName(u)) + '</div>' + upBar
     + '<div class="heff">' + escAttr(u.eff || '') + '</div>' + st + '</div>' + jrModBadge(mods) + '</div>';
 }
 
@@ -9358,7 +9370,7 @@ function openDetail(id) {
       + (u.type === '法术' ? (SPG[d.id] || '✦') : String(d.name).slice(0, 1)) + '</div>';
   $('#dcard').innerHTML =
     '<div class="dhead">' + head + '<span class="dcost"><b>' + (u.cost || 0) + '</b></span><button class="dclose" id="dclose">✕</button>'
-    + '<div class="dtitle"><h2>' + escAttr(shortName(d.name)) + '</h2>'
+    + '<div class="dtitle"><h2>' + escAttr(cardName(d)) + '</h2>'
     + (cmdTitle(d.name) ? '<div class="dttl">' + escAttr(cmdTitle(d.name)) + '</div>' : '')
     + '<div class="tags">' + tags + '</div></div></div>'
     + '<div class="dbody">' + upBox + stats + (kws ? '<div class="dkw">' + kws + '</div>' : '')
@@ -12144,7 +12156,7 @@ function showcaseCard(v, uid) {
     + '<div class="hcc ' + v.faction + '">'
     + '<span class="costgem"><b>' + v.cost + '</b></span>'
     + '<div class="ha">' + art + kwRow(v.kws) + '</div>'
-    + '<div class="hnm">' + escAttr(shortName(v.name)) + '</div>'
+    + '<div class="hnm">' + escAttr(cardName(v)) + '</div>'
     + '<div class="heff">' + escAttr(v.eff || '') + '</div>'
     + foot3(v) + '</div></div>';
 }
@@ -12158,7 +12170,7 @@ function dexSideHtml(id) {
   var meta = v.cost + ' 费　·　' + (isU ? ('⚔' + v.atk + ' / ❤' + v.hp) : (v.speed || '法术') + '法术');
   var kws = (d.keywords_list || []).map(function (k) { return '<i>' + escAttr(k) + '</i>'; }).join('');
   return art
-    + '<h5>' + escAttr(shortName(v.name)) + '</h5>'
+    + '<h5>' + escAttr(cardName(v)) + '</h5>'
     + (cmdTitle(v.name) ? '<div class="ttl">' + escAttr(cmdTitle(v.name)) + '</div>' : '')
     + '<div class="m">' + meta + '</div>'
     + '<div class="e">' + escAttr(v.rules || v.eff || '—') + '</div>'
