@@ -247,7 +247,7 @@
  },
  {
   "id": "DM-04",
-  "name": "协议·歼灭",
+  "name": "歼灭协议",
   "faction_code": "DM",
   "type": "法术",
   "cost": 5,
@@ -260,7 +260,7 @@
  },
  {
   "id": "DM-05",
-  "name": "协议·坚守",
+  "name": "坚守协议",
   "faction_code": "DM",
   "type": "法术",
   "cost": 5,
@@ -273,7 +273,7 @@
  },
  {
   "id": "DM-06",
-  "name": "协议·升级",
+  "name": "升级协议",
   "faction_code": "DM",
   "type": "法术",
   "cost": 5,

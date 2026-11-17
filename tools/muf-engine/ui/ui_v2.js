@@ -57,7 +57,7 @@ var GATE_FX = { SD: [30, 52], CB: [62, 52], GD: [34, 55], MZ: [50, 45] };
  *    军营卡盒 93×68 只露约 55% 图高 ⇒ 位移被放大到 ~5%，低 fy 的卡头顶会顶到卡盒上边。
  *    实测四档 fy（20/22/29/55）后统一 **-5** 补偿；CH-01 原本没有条目（走默认 50%），补 45。
  *    ⚠️ 以后再裁立绘/改取景，这里要跟着重算。 */
-var CMD_FY = { 'CH-01': 45, 'CH-01-lv2': 45, 'CH-01-lv3': 45, 'CH-02': 46, 'CH-02-lv2': 46, 'CH-02-lv3': 46, 'CH-03': 15, 'CH-03-lv2': 27, 'CH-03-lv3': 15, 'CC-01': 17, 'CC-01-lv2': 40, 'CC-01-lv3': 38, 'CC-02': 17, 'CC-02-lv2': 17, 'CC-02-lv3': 17, 'CC-03': 50, 'CC-03-lv2': 53, 'CC-03-lv3': 50, 'GC-01': 37, 'GC-01-lv2': 42, 'GC-01-lv3': 44, 'GC-02': 26, 'GC-02-lv2': 44, 'GC-02-lv3': 44, 'GC-03': 22, 'GC-03-lv2': 22, 'GC-03-lv3': 22, 'MC-01': 24, 'MC-01-lv2': 24, 'MC-01-lv3': 24, 'MC-02': 17, 'MC-02-lv2': 39, 'MC-02-lv3': 17, 'MC-03': 18, 'MC-03-lv2': 18, 'MC-03-lv3': 18 };
+var CMD_FY = { 'CH-01': 45, 'CH-01-lv2': 45, 'CH-01-lv3': 45, 'CH-02': 46, 'CH-02-lv2': 46, 'CH-02-lv3': 46, 'CH-03': 15, 'CH-03-lv2': 27, 'CH-03-lv3': 15, 'CC-01': 17, 'CC-01-lv2': 40, 'CC-01-lv3': 38, 'CC-02': 17, 'CC-02-lv2': 17, 'CC-02-lv3': 17, 'CC-03': 50, 'CC-03-lv2': 53, 'CC-03-lv3': 50, 'GC-01': 37, 'GC-01-lv2': 42, 'GC-01-lv3': 44, 'GC-02': 26, 'GC-02-lv2': 44, 'GC-02-lv3': 44, 'GC-03': 22, 'GC-03-lv2': 22, 'GC-03-lv3': 22, 'MC-01': 24, 'MC-01-lv2': 24, 'MC-01-lv3': 24, 'MC-02': 17, 'MC-02-lv2': 39, 'MC-02-lv3': 17, 'MC-03': 18, 'MC-03-lv2': 18, 'MC-03-lv3': 18 , 'DM-C1': 8, 'DM-C1-lv2': 10, 'DM-C1-lv3': 10, 'DM-C2': 6, 'DM-C2-lv2': 8, 'DM-C2-lv3': 8, 'DM-C3': 4, 'DM-C3-lv2': 6, 'DM-C3-lv3': 6, 'DM-C4': 10, 'DM-C4-lv2': 12, 'DM-C4-lv3': 12};
 function imgTag(u) {
   if (!u || !u.img) return '';
   var id = u.id || u.cardId || '';
@@ -6006,7 +6006,9 @@ function dexRenderArm(body) {
 /* ⭐ 2026-10-21：内容总览专用展示卡 —— 与手牌卡同构（同尺寸、同排版、同信息量），
  *    解决「图鉴里法术也显示 ⚔0/❤0」「关键词看不见」两个问题。 */
 function showcaseCard(v, uid) {
-  var art = v.img ? '<img src="' + v.img + '" alt="">'
+  // ⚠️ 2026-11-17：原来这里自己拼 <img>，绕过了 imgTag ⇒ 拿不到 CMD_FY 的纵向锚点，
+  //    头顶高的图（如 DM-C3 千镜织华）在情报/图鉴里会被切掉头。统一走 imgTag。
+  var art = v.img ? imgTag(v)
     : ((v.type === '单位' || v.type === '统帅') ? motifSvg(v.faction) : '<div class="spellglyph">' + (SPG[v.id] || '✦') + '</div>');
   return '<div class="hc show" data-detail="' + v.id + '" data-uid="' + (uid || '') + '" title="' + escAttr(v.name) + '">'
     + '<div class="hcc ' + v.faction + '">'
