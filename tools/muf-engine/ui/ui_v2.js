@@ -77,6 +77,12 @@ function imgTag(u) {
     + (fy != null ? ' style="object-position:center ' + fy + '%"' : '') + '>' + foil;
 }
 var ART = {
+  'DM-01': 'art/DM-01.jpg',
+  'DM-02': 'art/DM-02.jpg',
+  'DM-03': 'art/DM-03.jpg',
+  'DM-04': 'art/DM-04.jpg',
+  'DM-05': 'art/DM-05.jpg',
+  'DM-06': 'art/DM-06.jpg',
   'DM-C1': 'art/DM-C1.jpg',
   'DM-C1-lv2': 'art/DM-C1-lv2.jpg',
   'DM-C1-lv3': 'art/DM-C1-lv3.jpg',
