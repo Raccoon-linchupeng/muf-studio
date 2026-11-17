@@ -346,9 +346,25 @@ function statsOf(d) {
 function isCommanderView(x) {
   return !!(x && (x.isCmd || x.isCommander || x.type === '统帅' || (x.levels && x.levels[0])));
 }
+/* 统帅名的两段怎么取：标准统帅是「本名·称号」，征途敌方统帅是「称号·本名」（title_first）。
+ *   ⛔ 不能靠猜顺序 —— 数据里用 title_first 显式标。 */
+function isTitleFirst(x) { return !!(x && x.title_first); }
+function namePart(x) {          // 本名
+  var n = String((x && x.name) != null ? x.name : ''), i = n.indexOf('·');
+  if (i <= 0) return n;
+  return isTitleFirst(x) ? n.slice(i + 1) : n.slice(0, i);
+}
+function titlePart(x) {         // 称号
+  var n = String((x && x.name) != null ? x.name : ''), i = n.indexOf('·');
+  if (i <= 0) return '';
+  return isTitleFirst(x) ? n.slice(0, i) : n.slice(i + 1);
+}
 function cardName(x) {
   var n = String((x && x.name) != null ? x.name : '');
-  return isCommanderView(x) ? shortName(n) : n;
+  return isCommanderView(x) ? namePart(x) : n;
+}
+function titleOf(x) {
+  return isCommanderView(x) ? titlePart(x) : '';
 }
 function shortName(n) { var s = String(n == null ? '' : n), i = s.indexOf('·'); return i > 0 ? s.slice(0, i) : s; }
 function cmdTitle(n) { var s = String(n == null ? '' : n), i = s.indexOf('·'); return i > 0 ? s.slice(i + 1) : ''; }
@@ -3241,7 +3257,7 @@ function openDetail(id) {
   $('#dcard').innerHTML =
     '<div class="dhead">' + head + '<span class="dcost"><b>' + (u.cost || 0) + '</b></span><button class="dclose" id="dclose">✕</button>'
     + '<div class="dtitle"><h2>' + escAttr(cardName(d)) + '</h2>'
-    + (cmdTitle(d.name) ? '<div class="dttl">' + escAttr(cmdTitle(d.name)) + '</div>' : '')
+    + (titleOf(d) ? '<div class="dttl">' + escAttr(titleOf(d)) + '</div>' : '')
     + '<div class="tags">' + tags + '</div></div></div>'
     + '<div class="dbody">' + upBox + stats + (kws ? '<div class="dkw">' + kws + '</div>' : '')
     + '<div class="drules">' + escAttr(u.rules || u.eff || '') + '</div>'
@@ -6041,7 +6057,7 @@ function dexSideHtml(id) {
   var kws = (d.keywords_list || []).map(function (k) { return '<i>' + escAttr(k) + '</i>'; }).join('');
   return art
     + '<h5>' + escAttr(cardName(v)) + '</h5>'
-    + (cmdTitle(v.name) ? '<div class="ttl">' + escAttr(cmdTitle(v.name)) + '</div>' : '')
+    + (titleOf(v) ? '<div class="ttl">' + escAttr(titleOf(v)) + '</div>' : '')
     + '<div class="m">' + meta + '</div>'
     + '<div class="e">' + escAttr(v.rules || v.eff || '—') + '</div>'
     + (kws ? '<div class="kws2">' + kws + '</div>' : '')

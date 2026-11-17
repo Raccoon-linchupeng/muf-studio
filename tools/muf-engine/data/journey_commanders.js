@@ -14,8 +14,9 @@
 
   var NEW = [
     {
-      id: 'DM-C1', faction: '沙河王座', faction_code: 'SD',
-      name: '图特摩斯三世·无终恨意', cost: 4,
+      id: 'DM-C1',
+      title_first: true,   /* 名字是「称号·本名」：卡面取本名、详情取称号 */ faction: '沙河王座', faction_code: 'SD',
+      name: '无终恨意·图特摩斯三世', cost: 4,
       levels: [
         { level: 'Lv1', stats: '4/4', atk_gain: 4, hp_gain: 4, vp_stats: 8, vp_keywords: 0, vp_extra: 6,
           vp_total: 14, vp_budget: 13.5, delta: 0.5,
@@ -32,8 +33,9 @@
       ]
     },
     {
-      id: 'DM-C2', faction: '赤壁', faction_code: 'CB',
-      name: '周瑜·无终恨意', cost: 3,
+      id: 'DM-C2',
+      title_first: true,   /* 名字是「称号·本名」：卡面取本名、详情取称号 */ faction: '赤壁', faction_code: 'CB',
+      name: '无终恨意·周瑜', cost: 3,
       levels: [
         { level: 'Lv1', stats: '2/3 · 法术护盾 ×1', atk_gain: 2, hp_gain: 3, vp_stats: 5, vp_keywords: 3, vp_extra: 6,
           vp_total: 14, vp_budget: 13.5, delta: 0.5,
@@ -50,8 +52,9 @@
       ]
     },
     {
-      id: 'DM-C3', faction: '镜庭', faction_code: 'MZ',
-      name: '千镜织华·无终恨意', cost: 2,
+      id: 'DM-C3',
+      title_first: true,   /* 名字是「称号·本名」：卡面取本名、详情取称号 */ faction: '镜庭', faction_code: 'MZ',
+      name: '无终恨意·千镜织华', cost: 2,
       levels: [
         { level: 'Lv1', stats: '1/2', atk_gain: 1, hp_gain: 2, vp_stats: 3, vp_keywords: 0, vp_extra: 6,
           vp_total: 9, vp_budget: 9.5, delta: 0.5,
@@ -68,8 +71,9 @@
       ]
     },
     {
-      id: 'DM-C4', faction: '暗黑万械宫', faction_code: 'MZ',
-      name: '机械造物主·无终恨意', cost: 5,
+      id: 'DM-C4',
+      title_first: true,   /* 名字是「称号·本名」：卡面取本名、详情取称号 */ faction: '暗黑万械宫', faction_code: 'MZ',
+      name: '无终恨意·机械造物主', cost: 5,
       levels: [
         { level: 'Lv1', stats: '5/5 · 无双', atk_gain: 5, hp_gain: 5, vp_stats: 10, vp_keywords: 4, vp_extra: 6,
           vp_total: 20, vp_budget: 19.5, delta: 0.5,
