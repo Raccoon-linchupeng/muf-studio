@@ -348,7 +348,12 @@ function isCommanderView(x) {
 }
 /* 统帅名的两段怎么取：标准统帅是「本名·称号」，征途敌方统帅是「称号·本名」（title_first）。
  *   ⛔ 不能靠猜顺序 —— 数据里用 title_first 显式标。 */
-function isTitleFirst(x) { return !!(x && x.title_first); }
+function isTitleFirst(x) {
+  if (!x) return false;
+  if (x.title_first) return true;
+  // 视图对象（unitViewOf / cardViewOf）不带这个字段 ⇒ 回查一次定义
+  try { var d = defOf(x); return !!(d && d.title_first); } catch (e) { return false; }
+}
 function namePart(x) {          // 本名
   var n = String((x && x.name) != null ? x.name : ''), i = n.indexOf('·');
   if (i <= 0) return n;
@@ -359,9 +364,16 @@ function titlePart(x) {         // 称号
   if (i <= 0) return '';
   return isTitleFirst(x) ? n.slice(0, i) : n.slice(i + 1);
 }
+/* 卡面名字栏很窄：长名字缩字号，不许省略号截断（敌方统帅是「无终恨意·千镜织华」9 字）。 */
+function nmCls(n) {
+  var L = String(n || '').length;
+  return L > 8 ? ' nm-xs' : (L > 5 ? ' nm-s' : '');
+}
 function cardName(x) {
   var n = String((x && x.name) != null ? x.name : '');
-  return isCommanderView(x) ? namePart(x) : n;
+  if (!isCommanderView(x)) return n;      // 普通卡/法术：全名（协议·歼灭）
+  if (isTitleFirst(x)) return n;          // 敌方统帅：卡面就是全名（无终恨意·千镜织华）
+  return namePart(x);                     // 我方/标准统帅：卡面只显示本名（阿喀琉斯）
 }
 function titleOf(x) {
   return isCommanderView(x) ? titlePart(x) : '';
@@ -3200,7 +3212,7 @@ function ccCard(u, o) {
     //   把 .cbar 改成 absolute 后，胶囊的锚点变成那条 24px 窄条 ⇒ 全挤到名字行里。
     + '<span class="stp atk">⚔' + u.atk + '</span>'
     + '<span class="stp hp' + (u.hurt != null ? ' hurt' : '') + '">❤' + (u.hpCur != null ? u.hpCur : u.hp) + hp + '</span>'
-    + '<div class="cbar"><span class="nm">' + escAttr(cardName(u)) + '</span>' + modMark + '</div></div>';
+    + '<div class="cbar"><span class="nm' + nmCls(cardName(u)) + '">' + escAttr(cardName(u)) + '</span>' + modMark + '</div></div>';
 }
 /* 强化角标（手牌用六边形）：1 个道具显首字、多个显数量；含池 B 的变紫（与已验收原型一致） */
 var MOD_SHORT = { MD: '殉', YJ: '愈', CL: '淬', SG: '首', SJ: '速', ZL: '战', YL: '余', NS: '浓', TS: '铁', BS: '背', KF: '馈', BJ: '波' };
@@ -3230,7 +3242,7 @@ function handCard(u, inst) {
   var upBar = up ? '<div class="upbar" title="场上已有同名统帅，打出此牌即升级它">升级 · Lv' + up.next + '</div>' : '';
   return '<div class="hc' + (ok ? '' : ' dis') + (isCmdH ? ' cmd' : '') + (up ? ' up' : '') + (mods.length ? ' hasmod' : '') + '" data-detail="' + u.id + '" data-uid="' + u.uid + '" title="' + escAttr(u.name + (up ? '（打出=升级至 Lv' + up.next + '）' : '')) + '"><div class="hcc ' + u.faction + '">'
     + '<span class="costgem"><b>' + u.cost + '</b></span>'
-    + '<div class="ha">' + art + kwRow(u.kws) + '</div>' + '<div class="hnm">' + escAttr(cardName(u)) + '</div>' + upBar
+    + '<div class="ha">' + art + kwRow(u.kws) + '</div>' + '<div class="hnm' + nmCls(cardName(u)) + '">' + escAttr(cardName(u)) + '</div>' + upBar
     + '<div class="heff">' + escAttr(u.eff || '') + '</div>' + st + '</div>' + jrModBadge(mods) + '</div>';
 }
 
@@ -3256,8 +3268,7 @@ function openDetail(id) {
       + (u.type === '法术' ? (SPG[d.id] || '✦') : String(d.name).slice(0, 1)) + '</div>';
   $('#dcard').innerHTML =
     '<div class="dhead">' + head + '<span class="dcost"><b>' + (u.cost || 0) + '</b></span><button class="dclose" id="dclose">✕</button>'
-    + '<div class="dtitle"><h2>' + escAttr(cardName(d)) + '</h2>'
-    + (titleOf(d) ? '<div class="dttl">' + escAttr(titleOf(d)) + '</div>' : '')
+    + '<div class="dtitle"><h2>' + escAttr(d.name) + '</h2>'
     + '<div class="tags">' + tags + '</div></div></div>'
     + '<div class="dbody">' + upBox + stats + (kws ? '<div class="dkw">' + kws + '</div>' : '')
     + '<div class="drules">' + escAttr(u.rules || u.eff || '') + '</div>'
@@ -6042,7 +6053,7 @@ function showcaseCard(v, uid) {
     + '<div class="hcc ' + v.faction + '">'
     + '<span class="costgem"><b>' + v.cost + '</b></span>'
     + '<div class="ha">' + art + kwRow(v.kws) + '</div>'
-    + '<div class="hnm">' + escAttr(cardName(v)) + '</div>'
+    + '<div class="hnm' + nmCls(cardName(v)) + '">' + escAttr(cardName(v)) + '</div>'
     + '<div class="heff">' + escAttr(v.eff || '') + '</div>'
     + foot3(v) + '</div></div>';
 }
@@ -6056,8 +6067,7 @@ function dexSideHtml(id) {
   var meta = v.cost + ' 费　·　' + (isU ? ('⚔' + v.atk + ' / ❤' + v.hp) : (v.speed || '法术') + '法术');
   var kws = (d.keywords_list || []).map(function (k) { return '<i>' + escAttr(k) + '</i>'; }).join('');
   return art
-    + '<h5>' + escAttr(cardName(v)) + '</h5>'
-    + (titleOf(v) ? '<div class="ttl">' + escAttr(titleOf(v)) + '</div>' : '')
+    + '<h5>' + escAttr(v.name) + '</h5>'
     + '<div class="m">' + meta + '</div>'
     + '<div class="e">' + escAttr(v.rules || v.eff || '—') + '</div>'
     + (kws ? '<div class="kws2">' + kws + '</div>' : '')
