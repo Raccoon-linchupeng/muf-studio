@@ -77,6 +77,18 @@ function imgTag(u) {
     + (fy != null ? ' style="object-position:center ' + fy + '%"' : '') + '>' + foil;
 }
 var ART = {
+  'DM-C1': 'art/DM-C1.jpg',
+  'DM-C1-lv2': 'art/DM-C1-lv2.jpg',
+  'DM-C1-lv3': 'art/DM-C1-lv3.jpg',
+  'DM-C2': 'art/DM-C2.jpg',
+  'DM-C2-lv2': 'art/DM-C2-lv2.jpg',
+  'DM-C2-lv3': 'art/DM-C2-lv3.jpg',
+  'DM-C3': 'art/DM-C3.jpg',
+  'DM-C3-lv2': 'art/DM-C3-lv2.jpg',
+  'DM-C3-lv3': 'art/DM-C3-lv3.jpg',
+  'DM-C4': 'art/DM-C4.jpg',
+  'DM-C4-lv2': 'art/DM-C4-lv2.jpg',
+  'DM-C4-lv3': 'art/DM-C4-lv3.jpg',
   'MC-03-lv3': 'art/MC-03-lv3.jpg',
   'MC-03-lv2': 'art/MC-03-lv2.jpg',
   'MC-02-lv3': 'art/MC-02-lv3.jpg',

@@ -1,5 +1,5 @@
 {
- "generated": "2026-11-16",
+ "generated": "2026-11-17",
  "items": [
   {
    "rel": "art-anchor/avatar-p2.jpg",
@@ -320,6 +320,66 @@
    "rel": "art/CH-03.jpg",
    "sha": "5d056b0b9884029fef02c23a857b135dcd00121e",
    "bytes": 20460
+  },
+  {
+   "rel": "art/DM-C1-lv2.jpg",
+   "sha": "ea29f4617bcafb925d84d9fa0571fccd132638e6",
+   "bytes": 18535
+  },
+  {
+   "rel": "art/DM-C1-lv3.jpg",
+   "sha": "9a4c6e3daf60c0d4fe409f61869fb21eaf2afeed",
+   "bytes": 16458
+  },
+  {
+   "rel": "art/DM-C1.jpg",
+   "sha": "b98e6ec3b7f1484cc7231f93b949845f1ccf2de7",
+   "bytes": 21172
+  },
+  {
+   "rel": "art/DM-C2-lv2.jpg",
+   "sha": "7ed68a1773c642b93e8efa87f666db1f5fd2a2d6",
+   "bytes": 20896
+  },
+  {
+   "rel": "art/DM-C2-lv3.jpg",
+   "sha": "d9cc82d81bf5cf3bf11b502a7bbe0e78ec4d7f7f",
+   "bytes": 20806
+  },
+  {
+   "rel": "art/DM-C2.jpg",
+   "sha": "3fb1ab6752b5f3182d9d46d00416a15dada8ac78",
+   "bytes": 18719
+  },
+  {
+   "rel": "art/DM-C3-lv2.jpg",
+   "sha": "bcae81484bb1e46761a879154b0f8d7cd32c0523",
+   "bytes": 22405
+  },
+  {
+   "rel": "art/DM-C3-lv3.jpg",
+   "sha": "d5d0af26c616338ebca28375102692b56ba6e6e1",
+   "bytes": 26367
+  },
+  {
+   "rel": "art/DM-C3.jpg",
+   "sha": "719c53a2b264dd750968ce3b97ade102345ea2a3",
+   "bytes": 24424
+  },
+  {
+   "rel": "art/DM-C4-lv2.jpg",
+   "sha": "4778f0baab76630f7ba50a355453e0cf9affb475",
+   "bytes": 19443
+  },
+  {
+   "rel": "art/DM-C4-lv3.jpg",
+   "sha": "4f42b15b297a53c4f40def6bbd89262c9a3625fa",
+   "bytes": 18054
+  },
+  {
+   "rel": "art/DM-C4.jpg",
+   "sha": "93a7e46a99ea578dc442a9d26e8e9f99fc574413",
+   "bytes": 21084
   },
   {
    "rel": "art/GC-01-lv2.jpg",

@@ -121,6 +121,18 @@ passIntel();
 chk('J3', '进入征途战斗局', !!w.G && w.G.mode === 'journey', w.G ? 'mode=' + w.G.mode : '无 G');
 chk('J3b', 'HUD 显示层数 / 战斗 / RANK', /1 \/ \d+ 层/.test(hudText()) && /RANK 6/.test(hudText()),
   hudText().trim());
+// ⭐ 2026-11-17：敌方统帅必须是这一关指定的那位 —— 曾经因为 foeBuild 查不到阵营，
+//    DM-C2/DM-C3 被引擎静默换成 CH-01（拉美西斯），卡面和名字全错但没有任何闸门报警。
+chk('J3c', '敌方统帅就是这一关指定的那位', (() => {
+  const foeU = w.G && w.G.players[1].bench.filter(Boolean)[0];
+  const want = w.JRN && w.JRN.run && w.MUF_RUN.foeBuild(w.JRN.run).cmd;
+  return !!(foeU && want && foeU.cardId === want);
+})(), (() => {
+  const foeU = w.G && w.G.players[1].bench.filter(Boolean)[0];
+  const want = w.JRN && w.JRN.run && w.MUF_RUN.foeBuild(w.JRN.run).cmd;
+  return '指定=' + want + ' 实际=' + (foeU ? foeU.cardId : '无');
+})());
+
 chk('J4', '起手 5 张', handCount() === 5, '手牌 ' + handCount() + ' 张');
 chk('J5', '牌库 + 手牌 = 8', deckNum() + handCount() === 8, '牌库 ' + deckNum() + ' + 手牌 ' + handCount());
 chk('J6', '军营里站着 1 张统帅', d.querySelectorAll('#myBench .cc').length === 1,

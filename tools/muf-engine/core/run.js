@@ -91,7 +91,11 @@
     var isBoss = run.level >= run.totalLevels;
     var cmdId = isBoss ? FOE_BOSS : FOE_CMD[Math.floor(rng() * FOE_CMD.length)];
     var deck = pickN(FOE_POOL, 7, rng);
-    var def = (g.MUF_DATA.commanders || []).filter(function (c) { return c.id === cmdId; })[0];
+    // ⚠️ 2026-11-17 修：征途统帅要到 arm() 才注入 D.commanders，而 foeBuild 跑在 arm 之前
+    //    ⇒ 这里查不到 def、阵营回落 'SD'，引擎随后按"不属于本阵营"把 DM-C2/DM-C3 静默换成
+    //    沙河首位统帅（实测变成 CH-01 拉美西斯）。所以两处都查。
+    var def = (g.MUF_DATA.commanders || []).filter(function (c) { return c.id === cmdId; })[0]
+           || (g.MUF_JOURNEY_COMMANDERS || []).filter(function (c) { return c.id === cmdId; })[0];
     return {
       cmd: cmdId, deck: deck, isBoss: isBoss,
       faction: def ? def.faction_code : 'SD',
