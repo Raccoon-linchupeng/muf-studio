@@ -1,5 +1,5 @@
 {
- "generated": "2026-11-17",
+ "generated": "2026-11-18",
  "items": [
   {
    "rel": "art-anchor/avatar-p2.jpg",
@@ -277,6 +277,11 @@
    "bytes": 14766
   },
   {
+   "rel": "art/CC-S1.jpg",
+   "sha": "a29ad261537168b3de0ec2f682afbdc4cddff602",
+   "bytes": 18717
+  },
+  {
    "rel": "art/CH-01-lv2.jpg",
    "sha": "886085aeeae651788f78b2e4d2e01ede449c0365",
    "bytes": 19069
@@ -320,6 +325,11 @@
    "rel": "art/CH-03.jpg",
    "sha": "5d056b0b9884029fef02c23a857b135dcd00121e",
    "bytes": 20460
+  },
+  {
+   "rel": "art/CH-S1.jpg",
+   "sha": "502cdd820e99eeb455b8838c039282656a77bc9c",
+   "bytes": 18018
   },
   {
    "rel": "art/DM-01.jpg",
@@ -455,6 +465,11 @@
    "rel": "art/GC-03.jpg",
    "sha": "476780ab67f28cc2881d3a0745bc7fc554b2fec8",
    "bytes": 22300
+  },
+  {
+   "rel": "art/GC-S1.jpg",
+   "sha": "3b550da65d1271f971a3c95be38aeca4682712d2",
+   "bytes": 23796
   },
   {
    "rel": "art/GD-01.jpg",
@@ -627,6 +642,11 @@
    "bytes": 18519
   },
   {
+   "rel": "art/MC-S1.jpg",
+   "sha": "82f7656d1071350113cab73ffb52ccec70fc32ba",
+   "bytes": 18096
+  },
+  {
    "rel": "art/MZ-01.jpg",
    "sha": "6609a1cd1e04ea965bde4d3baa910ef9d5853535",
    "bytes": 17749
@@ -750,6 +770,21 @@
    "rel": "art/MZ-25.jpg",
    "sha": "ed0900321975dd66ecce2fe544e9a23b996c577a",
    "bytes": 15679
+  },
+  {
+   "rel": "art/MZ-X01.jpg",
+   "sha": "1707a1a96787d697a1dba752752683b3f57726ce",
+   "bytes": 23575
+  },
+  {
+   "rel": "art/MZ-X02.jpg",
+   "sha": "3b82ebb58a40fff353fcd513d82adad4d9926dd9",
+   "bytes": 18031
+  },
+  {
+   "rel": "art/MZ-X03.jpg",
+   "sha": "66d7ca691cb1ce90b9c0e64e9ad75cebe4cca3f1",
+   "bytes": 19849
   },
   {
    "rel": "art/SD-01.jpg",
@@ -880,6 +915,26 @@
    "rel": "art/SD-26.jpg",
    "sha": "002eca21b04e1ead0de4e904402d7e50f2937bea",
    "bytes": 15219
+  },
+  {
+   "rel": "art/SD-X01.jpg",
+   "sha": "50ecd9360b89a1d596a9c94cb379dfd8f64650ab",
+   "bytes": 21367
+  },
+  {
+   "rel": "art/SD-X02.jpg",
+   "sha": "3954102fada6d74f04c590d6f46799a18fa8be5d",
+   "bytes": 18273
+  },
+  {
+   "rel": "art/SD-X03.jpg",
+   "sha": "8e2eea073aff50185cfb765fbe31d96722f4c035",
+   "bytes": 21188
+  },
+  {
+   "rel": "art/SD-X04.jpg",
+   "sha": "31d020ed9f3d73a05f049f94f26f34daefa21ac4",
+   "bytes": 20492
   },
   {
    "rel": "art/skill/hujiao.jpg",
