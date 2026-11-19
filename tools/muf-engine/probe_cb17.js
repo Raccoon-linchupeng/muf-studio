@@ -64,6 +64,7 @@ function kill(g, u) { u.hp = 1; M.damage(g, u, 99, 'combat'); }
   const me = play(g, 'CB-17', 0);
   const a0 = me.atk, h0 = me.maxHp;
   g.human = 0; g.players[0].supply = 3;
+  g.active = 0; g.token = 0; g.pending = {};   // ⭐ 2026-11-19：只有行动方能买军备，不还权会 canPlay='turn'
   const ok = M.humanSupply(g, 1, []);
   const p = g.players[0];
   const armUnit = p.bench.concat(p.field).filter(u => u && u.cardId === 'ARM CB-1').pop();

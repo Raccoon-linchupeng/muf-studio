@@ -33,12 +33,25 @@ function targetsFor(s, who, id) {
   var gs = M.groups(s.g, who, id); if (!gs) return [];
   var r = []; gs.forEach(function (x) { for (var i = 0; i < (x.grp.n || 1); i++) r.push(x.pool[i] || x.pool[0]); }); return r;
 }
+/* ⭐ 2026-11-19 修（与 arm_test:64 / ui_test 同一条坑）：
+ *   2026-10-21 起 `afterPlay()` 会**交权**（`endAction`），2026-10-29 又加了「只有行动方能打牌」的
+ *   硬门槛 ⇒ 连续摆第二张时 `canPlay` 直接返回 `'turn'`，`spawn()` 拿到 undefined，
+ *   于是 ②⑥⑩⑪ 全在 `.hp` / `.atk` / `.shield` 上抛异常，⑦ 的 12 位统帅全部「升级失败」。
+ *   ⚠️ 这不是规则错，是**量具坏了**：摆牌前先把行动权还给"要出牌的那一方"，取完再还原。 */
+function asPlayer(s, who, fn) {
+  var g = s.g, a0 = g.active, t0 = g.token;
+  g.active = who.idx; g.token = who.idx;
+  try { return fn(); } finally { g.active = a0; g.token = t0; }
+}
 function spawn(s, who, id) {
   var c = give(s, who, id);
-  M.humanPlayAI(s.g, who, c, targetsFor(s, who, id));
+  asPlayer(s, who, function () { M.humanPlayAI(s.g, who, c, targetsFor(s, who, id)); });
   return M.allUnits(who).filter(function (u) { return u.cardId === id; }).pop();
 }
-function cast(s, who, id, t) { var c = give(s, who, id); return M.humanPlayAI(s.g, who, c, t || targetsFor(s, who, id)); }
+function cast(s, who, id, t) {
+  var c = give(s, who, id);
+  return asPlayer(s, who, function () { return M.humanPlayAI(s.g, who, c, t || targetsFor(s, who, id)); });
+}
 function flushD(s) { var n = 0; while (M.liveStack(s.g) && n++ < 30) { M.pass(s.g, s.g.players[1 - s.g.active]); M.step(s.g, null); } }
 // 推到「拍 5」——**不用 pass()** 推拍，免得掩盖要测的东西
 function toBeat5(s, att) {
@@ -183,7 +196,7 @@ probe('⑦ 12 位统帅实升 Lv1→Lv3（护盾/无双是否补齐）', functio
       ['chainApplied', 'fireCount', 'meteorCount', 'weaveCount', 'spellDmgDealt', 'bigAtkAttacks', 'killUnits', 'killCmdrs']
         .forEach(function (k) { s.P[k] = 99; });
       var cc = give(s, s.P, id);
-      var ok = M.humanPlayAI(s.g, s.P, cc, []);
+      var ok = asPlayer(s, s.P, function () { return M.humanPlayAI(s.g, s.P, cc, []); });   // ⭐ 同 spawn：升级前先还权
       if (!ok) { line.push('L' + L + '✗升级失败'); bad.push(id + '→L' + L); continue; }
       // 该等级卡面 stats 里的期望
       var st = (def.levels[L - 1] || {}).stats || '';

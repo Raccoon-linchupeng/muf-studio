@@ -1,0 +1,71 @@
+{
+  "schema_version": "0.1.0",
+  "status": "P0 sample - 6 cards reverse-engineered from published derivations; not the full 151 rows",
+  "rule": "每张卡只存分项，不存总VP 作为计算输入。vp_declared / budget_declared / delta_declared 仅作对账基准（读自 MUF-完整卡牌清单-v1.xlsx），recalc.py 必须独立算出并 diff=0。",
+  "round_to_note": "各卡声明精度不齐（0 / 1 / 2 位）是主表现状，不是规则；本字段只记录当时的取整粒度，使重算可对齐。全量展开时应统一精度并登记差异。",
+
+  "cards": [
+    {
+      "id": "SD-09", "sheet": "常规卡", "name": "尼罗河泛滥", "kind": "spell", "cost": 3, "speed": "sync",
+      "round_to": 0, "vp_declared": 7.0, "budget_declared": 5, "delta_declared": 2.0,
+      "source": "机制定价锚提案 §七 / 价目表 §二 示例",
+      "lines": [
+        { "op": "damage_single", "qty": 5, "factor": "condition_narrow", "note": "单目标 5 点 = 10 VP，窄条件（血≥8）折 0.7" }
+      ],
+      "modifiers": [ { "op": "multiply", "coef": "speed.sync" } ],
+      "context": { "filter": "生命值≥8", "N": 1, "N_basis": "单目标" }
+    },
+    {
+      "id": "SD-16", "sheet": "常规卡", "name": "坎新风", "kind": "spell", "cost": 4, "speed": "sync",
+      "round_to": 0, "vp_declared": 7.0, "budget_declared": 7, "delta_declared": 0.0,
+      "source": "机制定价锚提案 §七 / 交互型效果重评 §二",
+      "lines": [
+        { "op": "aoe", "qty": 1.6, "N": 5, "note": "加权 X=1.6（战场吃 2 点 / 军营吃 1 点），N=5 典型命中" }
+      ],
+      "modifiers": [ { "op": "multiply", "coef": "speed.sync" } ],
+      "context": { "N": 5, "N_basis": "典型场面 3 战场 + 2 军营", "context_dependent": true, "note": "随对手部署变价，Δ 只作参考" }
+    },
+    {
+      "id": "GD-04", "sheet": "常规卡", "name": "阿尔忒弥斯的箭", "kind": "spell", "cost": 2, "speed": "action",
+      "round_to": 1, "vp_declared": 5.1, "budget_declared": 3, "delta_declared": 2.1,
+      "source": "数值建模基线 §5.5 / 锚提案 §十一",
+      "lines": [
+        { "op": "damage_single", "qty": 3, "note": "双模取强者：3 点单体（6 VP）> 1 点城池直伤（4 VP）" }
+      ],
+      "modifiers": [ { "op": "multiply", "coef": "speed.action" } ],
+      "context": { "modal": true, "modal_rule": "take_stronger", "alternatives": [ { "op": "damage_city", "qty": 1 } ] }
+    },
+    {
+      "id": "GD-12", "sheet": "常规卡", "name": "雅典娜的埃癸斯", "kind": "spell", "cost": 4, "speed": "instant",
+      "round_to": 2, "vp_declared": 5.75, "budget_declared": 7, "delta_declared": -1.25,
+      "source": "交互型效果重评 §三（护盾 1→3 VP 后贴线）",
+      "lines": [
+        { "op": "flat", "qty": 1, "coef": "shield_granted", "note": "主动赋予 1 层法术护盾 = 3 VP（非卡面自带 1 VP）" },
+        { "op": "flat", "qty": 2, "coef": "stat_point", "note": "+2/+0" }
+      ],
+      "modifiers": [ { "op": "multiply", "coef": "speed.instant" } ],
+      "context": { "coefficient_flagged": "shield_granted 为 C 类占位，未标定" }
+    },
+    {
+      "id": "CB-10", "sheet": "常规卡", "name": "锁而后焚", "kind": "spell", "cost": 5, "speed": "sync",
+      "round_to": 1, "vp_declared": 7.6, "budget_declared": 9, "delta_declared": -1.4,
+      "source": "机制定价锚提案 附10（乘法修正）/ 交互型效果重评 §四（伤害 3→2）",
+      "lines": [
+        { "op": "aoe", "qty": 2, "N": 4, "note": "锁链按展开后总效果计价：2×[1+0.3×(4−1)]×2 = 7.6；不再加『锁链价』" }
+      ],
+      "modifiers": [ { "op": "multiply", "coef": "speed.sync" } ],
+      "context": { "N": 4, "N_basis": "赤壁有 CB-02 引擎维持全场锁链，取期望档", "multiplier_mechanic": true }
+    },
+    {
+      "id": "CB-15", "sheet": "常规卡", "name": "连弩齐射", "kind": "spell", "cost": 5, "speed": "action",
+      "round_to": 1, "vp_declared": 9.5, "budget_declared": 9, "delta_declared": 0.5,
+      "source": "机制定价锚提案 附10b（多次伤害只有第 1 次吃 ×N）",
+      "lines": [
+        { "op": "aoe", "qty": 1, "N": 3, "note": "第 1 次伤害触发锁链扩散：1×1.6×2 = 3.2" },
+        { "op": "damage_single", "qty": 4, "note": "后 4 次按普通单体：4×2 = 8.0" }
+      ],
+      "modifiers": [ { "op": "multiply", "coef": "speed.action" } ],
+      "context": { "N": 3, "N_basis": "锁链典型档；与 CB-10 的 N=4 不一致，需逐卡记录", "multiplier_mechanic": true }
+    }
+  ]
+}

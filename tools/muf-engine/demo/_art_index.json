@@ -1,5 +1,5 @@
 {
- "generated": "2026-11-18",
+ "generated": "2026-11-19",
  "items": [
   {
    "rel": "art-anchor/avatar-p2.jpg",
@@ -230,6 +230,26 @@
    "rel": "art/CB-27.jpg",
    "sha": "dc3536cd4cd256db24e3a539f5e04608e9cd2e59",
    "bytes": 15201
+  },
+  {
+   "rel": "art/CB-X01.jpg",
+   "sha": "1700a689b2355f9637956ac0b34f875204eccb45",
+   "bytes": 21467
+  },
+  {
+   "rel": "art/CB-X02.jpg",
+   "sha": "730104d3224422d58032aa7a799f51b5ce5693de",
+   "bytes": 19104
+  },
+  {
+   "rel": "art/CB-X03.jpg",
+   "sha": "afaf7344c14f3e99e95a98e9feff649be3262693",
+   "bytes": 20344
+  },
+  {
+   "rel": "art/CB-X04.jpg",
+   "sha": "6538e00c6c0775fbd77cf6c1741387b96c91329b",
+   "bytes": 16840
   },
   {
    "rel": "art/CC-01-lv2.jpg",
@@ -595,6 +615,21 @@
    "rel": "art/GD-25.jpg",
    "sha": "b54be524cbcc56d713f1a84f32f6c2144cc6b7d2",
    "bytes": 13708
+  },
+  {
+   "rel": "art/GD-X01.jpg",
+   "sha": "c47505006d7ddd6e9d0237a614ef9990416aef93",
+   "bytes": 22360
+  },
+  {
+   "rel": "art/GD-X02.jpg",
+   "sha": "175184ae4a8f4ea91b54eeb1f21312b1d4be9413",
+   "bytes": 22608
+  },
+  {
+   "rel": "art/GD-X03.jpg",
+   "sha": "ad8ea0b80ca53ac477173a5daa16d2927d3fa476",
+   "bytes": 15427
   },
   {
    "rel": "art/MC-01-lv2.jpg",

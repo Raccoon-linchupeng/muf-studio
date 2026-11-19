@@ -1,8 +1,8 @@
 /* 内容总览（原卡牌图鉴）回归探针 · 2026-10-19
  * 判据：
- *  ① 首页按钮 = 5（2026-10-25 S3-12 恢复「卡牌图鉴」入口）
+ *  ① 首页按钮 = 6（2026-11-19 首页 IA 改版：2 个主模式大卡 + 4 个次级入口；旧版是 5 按钮）
  *  ② 卡组配置有「内容总览」入口 → 打开规则入门页（rule-card ≥ 12）
- *  ③ 四个页签齐全：关键词条目（通用6+阵营3）+ 边界 3 条；军备 12 张；全卡池 115 张
+ *  ③ 五个页签齐全（含征途专属）：关键词 + 边界；军备 12 张；标准全卡池 115 张
  *  ④ 全卡池搜索「锁链」命中 >0 且 < 全量；统帅筛选 = 12
  *  ⑤ dexScreen 层级高于卡组配置（computed z-index 310 > 300）
  *  ⑥ 0 页面错误
@@ -18,9 +18,11 @@ const dom=new J.JSDOM(HTML,{runScripts:'dangerously',pretendToBeVisual:true,url:
 const w=dom.window,d=w.document;await wait(800);
 const click=el=>{if(!el)return;el.dispatchEvent(new w.MouseEvent('click',{bubbles:true,cancelable:true}));};
 
-// ① 首页按钮
-const homeBtns=[...d.querySelectorAll('.title-btns .home-btn,.title-btns .go')].filter(b=>b.id!=='skipCoachBtn');
-chk(homeBtns.length===5,'首页按钮 = 5（'+homeBtns.map(b=>b.textContent).join('/')+'）');
+// ① 首页按钮（2026-11-19：IA 改版——两个主模式是 .mode-plate，次级入口是 .mini，
+//    旧的 .home-btn/.go 选择器在新首页一个都选不到 ⇒ 假红。改认新结构。）
+const homeBtns=[...d.querySelectorAll('#titleScreen .mode-plate,#titleScreen .mini')].filter(b=>b.id!=='skipCoachBtn');
+const hasModes=!!d.getElementById('menuStart')&&!!d.getElementById('menuJourney');
+chk(homeBtns.length===6&&hasModes,'首页按钮 = 6（2 主模式 + 4 次级：'+homeBtns.map(b=>b.textContent.trim().replace(/\s+/g,' ').slice(0,10)).join('/')+'）');
 chk(!!d.getElementById('menuDex'),'首页有「卡牌图鉴」入口（S3-12 恢复）');
 
 // ② 卡组配置 → 内容总览
@@ -36,7 +38,7 @@ chk(+zi>300,'dexScreen z-index = '+zi+'（高于卡组配置 300）');
 
 // ③ 页签
 const tabs=[...d.querySelectorAll('#dexTabs button')].map(b=>b.textContent);
-chk(tabs.join('/')==='规则入门/关键词/军备/全卡池','页签 = '+tabs.join('/'));
+chk(tabs.join('/')==='规则入门/关键词/军备/全卡池/征途专属','页签 = '+tabs.join('/'));
 click(tabs?d.querySelectorAll('#dexTabs button')[1]:null);await wait(60);
 const kwAll=[...d.querySelectorAll('.kw-item')];
 chk(kwAll.length>=12,'关键词条目 ≥ 12（通用6+阵营3+边界3 = '+kwAll.length+'）');
@@ -85,14 +87,19 @@ if(cb17){
   const t=cb17.querySelector('.hfoot3 .le').textContent.trim()+'/'+cb17.querySelector('.hfoot3 .ri').textContent.trim();
   chk(t==='⚔3/❤5','CB-17 显示 ⚔3/❤5（实际 '+t+'）');
 }
-// ⭐ 2026-10-21：右侧固定详情栏必须随悬停更新
+// ⭐ 2026-11-19：右侧详情栏已取消（与卡面/大详情重复），卡区占满；点击统帅卡翻级
 const side=d.getElementById('dexSide');
-chk(!!side,'内容总览有右侧详情栏');
-if(side&&allCards[0]){
-  allCards[0].dispatchEvent(new w.MouseEvent('mouseenter',{bubbles:true}));
-  await wait(40);
-  chk(/费/.test(side.textContent)&&side.textContent.length>10,'悬停后右栏显示内容（'+side.textContent.slice(0,18).replace(/\s+/g,' ')+'…）');
-}
+chk(!side,'已取消右侧详情栏，卡区占满（把 280px 还给卡区）');
+const gc=[...d.querySelectorAll('#dexGrid .dex-card .hc')].find(x=>(x.getAttribute('data-detail')||'').startsWith('GC-01'));
+if(gc){
+  const card=gc.closest('.dex-card');
+  const before=card.querySelector('.dex-lvbadge')?.textContent||'';
+  card.click(); await wait(30);
+  // outerHTML 替换了节点，必须重新查询
+  const gc2=[...d.querySelectorAll('#dexGrid .dex-card .hc')].find(x=>(x.getAttribute('data-detail')||'')==='GC-01');
+  const after=gc2?gc2.closest('.dex-card').querySelector('.dex-lvbadge')?.textContent:'?';
+  chk(before==='Lv1'&&after==='Lv2','统帅卡点击翻级 Lv1→Lv2（'+before+'→'+after+'）');
+} else chk(false,'找到 GC-01 统帅卡做翻级测试');
 chk(errs.length===0,'页面错误 '+errs.length+' 条'+(errs.length?'：'+errs.join(' | '):''));
 console.log('\n'+(fails.length?'❌ 硬失败 '+fails.length+' 条':'✅ 全部通过'));
 process.exit(fails.length?1:0);

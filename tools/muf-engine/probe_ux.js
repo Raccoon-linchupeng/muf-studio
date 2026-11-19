@@ -996,7 +996,8 @@ async function U23(browser) {
 }
 
 // U20 · 内容总览必须从首页可达（S3-12）
-//   断言：首页 5 颗按钮（含「卡牌图鉴」）→ 点开 #dexScreen → 4 个页签 + 规则条数 > 0 + 全卡池非空
+//   断言：首页 6 颗按钮（2026-11-19 IA 改版：2 主模式 + 4 次级，旧版 5 颗；含「卡牌图鉴」）
+//         → 点开 #dexScreen → 5 个页签（含征途专属）+ 规则条数 > 0 + 全卡池非空
 async function U20(browser) {
   const { ctx, page } = await newPage(browser);
   const home = await page.evaluate(() => {
@@ -1023,9 +1024,9 @@ async function U20(browser) {
     return out;
   });
   await ctx.close();
-  const ok = home.n === 5 && home.hasDex && dex.open && dex.tabs.length === 4
+  const ok = home.n === 6 && home.hasDex && dex.open && dex.tabs.length === 5
     && /\d+/.test(dex.rules) && dex.pool > 60 && /\d+ 张/.test(dex.poolCount || '');
-  record('U20', '内容总览从首页可达（5 按钮 + 4 页签 + 卡池非空）', ok,
+  record('U20', '内容总览从首页可达（6 按钮 + 4 页签 + 卡池非空）', ok,
     ok ? `按钮 ${home.n} 颗（含卡牌图鉴）· 页签 ${dex.tabs.join('/')} · ${dex.rules} · ${dex.poolCount}`
       : `按钮=${JSON.stringify(home.labels)} dex=${JSON.stringify(dex)}`);
 }

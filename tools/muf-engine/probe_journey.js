@@ -216,6 +216,9 @@ try {
         && deckNum() + handCount() === 8, '牌库 ' + deckNum() + ' + 手牌 ' + handCount());
       chk('J29', '强化带到了第 2 场', !!(w.JRN && w.JRN.run && Object.keys(w.JRN.run.mods).length > 0),
         w.JRN && w.JRN.run ? Object.keys(w.JRN.run.mods).join(',') : '');
+      /* ⭐ 2026-11-19：征途节奏系数 —— 单人对 AI，假延迟压到 45%（标准模式保持 1） */
+      chk('J43', '征途节奏系数 = 0.45（假延迟压缩生效）', Math.abs((w.ui.pace || 1) - 0.45) < 1e-6,
+        'pace=' + w.ui.pace);
       chk('J30', '角标渲染可用', (() => {
         const h = (typeof w.jrModBadge === 'function') ? w.jrModBadge(['MD']) : '';
         return /modbadge/.test(h) && /殉/.test(h);
@@ -259,13 +262,22 @@ try {
 
 /* ---------- 10. 标准模式不被污染 ---------- */
 try {
+  // 真实 UI 流程：离开征途先 jrLeave()（内部调 disarm），再开标准局
+  try { w.MUF_JOURNEY.disarm(); } catch (e) { }
   w.startMatch();
   chk('J31', '随后开标准局：mode 不是 journey', !!w.G && w.G.mode !== 'journey',
     w.G ? 'mode=' + w.G.mode : '无 G');
   chk('J32', '标准局手牌 4 张（不是征途的 5）', handCount() === 4, '手牌 ' + handCount() + ' 张');
   chk('J33', '标准局牌库不是 8', deckNum() > 8, '牌库 ' + deckNum());
+  chk('J44', '回到标准局：节奏系数复位为 1', (w.ui.pace || 1) === 1, 'pace=' + w.ui.pace);
   chk('J34', '标准局军备柱恢复（对照组）', vis(d.getElementById('armdock')),
     'display=' + w.getComputedStyle(d.getElementById('armdock')).display);
+  // ⭐ 2026-11-19：disarm 必须撤回注入的征途卡——旧版只清钩子，图鉴从 115 涨到 143。
+  var stdCardIds = Object.keys(w.MUF.CARD || {});
+  var leaked = stdCardIds.filter(id => /-X0\d$/.test(id) || /^DM-/.test(id));
+  chk('J41', '标准局卡池不含征途专属卡（disarm 已撤回）', leaked.length === 0,
+    '泄漏 ' + leaked.length + (leaked.length ? '：' + leaked.slice(0, 4).join(',') : ''));
+  chk('J42', '标准局常规卡池回到 103 张', stdCardIds.length === 103, '卡池 ' + stdCardIds.length);
 } catch (e) {
   chk('J31', '标准模式不被污染', false, '抛错：' + e.message);
 }

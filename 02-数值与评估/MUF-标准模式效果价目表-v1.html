@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MUF 标准模式 · 效果价目表 v1</title>
+<style>
+:root{
+  --bg:#F5F3EE; --card:#FFFDFA; --line:#E2DDD3; --line2:#D0C9BC;
+  --t1:#26251F; --t2:#66625A; --t3:#98928A;
+  --ok:#4A7A52; --mid:#8A7343; --low:#9A6A5E;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--t1);
+  font-family:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  font-size:13.5px;line-height:1.62;padding:34px 24px 60px}
+.wrap{max-width:940px;margin:0 auto}
+h1{font-size:22px;font-weight:600;letter-spacing:.01em}
+.sub{color:var(--t2);margin-top:6px;font-size:13px}
+.meta{color:var(--t3);margin-top:10px;font-size:12px;padding-top:10px;
+  border-top:1px solid var(--line);line-height:1.8}
+
+h2{font-size:15px;font-weight:600;margin:30px 0 10px;padding-bottom:6px;
+  border-bottom:1px solid var(--line2);display:flex;align-items:baseline;gap:9px}
+h2 em{font-size:11.5px;font-weight:400;color:var(--t3);font-style:normal}
+
+table{width:100%;border-collapse:separate;border-spacing:0;background:var(--card);
+  border:1px solid var(--line);border-radius:9px;overflow:hidden;margin-bottom:6px}
+th{background:#EDE9E0;color:#6B665E;font-weight:500;font-size:11.5px;
+  text-align:left;padding:7px 10px;border-bottom:1px solid var(--line)}
+th.c{text-align:center}
+td{padding:7px 10px;border-bottom:1px solid #F2EEE5;vertical-align:top;font-size:12.8px}
+tr:last-child td{border-bottom:none}
+td.c{text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.v{font-weight:600;color:#2E4A66;white-space:nowrap;font-variant-numeric:tabular-nums}
+td.src{color:#9A9488;font-size:11.5px;white-space:nowrap}
+td.note{color:#5E5A52;font-size:12.3px}
+
+.tag{display:inline-block;padding:0 6px;border-radius:8px;font-size:10.5px;
+  line-height:17px;white-space:nowrap;font-weight:500}
+.t-ok{background:#DDE9DC;color:#3F6B3C}
+.t-mid{background:#FAEEDA;color:#7A5A18}
+.t-low{background:#EFE4E0;color:#8A5A4E}
+.t-txt{background:#E9E5DB;color:#6B665E}
+
+.note-box{background:#EDE8DE;border-left:3px solid #B39A6A;border-radius:4px;
+  padding:12px 16px;font-size:12.5px;color:#57534B;line-height:1.8;margin:12px 0}
+.note-box b{color:#3E3A33}
+.note-box ul{margin:6px 0 0 18px}
+.note-box li{margin:3px 0}
+
+.legend{display:flex;gap:18px;flex-wrap:wrap;margin:10px 0 0;font-size:12px;color:#6B665E}
+.legend span{display:flex;align-items:center;gap:6px}
+.sw{width:11px;height:11px;border-radius:3px}
+
+.formula{background:#F2EEE5;border:1px solid var(--line);border-radius:6px;
+  padding:8px 14px;font-family:ui-monospace,"Cascadia Code",Consolas,monospace;
+  font-size:12.5px;color:#3E3A33;margin:8px 0}
+.cap{font-size:11.5px;color:var(--t3);margin-bottom:8px}
+footer{margin-top:36px;padding-top:14px;border-top:1px solid var(--line);
+  font-size:11.5px;color:var(--t3);line-height:1.9}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>MUF 标准模式 · 效果价目表</h1>
+  <div class="sub">主对战（预组 1v1 / 自由构筑）的数值定价参考。只读，不含任何其他模式的定价。</div>
+  <div class="meta">
+    数据来源：<code>MUF-完整卡牌清单-v1.xlsx</code>「口径参考」sheet ／ <code>02-数值与评估/MUF-机制定价锚提案-v1.md</code> ／ <code>MUF-数值建模基线-v1.md</code> §四<br>
+    基准日：2026-11-13　｜　口径版本：卡牌清单 v4 口径 + 锚提案（2026-10-08 定稿批次）
+  </div>
+
+  <!-- ================= 预算模型 ================= -->
+  <h2>一 · 预算模型 <em>一张卡"应该值多少"</em></h2>
+  <table>
+    <thead><tr><th style="width:150px">项</th><th class="c" style="width:150px">值</th><th>说明</th><th class="src" style="width:100px">来源</th></tr></thead>
+    <tbody>
+      <tr><td>单位预算</td><td class="v">2C + 1</td><td class="note">攻 + 血 = 2C + 1，C 为费用</td><td class="src">基线</td></tr>
+      <tr><td>法术预算</td><td class="v">2C − 1</td><td class="note">2026-10-04 起由 2C 下调（法术亏模）</td><td class="src">基线</td></tr>
+      <tr><td>统帅每级预算</td><td class="v">1.5 × (2C + 1)</td><td class="note">Lv1 / Lv2 / Lv3 每级同额</td><td class="src">基线</td></tr>
+      <tr><td>攻 / 血权重</td><td class="v">w_a = w_h = 1.0</td><td class="note">v1.2 起攻击力可直接兑换城池伤害，故与血量同权</td><td class="src">v1.2</td></tr>
+      <tr><td>Δ 定义</td><td class="v">总VP − 预算VP</td><td class="note"><b>参考刻度，不是及格线</b>（v4 口径）</td><td class="src">v4 口径</td></tr>
+      <tr><td>亏模基准</td><td class="v">同费正常卡 × 0.7</td><td class="note">即亏 30%；甜点区 20%~46%</td><td class="src">基线</td></tr>
+    </tbody>
+  </table>
+  <div class="formula">单位：总VP = 攻 × 1.0 + 血 × 1.0 + Σ效果VP　｜　法术：总VP = Σ效果VP × 速度系数</div>
+
+  <!-- ================= 伤害 ================= -->
+  <h2>二 · 伤害定价 <em>最常用、也最容易算错的一类</em></h2>
+  <table>
+    <thead><tr><th style="width:150px">项</th><th class="c" style="width:150px">值</th><th>说明</th><th class="src" style="width:100px">来源</th></tr></thead>
+    <tbody>
+      <tr><td>单体法术伤害</td><td class="v">2 VP / 点</td><td class="note">单目标 5 伤 = 10 VP。这是"能打到单位"的基准价</td><td class="src">锚提案 / 赤壁口径</td></tr>
+      <tr><td>城池直伤</td><td class="v">4 VP / 点</td><td class="note">= 单体伤害的 <b>2.0 倍</b>。理由：城池伤害不可交互、不可格挡。城池按 HP 计算</td><td class="src"><span class="tag t-ok">已定稿</span></td></tr>
+      <tr><td>AOE 伤害</td><td class="v">X × [1 + 0.3(N−1)]</td><td class="note">X = 每个目标的伤害，N = 命中目标数。<b>N 上限为 6</b>（军营 7 格 − 统帅 1 格），不是战场格数 5</td><td class="src">基线 §5.4</td></tr>
+      <tr><td>目标过滤取 N</td><td class="v">宽 3 / 窄 2 / 极窄 1</td><td class="note">带条件时不能取上限，按典型吻合数：宽（血≥3、攻≤3）取 3；窄（血≥8、攻≥8）取 2；极窄（攻≥20）取 1</td><td class="src">锚提案 §七</td></tr>
+      <tr><td>攻击力降低</td><td class="v">减少量 × 0.7 VP</td><td class="note">软解：不减血、不击杀，只削弱输出与交换能力，故打 7 折</td><td class="src">锚提案 §四</td></tr>
+    </tbody>
+  </table>
+  <div class="note-box">
+    <b>AOE 计算示例</b>（这张表最容易错的地方）：
+    <ul>
+      <li>SD-16 坎新风「所有敌方 1 点，战场额外 1 点」：典型场面 3 个在战场（吃 2 点）、2 个在军营（吃 1 点）→ 加权 X = 1.6；N = 5 → <code>1.6 × [1+0.3×4] × 2 = 7.04 VP</code></li>
+      <li>SD-09 尼罗河泛滥「对生命值 ≥8 的单位 5 伤」：单目标 5 伤 = 10 VP，窄条件 ×0.7 → <code>7.0 VP</code></li>
+    </ul>
+  </div>
+
+  <!-- ================= 关键词 ================= -->
+  <h2>三 · 关键词定价 <em>换算基准：1 费 ≈ 2 点属性</em></h2>
+  <table>
+    <thead><tr><th style="width:150px">关键词</th><th class="c" style="width:110px">值</th><th class="c" style="width:90px">折合</th><th>理由</th><th class="src" style="width:100px">来源</th></tr></thead>
+    <tbody>
+      <tr><td>疾步</td><td class="v">+2 VP</td><td class="c">+1 费</td><td class="note">先手结算，把"同归于尽"变成"白赚一个"。实测 3/4 vs 4/3：无疾步双亡，有疾步己方满血存活</td><td class="src">基线 §4</td></tr>
+      <tr><td>不屈</td><td class="v">+2 VP</td><td class="c">+1 费</td><td class="note">一次性免死，保住场面数量（数量 = 胜利进度）</td><td class="src">基线 §4</td></tr>
+      <tr><td>决斗</td><td class="v">+1 VP</td><td class="c">+0.5 费</td><td class="note">目标选择权，工具性价值；代价是必须硬碰该单位</td><td class="src">基线 §4</td></tr>
+      <tr><td>无双（trample）</td><td class="v">4 VP</td><td class="c">—</td><td class="note">格挡后溢出的伤害作用于敌方城池。走"穿透"定义（候选 b）</td><td class="src"><span class="tag t-low">🅒 占位</span></td></tr>
+      <tr><td>无法行动</td><td class="v">−2 VP</td><td class="c">—</td><td class="note">反向关键词，与疾步对称取负值。模型首次引入负价</td><td class="src"><span class="tag t-low">🅒 占位</span></td></tr>
+    </tbody>
+  </table>
+
+  <!-- ================= 护盾与锁链 ================= -->
+  <h2>四 · 法术护盾与锁链 <em>两种"必须区分形态"的效果</em></h2>
+  <table>
+    <thead><tr><th style="width:200px">形态</th><th class="c" style="width:120px">值</th><th>说明</th><th class="src" style="width:100px">来源</th></tr></thead>
+    <tbody>
+      <tr><td>法术护盾 · <b>卡面自带</b></td><td class="v">1 VP / 层</td><td class="note">作为单位关键词印在卡面上时按此计</td><td class="src">基线 §4</td></tr>
+      <tr><td>法术护盾 · <b>作为效果主动赋予</b></td><td class="v">3 VP</td><td class="note">法术牌去"给"一层护盾时按此计 —— <b>是自带价的 3 倍</b>，因为多占了一张牌的位置</td><td class="src"><span class="tag t-ok">用户拍板</span></td></tr>
+      <tr><td>锁链 · 边际赋能（N=4）</td><td class="v">1.8 VP / 层</td><td class="note">"把乘法当加法"的旧价 1.5 已作废</td><td class="src">锚提案 附录10</td></tr>
+    </tbody>
+  </table>
+  <div class="note-box">
+    <b>两者的机制定义（定价成立的前提）</b>
+    <ul>
+      <li><b>法术护盾</b>：只挡法术伤害与法术效果，<b>不挡进攻/格挡伤害</b>。可叠加（层数上限暂按 ≤2）；每次抵挡消耗 1 层；与不屈共存时<b>护盾先结算</b>。</li>
+      <li><b>锁链</b>：法术伤害扩散标记。任一被锁链单位受到<b>单体法术伤害</b>时，所有其他被锁链单位受等额伤害，此后<b>解除全部锁链</b>。</li>
+    </ul>
+  </div>
+
+  <!-- ================= 资源类 ================= -->
+  <h2>五 · 资源与节奏类</h2>
+  <table>
+    <thead><tr><th style="width:180px">项</th><th class="c" style="width:150px">值</th><th>说明</th><th class="src" style="width:100px">来源</th></tr></thead>
+    <tbody>
+      <tr><td>抽 1 张牌</td><td class="v">3 VP</td><td class="note">基准检索价</td><td class="src">锚提案 §三</td></tr>
+      <tr><td>生成 1 张<b>指定</b>新牌</td><td class="v">4 VP</td><td class="note">不消耗牌库（比检索好），但生成的牌固定（比抽牌差）</td><td class="src">锚提案 §三</td></tr>
+      <tr><td>生成 1 张<b>阵亡单位复制</b></td><td class="v">5 VP</td><td class="note">等价于"定向回收"</td><td class="src">锚提案 §三</td></tr>
+      <tr><td>减费</td><td class="v">1.2 VP / 点</td><td class="note">时机性价值，不是资源价值 → 面值 2 × 0.6。<b>减费超过 3 点时，超出部分按 0.6 VP/点</b>（能量上限 10，大幅减费会浪费）</td><td class="src">锚提案 §一</td></tr>
+      <tr><td>立即获得 1 次进攻权</td><td class="v">4 VP</td><td class="note">按"抢先一回合展开"计价（抽 1 张 3 VP + 节奏溢价 1 VP），不是按城池直伤价</td><td class="src">锚提案 §二</td></tr>
+    </tbody>
+  </table>
+
+  <!-- ================= 速度系数 ================= -->
+  <h2>六 · 法术三类系数 <em>同效果、不同速度，价值不同</em></h2>
+  <table>
+    <thead><tr><th style="width:110px">类型</th><th class="c" style="width:110px">系数</th><th>对手能否响应</th><th>使用窗口</th><th class="src" style="width:100px">来源</th></tr></thead>
+    <tbody>
+      <tr><td><b>瞬时</b>（瞬发）</td><td class="v">× 1.15</td><td class="note">不能</td><td class="note">任意时点</td><td class="src">SD-21 口径</td></tr>
+      <tr><td><b>同步</b>（快速）</td><td class="v">× 1.00</td><td class="note">能</td><td class="note">任意行动环节（基准）</td><td class="src">SD-21 口径</td></tr>
+      <tr><td><b>行动</b>（慢速）</td><td class="v">× 0.85</td><td class="note">能</td><td class="note">仅法术栈为空 + 非进攻/防守阶段</td><td class="src">SD-21 口径</td></tr>
+    </tbody>
+  </table>
+  <div class="note-box">
+    <b>⚠️ 这条系数的置信度是 🅒</b>——15% 这个数给不出硬依据，但<b>方向是确定的</b>：瞬时 &gt; 同步 &gt; 行动。<br>
+    它会影响<b>所有法术</b>的 Δ，包括已定稿的卡。按锚提案原文，需逐条确认后才正式并入。
+  </div>
+
+  <!-- ================= 时间性 ================= -->
+  <h2>七 · 时间性折扣 <em>只在某段时间内有效的效果，统一打折</em></h2>
+  <table>
+    <thead><tr><th style="width:150px">情形</th><th class="c" style="width:130px">折扣</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>「本回合」类效果</td><td class="v">× 0.6</td><td class="note">时机性价值。凡是"只在某段时间内有效"，就用同一族折扣，不能另开一套</td></tr>
+      <tr><td>「每回合重复」类</td><td class="v">× T(3) × 0.5</td><td class="note">按存活 3 回合假设累加，再打 5 折（不一定活满）</td></tr>
+      <tr><td>衰减类（每回合变差）</td><td class="v">按 T = 3 取平均</td><td class="note">例：GD-18 龙牙兵 8/2 起每回合 −2 攻 → 三回合 8/6/4，平均 6 → 身材 8.0 VP</td></tr>
+      <tr><td>条件触发</td><td class="v">× 0.5</td><td class="note">按触发率五成折算</td></tr>
+    </tbody>
+  </table>
+
+  <!-- ================= 判定 ================= -->
+  <h2>八 · Δ 判定图例</h2>
+  <div class="legend">
+    <span><i class="sw" style="background:#F7DFDA;border:1px solid #D9A99F"></i> 红底：超模 <b>Δ ≥ +2</b>（统帅 / 常规卡）</span>
+    <span><i class="sw" style="background:#FAEEDA;border:1px solid #D6BE8A"></i> 黄底：明显亏模 <b>Δ ≤ −2.5</b>（统帅 / 常规卡）</span>
+    <span style="color:#98928A">军备值选项单独用 Δ &gt; 0 作为红底</span>
+  </div>
+  <div class="note-box" style="margin-top:14px">
+    <b>Δ 不是及格线。</b>主表口径原文：<i>"Δ 定义 = 总VP − 预算VP，<b>参考刻度，不是及格线</b>（v4 口径）"</i>。<br>
+    也就是说，一张 Δ = −1 的卡不代表它有问题——它可能在为阵营身份、节奏或组合服务。Δ 只用来定位"明显偏离"的卡。
+  </div>
+
+  <!-- ================= 军备 ================= -->
+  <h2>九 · 军备值（标准模式专用资源）</h2>
+  <table>
+    <thead><tr><th style="width:180px">项</th><th class="c" style="width:150px">值</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>军备值上限</td><td class="v">3</td><td class="note">未用完的能量在回合结束时 1:1 转入；满 3 后不再累积，<b>不能转回能量</b></td></tr>
+      <tr><td>溢出能量转换</td><td class="v">1 : 1</td><td class="note">每回合未用完的费用 1:1 转为军备值</td></tr>
+      <tr><td>选项档位</td><td class="v">1 / 2 / 3</td><td class="note">每城邦 3 张，可无限次使用，不占手牌</td></tr>
+      <tr><td>⭐ 铁律</td><td class="v">严格弱于同费正常卡</td><td class="note">差距只存在于「四家之间」，不在「军备 vs 正常卡」</td></tr>
+    </tbody>
+  </table>
+
+  <footer>
+    本表只做<b>定价引用</b>，不含任何计算器或改写功能。<br>
+    争议处理原则：口径冲突时以 <code>MUF-完整卡牌清单-v1.xlsx</code>「口径参考」为准；该 sheet 未覆盖的条目以 <code>MUF-机制定价锚提案-v1.md</code> 为准。<br>
+    未列入本表的效果（击杀、召唤、禁攻禁挡、反制、成长等）在标准模式中<b>尚无统一定价</b>，需逐案评估。
+  </footer>
+</div>
+</body>
+</html>

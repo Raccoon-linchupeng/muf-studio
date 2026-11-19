@@ -422,9 +422,11 @@ C('CB-23', '蒙冲斗舰 7费：打出时及亡语各召唤 2 个火计船', fun
 C('GD-01', '轻盾手 1费3/1：无附加效果', function () { var s = scene('GD'); var u = spawn(s, s.P, 'GD-01'); return [u.atk === 3 && u.hp === 1, stat(u)]; });
 C('GD-02', '阿尔戈斯的持矛者 2费3/2【决斗】：无其他效果', function () { var s = scene('GD'); var u = spawn(s, s.P, 'GD-02'); return [u.atk === 3 && u.hp === 2 && M.hasKw(u, '决斗'), stat(u)]; });
 C('GD-03', '马拉松的信使 3费5/2：无附加效果', function () { var s = scene('GD'); var u = spawn(s, s.P, 'GD-03'); return [u.atk === 5 && u.hp === 2, stat(u)]; });
-C('GD-04', '阿尔忒弥斯的箭 2费行动：对 1 敌非统帅 3 伤（无敌则对城池 1 伤）', function () {
+C('GD-04', '阿尔忒弥斯的箭 2费行动：双模（3 伤单位 / 1 伤城池），AI 默认打单位', function () {
   var s = scene('GD'); var foe = spawn(s, s.O, 'SD-23');   // 1/4
-  cast(s, s.P, 'GD-04', [foe]); flush(s);
+  cast(s, s.P, 'GD-04', []);                               // ⭐ 2026-11-19：先选模式、再选目标（AI 自选）
+  M.step(s.g, null); M.step(s.g, null);                    // 模式 → 目标
+  flush(s);
   return [foe.hp === 4 - 3, '敌方 1/4 → ' + stat(foe) + '（应 1/1）'];
 });
 C('GD-05', '阿瑞斯的旗手 5费8/3：无附加效果', function () { var s = scene('GD'); var u = spawn(s, s.P, 'GD-05'); return [u.atk === 8 && u.hp === 3, stat(u)]; });
@@ -910,9 +912,10 @@ C('KW-法术护盾②', '法术护盾完全挡下 1 次法术伤害（消耗 1 �
   var s = scene('GD');
   var u = spawn(s, s.O, 'GD-23');                    // 3/4 护盾×1
   s.g.active = s.P.idx; s.g.token = s.P.idx;
-  cast(s, s.P, 'GD-04', [u]); flushD(s);          // 阿尔忒弥斯的箭：3 点法术伤害（⭐ 双方各过牌才结算）
+  // ⭐ 2026-11-19：GD-04 改双模（先选模式 → 再选目标），AI 需两步 step 才能落到栈上
+  cast(s, s.P, 'GD-04', []); M.step(s.g, null); M.step(s.g, null); flushD(s);
   var hp1 = u.hp, sh1 = u.shield;
-  cast(s, s.P, 'GD-04', [u]); flushD(s);
+  cast(s, s.P, 'GD-04', []); M.step(s.g, null); M.step(s.g, null); flushD(s);
   var hp2 = u.hp, sh2 = u.shield;
   return [hp1 === 4 && sh1 === 0 && hp2 === 1 && sh2 === 0,
           '第 1 发：HP ' + hp1 + '（应 4，被盾完全挡住）盾剩 ' + sh1 + '；第 2 发：HP ' + hp2 + '（应 1 = 4−3）'];
@@ -1886,11 +1889,13 @@ C('MZ-13', '折光入镜 1费：本回合赋予 1 个我方单位 +1/+1', functi
   toTurnEnd(s);
   return [now && u.atk === a0 && u.maxHp === m0, '当回合 +1/+1；回合末恢复'];
 });
-C('MZ-14', '一重映 2费：+0/+2 或 +2/+0（二选一）', function () {
+C('MZ-14', '一重映 2费：+0/+2 或 +2/+0（二选一 · 模式在**入栈前**定）', function () {
   var s = scene('MZ'); var u = spawn(s, s.P, 'SD-15'); var a0 = u.atk;
-  cast(s, s.P, 'MZ-14', [u]); flush(s);
-  M.humanChoice(s.g, 1);                                // 二选一：+2/+0
-  return [u.atk === a0 + 2, '选 +2/+0 后 ' + stat(u) + '（应攻 ' + (a0 + 2) + '）'];
+  cast(s, s.P, 'MZ-14', [u]);                           // ⭐ 2026-11-19：打出即弹二选一（此时还没进栈）
+  var preStack = !M.liveStack(s.g);
+  M.humanChoice(s.g, 1);                                // 二选一：+2/+0 → 选完才入栈
+  flush(s);
+  return [preStack && u.atk === a0 + 2, '选前未入栈=' + preStack + '；选 +2/+0 后 ' + stat(u) + '（应攻 ' + (a0 + 2) + '）'];
 });
 C('MZ-15', '破镜之刺 2费：2 伤击杀则抽 1', function () {
   var s = scene('MZ'); var f = spawn(s, s.O, 'GD-01');                   // 1 血

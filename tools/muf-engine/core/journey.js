@@ -32,6 +32,12 @@
 
   /* ---------------- 钩子：征途的三条差异 ---------------- */
   var HOOKS = {
+    /* ⭐ 2026-11-19：拉美西斯 Lv3 的升级门槛**征途 15 / 标准 20**（用户 2026-11-16 裁决「不要动」）。
+     *   以前靠手改 slice 数据实现，导致标准模式也被改成 15；现改为模式级覆写（disarm 时 clearHooks 自动撤销）。 */
+    upgradeCond: function (id, toLevel) {
+      if (id === 'CH-01' && toLevel === 3) return '生命值不小于 15';
+      return null;
+    },
     // ③ 单位牌打出：道具拷到单位，牌立刻洗回牌库
     onUnitCardPlaced: function (game, p, c, u) {
       if (c.mods && c.mods.length) u.mods = c.mods.slice();
@@ -104,22 +110,43 @@
      原因：demo 是自包含单文件，journey 模块会一并内联进主产物。若加载即注册，
      标准对局会立刻套上征途规则（8 张循环 / 抽 5），且 AI 读到 MUF_ROLE 会把织镜按 bench 处理。
      node 测试不受影响 —— J.newGame 里第一句就 arm()。 */
+  /* ⭐ 2026-11-19：记录本次注入的 ID，disarm 时按 ID 撤回。
+     旧版只清钩子不撤卡 ⇒ 打完征途回标准局，图鉴全卡池从 115 涨到 143（混入征途卡），
+     且计数文案仍写「103 + 12」。虽然标准牌库抽不到征途卡（预组里没那些 ID），
+     但两个模式的卡池必须彻底分开——征途卡在图鉴的「征途专属」页签里看。 */
+  var injected = { cards: [], commanders: [] };
   function injectData() {
     var n = 0;
     (g.MUF_JOURNEY_CARDS || []).forEach(function (def) {
       if (M.CARD[def.id]) return;
       M.CARD[def.id] = def;
       if (D.cards.indexOf(def) < 0) D.cards.push(def);
+      injected.cards.push(def.id);
       n++;
     });
     (g.MUF_JOURNEY_COMMANDERS || []).forEach(function (def) {
       if (M.CMDR[def.id]) return;
       M.CMDR[def.id] = def;
       if (D.commanders.indexOf(def) < 0) D.commanders.push(def);
+      injected.commanders.push(def.id);
       n++;
     });
     return n;
   }
+  function ejectData() {
+    injected.cards.forEach(function (id) {
+      delete M.CARD[id];
+      var i = D.cards.findIndex(function (d) { return d && d.id === id; });
+      if (i >= 0) D.cards.splice(i, 1);
+    });
+    injected.commanders.forEach(function (id) {
+      delete M.CMDR[id];
+      var i = D.commanders.findIndex(function (d) { return d && d.id === id; });
+      if (i >= 0) D.commanders.splice(i, 1);
+    });
+    injected.cards = []; injected.commanders = [];
+  }
+  J.injectedIds = function () { return injected.cards.concat(injected.commanders); };
   J.arm = function () {
     injectData();
     M.registerHooks(HOOKS);
@@ -130,6 +157,7 @@
     M.clearHooks();
     if (g.MUF_MODS_HOOKS && g.MUF_MODS_HOOKS.disarm) g.MUF_MODS_HOOKS.disarm();
     if (g.MUF_ROLE) delete g.MUF_ROLE;
+    ejectData();
   };
 
   /* ---------------- 驻扎倾向（给 AI 用） ---------------- */

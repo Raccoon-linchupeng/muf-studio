@@ -49,35 +49,34 @@ setTimeout(function () {
   Object.defineProperty(w.navigator, 'userAgent', { value: w.navigator.userAgent, configurable: true });
   w.ui.think = false; w.ui.slowReplay = false;
 
-  // ② playEvents 节拍
+  /* ② playEvents 节拍
+   * ⚠️ 2026-11-19 修：旧实现把 setTimeout 换成「记录后**立刻执行** fn」——
+   *   而 oneEvent 自己还会再排定时器 ⇒ 捕获数组被嵌套调用污染（实测拿到 300/1500/1100/10，非单调），
+   *   于是"每拍 ≥450"这条永远红。这里改为：
+   *   ① 只记录不执行（干净捕获 playEvents 自己排的绝对偏移）；
+   *   ② 同一组事件跑两遍（slow / fast），**逐拍比**：慢放必须 ≥ 快速 ×1.8（实现是 base×1.9 + 0~120 抖动）。 */
   w.ui.think = false;
-  w.ui.slowReplay = true;
-  const delays = [];
-  const origST = w.setTimeout;
-  w.setTimeout = function (fn, ms) { delays.push(ms); if (typeof fn === 'function') { try { fn(); } catch (e) { } } return 0; };
   const evs = [
     { t: 'move', uid: 1, to: 'field', from: 'bench', name: '敌单位', owner: 1 },
     { t: 'cast' },
     { t: 'hurt', uid: 2, n: 2, name: '我方单位', owner: 0 },
     { t: 'city', idx: 0, n: 2 }
   ];
-  M && null;
-  try { w.MUF && null; } catch (e) { }
-  // 直接调用页面的 playEvents（全局函数）
-  w.eval ? null : null;
-  dom.window.eval('playEvents([{t:"move",uid:1,to:"field",from:"bench",name:"敌单位",owner:1},{t:"cast"},{t:"hurt",uid:2,n:2,name:"我方单位",owner:0},{t:"city",idx:0,n:2}])');
-  w.setTimeout = origST;
-  const first4 = delays.slice(0, 4);
-  chk(first4.length === 4 && first4.every(x => x >= 450), '慢放节拍（前 4 拍）= ' + first4.map(x => Math.round(x)).join('/') + '（每拍 ≥450）');
-  // 快速模式对照：普通回放 = 70ms 步进
-  w.ui.slowReplay = false;
-  const delays2 = [];
-  w.setTimeout = function (fn, ms) { delays2.push(ms); return 0; };
-  w.playEvents([{t:'cast'},{t:'cast'},{t:'cast'},{t:'cast'}]);
-  w.setTimeout = origST;
-  const fast4 = delays2.slice(0, 4);
-  const fastStep = fast4.map((v, i) => Math.round(v - (i ? fast4[i - 1] : 0)));
-  chk(fast4.length === 4 && fastStep.every(x => x >= 50 && x <= 400), '快速步进 = ' + fastStep.join('/') + '（每拍 ≤400ms）');
+  function captureGaps(slow) {
+    w.ui.slowReplay = slow;
+    const arr = [];
+    const orig = w.setTimeout;
+    w.setTimeout = function (fn, ms) { arr.push(ms); return 0; };   // ⛔ 不执行 fn（否则嵌套计时器会混进来）
+    w.playEvents(evs);
+    w.setTimeout = orig;
+    return arr.slice(0, 4).map((v, i) => v - (i ? arr[i - 1] : 0));
+  }
+  const slowGap = captureGaps(true);
+  const fastGap = captureGaps(false);
+  chk(slowGap.length === 4 && slowGap.every((g, i) => g >= fastGap[i] * 1.8),
+      '慢放节拍 = ' + slowGap.map(Math.round).join('/') + '（应逐拍 ≥ 快速 ' + fastGap.map(Math.round).join('/') + ' ×1.8）');
+  chk(fastGap.every(x => x >= 50 && x <= 600),
+      '快速步进 = ' + fastGap.map(Math.round).join('/') + '（每拍 50–600ms，按事件类型取值）');
 
   // ③ foeTalk 短语
   const ft = d.getElementById('foeTalk');

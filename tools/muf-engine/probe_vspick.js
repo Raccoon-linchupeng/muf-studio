@@ -1,8 +1,8 @@
 /* 卡组选择（VS 舞台）回归探针
  * 判据：
- *   ① 首页「开始对战」→ 打开 VS 屏，且有 8 个卡组方块
+ *   ① 首页「标准对战」→ 打开 VS 屏，且有 8 个卡组方块（2026-11-19：旧名「开始对战」已作废）
  *   ② 点第 N 个方块 → 左侧大卡换成该套（编号/名称/主城邦/统帅）
- *   ③ 点「开始对战」→ 屏关闭，P0 的 3 张统帅牌 == 所选卡组，P1 ≠ P0
+ *   ③ 点「开始对战」→ 屏关闭，P0 的 3 张统帅牌 == 所选卡组，P1 ≠ P0（现由 menuStart 进入）
  *   ④ 全程 0 页面错误
  * 用法：node probe_vspick.js
  */
@@ -25,8 +25,11 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const fails = [];
   const chk = (ok, msg) => { console.log((ok ? '✅ ' : '❌ ') + msg); if (!ok) fails.push(msg); };
 
-  const startBtn = [...d.querySelectorAll('.title-btns button')].find(b => b.textContent === '开始对战');
-  chk(!!startBtn, '首页有「开始对战」按钮');
+  // ⭐ 2026-11-19：首页 IA 改版，「开始对战」按钮拆成两个主模式大卡（id=menuStart / menuJourney）。
+  //    标准对战走 menuStart，仍然打开同一个 VS 屏。
+  const startBtn = d.getElementById('menuStart');
+  chk(!!startBtn && /标准对战|开始对战/.test(startBtn.textContent || ''),
+    '首页有「标准对战」主模式入口（' + (startBtn ? startBtn.textContent.trim().slice(0, 20) : '无') + '）');
   click(startBtn);
   await wait(120);
 
@@ -43,14 +46,21 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 
   const decks = (w.MUF_PRECONS && w.MUF_PRECONS.decks) || [];
   const pick = 2;
-  click(tiles[pick]);
+  // ⛔ 2026-11-06：vs 屏改版后方块**按阵营分组排序**，tiles[pick] ≠ 第 pick 套（实测 data-i 顺序 0,6,1,5,2,4,7,3）
+  const tileOfPick = tiles.filter(function (t) { return +t.getAttribute('data-i') === pick; })[0] || tiles[pick];
+  click(tileOfPick);
   await wait(80);
   const num = (d.getElementById('vsNum') || {}).textContent;
   const nm = (d.getElementById('vsName') || {}).textContent;
   chk(num === ('0' + (pick + 1)).slice(-2), '左侧编号随选择更新：' + num + '（应 0' + (pick + 1) + '）');
   chk(nm === String(decks[pick].name).split('·').pop().trim(), '左侧名称 = 所选卡组：' + nm);
-  const cmdTxt = (d.getElementById('vsCmd') || {}).textContent || '';
-  chk(cmdTxt.length > 0 && (d.getElementById('vsCurve') || {}).children.length === 9, '统帅与费用曲线已渲染（' + cmdTxt.slice(0, 24) + '）');
+  // ⛔ 2026-11-06 起统帅头像改成「图标只有背景图、没有文字」（faceCrop 取脸），
+  //    旧的 textContent 判据永远为空 ⇒ 假红。改判「有 <i> 且每个都有 background-image」。
+  const cmdRow = d.getElementById('vsCmdRow');
+  const cmdIcons = cmdRow ? Array.from(cmdRow.querySelectorAll('i')) : [];
+  const cmdOK = cmdIcons.length > 0 && cmdIcons.every(function (i) { return (i.style.cssText || '').indexOf('background-image') >= 0; });
+  chk(cmdOK && (d.getElementById('vsCurve') || {}).children.length === 9,
+    '统帅头像与费用曲线已渲染（头像 ' + cmdIcons.length + ' 个）');
 
   click(d.getElementById('vsGo'));
   await wait(150);

@@ -205,14 +205,12 @@
     }
   });
 
-  // DM-02 镇石：打出时敌方全体攻击力 −1（可叠；以"永久削弱"近似光环，阵亡不恢复）
-  M.registerTrig('DM-02', {
-    play: function (game, u) {
-      var foe = game.players[1 - u.owner], n = 0;
-      F.aliveUnits(foe).forEach(function (x) { F.buff(game, x, -1, 0, 'perm', true); n++; });
-      F.log(game, '  └ 【镇石】敌方 ' + n + ' 个单位攻击力 −1');
-    }
-  });
+  /* DM-02 镇石 —— ⭐ 2026-11-19 迁移说明：
+   *   原实现是「打出时把敌方全体攻击力 −1 写成永久削弱」（阵亡不回、后来者不吃）。
+   *   用户裁决改为**真光环 + 按基石层数叠加**，因此**不再在这里注册触发器**：
+   *   光环统一由 `core/engine.js` 的 `applyAuras()` 按 `u.stoneLayers` 结算；
+   *   合并（身上叠了几张）由 `keystoneMerge()` 按关键词「基石」处理。
+   *   ⛔ 不要在这里补回 play 触发器 —— 会和光环叠加成两倍。 */
 
   // DM-03 噬恩者：我方场上每有 1 名带强化道具的单位 → +1/+0 与 1 层护盾
   M.registerTrig('DM-03', {

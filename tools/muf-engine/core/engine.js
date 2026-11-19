@@ -218,6 +218,11 @@
   // 卡面：「此牌在场时，若此牌拥有法术护盾，则我方所有法术伤害 +1」——**持续检查型**：
   //   ① 护盾被消耗至 0 → 增益立即失效；② 重新获得护盾 → 增益重新生效；
   //   ③ 检查时点 = 每次结算法术伤害的**那一刻**动态判定（不是打出时锁定）。见术语表 §七。
+  // ⭐ 2026-11-19 用户裁决：**技能 = 专属于这个单位的法术 ⇒ 技能伤害属于法术伤害**。
+  //   所以本光环对 `kind = 'spell'`（法术牌）与 `kind = 'skill'`（技能 / 命名的与统帅触发的）**一视同仁**；
+  //   唯一排除的是 `kind = 'combat'`（进攻 / 格挡伤害）。
+  //   ⚠️ 亡语伤害目前也记作 `'skill'`（沿用 2026-10-13 锁链条「SD-15 亡语 触发扩散」的既有口径），
+  //      因此同样吃这 +1 —— 这条是**沿用现状**，不是本次新裁决；若要拆成独立类别需另行裁决。
   var CAST_BY = -1;                 // 正在结算的法术 / 技能 的施放者（由 resolveSpell / 技能闭包设置）
   function spellAmp(g, kind) {
     if (kind === 'combat' || CAST_BY < 0) return 0;
@@ -376,6 +381,15 @@
     }
     if (route === 'discard' && card) toDiscard(g, p, card);
     else if (route === 'hand' && card) pushHand(g, p, card);
+    /* ⭐ 2026-11-19 基石合并：合并后是「一个单位、多张牌」（`u.mergedCards`）。
+     *   单位阵亡时这些牌走**同一条去向** —— 否则合并会凭空吞牌（牌库里少一张、弃牌堆也不多）。 */
+    if (u.mergedCards && u.mergedCards.length) {
+      u.mergedCards.forEach(function (mc) {
+        if (route === 'discard') toDiscard(g, p, mc);
+        else if (route === 'hand') pushHand(g, p, mc);
+      });
+      u.mergedCards = [];
+    }
     return card;
   }
   function killUnit(g, u) {
@@ -422,8 +436,16 @@
       g.players.forEach(function (q) { allUnits(q).forEach(function (x) { if (x.isCommander && x.uid !== u.uid) x.otherCmdDeaths = (x.otherCmdDeaths || 0) + 1; }); });
     }
     // 亡语：直接触发这个刚死的单位（它已不在场地）
+    /* ⭐ 2026-11-19 用户裁决：「**亡语伤害 = 阵亡单位最后施放的法术**」⇒ 亡语伤害属于法术伤害：
+     *   ① 吃「我方所有法术伤害 +1」（MC-02）；② 参与锁链扩散；③ 计入「本牌局我方造成的法术伤害」。
+     *   实现：亡语结算期间把施放者设为**阵亡单位的所有者**（`CAST_BY`），结算完原样还原（支持嵌套亡语）。
+     *   ⚠️ 连带效果（符合直觉、但确实是变化）：亡语打死的人算**该方**的击杀（`_lastHurtBy` 不再是 null）。 */
     var t = TRIG[u.cardId];
-    if (t && t.death) t.death(g, u);
+    if (t && t.death) {
+      var cbSave = CAST_BY;
+      CAST_BY = u.owner;
+      try { t.death(g, u); } finally { CAST_BY = cbSave; }
+    }
     // 全局：任一单位阵亡（拉美西斯 Lv1）
     g.players.forEach(function (q) {
       allUnits(q).forEach(function (x) {
@@ -447,7 +469,15 @@
   // kind 照传：战斗伤害传 'combat'（不吃法术护盾）；法术来源传 'spell'（先吃护盾）。
   function damageCity(g, d, n, kind) {
     if (!d || n <= 0) return 0;
-    // MC-02 升级条件：法术 / 技能造成的城池伤害也算「我方造成的法术伤害」
+    kind = kind || 'spell';
+    /* ⭐ 2026-11-19 用户裁决：「技能 = 专属于这个单位的法术」⇒ **技能伤害属于法术伤害**。
+     *   ⇒ 「我方所有法术伤害 +1」（MC-02 Lv1）必须对称地作用于**城池**：
+     *   否则同一个技能（火攻）打单位是 2 点、打城池是 1 点，同一张牌两套算法。
+     *   ⚠️ 判据沿用 `spellAmp()`：**除 `combat` 之外一律算**（`spell` / `skill` / `effect`）——
+     *      `effect` 目前只有两处：天赐神力（技能）与 CH-03 Lv3（统帅能力），按新口径都属技能伤害。
+     *   ⚠️ 与 `damage()` 同序：先加成、再走转移；转移那一跳必须 `ampDone:true`，否则会加两次。 */
+    if (kind !== 'combat') n += spellAmp(g, kind);
+    // MC-02 升级条件：法术 / 技能造成的城池伤害也算「我方造成的法术伤害」（按**加成后**的实际值计）
     if (kind !== 'combat' && CAST_BY >= 0 && g.players[CAST_BY] && d.idx !== CAST_BY) {
       g.players[CAST_BY].spellDmgDealt = (g.players[CAST_BY].spellDmgDealt || 0) + n;
     }
@@ -455,7 +485,7 @@
     if (ch && (ch.level || 1) < 3) ch = null;          // ⭐ 多统帅：找**拉美西斯本人**（不再看"第一个统帅"）
     if (ch) {
       log(g, '  └ 【拉美西斯 Lv3】城池所受 ' + n + ' 点转移给此牌');
-      damage(g, ch, n, kind || 'spell');
+      damage(g, ch, n, kind, { ampDone: true });
       return 0;
     }
     d.cityHp -= n;
@@ -474,6 +504,16 @@
       // GC-03 珀尔修斯 Lv2：在场时，敌方所有非统帅单位攻击力 −2
       var hasGC03 = allUnits(p).some(function (u) { return alive(u) && u.cardId === 'GC-03' && u.level >= 2; });
       if (hasGC03) allUnits(g.players[1 - p.idx]).forEach(function (u) { if (alive(u) && !u.isCommander) u.aura.push({ atk: -2, hp: 0 }); });
+      /* DM-02 镇石：此牌在场时，敌方**所有单位**攻击力 −1 × **基石层数**`u.stoneLayers`。
+       * 2026-11-19 由「打出时快照 + 永久削弱」改为**真光环**（用户裁决）：
+       *   - 后进场的敌方单位照样吃（每次 applyAuras 重算）；
+       *   - 镇石阵亡 / 被移除后自动恢复（aura 清空 → sync 重算）；
+       *   - 层数 = 合并过几张基石（「该效果可叠加」按层数兑现，见 术语表 §四）。 */
+      allUnits(p).forEach(function (st) {
+        if (!alive(st) || st.cardId !== 'DM-02') return;
+        var lay = st.stoneLayers || 1;
+        allUnits(g.players[1 - p.idx]).forEach(function (u) { if (alive(u)) u.aura.push({ atk: -lay, hp: 0 }); });
+      });
     });
     g.players.forEach(function (p) { allUnits(p).forEach(function (u) { sync(u); }); });
   }
@@ -1106,7 +1146,19 @@
     'SD-20': function (g, p, t, c) { var u = t[0]; if (!u) return; var before = alive(u); log(g, '  → 对 ' + u.name + ' 造成 2 点法术伤害'); damage(g, u, 2, 'spell'); if (before && !alive(u)) { pushHand(g, p, inst(c.def, p.idx, 'regular')); log(g, '  → 造成击杀 → 在手牌中复制 1 张此牌'); } },
     'SD-21': function (g, p, t) { if (!p.diedThisTurn) { log(g, '  → 本回合我方无单位阵亡，效果不生效'); return; } if (t[0]) grantKw(g, t[0], '法术护盾', 'perm'); },
     'SD-22': function (g, p, t) { if (t[0]) buff(g, t[0], 0, 2, 'temp'); },
-    'GD-04': function (g, p, t) { var e = foeUnits(g, p, function (x) { return !x.isCommander; })[0]; if (e) { damage(g, e, 3, 'spell'); log(g, '  → 对 ' + e.name + ' 造成 3 点法术伤害'); } else { log(g, '  → 对敌方城池造成 1 点伤害'); damageCity(g, g.players[1 - p.idx], 1, 'spell'); } },
+    /* GD-04 阿尔忒弥斯的箭（**双模**）：「对 1 个敌方非统帅单位造成 3 点**或**对敌方城池造成 1 点」。
+     *   ⭐ 2026-11-19 用户裁决：按「**先二选一 → 再选目标** → 才入栈」实现（模式决定目标类型，
+     *   所以不能像一重映那样先锁目标）。选择在 `play()` 里由 `CAST_CHOICE['GD-04']` 发起，
+     *   这里只按已固化的 `c.mode` / `c.targetUid` 兑现 —— 结算仍发生在栈中（可被响应 / 反制）。 */
+    'GD-04': function (g, p, t, c) {
+      var mode = (c && c.mode != null) ? c.mode : 0;
+      if (mode === 1) { log(g, '  → 【阿尔忒弥斯的箭】选择城池 → 造成 1 点伤害'); damageCity(g, g.players[1 - p.idx], 1, 'spell'); return; }
+      var e = null;
+      if (c && c.targetUid != null) e = foeUnits(g, p).filter(function (x) { return x.uid === c.targetUid; })[0];
+      if (!e) e = (t && t[0]) || null;                    // 兜底（AI / 旧存档）
+      if (!e || !alive(e)) { log(g, '  → 目标已离场，无效果'); return; }
+      damage(g, e, 3, 'spell'); log(g, '  → 【阿尔忒弥斯的箭】对 ' + e.name + ' 造成 3 点法术伤害');
+    },
     'GD-06': function (g, p, t) { if (t[0]) buff(g, t[0], 2, 0, 'perm'); draw(p, g); },
     // ⚠️ 结算顺序 = 目标阵营排列序（`dmgOrder`），**不按玩家点选先后** —— 与 AOE 统一口径（见 `dmgOrder` 注释）。
     'GD-09': function (g, p, t) { var l = dmgOrder(g.players[1 - p.idx], (t && t.length) ? t : foeOrder(g, p).slice(0, 2)); l.forEach(function (e) { damage(g, e, 2, 'spell'); }); log(g, '  → 对 ' + l.length + ' 个敌方单位各 2 点法术伤害'); },
@@ -1203,8 +1255,14 @@
 
     // ==================== 切片 3 · 镜庭 ====================
     'MZ-13': function (g, p, t) { if (t[0]) buff(g, t[0], 1, 1, 'temp'); },
-    // MZ-14 一重映「+0/+2 **或** +2/+0」：真正的"二选一" → 交给 g.pendingChoice（人类弹窗 / AI 自选）
-    'MZ-14': function (g, p, t) { var u = t[0]; if (!u) return; g.pendingChoice = { type: 'mz14', owner: p.idx, uid: u.uid, name: u.name }; },
+    // MZ-14 一重映「+0/+2 **或** +2/+0」：模式在**打出时**就选（见 play() 的 CAST_CHOICE），
+    //   此处只按已固化的 `c.mode` 生效 —— 保证对手在响应时**已知模式**，且被反制时不会先问后废。
+    'MZ-14': function (g, p, t, c) {
+      var u = t[0]; if (!u || !alive(u)) { log(g, '  → 目标已离场，无效果'); return; }
+      var mode = (c && c.mode != null) ? c.mode : 0;
+      if (mode === 1) { buff(g, u, 2, 0, 'perm'); log(g, '  → 【一重映·+2/+0】' + u.name + ' 获得 +2/+0'); }
+      else { buff(g, u, 0, 2, 'perm'); log(g, '  → 【一重映·+0/+2】' + u.name + ' 获得 +0/+2'); }
+    },
     'MZ-15': function (g, p, t) { var u = t[0]; if (!u) return; damage(g, u, 2, 'spell'); log(g, '  → 对 ' + u.name + ' 造成 2 点伤害'); if (!alive(u)) { draw(p, g); log(g, '  → 造成击杀 → 抽 1 张牌'); } },
     'MZ-16': function (g, p, t) {
       var u = t[0]; if (!u) return;
@@ -1292,6 +1350,8 @@
       return (z && (z.shield || 0) > 0) ? 1 : 0;       // 有护盾 → 『天降陨星』（这一张才打得出来），否则『夜观天象』
     }
     if (pc.type === 'mz14') return 1;                   // 默认 +2/+0
+    if (pc.type === 'gd04') return 0;                   // 双模：有单位就打单位（与修前行为一致）
+    if (pc.type === 'gd04Target') return 0;             // 打最靠前的那个单位
     return 0;
   }
   function resolveChoice(g, pc, idx) {
@@ -1302,14 +1362,44 @@
       nextChoice(g);
       return;
     }
-    if (pc.type === 'mz14') {                         // MZ-14：+0/+2 或 +2/+0
-      var u = null;
-      g.players.forEach(function (p) { allUnits(p).forEach(function (x) { if (x.uid === pc.uid) u = x; }); });
-      if (u && alive(u)) {
-        if (idx === 1) { buff(g, u, 2, 0, 'perm'); log(g, '  → 【一重映】' + u.name + ' 获得 +2/+0'); }
-        else { buff(g, u, 0, 2, 'perm'); log(g, '  → 【一重映】' + u.name + ' 获得 +0/+2'); }
+    if (pc.type === 'gd04') {                         // GD-04 双模：**先定模式**
+      var g4 = pc.card;
+      if (idx === 1) {
+        g4.mode = 1;
+        log(g, '  └ 【阿尔忒弥斯的箭】选定：对敌方城池造成 1 点');
+        nextChoice(g);
+        if (pc.pendingCast) finishCast(g, g.players[g4.owner], g4, []);
+        return;
+      }
+      g4.mode = 0;
+      var pool = foeUnits(g, g.players[g4.owner]).filter(function (x) { return alive(x) && !x.isCommander; });
+      log(g, '  └ 【阿尔忒弥斯的箭】选定：打单位 → 再选目标');
+      queueChoice(g, {
+        type: 'gd04Target', owner: g4.owner, card: g4, targets: [], pendingCast: true, units: pool,
+        opts: pool.map(function (u, i) { return { label: '对 ' + u.name + ' 造成 3 点', idx: i }; })
+      });
+      return;
+    }
+    if (pc.type === 'gd04Target') {                   // GD-04 双模：**再定目标**
+      var g5 = pc.card, tu = (pc.units || [])[idx];
+      g5.targetUid = tu && tu.uid;
+      log(g, '  └ 【阿尔忒弥斯的箭】选定目标：' + (tu ? tu.name : '（已失效）'));
+      nextChoice(g);
+      if (pc.pendingCast) finishCast(g, g.players[g5.owner], g5, tu ? [tu] : []);
+      return;
+    }
+    if (pc.type === 'mz14') {                         // MZ-14：+0/+2 或 +2/+0 —— **入栈前**定模式
+      var mzC = pc.card || null;
+      if (mzC) {
+        mzC.mode = idx;
+        log(g, '  └ 【一重映】选定模式：' + (idx === 1 ? '+2/+0' : '+0/+2') + '（随后入栈，对手可据此响应）');
       }
       nextChoice(g);
+      // 选完才继续"打出→入栈"的收尾（此时才真正出现在法术栈上）
+      if (mzC && pc.pendingCast) {
+        var mzP = g.players[mzC.owner];
+        finishCast(g, mzP, mzC, pc.targets || []);
+      }
       return;
     }
   }
@@ -1339,15 +1429,10 @@
     }
   };
 
-  // 单位类军备的"落地效果"（奠基之石的合并等）
+  // 单位类军备的"落地效果"（除基石外的特殊落地）
+  // ⚠️ 2026-11-19：**基石不再放在这里** —— 它是**关键词**，必须对「军备选项 + 常规牌 + 将来新增的基石单位」一体生效，
+  //    见下方 `keystoneMerge()`（按 `hasKw(u,'基石')` 判据，不再按 cardId 白名单）。
   var ARM_UNIT_FX = {
-    'ARM SD-1': function (g, p, u) {
-      var base = allUnits(p).filter(function (x) { return x.cardId === 'ARM SD-1' && x !== u; })[0];
-      if (!base) { log(g, '  → 场上无基石，作为 0/1 基石留下'); return; }
-      base.baseAtk += u.baseAtk; base.baseMaxHp += u.baseMaxHp; sync(base);
-      var i = benchSlotOf(p, u); if (i >= 0) p.bench[i] = null;
-      log(g, '  → 与场上基石合并，身材相加（现 ' + base.atk + '/' + base.hp + '）');
-    },
     // MZ-3 远见之镜（0/1 单位）：打出此牌时，若**本牌局我方已打出 6 次法术**，则此牌获得 +2/+2
     'ARM MZ-3': function (g, p, u) {
       var n = p.spellsPlayedGame || 0;
@@ -1355,6 +1440,45 @@
       else log(g, '  → 【远见之镜】本牌局只打出过 ' + n + ' 次法术（<6）→ 不触发');
     }
   };
+
+  /* ⭐⭐ 基石（阵营关键词 · 术语表 §四 · 2026-11-19 通用化 + 层数化）
+   *
+   * 规则：打出**卡面带「基石」的单位**时，若我方**场上**（战场 + 军营）已有基石，
+   *       则与它合并为**一个**单位：身材相加、**基石层数相加**；场上永远只有 1 个基石。
+   *
+   * 为什么必须按关键词而不是 cardId：2026-11-19 用户裁决 —— 后续大版本会有一位「给基石单位加成」的
+   * 统帅，并会少量新增基石单位牌；若继续按 `cardId === 'ARM SD-1'` 写死，新卡会静默不合并。
+   *
+   * 层数（`u.stoneLayers`）：合并了几张就记几层。卡面效果若写「……该效果可叠加」，
+   *       按层数在 `applyAuras()` 里乘以层数（`DM-02 镇石` 即此类）；无叠加效果的基石层数只作记账。
+   */
+  function isKeystone(u) { return !!u && hasKw(u, '基石'); }
+  function keystoneMerge(g, p, u) {
+    if (!isKeystone(u)) return false;
+    var base = allUnits(p).filter(function (x) { return x !== u && alive(x) && isKeystone(x); })[0];
+    if (!base) {
+      u.stoneLayers = u.stoneLayers || 1;
+      log(g, '  → 场上无基石，【' + u.name + '】作为第 1 层基石留下');
+      return false;
+    }
+    // ① 身材相加（只动基值，增益留在各自的 perm / temp 里，避免被"加两次"）
+    base.baseAtk += u.baseAtk;
+    base.baseMaxHp += u.baseMaxHp;
+    // ② 层数相加
+    base.stoneLayers = (base.stoneLayers || 1) + (u.stoneLayers || 1);
+    // ③ 增益跟着牌走：新单位身上的 perm / temp 一并移交（否则合并会吞掉它吃过的增益）
+    (u.perm || []).forEach(function (b) { base.perm.push(b); });
+    (u.temp || []).forEach(function (b) { base.temp.push(b); });
+    // ④ 牌也移交：合并后仍是"多张牌共用一个单位"，阵亡时一起进弃牌堆（不是阵亡的牌不能丢）
+    if (u.srcCard) { (base.mergedCards = base.mergedCards || []).push(u.srcCard); u.srcCard = null; }
+    // ⑤ 摘掉新单位（不是阵亡 —— 不进弃牌堆、不触发亡语）
+    var i = benchSlotOf(p, u); if (i >= 0) p.bench[i] = null;
+    var j = p.field.indexOf(u); if (j >= 0) p.field[j] = null;
+    u._left = true;
+    sync(base);
+    log(g, '  → 与场上基石合并：身材相加、层数 ' + base.stoneLayers + '（现 ' + base.atk + '/' + base.hp + '）');
+    return true;
+  }
 
   // ---------------- 目标规格 ----------------
   // 数组形式：[{side,n,filter,label}]，按顺序选
@@ -1365,7 +1489,8 @@
     'SD-20': [{ side: 'enemy', n: 1 }],
     'SD-21': [{ side: 'ally', n: 1, onlyCmd: true }],
     'SD-22': [{ side: 'ally', n: 1 }],
-    'GD-04': [{ side: 'enemy', n: 1, filter: function (e) { return !e.isCommander; } }],
+    // ⚠️ GD-04 阿尔忒弥斯的箭已改「先选模式、再选目标」：目标在 `gd04Target` 选择里内定，
+    //    不走 TARGET 预选（两模式目标类型不同，预选会让「打城池」永远不可达）。
     'GD-06': [{ side: 'ally', n: 1 }],
     'GD-09': [{ side: 'enemy', n: 2 }],
     'GD-12': [{ side: 'ally', n: 1, filter: function (e) { return e.atk >= 5; } }],
@@ -1431,10 +1556,19 @@
     // 征途增益法术（给 MZ-X01 计数；标准模式抽不到这些卡，因此无副作用）
     'GD-X02': 1, 'SD-X02': 1, 'MZ-X02': 1 };
   function cmdIs(p, id, minLv) { return hasCmdLv(p, id, minLv); }
+  /* ⭐ 2026-11-19 修：动态减费钩子改成**可注册多个**。
+   *   旧版只有 `HOOKS.costOf` 一个槽，而 `journey_mods.js` 调的是 `M.registerCostHook`——
+   *   那个 API **根本不存在**，`M.registerCostHook && ...` 静默短路 ⇒ 道具「背水」
+   *   （我方城血少于一半时此牌费用 −2）**从来没生效过**，玩家在补给里花 1.6 VP 买了个空。
+   *   ⇒ 现在：数组式注册 + 求和；`HOOKS.costOf` 保留兼容。 */
+  var COST_HOOKS = [];
   function costOf(c, p) {
     var id = c.cardId || c.id;
     var base = c.def.cost + (c.costMod || 0);
-    if (HOOKS.costOf) base -= (HOOKS.costOf(c, p) || 0);   // 钩子：动态减费（征途的强化道具）
+    var dyn = 0;
+    COST_HOOKS.forEach(function (fn) { dyn += (fn(c, p) || 0); });
+    if (HOOKS.costOf) dyn += (HOOKS.costOf(c, p) || 0);      // 兼容旧槽位
+    base -= dyn;
     if (id === 'MZ-X01') base = Math.max(5, base);          // 受光之镜：费用最低 5
     var red = 0;
     // CC-01 周瑜 Lv3（此牌存活时）：我方所有**锁链类**法术牌费用 −1
@@ -1509,7 +1643,12 @@
     // ⚠️ 单位类军备的兵身材必须从卡面解析（"1/1" / "0/1 基石（…）"），不能写死
     var st = [0, 1], m = /(\d+)\s*\/\s*(\d+)/.exec(a.effect || '');
     if (a.type === '单位' && m) st = [+m[1], +m[2]];
-    return { uid: nid(), def: { id: 'ARM ' + p.faction + '-' + tier, name: a.name, cost: a.supply_cost, type: a.type === '单位' ? '单位' : '法术', spell_speed: a.spell_speed || null, atk: st[0], hp: st[1], effect: a.effect, keywords: '' }, cardId: 'ARM ' + p.faction + '-' + tier, owner: p.idx, kind: 'arm', tier: tier, arm: a };
+    /* ⭐ 2026-11-19：军备的关键词从**卡面文本**取（军备数据没有 keywords 字段）。
+     *   目前只有「基石」一类：卡面写 `0/1 基石` ⇒ 关键词列补上「基石」，
+     *   这样 `keystoneMerge()` 才能按关键词统一处理军备 / 常规 / 将来的新基石单位。
+     *   ⚠️ 只有「基石」在白名单里；其余关键词仍以卡面文字为准，勿顺手扩成"文本里出现即入表"。 */
+    var kw = /基石/.test(a.effect || '') ? '基石' : '';
+    return { uid: nid(), def: { id: 'ARM ' + p.faction + '-' + tier, name: a.name, cost: a.supply_cost, type: a.type === '单位' ? '单位' : '法术', spell_speed: a.spell_speed || null, atk: st[0], hp: st[1], effect: a.effect, keywords: kw }, cardId: 'ARM ' + p.faction + '-' + tier, owner: p.idx, kind: 'arm', tier: tier, arm: a };
   }
 
   // ---------------- 统帅升级条件（⭐ 数据驱动 · 2026-10-12 v2.11）----------------
@@ -1544,6 +1683,11 @@
   function condAt(id, toLevel) {
     var lvls = (CMDR[id] || {}).levels || [];
     var text = (((lvls[toLevel - 2]) || {}).upgrade_cond) || '';
+    /* ⭐ 2026-11-19：升级条件允许**按模式覆写**（征途通过 HOOKS 注册，标准模式不注册）。
+     *   起因：`CH-01` 拉美西斯的 Lv2→Lv3 门槛**两个模式不同** —— 标准 20（主表），征途 15（用户 2026-11-16 裁决）。
+     *   ⛔ 旧实现是靠手改 `data/slice_v1.js` 做到的 ⇒ 同一份数据被两个模式共用，
+     *      标准模式也被拖成 15（比设计低），而数据一重新生成就丢。现在改成模式级注入。 */
+    if (HOOKS.upgradeCond) { var _ov = HOOKS.upgradeCond(id, toLevel); if (_ov) text = _ov; }
     for (var i = 0; i < COND_PAT.length; i++) {
       var m = COND_PAT[i].re.exec(text);
       if (m) return { text: text, need: +m[1], get: COND_PAT[i].read };
@@ -1644,7 +1788,12 @@
         else log(g, '  └ 【双镜相照】没有合法目标 → 未赋予护盾');
       }
       if (p.grantedTriggers) { buff(g, nu, 1, 0, 'perm', true); }
-      if (c.kind === 'arm' && ARM_UNIT_FX[c.cardId]) ARM_UNIT_FX[c.cardId](g, p, nu);
+      /* ⭐ 基石（阵营关键词）：**任何**带「基石」的单位（军备选项 / 常规牌 / 将来新增）都在这里合并。
+       *   顺序说明：排在 `fireUnit(play)` 之后 —— 「打出时」触发仍算在**打出的那张牌**身上；
+       *   它给自己上的增益（走 `buff()`）会在合并时随 perm / temp 一起移交给存活的基石。
+       *   合并成功后新单位已被摘掉，不再跑下面的军备落地效果。 */
+      var merged = keystoneMerge(g, p, nu);
+      if (!merged && c.kind === 'arm' && ARM_UNIT_FX[c.cardId]) ARM_UNIT_FX[c.cardId](g, p, nu);
       applyAuras(g);
       return 'unit';
     }
@@ -1673,6 +1822,47 @@
     }
     fireAll(g, p, 'spellPlayed');
     if (g.combat && g.combat.beat === 5 && p.idx === g.combat.def.idx) g.combat.defActed = true;   // 拍 5 防守方有动作
+    /* ⭐⭐ 2026-11-19 用户裁决：**模式选择发生在「打出时」，早于入栈**（LoR / MTG 的 modal 牌都如此）。
+     *   旧实现是「入栈 → 双方过牌 → 结算时才弹二选一」，两个问题：
+     *     ① 对手在**不知道模式**的情况下就要决定是否响应（信息不对称，且模态牌的价值正来自"事先声明"）；
+     *     ② 该牌若被【千重之限】反制，模式的弹窗却已经弹过 —— 玩家先做了选择，牌却被整张抹掉。
+     *   ⇒ 现在：先弹选择 → 选完才 `finishCast()` 入栈 → 栈中照常结算（模式已固化在 `c.mode`）。 */
+    if (CAST_CHOICE[c.cardId] && c.mode == null) {
+      if (startCastChoice(g, p, c, tgtList)) return 'choice';
+      // 没有选择可做（例：阿尔忒弥斯只剩城池分支）→ 直接继续
+    }
+    return finishCast(g, p, c, tgtList);
+  }
+  /* 打出→入栈/结算的收尾（原 play() 尾部原样搬出，供"选完模式后再继续"复用） */
+  /* 卡面写「或」、且**在结算前**就必须确定的模式选择：
+   *   mz14 → 先选模式；目标已由 TARGET 预选（两模式同目标，先后无所谓）
+   *   gd04 → 先选模式、**再选目标**（两模式目标类型不同：单位 / 城池） */
+  var CAST_CHOICE = { 'MZ-14': 'mz14', 'GD-04': 'gd04' };
+  function startCastChoice(g, p, c, tgtList) {
+    var type = CAST_CHOICE[c.cardId];
+    if (type === 'gd04') {
+      var units = foeUnits(g, p).filter(function (x) { return alive(x) && !x.isCommander; });
+      if (!units.length) {                    // 没有合法单位目标 → 只剩城池分支，不必弹窗
+        c.mode = 1;
+        log(g, '  → 敌方没有非统帅单位 → 直接走「对城池造成 1 点」');
+        return false;
+      }
+      queueChoice(g, {
+        type: 'gd04', owner: p.idx, card: c, targets: tgtList || [], pendingCast: true,
+        opts: [{ label: '对 1 个敌方单位造成 3 点', idx: 0 }, { label: '对敌方城池造成 1 点', idx: 1 }]
+      });
+      log(g, '  → 双模：先选模式，再选目标（选定后才入栈）');
+      return true;
+    }
+    var t0 = (tgtList || [])[0];
+    queueChoice(g, {
+      type: 'mz14', owner: p.idx, card: c, targets: tgtList || [], pendingCast: true,
+      uid: t0 && t0.uid, name: t0 && t0.name
+    });
+    log(g, '  → 需先选定模式；选定后才进入法术栈（栈深仍为 ' + g.stack.length + '）');
+    return true;
+  }
+  function finishCast(g, p, c, tgtList) {
     var speed = c.def.spell_speed;
     if (speed === '瞬时') {                       // 瞬时：即结算，不占行动、不交优先权
       // ⭐ 拍 7：打出「瞬时」也算**追加** → 过牌计数归零（打断连续过牌）
@@ -2626,5 +2816,11 @@
   api.hooks = HOOKS;                                   // 只读引用（调试用）
   api.registerHooks = function (h) { for (var k in h) HOOKS[k] = h[k]; };
   api.clearHooks = function () { for (var k in HOOKS) delete HOOKS[k]; };
+  /* ⭐ 2026-11-19：动态减费钩子（可注册多个，求和）。
+   *   调用方 `journey_mods.js` 一直在调它 —— 但引擎此前**没有这个 API**，
+   *   `M.registerCostHook && ...` 静默短路 ⇒ 道具「背水」永久失效（1.6 VP 买空）。
+   *   ⚠️ 与 `registerHooks` 不同：这里**追加**而不是覆盖；征途开局 arm / 退出 disarm 会清零。 */
+  api.registerCostHook = function (fn) { if (typeof fn === 'function') COST_HOOKS.push(fn); return true; };
+  api.clearCostHooks = function () { COST_HOOKS.length = 0; };
   g.MUF = api; g.MUF_ENGINE = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

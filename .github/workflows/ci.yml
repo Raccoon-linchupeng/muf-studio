@@ -49,6 +49,15 @@ jobs:
       - name: Arm tests
         run: node tools/muf-engine/arm_test.js
 
+      - name: Keystone tests (基石 · 军备 + 常规 + 征途)
+        run: node tools/muf-engine/probe_keystone.js
+
+      - name: Aura tests (光环 · 两个模式的持续效果)
+        run: node tools/muf-engine/probe_auras.js
+
+      - name: Choice tests (选择类 · 二选一 / 队列 / 军营替换)
+        run: node tools/muf-engine/probe_choices.js
+
       - name: UI tests
         run: node tools/muf-engine/ui_test.js
 
@@ -64,12 +73,12 @@ jobs:
           node tools/muf-engine/journey_run_test.js 2
           node tools/muf-engine/journey_supply_test.js
 
-      - name: Headless baseline (50 games, must stay 7/43)
+      - name: Headless baseline (50 games, must stay 9/41)
         run: |
           out=$(node tools/muf-engine/headless_test.js 50)
           echo "$out" | grep -E "沙河胜|中位" || true
-          echo "$out" | grep -qF "沙河胜 7 ｜ 苍穹胜 43 ｜ 平局 0 ｜ 崩溃 0" || {
-            echo "::error::标准模式基线漂移 —— 期望「沙河 7 / 苍穹 43 / 平 0 / 崩 0」。征途的钩子改动碰到主模式逻辑了，先回滚再查。"
+          echo "$out" | grep -qF "沙河胜 9 ｜ 苍穹胜 41 ｜ 平局 0 ｜ 崩溃 0" || {
+            echo "::error::标准模式基线漂移 —— 期望「沙河 9 / 苍穹 41 / 平 0 / 崩 0」（2026-11-19 由 7/43 变更：GD-04 改双模后目标在**打出时**锁定、目标失效则落空，苍穹略有下降）。漂移时先看是不是又动了 GD-04 的时序。"
             exit 1
           }
 

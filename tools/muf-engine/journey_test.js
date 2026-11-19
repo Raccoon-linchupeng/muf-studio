@@ -24,6 +24,36 @@ var fail = [], stat = { win: 0, draw: 0, crash: 0 };
 
 function bad(id, msg) { if (fail.length < 15) fail.push('局 ' + id + '：' + msg); }
 
+/* ⭐ 2026-11-19 口径断言：CH-01 拉美西斯的 Lv2→Lv3 门槛**两个模式不同**
+ *   标准 = 主表的 20；征途 = 用户 2026-11-16 裁决的 15（`交接文档 §5.4`「不要动」）。
+ *   ⛔ 以前靠手改 slice 数据实现 ⇒ 标准模式也被拖成 15；现由 HOOKS.upgradeCond 模式级注入。
+ *   这条钉住三件事：征途 15 / 标准 20 / disarm 回 20。 */
+(function () {
+  // 征途侧（此时 arm 已由 newGame 完成）
+  var gJ = J.newGame({
+    seed: 3, human: -1, city: 30, foeCity: 20, p0: 'SD', p1: 'GD',
+    p0deck: ['SD-X01', 'SD-X02', 'SD-X03', 'SD-X04', 'SD-07', 'SD-16', 'SD-09'],
+    p1deck: ['GD-X01', 'GD-X02', 'GD-X03', 'GD-11', 'GD-04', 'GD-09', 'GD-12']
+  });
+  var uJ = M.allUnits(gJ.players[0]).filter(function (u) { return u.cardId === 'CH-01'; })[0];
+  if (uJ) uJ.level = 2;
+  var infoJ = uJ ? M.upgradeInfo(gJ, gJ.players[0], { cardId: 'CH-01' }) : null;
+  if (!infoJ || String(infoJ.text).indexOf('15') < 0) bad(0, '征途口径：CH-01 Lv2→Lv3 应为「15」，实际 ' + (infoJ && infoJ.text));
+  J.disarm();
+  // 标准侧
+  var gS = M.newGame({ seed: 3, human: -1, p0: 'SD', p1: 'GD' });
+  var PS = gS.players[0];
+  gS.opening = null; gS.phase = 'action'; gS.active = 0; gS.token = 0;
+  PS.energy = 99; PS.hand = []; PS.bench = [null, null, null, null, null, null, null];
+  var cS = { uid: 9901, def: M.CMDR['CH-01'], cardId: 'CH-01', owner: 0, kind: 'commander' };
+  PS.hand.push(cS); M.humanPlayAI(gS, PS, cS, []);
+  var uS = M.allUnits(PS).filter(function (u) { return u.cardId === 'CH-01'; })[0];
+  if (uS) uS.level = 2;
+  var infoS = uS ? M.upgradeInfo(gS, PS, { cardId: 'CH-01' }) : null;
+  if (!infoS || String(infoS.text).indexOf('20') < 0) bad(0, '标准口径：CH-01 Lv2→Lv3 应为「20」，实际 ' + (infoS && infoS.text));
+})();
+
+
 for (var i = 0; i < N; i++) {
   try {
     // 用「无生成类」的 7 张配牌：生成牌会破坏 8 张不变量（设计约束，不是 bug）

@@ -1,0 +1,63 @@
+{
+  "schema_version": "0.1.0",
+  "status": "P0 skeleton - read only, never writes back to the workbook",
+  "authority": "MUF-完整卡牌清单-v1.xlsx / 口径参考; 02-数值与评估/MUF-标准模式效果价目表-v1.html",
+  "frozen_numbers": true,
+  "scope_note": "本文件只收系数，不放卡牌估值。卡牌逐项分解在 valuation.json。数值冻结期间只做重算与假设分析，不写回、不产出平衡结论。",
+
+  "budget": {
+    "unit": "2*C+1",
+    "spell": "2*C-1",
+    "commander_per_level": "1.5*(2*C+1)",
+    "note": "法术预算比单位少 1 VP。任何按 1费=2VP 线性定价的效果，总VP 恒为 2C，故 Δ 恒 +1 且与单价无关（数值建模基线 §5.5 的 Δ 表不具区分力）。"
+  },
+
+  "coefficients": {
+    "vp_per_energy": { "value": 2.0, "unit": "VP/费", "source": "口径参考", "confidence": "A" },
+    "w_atk": { "value": 1.0, "source": "v1.2 机制切换", "confidence": "A" },
+    "w_hp": { "value": 1.0, "source": "口径参考", "confidence": "A" },
+    "stat_point": { "value": 1.0, "unit": "VP/点身材", "source": "w_a=w_h=1.0", "confidence": "A" },
+    "damage_single": { "value": 2.0, "unit": "VP/点", "source": "价目表 §二", "confidence": "A" },
+    "damage_city": { "value": 4.0, "unit": "VP/点", "source": "数值建模基线 §5.5", "confidence": "A" },
+    "aoe_decay": { "value": 0.3, "source": "数值建模基线 §5.4", "confidence": "B" },
+    "aoe_damage_vp": { "value": 2.0, "unit": "VP/点", "source": "价目表 §二", "confidence": "A" },
+    "speed": {
+      "instant": 1.15, "sync": 1.0, "action": 0.85,
+      "source": "锚提案 §八 / 价目表 §六", "confidence": "C",
+      "note": "15% 无硬依据，已用于全表法术 Δ 但未确认"
+    },
+    "condition_narrow": { "value": 0.7, "source": "锚提案 §七", "confidence": "B" },
+    "condition_wide": { "value": 1.0, "source": "锚提案 §七", "confidence": "B" },
+    "shield_granted": { "value": 3.0, "unit": "VP/层", "source": "交互型效果重评 §〇 新锚", "confidence": "C" },
+    "temp_discount": { "value": 0.6, "source": "锚提案 §〇 时机性折扣", "confidence": "C" },
+    "repeat_turns": { "value": 3, "source": "锚提案 §九 T=3 存活假设", "confidence": "C" },
+    "repeat_discount": { "value": 0.5, "source": "基线 重复型折扣", "confidence": "C" }
+  },
+
+  "context_parameters": {
+    "N": {
+      "meaning": "AOE / 锁链的典型命中目标数",
+      "is_global_constant": false,
+      "note": "必须逐卡显式记录取值与依据。现行主表 CB-10 取 N=4、CB-15 取 N=3，同一机制不同 N，无统一规则；N 上限已订正为 7（军营容量），价目表 2026-11-13 仍写 6，属待销账口径漂移。",
+      "observed_values": [3, 4, 5, 7]
+    }
+  },
+
+  "decisions": {
+    "commander_delta": {
+      "value": "甲 · 每级独立预算",
+      "ruled_at": "2026-11-14",
+      "ruled_by": "用户拍板（原话：每一级各算各的）",
+      "definition": "Lv1 / Lv2 / Lv3 各以本级增量价值（身材VP + 关键词VP + 附加VP）对照本级全额预算 1.5×(2C+1)，三级互不累计。",
+      "scope": "统帅 36 行。主表现行口径即甲，本裁决为确认与显式化，不改任何数值。",
+      "note": "乙（累计÷单份）/ 丙（累计÷三级累计）仅作只读对照，不写入主表。甲口径下 36 行离群属结构性挂账，不得据此调价。",
+      "unblocks": "统帅 36 行可纳入 valuation 账本与可视化原型"
+    }
+  },
+
+  "known_open_decisions": [
+    "Δ 分档为绝对值 2/5，未采 1.5σ 相对判据",
+    "乘数 / 体系类效果不进线性求和，需第二维度（context）承接",
+    "法术预算 2C−1 与 1费=2VP 线性定价共同导致 Δ≡+1，与单价无关；目前记为口径常量，未改动"
+  ]
+}
