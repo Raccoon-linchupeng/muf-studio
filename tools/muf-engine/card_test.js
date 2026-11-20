@@ -29,31 +29,14 @@ var M = globalThis.MUF, AI = globalThis.MUF_AI;
 
 
 // ---------------- 场景工具 ----------------
-function scene(fac, oppFac, cmdId) {
-  var opt = { seed: 7, human: -1, p0: fac, p1: oppFac || (fac === 'SD' ? 'GD' : 'SD') };
-  if (cmdId) opt.p0cmd = cmdId;      // ⭐ 切片 3：指定我方统帅（默认取该阵营第 1 位）
-  var g = M.newGame(opt);
-  var P = g.players[0], O = g.players[1];
-  g.phase = 'action'; g.active = 0; g.token = 0; g.attacksLeft = 1;
-  [P, O].forEach(function (p) { p.energy = 0; p.hand = []; p.bench = []; p.deck = []; p.discard = []; });
-  P.energy = 99; P.supply = 0;      // 只有我方有能量；军备值默认 0（避免 AI 顺手打选项牌污染状态）
-  g.opening = null;                 // 测试自己接管状态，跳过可交互的开局阶段
-  P.gRef = g; O.gRef = g;           // ⭐ 2026-10-29：asPlayer 翻转 active 用（whyNot 的 turn 检查）
-  return { g: g, P: P, O: O };
-}
-function give(s, who, id) {
-  var c = { uid: (Math.random() * 1e7 | 0), def: M.CARD[id], cardId: id, owner: who.idx, kind: 'regular' };
-  who.hand.push(c); return c;
-}
-function asPlayer(who, fn) {
-  var e = who.energy; who.energy = 99;
-  var g = who.gRef, a0 = g ? g.active : who.idx;   // ⭐ 2026-10-29：whyNow 有 turn 检查 → 切 active
-  if (g) g.active = who.idx;
-  try { return fn(); } finally { if (g) g.active = a0; who.energy = e; }
-}
-function cast(s, who, id, targets) { var c = give(s, who, id); return asPlayer(who, function () { return M.humanPlayAI(s.g, who, c, targets || []); }); }
-function spawn(s, who, id) { var c = give(s, who, id); asPlayer(who, function () { M.humanPlayAI(s.g, who, c, []); }); return who.bench.filter(function (u) { return u && u.cardId === id; }).pop(); }
-function flush(s) { var n = 0; while (M.liveStack(s.g) && n++ < 30) { console.log('[DBG-flush] iter' + n + ' active=' + s.g.active + ' stack=' + s.g.stack.length + ' stackPass=' + s.g.stackPass); M.pass(s.g, s.g.players[s.g.active]); M.step(s.g, null); } console.log('[DBG-flush] 退出：liveStack=' + M.liveStack(s.g) + ' stack=' + s.g.stack.length + ' stackPass=' + s.g.stackPass); }   // ⭐ 2026-10-29：无 AI 双方过牌排水
+/* ---------------- 公共脚手架（testkit，2026-11-20 收编） ----------------
+ * 原先本文件自己维护 scene/give/asPlayer/cast/spawn/flush —— 五份一模一样的代码，
+ * 2026-11-19 那次「还权」缺陷就是要在每个文件里各修一遍。现已收进 testkit。
+ * ⚠️ 顺手去掉了旧 flush 里遗留的两行 `console.log('[DBG-flush] ...')`（会污染闸门输出）。 */
+var K = require('./testkit');
+function scene(fac, oppFac, cmdId) { return K.scene(fac, oppFac, cmdId, { seed: 7 }); }
+var give = K.give, asPlayer = K.asPlayer, cast = K.cast, spawn = K.spawn, flush = K.flush, find = K.find, stat = K.stat;
+
 // ⭐ 拍 7：**连续两次过牌**才结算战斗（栈上的那次过牌也算一次）。
 //    所以"打一张同步 → 对手过牌"之后战斗**还在**，必须再过一轮牌才收尾 —— 用它收尾。
 function settleFight(s) { var n = 0; while (s.g.combat && n++ < 8) { M.pass(s.g, s.g.players[s.g.active]); M.step(s.g, null); } }

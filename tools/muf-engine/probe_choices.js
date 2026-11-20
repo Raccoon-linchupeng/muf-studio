@@ -23,29 +23,12 @@ function t(name, cond, extra) {
   else { bad++; ok.push('❌ ' + name + (extra ? '  ← ' + extra : '')); }
 }
 
-/* ---------------- 场景 ---------------- */
+/* ---------------- 场景（testkit，2026-11-20 收编） ---------------- */
+var K = require('./testkit');
 function scene(fac, oppFac, human) {
-  var g = M.newGame({ seed: 9, human: (human == null ? -1 : human), p0: fac, p1: oppFac || (fac === 'SD' ? 'GD' : 'SD') });
-  var P = g.players[0], O = g.players[1];
-  g.phase = 'action'; g.active = 0; g.token = 0; g.attacksLeft = 1;
-  [P, O].forEach(function (p) { p.energy = 0; p.hand = []; p.bench = []; p.discard = []; });
-  P.energy = 99;
-  g.opening = null;
-  P.gRef = g; O.gRef = g;
-  return { g: g, P: P, O: O };
+  return K.scene(fac, oppFac, null, { human: (human == null ? -1 : human), seed: 9 });
 }
-function give(s, who, id) { var c = { uid: (Math.random() * 1e7 | 0), def: M.CARD[id], cardId: id, owner: who.idx, kind: 'regular' }; who.hand.push(c); return c; }
-function asPlayer(who, fn) {
-  var e = who.energy; who.energy = 99;
-  var g = who.gRef, a0 = g ? g.active : who.idx;
-  if (g) g.active = who.idx;
-  try { return fn(); } finally { if (g) g.active = a0; who.energy = e; }
-}
-function spawn(s, who, id) { var c = give(s, who, id); asPlayer(who, function () { M.humanPlayAI(s.g, who, c, []); }); return find(who, id); }
-function cast(s, who, id, targets) { var c = give(s, who, id); return asPlayer(who, function () { return M.humanPlayAI(s.g, who, c, targets || []); }); }
-function flush(s) { var n = 0; while (M.liveStack(s.g) && n++ < 30) { M.pass(s.g, s.g.players[s.g.active]); M.step(s.g, null); } }
-function find(who, id) { return M.allUnits(who).filter(function (u) { return u.cardId === id; })[0]; }
-function stat(u) { return u ? u.atk + '/' + u.hp : '不存在'; }
+var give = K.give, spawn = K.spawn, cast = K.cast, flush = K.flush, find = K.find, stat = K.stat;
 
 /* ================= ① MZ-14 人类二选一（模式在**入栈前**选定） ================= */
 (function () {

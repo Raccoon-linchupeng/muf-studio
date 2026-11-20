@@ -38,31 +38,9 @@ function t(name, cond, extra) {
   else { bad++; ok.push('❌ ' + name + (extra ? '  ← ' + extra : '')); }
 }
 
-/* ---------------- 场景工具（照抄 card_test 的口径） ---------------- */
-function scene(fac, oppFac, cmdId) {
-  var opt = { seed: 7, human: -1, p0: fac, p1: oppFac || (fac === 'SD' ? 'GD' : 'SD') };
-  if (cmdId) opt.p0cmd = cmdId;
-  var g = M.newGame(opt);
-  var P = g.players[0], O = g.players[1];
-  g.phase = 'action'; g.active = 0; g.token = 0; g.attacksLeft = 1;
-  [P, O].forEach(function (p) { p.energy = 0; p.hand = []; p.bench = []; p.deck = []; p.discard = []; });
-  P.energy = 99; P.supply = 0;
-  g.opening = null;
-  P.gRef = g; O.gRef = g;
-  return { g: g, P: P, O: O };
-}
-function give(s, who, id) { var c = { uid: (Math.random() * 1e7 | 0), def: M.CARD[id], cardId: id, owner: who.idx, kind: 'regular' }; who.hand.push(c); return c; }
-function asPlayer(who, fn) {
-  var e = who.energy; who.energy = 99;
-  var g = who.gRef, a0 = g ? g.active : who.idx;
-  if (g) g.active = who.idx;
-  try { return fn(); } finally { if (g) g.active = a0; who.energy = e; }
-}
-function spawn(s, who, id) { var c = give(s, who, id); asPlayer(who, function () { M.humanPlayAI(s.g, who, c, []); }); return M.allUnits(who).filter(function (u) { return u.cardId === id; }).pop(); }
-function spawnCmd(s, who, id) { var c = { uid: (Math.random() * 1e7 | 0), def: M.CMDR[id], cardId: id, owner: who.idx, kind: 'commander' }; who.hand.push(c); asPlayer(who, function () { M.humanPlayAI(s.g, who, c, []); }); return M.allUnits(who).filter(function (u) { return u.cardId === id; }).pop(); }
-function cast(s, who, id, targets) { var c = give(s, who, id); return asPlayer(who, function () { return M.humanPlayAI(s.g, who, c, targets || []); }); }
-function flush(s) { var n = 0; while (M.liveStack(s.g) && n++ < 30) { M.pass(s.g, s.g.players[s.g.active]); M.step(s.g, null); } }
-function find(who, id) { return M.allUnits(who).filter(function (u) { return u.cardId === id; })[0]; }
+/* ---------------- 公共脚手架（testkit，2026-11-20 收编） ---------------- */
+var K = require('./testkit');
+var scene = K.scene, spawn = K.spawn, spawnCmd = K.spawnCmd, cast = K.cast, flush = K.flush, find = K.find;
 function die(s, u) { M.damage(s.g, u, 999, 'combat'); }
 function cost(s, id) { return M.costOf(M.makeCard(id, 0), s.P); }
 

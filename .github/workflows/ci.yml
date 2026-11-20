@@ -58,6 +58,12 @@ jobs:
       - name: Choice tests (选择类 · 二选一 / 队列 / 军营替换)
         run: node tools/muf-engine/probe_choices.js
 
+      - name: Choice UI tests (二选一弹窗的界面收尾 · 防「结算中…」死锁)
+        run: node tools/muf-engine/probe_choice_ui.js
+
+      - name: MC-03 amp tests (镜外无名 · 增益放大清单)
+        run: node tools/muf-engine/probe_mc03_amp.js
+
       - name: UI tests
         run: node tools/muf-engine/ui_test.js
 

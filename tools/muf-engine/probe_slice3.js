@@ -14,21 +14,10 @@ function probe(name, fn) {
   try { r = fn(); } catch (e) { out.push({ name: name, ok: false, msg: '抛异常：' + (e && e.message) }); return; }
   out.push({ name: name, ok: !!r.ok, msg: r.msg });
 }
-function scene(fac, oppFac, cmdId) {
-  var opt = { seed: 7, human: -1, p0: fac, p1: oppFac || 'SD' };
-  if (cmdId) opt.p0cmd = cmdId;
-  var g = M.newGame(opt), P = g.players[0], O = g.players[1];
-  g.phase = 'action'; g.active = 0; g.token = 0; g.attacksLeft = 1;
-  [P, O].forEach(function (p) { p.energy = 0; p.hand = []; p.bench = []; p.deck = []; p.discard = []; });
-  P.energy = 99; P.supply = 0; O.energy = 99; O.supply = 0;   // ⚠️ 双方都要给能量，否则 O 的单位永远打不出来（会假通过）
-  g.opening = null;
-  return { g: g, P: P, O: O };
-}
-function give(s, who, id) {
-  var def = M.CARD[id] || M.CMDR[id];
-  var c = { uid: (Math.random() * 1e7 | 0), def: def, cardId: id, owner: who.idx, kind: (def === M.CMDR[id]) ? 'commander' : 'regular' };
-  who.hand.push(c); return c;
-}
+/* ⭐ 2026-11-20：场景/还权收编进 testkit（P0）。本文件只保留 targetsFor 与薄封装。 */
+var K = require('./testkit');
+function scene(fac, oppFac, cmdId) { return K.scene(fac, oppFac || 'SD', cmdId, { bothEnergy: true }); }
+function give(s, who, id) { return K.give(s, who, id); }
 function targetsFor(s, who, id) {
   var gs = M.groups(s.g, who, id); if (!gs) return [];
   var r = []; gs.forEach(function (x) { for (var i = 0; i < (x.grp.n || 1); i++) r.push(x.pool[i] || x.pool[0]); }); return r;
@@ -38,15 +27,16 @@ function targetsFor(s, who, id) {
  *   硬门槛 ⇒ 连续摆第二张时 `canPlay` 直接返回 `'turn'`，`spawn()` 拿到 undefined，
  *   于是 ②⑥⑩⑪ 全在 `.hp` / `.atk` / `.shield` 上抛异常，⑦ 的 12 位统帅全部「升级失败」。
  *   ⚠️ 这不是规则错，是**量具坏了**：摆牌前先把行动权还给"要出牌的那一方"，取完再还原。 */
+/* ⭐ 2026-11-20：还权权威实现已挪到 testkit（一处改，全部闸门受益） */
 function asPlayer(s, who, fn) {
-  var g = s.g, a0 = g.active, t0 = g.token;
-  g.active = who.idx; g.token = who.idx;
-  try { return fn(); } finally { g.active = a0; g.token = t0; }
+  var g = s.g, t0 = g.token;
+  g.token = who.idx;
+  try { return K.asPlayer(who, fn); } finally { g.token = t0; }
 }
 function spawn(s, who, id) {
   var c = give(s, who, id);
   asPlayer(s, who, function () { M.humanPlayAI(s.g, who, c, targetsFor(s, who, id)); });
-  return M.allUnits(who).filter(function (u) { return u.cardId === id; }).pop();
+  return K.find(who, id);
 }
 function cast(s, who, id, t) {
   var c = give(s, who, id);

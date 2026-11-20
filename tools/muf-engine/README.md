@@ -55,6 +55,7 @@
 | **`splice_ui_v2.py`**                         | ⭐ **构建第 1 步**：把 `ui/ui_v2.js` 整段替换进 `demo/index.html` 的最后一段 `<script>`（保留 3 段 SYNC）。⛔ 三步顺序固定：**splice → sync → inline_art（必须最后）** |
 | **`demo/index.html`**                         | ⭐⭐ **可玩界面 —— 浏览器双击即玩**。切片 3 · 界面 **v3.0**：**① 自包含单文件**（三个内核脚本已内联，外链 0 个 → 单独打开 / 单文件预览 / 发出去都能跑；源仍是 `core/`，用 `sync_demo.py` 同步）· **② 双列桌面**（左列＝牌局 · 右列＝战斗过程+提示，sticky 常驻）· **③ 对位增强**（敌我战场同列宽 → 同一列 = 同一对位位；来袭者带 ①②③ 结算序位；配对直接写在两张卡上「⇠ 挡 N ／ ⇢ 去挡 来袭N」；**拍 5 可在棋盘上点选格挡**）· **④ 拖拽摆位**（拍 3 拖军营单位去「我方战场」＝出击；拍 5 拖到战场＝就近格挡、拖到某个来袭者卡上＝指定它挡那个、拖回军营＝撤销；**点击路径全部保留**，移动端可用）· **⑤ 对手 AI 难度可选**（随机 / 普通 / 困难，2026-10-13） |
 | **`sync_demo.py`**                            | ⭐ **把 3 个内核脚本内联进 `demo/index.html`**（`--check` 只校验）。**改完 `core/` 必须重跑**，否则 `audit_proto` ⑥ 会报"内联副本过期"。理由见 v2.12 一节 |
+| **`testkit.js`**                              | ⭐ **闸门公共脚手架（2026-11-20）**：`scene / inst / give / asPlayer / cast / spawn / flush / find`。**还权只此一份**（`afterPlay` 交权 + 只有行动方能打牌，连续摆牌必须还权）。写新闸门先用它，别再自己抄一遍 |
 | `make_slice.py`                               | 切片卡池生成器（主表 → `data/slice_v1.json` / `.js`）                                                                                                      |
 | **`make_precons_js.py`**                      | ⭐ 预组包装器（`data/precons_v1.json` → `data/precons_v1.js`），供 `sync_demo.py` 内联成第 4 段 SYNC。`--check` 只校验两者一致 |
 | **`data/precons_v1.json`**                    | ⭐ **8 套预组**（4 单阵营 + 4 双阵营，含双/三统帅）；schema `{name,faction,commanders[3],cards[30]}`，也是卡组配置导入/导出格式 |
@@ -841,3 +842,32 @@ node dbg_board.js           # ⑨（诊断）把桌面各分区文字 dump 出�
 >
 > 已按你 2026-10-08 的指示**暂不修改**，`export_data.py` 原样导出。
 > （原注里的「CH-01 Lv3『坚固值』残留」**已于 2026-10-08 修复**，故从本条移除 —— 现文：存活时，我方城池所受伤害转移给此牌。）
+
+## 八、模式差异（钩子）总表 ⭐
+
+> 征途不 fork 引擎，**全部差异都通过 `engine.js` 的钩子注入**（`M.registerHooks`，`disarm()` 时 `clearHooks()` 撤销）。
+> 这张表是**唯一清单**：加/改一个模式差异，必须同时改 `core/journey.js` 头部那份摘要和这里。
+> 引擎侧可用钩子（`grep -o "HOOKS\.[a-zA-Z]*" core/engine.js`）：`upgradeCond` `onUnitCardPlaced` `onSpellResolved`
+> `onCommanderSummoned` `onCommanderUpgraded` `onUnitLeft` `onUnitHurt` `onUnitKill` `onTurnEnd` `costOf`。
+
+| 钩子 | 征途改了什么 | 实现 | 钉住它的闸门 |
+|---|---|---|---|
+| `upgradeCond(id,toLevel)` | 升级条件按模式覆写：`CH-01` Lv2→Lv3 = **15**（标准 20） | `journey.js` HOOKS | `journey_test`（征途 15 / 标准 20 / disarm 回 20） |
+| `onUnitCardPlaced` | 单位牌打出：道具/整备拷到单位，**牌立刻洗回牌库** | 同上 | `journey_test`（牌数恒 8）· `probe_journey` |
+| `onSpellResolved` | 法术结算后牌洗回牌库（**不进弃牌堆**） | 同上 | `journey_test` · `probe_journey` |
+| `onCommanderSummoned` | 首次召唤 / 重召：牌回库，整备落到单位 | 同上 | `journey_test` |
+| `onCommanderUpgraded` | 升级后牌回库（升级不消耗牌） | 同上 | `journey_test` |
+| `onUnitLeft` | 阵亡后牌回库而非进弃牌堆 | 同上 | `journey_test` |
+| `onTurnEnd` | 回合结束把手牌洗回牌库 | 同上 | `journey_test` |
+| `costOf` / `registerCostHook` | 道具「速记」−1、「背水」城血<半时 −2；`MZ-X01` 累积 −1（下限 5） | `journey_mods.js` / `engine.COST_HOOKS` | `journey_supply_test` |
+| **非钩子**：`g.mode==='journey'` | 起始能量 T1 = 2（标准 1） | `engine.js` doTurnStart | `journey_test` · `probe_journey` |
+| **非钩子**：`p.energyBonus` | RANK 加成（RANK≥1 敌方起始能量 +1；RANK≥3 首领 +1/+1；RANK≥7 Boss +2/+2 且能量再 +1） | `run.js` startLevel | —（待补闸门） |
+
+### 8.1 注释约定（2026-11-20 立）
+
+引擎是"会跑起来的规则书"，注释密度高是**故意**的（`engine.js` 约 21%）。但要有边界：
+
+- ✅ 写**规则**（怎么判）和**为什么这么判**（依据哪条裁决 / 哪条术语表）。
+- ⛔ 不写"我改过什么、当时怎么想错的"—— 那属于 `CHANGELOG`；代码里只留**结论 + 日期**。
+- ⛔ 单块注释 **≤ 6 行**；超了就把规则挪进 `术语表` / `玩法详解`，代码留一句 + 指针。
+- 每条裁决**必须带日期**（`2026-11-19`），否则半年后无法考古。
