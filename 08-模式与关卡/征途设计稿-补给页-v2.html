@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>征途 · 补给界面设计稿 v2</title>
+<style>
+:root{
+  --ink:#e9e4d8; --gold:#e0b34c; --gold-lt:#f0d69a;
+  --sd:#c9a45c; --cb:#c9694c; --gd:#6a9cc9; --mz:#a583c9;
+  --serif:Georgia,"Songti SC","SimSun",serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  background:radial-gradient(1400px 700px at 50% -15%,#243040 0%,transparent 60%),
+             linear-gradient(180deg,#0f141a 0%,#080b0f 100%);
+  color:var(--ink);font-family:var(--serif);overflow:hidden;
+}
+body::after{content:'';position:fixed;inset:0;pointer-events:none;opacity:.025;
+  background-image:radial-gradient(#fff .5px,transparent .5px);background-size:3px 3px}
+
+/* ═══════ 整页布局 ═══════ */
+.page{height:100vh;display:flex;flex-direction:column;position:relative;z-index:1}
+
+/* 顶栏 */
+.topbar{flex:0 0 auto;display:flex;align-items:center;gap:16px;
+  padding:0 22px;height:58px;
+  background:linear-gradient(180deg,rgba(16,21,28,.96),rgba(12,16,21,.88));
+  border-bottom:1px solid rgba(224,179,76,.18)}
+.menu{width:34px;height:34px;border-radius:8px;border:1px solid rgba(224,179,76,.28);
+  background:rgba(224,179,76,.06);color:var(--gold-lt);font-size:15px;
+  display:grid;place-items:center;cursor:pointer;transition:.15s}
+.menu:hover{background:rgba(224,179,76,.16);border-color:var(--gold)}
+.ttl{font-size:17px;letter-spacing:.24em;color:var(--gold-lt)}
+.ttl em{font-style:normal;font-size:12px;letter-spacing:.1em;color:#7a7468;margin-left:12px}
+.stats{margin-left:auto;display:flex;gap:22px;align-items:center;font-size:12.5px;color:#9c968a;letter-spacing:.06em}
+.stats b{color:var(--gold);font-size:15px;font-family:system-ui}
+.stats .hp{color:#c98a7e}
+.stats .hp b{color:#e0a89e}
+
+/* 主体 */
+.main{flex:1;min-height:0;display:flex;flex-direction:column;
+  padding:26px 34px 0;overflow:hidden}
+
+.lead{font-size:13px;color:#9c968a;letter-spacing:.05em;margin-bottom:16px}
+.lead b{color:var(--gold-lt);font-weight:400}
+.lead .warn{color:#c98a7e}
+
+/* 五件道具 */
+.pool{display:grid;grid-template-columns:repeat(5,1fr);gap:14px;margin-bottom:22px}
+.mod{
+  position:relative;border-radius:11px;padding:16px 14px 14px;cursor:pointer;
+  background:linear-gradient(168deg,#262019 0%,#16120d 100%);
+  border:1px solid rgba(224,179,76,.22);
+  box-shadow:0 6px 20px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.05);
+  transition:transform .16s cubic-bezier(.2,.8,.2,1),box-shadow .16s,border-color .16s;
+  display:flex;flex-direction:column;min-height:168px;
+}
+.mod::before{content:'';position:absolute;top:0;left:14px;right:14px;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(224,179,76,.55),transparent)}
+.mod:hover{transform:translateY(-5px);border-color:rgba(224,179,76,.5);
+  box-shadow:0 14px 34px rgba(0,0,0,.6), 0 0 0 1px rgba(224,179,76,.15) inset}
+.mod.on{border-color:var(--gold);
+  box-shadow:0 0 0 1px var(--gold) inset,0 0 32px rgba(224,179,76,.28),0 14px 34px rgba(0,0,0,.55);
+  background:linear-gradient(168deg,#3a2f1c 0%,#221a10 100%)}
+.mod.out{opacity:.42;filter:saturate(.4)}
+
+/* 道具头：徽记 + 名 */
+.mh{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.hex{width:26px;height:29px;flex:none;display:grid;place-items:center;
+  clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);
+  font:700 13px/1 system-ui;color:#1c1403;
+  background:linear-gradient(160deg,#f7dfa8,#d9a63a)}
+.hex.b{background:linear-gradient(160deg,#cdb6e4,#7e62a0);color:#1a1322}
+.mn{font-size:15.5px;color:var(--gold-lt);letter-spacing:.06em}
+.mt{font-size:9.5px;padding:1px 7px;border-radius:8px;margin-left:auto;
+  font-family:system-ui;letter-spacing:.08em;line-height:16px}
+.mt.c1{background:rgba(90,130,170,.2);color:#9cc0e0}
+.mt.c2{background:rgba(180,84,74,.2);color:#e8a296}
+.mt.c3{background:rgba(122,154,94,.2);color:#b8d49a}
+.mt.c4{background:rgba(140,110,170,.2);color:#c9b2e0}
+.mx{font-size:12px;color:#b6b0a2;line-height:1.6;flex:1}
+.mc{font-size:11px;color:#c98a7e;margin-top:6px;padding-top:6px;
+  border-top:1px solid rgba(255,255,255,.06)}
+.mv{font-size:10.5px;color:#6c6659;margin-top:8px;letter-spacing:.06em}
+
+/* 三栏结果 */
+.cols{flex:1;min-height:0;display:grid;grid-template-columns:1.15fr 1fr;gap:16px;margin-bottom:18px}
+.col{background:linear-gradient(180deg,rgba(24,30,38,.7),rgba(16,21,28,.7));
+  border:1px solid rgba(224,179,76,.13);border-radius:12px;padding:14px 16px;
+  display:flex;flex-direction:column;min-height:0}
+.col.foe{border-color:rgba(180,84,74,.22)}
+.ch{display:flex;align-items:center;gap:9px;font-size:12px;color:#8a8477;
+  letter-spacing:.14em;margin-bottom:12px}
+.ch i{width:5px;height:5px;border-radius:50%;display:block;background:var(--gold)}
+.col.foe .ch i{background:#b4544a}
+.ch span{margin-left:auto;font-size:10.5px;color:#5f594f;letter-spacing:.06em}
+.slots{display:flex;gap:9px;flex-wrap:wrap;align-content:flex-start;flex:1}
+.empty{font-size:12px;color:#4a463d;letter-spacing:.14em}
+
+/* 已拿走的 chip */
+.chip{display:flex;align-items:center;gap:8px;padding:7px 12px;border-radius:9px;
+  background:rgba(224,179,76,.1);border:1px solid rgba(224,179,76,.3);
+  font-size:12.5px;color:var(--gold-lt);letter-spacing:.04em}
+.chip .h{width:18px;height:20px;flex:none;display:grid;place-items:center;
+  clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);
+  font:700 10px/1 system-ui;color:#1c1403;background:linear-gradient(160deg,#f7dfa8,#d9a63a)}
+.chip .to{font-size:11px;color:#8a8268}
+.chip .x{cursor:pointer;color:#7a6a52;font-family:system-ui;font-size:15px;line-height:1}
+.chip .x:hover{color:#e0a89e}
+
+/* 敌人未知 */
+.qm{display:flex;gap:12px}
+.qm span{width:34px;height:38px;display:grid;place-items:center;border-radius:8px;
+  background:rgba(180,84,74,.07);border:1px dashed rgba(180,84,74,.3);
+  color:#6b4a44;font-size:16px;letter-spacing:0}
+
+/* 底栏 */
+.foot{flex:0 0 auto;height:74px;display:flex;align-items:center;gap:16px;
+  padding:0 34px;border-top:1px solid rgba(224,179,76,.14);
+  background:linear-gradient(180deg,rgba(12,16,21,.6),rgba(8,11,15,.95))}
+.hint{font-size:12.5px;color:#8a8477;letter-spacing:.04em}
+.hint b{color:var(--gold)}
+.btn{margin-left:auto;padding:11px 34px;border-radius:22px;cursor:pointer;
+  font-size:14px;font-family:var(--serif);letter-spacing:.2em;border:none;
+  background:linear-gradient(180deg,#e8bb5c,#bd8a2e);color:#241a05;font-weight:700;
+  box-shadow:0 6px 22px rgba(224,179,76,.3);transition:.15s}
+.btn:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 10px 30px rgba(224,179,76,.4)}
+.btn:disabled{background:rgba(255,255,255,.06);color:#5f594f;box-shadow:none;cursor:not-allowed}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="topbar">
+    <div class="menu">☰</div>
+    <div class="ttl">补 给 <em>第 3 关后 · 通往第 4 关</em></div>
+    <div class="stats">
+      <span>RANK <b>3</b></span>
+      <span>城血 <b class="hp">22</b> / 30</span>
+      <span>已装 <b>4</b> 件</span>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="lead">从这 <b>五件</b> 里带走 <b>两件</b>。<span class="warn">剩下的，会落到它们手里。</span></div>
+
+    <div class="pool">
+      <div class="mod on">
+        <div class="mh"><div class="hex b">铁</div><div class="mn">铁索</div><div class="mt c3">触发</div></div>
+        <div class="mx">打出此牌时，赋予两名最弱敌方单位【锁链】</div>
+        <div class="mv">VP 2.0 · 可叠 · 池 B</div>
+      </div>
+      <div class="mod">
+        <div class="mh"><div class="hex">殉</div><div class="mn">殉道</div><div class="mt c2">代价</div></div>
+        <div class="mx">打出与阵亡时，对敌方城邦各 1 伤</div>
+        <div class="mc">此牌 −0/−2</div>
+        <div class="mv">VP 2.0 · 可叠 · 池 A</div>
+      </div>
+      <div class="mod">
+        <div class="mh"><div class="hex b">速</div><div class="mn">速记</div><div class="mt c4">规则</div></div>
+        <div class="mx">此牌费用 −1</div>
+        <div class="mv">VP 1.6 · 可叠 · 池 B</div>
+      </div>
+      <div class="mod">
+        <div class="mh"><div class="hex">愈</div><div class="mn">愈坚</div><div class="mt c3">触发</div></div>
+        <div class="mx">受到伤害并存活时，此牌获得 +0/+2</div>
+        <div class="mv">VP 2.5 · 可叠 · 池 A</div>
+      </div>
+      <div class="mod out">
+        <div class="mh"><div class="hex">淬</div><div class="mn">淬炼</div><div class="mt c3">触发</div></div>
+        <div class="mx">回合开始时，此牌获得 +2/+0 或 +0/+2（随机）</div>
+        <div class="mv">VP 2.5 · 可叠 · 池 A</div>
+      </div>
+    </div>
+
+    <div class="cols">
+      <div class="col">
+        <div class="ch"><i></i>你 带 走 的<span>1 / 2 · 点牌嵌进去</span></div>
+        <div class="slots">
+          <div class="chip"><span class="h">铁</span>铁索<span class="to">→ 连环锁</span><span class="x">×</span></div>
+          <div class="chip"><span class="h">殉</span>殉道<span class="x">×</span></div>
+        </div>
+      </div>
+      <div class="col foe">
+        <div class="ch"><i></i>它 们 会 拿 走 的<span>确认后揭示 · 取 2</span></div>
+        <div class="slots"><div class="qm"><span>?</span><span>?</span></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <div class="hint">还差 <b>1</b> 件 —— 手里拿着「殉道」，先把它嵌进一张牌</div>
+    <button class="btn" disabled>确 认 补 给</button>
+  </div>
+</div>
+</body>
+</html>

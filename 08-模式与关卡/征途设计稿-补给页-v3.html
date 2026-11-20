@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>征途 · 补给界面设计稿 v3（含嵌牌）</title>
+<style>
+:root{
+  --ink:#e9e4d8; --gold:#e0b34c; --gold-lt:#f0d69a;
+  --serif:Georgia,"Songti SC","SimSun",serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  background:radial-gradient(1400px 700px at 50% -15%,#243040 0%,transparent 60%),
+             linear-gradient(180deg,#0f141a 0%,#080b0f 100%);
+  color:var(--ink);font-family:var(--serif);overflow-y:auto;
+}
+body::after{content:'';position:fixed;inset:0;pointer-events:none;opacity:.025;
+  background-image:radial-gradient(#fff .5px,transparent .5px);background-size:3px 3px}
+
+.page{min-height:100vh;display:flex;flex-direction:column;position:relative;z-index:1}
+
+/* 顶栏 */
+.topbar{flex:0 0 auto;display:flex;align-items:center;gap:16px;padding:0 22px;height:52px;
+  background:linear-gradient(180deg,rgba(16,21,28,.96),rgba(12,16,21,.88));
+  border-bottom:1px solid rgba(224,179,76,.18)}
+.menu{width:32px;height:32px;border-radius:8px;border:1px solid rgba(224,179,76,.28);
+  background:rgba(224,179,76,.06);color:var(--gold-lt);font-size:14px;
+  display:grid;place-items:center;cursor:pointer}
+.menu:hover{background:rgba(224,179,76,.16);border-color:var(--gold)}
+.ttl{font-size:16px;letter-spacing:.24em;color:var(--gold-lt)}
+.ttl em{font-style:normal;font-size:11.5px;letter-spacing:.1em;color:#7a7468;margin-left:12px}
+.stats{margin-left:auto;display:flex;gap:20px;font-size:12px;color:#9c968a;letter-spacing:.06em}
+.stats b{color:var(--gold);font-size:14px;font-family:system-ui}
+
+.main{flex:1;min-height:0;display:flex;flex-direction:column;padding:14px 30px 26px;overflow:visible}
+.screenlbl{font-size:11px;letter-spacing:.18em;color:#6c6659;margin-bottom:12px;
+  padding-bottom:6px;border-bottom:1px dashed rgba(255,255,255,.07)}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:16px;max-width:760px}
+.copt{padding:18px 20px;border-radius:12px;cursor:pointer;
+  background:linear-gradient(165deg,#2b2419,#1a1510);
+  border:1px solid rgba(224,179,76,.3);transition:.15s}
+.copt:hover{transform:translateY(-3px);border-color:var(--gold);
+  box-shadow:0 0 26px rgba(224,179,76,.2)}
+.copt.heal{background:linear-gradient(165deg,#1e2620,#141a16);border-color:rgba(122,154,94,.3)}
+.copt.heal:hover{border-color:#8fae72;box-shadow:0 0 26px rgba(122,154,94,.2)}
+.ct{font-size:17px;letter-spacing:.22em;color:var(--gold-lt);margin-bottom:7px}
+.copt.heal .ct{color:#b8d49a}
+.cd{font-size:13px;color:#cfc7b6}
+.cd b{color:var(--gold);font-size:15px}
+.copt.heal .cd b{color:#b8d49a}
+.cw{font-size:11.5px;color:#c98a7e;margin-top:9px;padding-top:9px;
+  border-top:1px solid rgba(255,255,255,.06)}
+.cw b{color:#e0a89e}
+.rev{background:linear-gradient(170deg,#20262f,#171c24);border:1px solid rgba(255,255,255,.08);
+  border-radius:10px;padding:16px 12px;text-align:center}
+.rev .rn{font-size:13.5px;color:#cfc7b6;letter-spacing:.06em}
+.rev .rs{font-size:10.5px;color:#5f594f;letter-spacing:.2em;margin-top:6px}
+.rev.taken{border-color:rgba(180,84,74,.5);background:linear-gradient(170deg,#2b1e1c,#1c1413)}
+.rev.taken .rn{color:#e0a89e}
+.rev.taken .rs{color:#b4544a}
+
+/* ① 五件道具（横向、矮） */
+.lead{font-size:12.5px;color:#9c968a;margin-bottom:9px}
+.lead b{color:var(--gold-lt);font-weight:400}
+.pool{display:grid;grid-template-columns:repeat(5,1fr);gap:11px;margin-bottom:16px}
+.mod{position:relative;border-radius:9px;padding:10px 11px;cursor:pointer;
+  background:linear-gradient(168deg,#262019,#16120d);
+  border:1px solid rgba(224,179,76,.22);
+  box-shadow:0 4px 14px rgba(0,0,0,.45);
+  transition:transform .16s,box-shadow .16s,border-color .16s}
+.mod::before{content:'';position:absolute;top:0;left:11px;right:11px;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(224,179,76,.5),transparent)}
+.mod:hover{transform:translateY(-4px);border-color:rgba(224,179,76,.5)}
+.mod.on{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset,0 0 22px rgba(224,179,76,.25)}
+.mod.out{opacity:.4;filter:saturate(.4)}
+.mh{display:flex;align-items:center;gap:8px;margin-bottom:5px}
+.hex{width:21px;height:23px;flex:none;display:grid;place-items:center;
+  clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);
+  font:700 11px/1 system-ui;color:#1c1403;background:linear-gradient(160deg,#f7dfa8,#d9a63a)}
+.hex.b{background:linear-gradient(160deg,#cdb6e4,#7e62a0);color:#1a1322}
+.mn{font-size:13.5px;color:var(--gold-lt);letter-spacing:.05em}
+.mt{font-size:9px;padding:0 6px;border-radius:7px;margin-left:auto;font-family:system-ui;line-height:15px}
+.mt.c2{background:rgba(180,84,74,.2);color:#e8a296}
+.mt.c3{background:rgba(122,154,94,.2);color:#b8d49a}
+.mt.c4{background:rgba(140,110,170,.2);color:#c9b2e0}
+.mx{font-size:11px;color:#a9a395;line-height:1.55;height:34px;overflow:hidden}
+
+/* ② 手里拿着的那件（提示条） */
+.hold{display:flex;align-items:center;gap:10px;padding:8px 14px;border-radius:9px;
+  background:rgba(224,179,76,.10);border:1px solid rgba(224,179,76,.35);margin-bottom:12px}
+.hold .k{font-size:11px;color:#8a8268;letter-spacing:.14em}
+.hold .v{font-size:14.5px;color:var(--gold-lt);letter-spacing:.06em}
+.hold .r{margin-left:auto;font-size:11.5px;color:#c98a7e}
+
+/* ③ 八张牌 */
+.deckrow{display:grid;grid-template-columns:repeat(8,1fr);gap:10px;margin-bottom:14px}
+.card{position:relative;border-radius:8px;overflow:visible;cursor:pointer;
+  background:#1a2029;border:1px solid rgba(224,179,76,.16);
+  display:flex;flex-direction:column;transition:.15s}
+.card:hover{transform:translateY(-4px);border-color:rgba(224,179,76,.45)}
+.card.can{border-color:rgba(224,179,76,.6);box-shadow:0 0 0 1px rgba(224,179,76,.35),0 0 18px rgba(224,179,76,.18)}
+.card.no{opacity:.42;cursor:not-allowed}
+.card .art{position:relative;aspect-ratio:3/4;overflow:hidden;border-radius:7px 7px 0 0;background:#0e1319}
+.card .art img{width:100%;height:100%;object-fit:cover;display:block}
+.card .art::after{content:'';position:absolute;inset:0;
+  background:linear-gradient(180deg,transparent 60%,rgba(12,16,21,.9))}
+.card .nm{font-size:10.5px;text-align:center;padding:3px 4px;color:var(--ink);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(20,26,34,.95)}
+.card .st{display:flex;justify-content:center;gap:8px;font-size:9.5px;padding:0 4px 4px;
+  background:rgba(20,26,34,.95);font-family:system-ui;color:#8a8477}
+/* 角标 */
+.badge{position:absolute;top:-6px;right:-6px;width:20px;height:23px;z-index:5;
+  display:grid;place-items:center;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);
+  background:linear-gradient(160deg,#f7dfa8,#d9a63a);
+  filter:drop-shadow(0 2px 4px rgba(0,0,0,.7))}
+.badge b{font:800 11px/1 system-ui;color:#1c1403}
+.badge.p{background:linear-gradient(160deg,#cdb6e4,#7e62a0)}
+.badge.p b{color:#1a1322}
+.card.hasmod{border-color:rgba(224,179,76,.5)}
+.card .nmk{position:absolute;bottom:0;left:0;right:0;text-align:center;
+  font-size:9px;color:#f7dfa8;letter-spacing:.06em;
+  text-shadow:0 1px 3px #000,0 0 6px #000;padding:2px 0}
+
+/* ④ 底栏 */
+.foot{flex:0 0 auto;height:62px;display:flex;align-items:center;gap:16px;padding:0 30px;
+  border-top:1px solid rgba(224,179,76,.14);
+  background:linear-gradient(180deg,rgba(12,16,21,.6),rgba(8,11,15,.95))}
+.hint{font-size:12px;color:#8a8477}
+.hint b{color:var(--gold)}
+.hint .warn{color:#c98a7e}
+.btn{margin-left:auto;padding:10px 30px;border-radius:20px;cursor:pointer;
+  font-size:13.5px;font-family:var(--serif);letter-spacing:.18em;border:none;
+  background:linear-gradient(180deg,#e8bb5c,#bd8a2e);color:#241a05;font-weight:700;
+  box-shadow:0 6px 20px rgba(224,179,76,.3)}
+.btn:disabled{background:rgba(255,255,255,.06);color:#5f594f;box-shadow:none;cursor:not-allowed}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="topbar">
+    <div class="menu">☰</div>
+    <div class="ttl">补 给 <em>第 3 关后 · 通往第 4 关</em></div>
+    <div class="stats">
+      <span>RANK <b>3</b></span><span>城血 <b>22</b> / 30</span><span>已装 <b>4</b> 件</span>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="screenlbl">屏 1 · 先二选一（这一屏点完才进屏 2）</div>
+    <div class="choice">
+      <div class="copt">
+        <div class="ct">取 强 化</div>
+        <div class="cd">从五件里拿走两件</div>
+        <div class="cw">它们会从剩下的里拿走 <b>2</b> 件<span style="color:#8a8477;font-size:10.5px">（RANK 3–6；0–2 拿 1，7 全拿）</span></div>
+      </div>
+      <div class="copt heal">
+        <div class="ct">修 城 墙</div>
+        <div class="cd">回复 <b>7</b> 点城血<span style="font-size:11px;color:#7d8a6d">（已损失 14 的 50%）</span></div>
+        <div class="cw">你一件都不拿，它们照样拿 <b>2</b> 件<span style="color:#8a8477;font-size:10.5px">（5 件里挑）</span></div>
+      </div>
+    </div>
+
+    <div class="screenlbl" style="margin-top:34px">屏 2 · 拿一件嵌一件（嵌完才能拿下一件）</div>
+    <div class="lead">从这 <b>五件</b> 里拿一件，嵌到下面任意一张牌上。<b>嵌一件，才能拿下一件。</b></div>
+
+    <!-- 五件道具 -->
+    <div class="pool">
+      <div class="mod out"><div class="mh"><div class="hex b">铁</div><div class="mn">铁索</div><div class="mt c3">触发</div></div><div class="mx">打出时，给两名最弱敌人上锁链</div></div>
+      <div class="mod on"><div class="mh"><div class="hex">殉</div><div class="mn">殉道</div><div class="mt c2">代价</div></div><div class="mx">打出与阵亡时，对敌方城邦各 1 伤</div></div>
+      <div class="mod"><div class="mh"><div class="hex b">速</div><div class="mn">速记</div><div class="mt c4">规则</div></div><div class="mx">此牌费用 −1</div></div>
+      <div class="mod"><div class="mh"><div class="hex">愈</div><div class="mn">愈坚</div><div class="mt c3">触发</div></div><div class="mx">受伤并存活时，此牌 +0/+2</div></div>
+      <div class="mod"><div class="mh"><div class="hex">淬</div><div class="mn">淬炼</div><div class="mt c3">触发</div></div><div class="mx">回合开始，随机 +2/+0 或 +0/+2</div></div>
+    </div>
+
+    <!-- 手里拿着的 -->
+    <div class="hold">
+      <span class="k">手 里</span>
+      <span class="v">殉 道</span>
+      <span style="font-size:11.5px;color:#9cc0e0">只能嵌单位 / 统帅</span>
+      <span class="r">点下面任意一张牌 → 嵌入后不可撤回</span>
+    </div>
+
+    <!-- 八张牌 -->
+    <div class="deckrow">
+      <div class="card hasmod">
+        <div class="badge"><b>1</b></div>
+        <div class="art"><img src="_thumb/CB-02.jpg" alt=""><div class="nmk">铁</div></div>
+        <div class="nm">连环锁</div><div class="st">法术</div>
+      </div>
+      <div class="card can">
+        <div class="art"><img src="_thumb/CB-17.jpg" alt=""></div>
+        <div class="nm">江夏守军</div><div class="st"><span>⚔3</span><span>♥5</span></div>
+      </div>
+      <div class="card hasmod">
+        <div class="badge p"><b>2</b></div>
+        <div class="art"><img src="_thumb/GD-11.jpg" alt=""><div class="nmk">速 馈</div></div>
+        <div class="nm">阿尔戈号的水手</div><div class="st"><span>⚔5</span><span>♥2</span></div>
+      </div>
+      <div class="card can">
+        <div class="art"><img src="_thumb/SD-18.jpg" alt=""></div>
+        <div class="nm">鳄鱼神索贝克</div><div class="st"><span>⚔6</span><span>♥5</span></div>
+      </div>
+      <div class="card no">
+        <div class="art"><img src="_thumb/MZ-19.jpg" alt=""></div>
+        <div class="nm">缚于镜中</div><div class="st">法术</div>
+      </div>
+      <div class="card no">
+        <div class="art"><img src="_thumb/GD-04.jpg" alt=""></div>
+        <div class="nm">阿尔忒弥斯的箭</div><div class="st">法术</div>
+      </div>
+      <div class="card can" style="border-color:rgba(201,164,92,.4)">
+        <div class="art" style="display:grid;place-items:center;color:#5f594f;font-size:10px">统帅</div>
+        <div class="nm">阿喀琉斯</div><div class="st"><span>⚔5</span><span>♥2</span></div>
+      </div>
+      <div class="card can">
+        <div class="art" style="display:grid;place-items:center;color:#4a463d;font-size:10px">空</div>
+        <div class="nm">—</div><div class="st">—</div>
+      </div>
+    </div>
+
+    <div class="screenlbl" style="margin-top:38px">屏 3 · 确认之后（不同 RANK 拿走的件数不同）</div>
+    <div style="display:flex;gap:26px;align-items:flex-start;margin-bottom:14px">
+      <div style="flex:1;max-width:520px">
+        <div style="font-size:12px;color:#8a8477;letter-spacing:.1em;margin-bottom:9px">
+          剩下的三件 —— 它们拿走了 <b style="color:#e0a89e">2</b> 件（RANK 3）</div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:11px">
+          <div class="rev taken"><div class="rn">淬炼</div><div class="rs">被 取 走</div></div>
+          <div class="rev"><div class="rn">速记</div><div class="rs">作 废</div></div>
+          <div class="rev taken"><div class="rn">愈坚</div><div class="rs">被 取 走</div></div>
+        </div>
+      </div>
+      <div style="width:230px;padding:14px 16px;border-radius:11px;
+        background:rgba(180,84,74,.08);border:1px solid rgba(180,84,74,.28)">
+        <div style="font-size:11px;letter-spacing:.16em;color:#a06a5e;margin-bottom:8px">各 RANK 的差别</div>
+        <div style="font-size:11.5px;line-height:2;color:#b9b1a2">
+          RANK 0–2 <span style="color:#8a8477">→ 拿 1 件</span><br>
+          RANK 3–6 <span style="color:#e0a89e">→ 拿 2 件</span><br>
+          RANK 7 <span style="color:#e8a296">→ 拿 3 件（全拿）</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <div class="hint">已嵌 <b>1</b> / 2 —— <span class="warn">手里这 1 件还没嵌</span>
+      <span style="margin-left:22px;color:#8a8477">它们会拿走 <b>2</b> 件（RANK 3–6；确认后揭示）</span></div>
+    <button class="btn" disabled>确 认 补 给</button>
+  </div>
+</div>
+</body>
+</html>
