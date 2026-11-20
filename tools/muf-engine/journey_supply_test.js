@@ -24,7 +24,7 @@ var sup = J.beginSupply(run);
 console.log('抽到 5 件:', sup.drawn.map(function (id) { return MODS.byId[id].name; }).join('、'));
 console.log('玩家可取', sup.take, '｜敌方取', sup.foeTake, '（RANK', run.rank, '）');
 if (sup.drawn.length !== 5) bad('抽牌数不是 5');
-if (sup.foeTake !== 2) bad('RANK2 应让敌方拿 2 个，实际 ' + sup.foeTake);
+if (sup.foeTake !== 1) bad('RANK2 应让敌方拿 1 个，实际 ' + sup.foeTake);
 
 /* ---- 2) 玩家选 2 件，装到第 1、3 张常规牌 ---- */
 // 按池配对：池 A → 单位牌；池 B → 法术牌（否则 equip 会正确拒绝）
@@ -41,10 +41,10 @@ var picks = [
   { modId: pickA, cardId: 'CB-X01' },   // 单位
   { modId: pickB, cardId: 'CB-21' }     // 法术
 ];
-var res = J.resolveSupply(run, picks);
+var res = J.resolveSupply(run, { kind: 'mods', picks: picks });
 console.log('敌方拿走:', res.foeTook.map(function (id) { return MODS.byId[id].name; }).join('、'));
 console.log('敌方撒点:', JSON.stringify(run.foePoolMods));
-if (res.foeTook.length !== 2) bad('敌方拿走数不对：' + res.foeTook.length);
+if (res.foeTook.length !== 1) bad('敌方拿走数不对：' + res.foeTook.length);
 if (Object.keys(run.mods).length !== 2) bad('玩家强化记录数不对');
 
 /* ---- 3) 开第 2 关，检查强化是否装上 ---- */
@@ -87,10 +87,10 @@ while (!run2.done && !run2.dead && guard++ < 14) {
         if (!a && MODS.byId[id].pool === 'A') a = id;
         else if (!b && MODS.byId[id].pool === 'B') b = id;
       });
-      J.resolveSupply(run2, [
+      J.resolveSupply(run2, { kind: 'mods', picks: [
         { modId: a || sp.drawn[0], cardId: 'GD-X01' },
         { modId: b || sp.drawn[1], cardId: 'GD-11' }
-      ]);
+      ] });
     }
   }
 }

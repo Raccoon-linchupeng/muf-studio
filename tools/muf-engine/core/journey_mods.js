@@ -123,7 +123,7 @@
   H.onUnitHurt = function (game, u, n) {
     if (!u || !(u.hp > 0)) return;
     var job = countMod(u, 'YJ');
-    if (job > 0) { F.buff(game, u, 0, 2 * job, 'perm'); F.log(game, '  └ 【愈坚】' + u.name + ' 受伤存活 → +0/+' + (2 * job)); }
+    if (job > 0) { F.buff(game, u, 0, 2 * job, 'perm', false, { noAmp: true }); F.log(game, '  └ 【愈坚】' + u.name + ' 受伤存活 → +0/+' + (2 * job)); }
   };
 
   // 阵亡（殉道：对城 1 伤）
@@ -165,8 +165,8 @@
       F.aliveUnits(p).forEach(function (u) {
         var n = countMod(u, 'CL');
         for (var i = 0; i < n; i++) {
-          if (game.rng() < 0.5) F.buff(game, u, 2, 0, 'perm');
-          else F.buff(game, u, 0, 2, 'perm');
+          if (game.rng() < 0.5) F.buff(game, u, 2, 0, 'perm', false, { noAmp: true });
+          else F.buff(game, u, 0, 2, 'perm', false, { noAmp: true });
         }
         if (n) F.log(game, '  └ 【淬炼】' + u.name + ' 回合成长（×' + n + '）');
       });

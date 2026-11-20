@@ -128,23 +128,27 @@
     if (u.shield <= 0) u.keywords.delete('法术护盾');
     if (u.hp > u.maxHp) u.hp = u.maxHp;
   }
-  // ⭐ 增幅（镜庭 · 术语表 §七）：此牌受到的**增益数值**按比例提高；**向下取整**；
-  //    「增益中最低为 +1 的项不提高」→ |v| === 1 原样返回。
-  //    推论：**「赋予 1 层法术护盾」这类 +1 项不会被放大** —— 与「不可叠加的特性不会被放大」自洽。
+  /* 增幅（镜庭 · 规则全文见 术语表 §七「增幅」：取整、+1 项不提高、构筑期加成不放大）
+   * 实现要点：`ampVal` 只处理**正分量**且 `|v| === 1` 原样返回；**减益不经这里**（`debuff()` 不调 `buff()`）。
+   * ⛔ 别把负数塞进放大分支 —— 卡面写的是「受到的**增益**提高 50%/100%」（2026-11-19 用户指出）。 */
   function ampVal(v, amp) {
     if (!v || !amp) return v || 0;
-    if (Math.abs(v) === 1) return v;
-    var r = Math.floor(Math.abs(v) * (1 + amp));
-    return v < 0 ? -r : r;
+    if (v < 0) return v;                       // 减益：不放大
+    if (v === 1) return 1;                     // 「最低为 +1 的项不提高」
+    return Math.floor(v * (1 + amp));
   }
-  function buff(g, u, a, h, dur, silent) {
+  /* `opts.noAmp`：**不吃增幅**（2026-11-19 用户裁决）——
+   *   贴**单位牌**的征途增益道具（愈坚 / 淬炼）与营地整备属于**构筑期加成**，登记在牌上、上场时一次性结算，
+   *   不算"战斗中受到的增益"，不放大；贴**法术牌**的（余力 +2/+2）仍按增幅放大。 */
+  function buff(g, u, a, h, dur, silent, opts) {
     if (!u) return;
     // ⭐ 2026-10-28 防御：军备基石等特殊单位可能不走 mkUnit ⇒ temp/perm 缺失时补齐
     //    （否则对它放增益法术直接 TypeError —— 教程三「武库」实测踩中）
     if (!u.temp) u.temp = [];
     if (!u.perm) u.perm = [];
     if (!u.aura) u.aura = [];
-    if (u.amp > 0) { a = ampVal(a, u.amp); h = ampVal(h, u.amp); }
+    var noAmp = opts && opts.noAmp;
+    if (u.amp > 0 && !noAmp) { if (a > 0) a = ampVal(a, u.amp); if (h > 0) h = ampVal(h, u.amp); }   // 只放大正分量；noAmp = 构筑期加成
     var b = { atk: a || 0, hp: h || 0 };
     if (dur === 'temp') u.temp.push(b); else u.perm.push(b);
     // 加血同时加上限与当前
@@ -214,15 +218,10 @@
     log(g, '  └ ' + u.name + ' 的法术护盾挡下了这次效果（剩 ' + u.shield + ' 层）');
     return true;
   }
-  // ---------------- 法术伤害光环（MC-02 映心照法 Lv1 · 切片 3）----------------
-  // 卡面：「此牌在场时，若此牌拥有法术护盾，则我方所有法术伤害 +1」——**持续检查型**：
-  //   ① 护盾被消耗至 0 → 增益立即失效；② 重新获得护盾 → 增益重新生效；
-  //   ③ 检查时点 = 每次结算法术伤害的**那一刻**动态判定（不是打出时锁定）。见术语表 §七。
-  // ⭐ 2026-11-19 用户裁决：**技能 = 专属于这个单位的法术 ⇒ 技能伤害属于法术伤害**。
-  //   所以本光环对 `kind = 'spell'`（法术牌）与 `kind = 'skill'`（技能 / 命名的与统帅触发的）**一视同仁**；
-  //   唯一排除的是 `kind = 'combat'`（进攻 / 格挡伤害）。
-  //   ⚠️ 亡语伤害目前也记作 `'skill'`（沿用 2026-10-13 锁链条「SD-15 亡语 触发扩散」的既有口径），
-  //      因此同样吃这 +1 —— 这条是**沿用现状**，不是本次新裁决；若要拆成独立类别需另行裁决。
+  // ---------------- 法术伤害光环（MC-02 映心照法 Lv1）----------------
+  // 规则见 术语表 §七「映心照法 · 法术伤害 +1 的持续检查」（在场上且持盾则生效、每次结算动态判定）。
+  // 实现要点：只看伤害 `kind` —— 'spell' / 'skill'（技能、亡语）都算，唯一排除 'combat'（进攻 / 格挡）。
+  // ⚠️ 亡语仍记作 'skill'（沿用 2026-10-13 锁链口径）⇒ 同样吃这 +1；要拆成独立类别需另行裁决。
   var CAST_BY = -1;                 // 正在结算的法术 / 技能 的施放者（由 resolveSpell / 技能闭包设置）
   function spellAmp(g, kind) {
     if (kind === 'combat' || CAST_BY < 0) return 0;
@@ -233,23 +232,12 @@
   }
 
   // ---------------- 锁链（赤壁 · 切片 3）----------------
-  // 定义（术语表 §五）：「**被施加锁链的单位**，下一次受到**单体法术伤害**时，
-  //   会令**所有其他被施加锁链的单位**受到**等额伤害**；此后解除**所有**锁链。」
-  // ⚠️ 锁链是**标记**，不带归属 —— 镜像赛里我方单位也会被对面挂上，所以扩散是"全体带标记者"。
-  // ⚠️ 附 10b：**多次伤害只有第 1 次触发**（第 1 次之后标记已全部解除，后续按普通单体算）——
-  //    这一点靠"扩散后立刻清空所有标记"自然满足，不需要额外计数。
-  // ⭐⭐ 2026-10-13 **二次用户裁决**：**多目标（AOE）也触发扩散** —— 多目标法术按结算顺序逐目标打，
-  //    **第一个被成功造成伤害的带链单位**触发扩散（与附 10b「只有第 1 次」同构）。
-  //    · 权威条文（《锚提案》附 10 / 《玩法详解》§7.3·补）里「单体法术伤害」**只排除「打城池」**；
-  //      打城池走 `damageCity()`、根本不进本函数，所以本函数**没有**"多目标不扩散"的开关。
-  //    · ⚠️ 2026-10-13 上午我误加过 `opts.area`（"多目标不扩散"），**无任何用户裁决支持，已撤回并删除该开关**。
-  //    · ✅ 2026-10-13 **用户裁决定稿（维持现状）**：**被【法术护盾】完全挡下 ⇒ 不触发扩散、也不清链** ——
-  //      定义字面是「**受到**法术伤害时」（全挡 ⇒ 没受到伤害），且与「施加端被挡 ⇒ 链不挂」**对称**（护盾 = 让这件事没发生）。
-  //      ⇒ `shieldBlocks()` 命中时**必须直接早退**（见 `damage()`），**别**把它挪到锁链分支之后。
-  //    · 推论：**护盾挂给谁**会改变整条链走向 —— 被护盾全挡的那一次不触发扩散、锁链保留，
-  //      于是"第一个被成功造成伤害的带链者"可能换成别人。这正是结算顺序必须显式固化的原因（见 `dmgOrder`）。
-  //      ⚠️ **已知后果（登记为特性，不是 bug）**：护盾在"直接那一击"就被消耗，而扩散随后又会打到它一次（此时已无盾）
-  //      ⇒ 护盾的 2 点保护实际落到**下一位带链者**身上（"盾挂给第 1 个" ≡ "挂给第 2 个"）；两读法**总伤害相同**、只差分配。
+  // 规则全文见 术语表 §五「锁链」（定义 / 多目标也扩散 / 护盾全挡不触发 / 护盾分配是已知特性）。
+  // 实现要点（改这一块必看）：
+  //   ① 锁链是**标记**、不带归属 ⇒ 扩散对象 = 全体带标记者（镜像赛里我方也会被挂）；
+  //   ② `damage()` 里 `shieldBlocks()` 命中的那一次**必须早退**，⛔ 别挪到锁链分支之后（否则"0 伤害也引爆"）；
+  //   ③ ⛔ 别再加「多目标不扩散」开关（无裁决支持，2026-10-13 已删 `opts.area`）；
+  //   ④ 扩散后立刻清空全部标记 ⇒「多次伤害只触发第 1 次」自然成立，不需要计数。
   function chainedUnits(g) {
     var out = [];
     g.players.forEach(function (p) { allUnits(p).forEach(function (u) { if (alive(u) && u.chain) out.push(u); }); });
@@ -847,12 +835,9 @@
       damageCity(g, d, 1 + fireAmp, 'spell');
     }
   }
-  // 「织镜」（术语表 §七）：使我方**非千镜织华**的最强单位获得**等同于此牌（千镜织华）此刻身材的加成**。
-  //   MC-01 Lv3 强化：额外赋予**同一个目标**千镜织华的特性（不可叠加的不重复赋予）。
-  //   触发条件（MC-01 Lv1/Lv2）：**我方攻击时**、且此牌**不在战场**（军营里即可）→ 见 commitAttack。
-  //   ⭐⭐ 2026-10-13 用户裁决：目标 = 我方**非千镜织华**的最强单位 —— **排除自己**。
-  //      旧实现用 `strongest(p)` 会把 MC-01 自己算进去 ⇒ MC-01 若是我方最强，每次攻击都**自我翻倍**
-  //      （1/2 → 2/4 → 4/8，**指数级滚雪球**）。裁决依据：织镜是"把镜子里的身材**投给别的单位**"。
+  // 织镜（命名技能 · 规则见 术语表 §七「织镜」：目标 = 我方**非千镜织华**的最强单位，**排除自身**）
+  // 实现要点：⛔ 别直接用 `strongest(p)`（会把 MC-01 算进去 ⇒ 自我翻倍滚雪球）。
+  // 触发时机：我方攻击时、且此牌不在战场（在军营即可）—— 见 `commitAttack`；Lv3 额外赋予同一目标特性。
   function weaveMirror(g, mc) {
     var p = g.players[mc.owner], t = strongest(p, { filter: function (x) { return x !== mc; } });
     if (!t) { log(g, '  └ 【织镜】我方场上没有（千镜织华以外的）单位，无事发生'); return; }
@@ -966,7 +951,8 @@
     'GD-14': { play: function (g, u) { gainToken(g, g.players[u.owner], u); }, turnStart: function (g, u) { gainToken(g, g.players[u.owner], u); } },
     'GD-16': { attack: function (g, u) { buff(g, u, 3, 0, 'temp'); } },
     'GD-18': { turnEnd: function (g, u) { buff(g, u, -2, 0, 'perm', true); log(g, '  └ ' + u.name + ' 回合结束 −2/−0'); } },
-    'GD-19': { turnStart: function (g, u) { var p = g.players[u.owner]; var ak = allUnits(p).filter(function (x) { return x.cardId === 'GC-01' && alive(x); })[0]; if (ak) { buff(g, ak, u.atk, u.maxHp, 'perm'); killUnit(g, u); log(g, '  └ 阿喀琉斯吞并了 ' + u.name + ' 的身材'); } } },
+    // 2026-11-20 用户定：盔甲不自杀、加成只在本回合（且可格挡，只是不能主动进攻）
+    'GD-19': { turnStart: function (g, u) { var p = g.players[u.owner]; var ak = allUnits(p).filter(function (x) { return x.cardId === 'GC-01' && alive(x); })[0]; if (ak) { buff(g, ak, u.atk, u.maxHp, 'temp'); log(g, '  └ ' + u.name + ' 本回合把 ' + u.atk + '/' + u.maxHp + ' 交给阿喀琉斯'); } } },
     'GD-22': { death: function (g, u) { var p = g.players[u.owner]; p.hand.forEach(function (c) { if (c.def.type === '单位' && c.def.atk >= 8) c.costMod = (c.costMod || 0) - 1; }); log(g, '  └ 亡语：手牌中攻击力≥8 的单位牌费用 −1'); } },
     'GD-23': { anyDeath: function (g, u) { if (g.players[u.owner].firstDeathDone) return; var p = g.players[u.owner]; /* 由 notifyDeath 处理 */ } },
 
@@ -1441,17 +1427,10 @@
     }
   };
 
-  /* ⭐⭐ 基石（阵营关键词 · 术语表 §四 · 2026-11-19 通用化 + 层数化）
-   *
-   * 规则：打出**卡面带「基石」的单位**时，若我方**场上**（战场 + 军营）已有基石，
-   *       则与它合并为**一个**单位：身材相加、**基石层数相加**；场上永远只有 1 个基石。
-   *
-   * 为什么必须按关键词而不是 cardId：2026-11-19 用户裁决 —— 后续大版本会有一位「给基石单位加成」的
-   * 统帅，并会少量新增基石单位牌；若继续按 `cardId === 'ARM SD-1'` 写死，新卡会静默不合并。
-   *
-   * 层数（`u.stoneLayers`）：合并了几张就记几层。卡面效果若写「……该效果可叠加」，
-   *       按层数在 `applyAuras()` 里乘以层数（`DM-02 镇石` 即此类）；无叠加效果的基石层数只作记账。
-   */
+  /* 基石（阵营关键词 · 规则全文见 术语表 §四「基石」与「基石层数」）
+   * 实现要点：按 `hasKw(u,'基石')` 判定，⛔ **不要按 cardId 白名单**（新卡会静默不合并）；
+   * 合并记层数 `u.stoneLayers`，卡面写「该效果可叠加」的按层数在 `applyAuras()` 里兑现，
+   * 无叠加效果的层数只作记账。 */
   function isKeystone(u) { return !!u && hasKw(u, '基石'); }
   function keystoneMerge(g, p, u) {
     if (!isKeystone(u)) return false;
@@ -2029,7 +2008,7 @@
   // ⭐ 2026-10-16（C+，用户拍板）：可出击候选 —— 与 commitAttack 的自动补齐**同源**（唯一判据源）。
   //    「宣布」不看单位（**预留召唤流**：宣布→瞬时召唤→摆上→确认）；有没有兵只在**确认时**判定。
   function attackCandidates(p) {
-    return aliveUnits(p).filter(function (u) { return !hasKw(u, '无法行动') && (u.atk > 0 || hasAtkTrig(u)); });
+    return aliveUnits(p).filter(function (u) { return !hasKw(u, '无法行动') && !hasKw(u, '无法进攻') && (u.atk > 0 || hasAtkTrig(u)); });
   }
   function declareAttack(g, p) {
     // ⚠️ 2026-10-13 修：**响应窗口（栈非空）里不能宣布进攻**（§5.2 / §7.3·补响应窗口；用户 2026-10-13 报过）。
@@ -2050,8 +2029,8 @@
       .filter(function (u) { return u && alive(u); });
     if (!us.length) us = attackCandidates(p);
     us = us.slice(0, R.FIELD);
-    var banned = us.filter(function (u) { return hasKw(u, '无法行动'); });
-    if (banned.length) { log(g, '  → 【无法行动】的单位不能出击，已剔除：' + banned.map(function (u) { return u.name; }).join('、')); us = us.filter(function (u) { return !hasKw(u, '无法行动'); }); }
+    var banned = us.filter(function (u) { return hasKw(u, '无法行动') || hasKw(u, '无法进攻'); });
+    if (banned.length) { log(g, '  → 【无法行动】的单位不能出击，已剔除：' + banned.map(function (u) { return u.name; }).join('、')); us = us.filter(function (u) { return !hasKw(u, '无法行动') && !hasKw(u, '无法进攻'); }); }
     if (!us.length) { log(g, '  → 没有可出击的单位，进攻取消'); finishCombat(g); return false; }
     // ⭐ 走玩家指定的轨位（`slots` = {uid: 轨位}）；没给就按顺序落第一条空轨（= 旧行为，AI 不受影响）
     us.forEach(function (u) { moveZone(p, u, 'field', (slots && slots[u.uid] != null) ? slots[u.uid] : null); });
@@ -2322,7 +2301,8 @@
     g.players.forEach(function (p) {
       if (p.energyPin) { p.energyCap = p.energyPin; p.energy = p.energyPin; return; }
       // 征途：起始 2 点（T1=2 / T2=3 …）；标准模式仍是 T1=1
-      p.energyCap = Math.min(R.ECAP, g.turn + (g.mode === 'journey' ? 1 : 0));
+      // p.energyBonus：额外能量偏移（征途 RANK 1 / 关底 Boss 用），默认 0
+      p.energyCap = Math.min(R.ECAP, g.turn + (g.mode === 'journey' ? 1 : 0) + (p.energyBonus || 0));
       p.energy = p.energyCap;
     });
     log(g, '【B3】双方能量上限 → ' + g.players.map(function (p) { return p.energyCap; }).join(' / ') + ' 并回满');

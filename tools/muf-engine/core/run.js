@@ -25,6 +25,8 @@
   /* ---------------- 敌方（暗黑万械宫） ---------------- */
   var FOE_CMD = ['DM-C1', 'DM-C2', 'DM-C3'];           // 三位「无终恨意」
   var FOE_BOSS = 'DM-C4';                              // 关底：机械造物主
+  // ⭐ 2026-11-20 用户定：1-3 关三统帅各一关，4-6 关再来一轮，第 7 关才是机械造物主
+  var FOE_SEQ = ['DM-C1', 'DM-C2', 'DM-C3', 'DM-C1', 'DM-C2', 'DM-C3', 'DM-C4'];
   // 8 单位 + 12 法术（规格书 §7.3/§7.4 全部 20 张）
   var FOE_UNITS = ['SD-10', 'SD-15', 'CB-13', 'CB-17', 'MZ-02', 'DM-01', 'DM-02', 'DM-03'];
   var FOE_SPELLS = ['GD-15', 'GD-24', 'CB-05', 'CB-15', 'CB-18', 'MZ-19', 'MZ-20', 'SD-09', 'SD-20', 'DM-04', 'DM-05', 'DM-06'];
@@ -48,11 +50,9 @@
      节点类型：battle / camp / boss。营地插在第 2、4 场战斗之后（不插在 Boss 之后）。
      长度可变：RANK 0-1 是 4 场战斗，RANK 6-7 是 7 场，营地额外加节点。 */
   function buildRoute(totalLevels) {
+    // 2026-11-20：营地节点废弃 —— 改为"每关后二选一补给"（取强化 / 修城墙）
     var route = [];
-    for (var i = 1; i <= totalLevels; i++) {
-      route.push(i === totalLevels ? 'boss' : 'battle');
-      if ((i === 2 || i === 4) && i < totalLevels) route.push('camp');
-    }
+    for (var i = 1; i <= totalLevels; i++) route.push(i === totalLevels ? 'boss' : 'battle');
     return route;
   }
 
@@ -72,6 +72,7 @@
       node: 0,              // 当前走到路线上的第几个节点
       route: buildRoute(R.LEVELS_BY_RANK[rank]),
       cmdLevel: 1,          // 统帅等级跨关保留（专属牌存在的前提）
+      needOpening: true,    // 开局五选二（只玩家拿，敌方不拿）
       totalLevels: R.LEVELS_BY_RANK[rank],
       buffs: {},            // 营地整备：{cardId: {a,h}} 永久 +攻击/+生命
       mods: {},          // 玩家：{cardId: [modId, ...]} —— 按卡 ID 记（牌序抽牌后会变）
@@ -88,8 +89,8 @@
   /* ---------------- 敌方构筑（每关随机） ---------------- */
   J.foeBuild = function (run) {
     var rng = mulberry32(run.seed + run.level * 9973 + run.rank * 31);
-    var isBoss = run.level >= run.totalLevels;
-    var cmdId = isBoss ? FOE_BOSS : FOE_CMD[Math.floor(rng() * FOE_CMD.length)];
+    var isBoss = (run.level === 7);                    // 只有第 7 关是机械造物主
+    var cmdId = FOE_SEQ[Math.min(run.level - 1, FOE_SEQ.length - 1)];
     var deck = pickN(FOE_POOL, 7, rng);
     // ⚠️ 2026-11-17 修：征途统帅要到 arm() 才注入 D.commanders，而 foeBuild 跑在 arm 之前
     //    ⇒ 这里查不到 def、阵营回落 'SD'，引擎随后按"不属于本阵营"把 DM-C2/DM-C3 静默换成
@@ -116,6 +117,22 @@
       level: run.level, rank: run.rank,
       heroLv: run.cmdLevel
     });
+    /* ---------------- RANK 加成（2026-11-20 新方案） ---------------- */
+    var p1 = game.players[1];
+    // RANK 1+：**第 4 关起**，敌方开局能量 +1（2 → 3）。前 3 关是"起承转合"，不加压。
+    if (run.rank >= 1 && run.level >= 4) {
+      p1.energyBonus = (p1.energyBonus || 0) + 1;
+      game.log.push('【RANK ' + run.rank + '】第 ' + run.level + ' 关起，敌方开局能量 +1');
+    }
+    // RANK 7：敌方统帅 Lv1 身材 +1/+1
+    if (run.rank >= 7) {
+      var f7 = g.MUF.cmdUnits(p1)[0];
+      if (f7) {
+        g.MUF.fx.buff(game, f7, 1, 1, 'perm', true);
+        game.log.push('【RANK 7】敌方统帅 ' + f7.name + ' Lv1 身材 +1/+1');
+      }
+    }
+
     // 应用强化：玩家按牌序、敌方按 cardId
     if (g.MUF_MODS) {
       game.players[0].deck.concat(game.players[0].hand).forEach(function (c) {
@@ -182,17 +199,35 @@
   };
 
   /* ---------------- 补给 ---------------- */
-  function foeTakeCount(rank) { return Math.min(3, 1 + Math.floor(rank / 2)); }
+  function foeTakeCount(rank) {
+    if (rank >= 7) return 3;          // RANK 7：剩余全拿
+    if (rank >= 3) return 2;          // RANK 3-6：拿 2
+    return 1;                          // RANK 0-2：拿 1
+  }
 
-  // 抽 5（玩家还没选）
-  J.beginSupply = function (run) {
-    var rng = mulberry32(run.seed + run.level * 7717 + run.rank * 13);
+  // 抽 5 + 二选一信息（玩家还没选）
+  //   opts.opening = true → 开局专属：只玩家拿 2 件，敌方**不拿**（RANK 不加压）
+  J.beginSupply = function (run, opts) {
+    if (!run || run.done || run.dead) return null;      // 最后一关后 / 已结束 → 不再抽
+    opts = opts || {};
+    var opening = !!opts.opening;
+    var rng = mulberry32(run.seed + (opening ? 991 : run.level * 7717) + run.rank * 13);
     var pool = (g.MUF_MODS && g.MUF_MODS.list) || [];
     if (!pool.length) return null;
     var drawn = [];
     for (var i = 0; i < 5; i++) drawn.push(pool[Math.floor(rng() * pool.length)].id);
-    run._supply = { drawn: drawn };
-    return { drawn: drawn, take: 2, foeTake: foeTakeCount(run.rank) };
+    run._supply = { drawn: drawn, opening: opening };
+    if (opening) run.needOpening = false;
+    var lost = Math.max(0, run.maxCity - run.city);
+    return {
+      drawn: drawn,
+      take: 2,
+      opening: opening,
+      foeTake: opening ? 0 : foeTakeCount(run.rank),
+      city: run.city, maxCity: run.maxCity,
+      lost: lost,
+      healAmount: Math.ceil(lost * 0.5)      // 已损失血量的 50%，向上取整
+    };
   };
 
   /**
@@ -200,36 +235,49 @@
    * 返回 { foeTook: [...], foeTake: n }
    * 敌方拿走的强化会随机撒到它 20 张池子的牌上（cardId 维度，跨关保留）。
    */
-  J.resolveSupply = function (run, picks) {
+  J.resolveSupply = function (run, choice) {
     if (!run._supply) return null;
     var drawn = run._supply.drawn;
-    picks = (picks || []).slice(0, 2);
+    // 兼容旧调用：UI 目前直接传 picks 数组（2026-11-20 新增 {kind,picks} 形式）
+    if (Array.isArray(choice)) choice = { kind: 'mods', picks: choice };
+    choice = choice || { kind: 'mods' };
+    var kind = choice.kind === 'heal' ? 'heal' : 'mods';
+    var picks = (kind === 'mods' ? (choice.picks || []) : []).slice(0, 2);
 
-    // 玩家：记在牌序上，跨关保留
+    // ① 玩家：拿到的强化记在 cardId 上，跨关保留
     picks.forEach(function (pk) {
-      var key = pk.cardId || pk.deckIndex;      // 兼容旧调用
+      var key = pk.cardId || pk.deckIndex;
       var arr = run.mods[key] || (run.mods[key] = []);
       arr.push(pk.modId);
     });
 
-    // 敌方：从剩余里随机拿走 1~3 个
+    // ② 敌方：从"玩家没拿的"里按 RANK 取 1/2/3 个
+    //    选回复时 picks 为空 ⇒ 池子是完整 5 个（玩家一件没拿，敌人可挑的更多）
     var used = picks.map(function (p) { return p.modId; });
     var rest = drawn.filter(function (id) { return used.indexOf(id) < 0; });
     var rng = mulberry32(run.seed + run.level * 3313 + 7);
     for (var i = rest.length - 1; i > 0; i--) { var j = Math.floor(rng() * (i + 1)); var t = rest[i]; rest[i] = rest[j]; rest[j] = t; }
-    var n = foeTakeCount(run.rank);
+    var n = (run._supply && run._supply.opening) ? 0 : foeTakeCount(run.rank);
     var taken = rest.slice(0, n);
-
-    // 撒到敌方池子的随机牌上
     taken.forEach(function (modId) {
       var target = FOE_POOL[Math.floor(rng() * FOE_POOL.length)];
       var arr = run.foePoolMods[target] || (run.foePoolMods[target] = []);
       arr.push(modId);
     });
 
-    run.supplyLog.push({ level: run.level, picked: picks.map(function (p) { return p.modId; }), foeTook: taken });
+    // ③ 选回复：回已损失血量的 50%（向上取整）
+    var healed = 0;
+    if (kind === 'heal') {
+      var lost = Math.max(0, run.maxCity - run.city);
+      healed = Math.ceil(lost * 0.5);
+      run.city = Math.min(run.maxCity, run.city + healed);
+      run.log.push('【修城墙】回血 ' + healed + '（损失 ' + lost + ' 的 50%）→ ' + run.city + '/' + run.maxCity);
+    }
+
+    run.supplyLog.push({ level: run.level, opening: !!(run._supply && run._supply.opening),
+      kind: kind, picked: picks.map(function (p) { return p.modId; }), foeTook: taken, healed: healed });
     run._supply = null;
-    return { foeTook: taken, foeTake: n, foeTargets: taken.length };
+    return { kind: kind, foeTook: taken, foeTake: n, healed: healed, city: run.city };
   };
 
   /* ---------------- 狂暴（RANK≥5，第 5 回合起） ---------------- */

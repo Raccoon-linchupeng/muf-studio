@@ -5,12 +5,25 @@
  *   · 主模式机制**不允许修改**；征途只通过 engine.js 的三个空钩子扩展。
  *   · 钩子内部不判断模式，只做"征途该做的事"；未注册时主模式走原逻辑。
  *
- * 征途与标准的五个差异（全部在本文件内实现，不碰引擎）：
- *   ① 牌库 7 常规 + 1 统帅 = 8
- *   ② 起手 / 每回合抽 5
- *   ③ 打出的牌立刻洗回牌库
- *   ④ 回合结束剩余手牌洗回牌库
- *   ⑤ 开局直接召唤 Lv1 统帅，无换牌/检索阶段
+ * ⭐⭐ 征途 vs 标准的**全部差异**（单一清单，2026-11-20 整理；改差异必须回来改这里）
+ *   ┌ 构筑 / 抽牌 ─────────────────────────────────────────────
+ *   │ ① 牌库 7 常规 + 1 统帅 = 8        （DECK_SIZE / REGULAR）
+ *   │ ② 起手 5、每回合抽 5               （OPEN_HAND）
+ *   │ ③ 打出的牌**立刻洗回牌库**          （onUnitCardPlaced / onSpellResolved / onCommanderSummoned）
+ *   │ ④ 回合结束剩余手牌洗回牌库          （onTurnEnd）
+ *   │ ⑤ 开局直接召唤 Lv1 统帅，无换牌/检索
+ *   ├ 对局规则 ─────────────────────────────────────────────
+ *   │ ⑥ 起始能量 T1=2（标准 T1=1）        —— 引擎内按 g.mode==='journey' 判断
+ *   │ ⑦ **不启用军备值**（规格书 §3/§11）  —— 界面整根军备柱不出现
+ *   │ ⑧ 升级条件可按模式覆写：CH-01 Lv2→Lv3 = **15**（标准 20）  —— upgradeCond
+ *   │ ⑨ 单位阵亡 / 法术结算后牌**不进弃牌堆**（洗回牌库，同 ③④）
+ *   ├ 数值 ─────────────────────────────────────────────────
+ *   │ ⑩ 城血：玩家 26–34（按统帅）· 敌方 20→50 线性递增（run.js）
+ *   │ ⑪ RANK 加成（规格书 §8）：RANK≥1 敌方起始能量 +1；RANK≥3 首领 +1/+1；
+ *   │    RANK≥7 关底 Boss +2/+2 且能量再 +1（run.js · energyBonus）
+ *   │ ⑫ 强化道具 12 件（journey_mods.js）+ Lv3 专属增益牌（journey_effects.js）
+ *   └──────────────────────────────────────────────────────
+ *   ⚠️ 每个差异对应的**钩子实现位置与闸门**见 README「八、模式差异（钩子）总表」。
  *
  * 依赖加载顺序：data/muf_data.js → core/engine.js → core/journey.js
  * ============================================================================ */
@@ -42,7 +55,7 @@
     onUnitCardPlaced: function (game, p, c, u) {
       if (c.mods && c.mods.length) u.mods = c.mods.slice();
       // 营地整备（永久 +1/+1）：在牌上记着，单位一上场就落到它身上
-      if (c.buff && (c.buff.a || c.buff.h)) M.fx.buff(game, u, c.buff.a || 0, c.buff.h || 0, 'perm', true);
+      if (c.buff && (c.buff.a || c.buff.h)) M.fx.buff(game, u, c.buff.a || 0, c.buff.h || 0, 'perm', true, { noAmp: true });
       // 强化道具的"打出时"效果（由 journey_mods 提供，不抢钩子）
       if (g.MUF_MODS_HOOKS && g.MUF_MODS_HOOKS.unitPlaced) g.MUF_MODS_HOOKS.unitPlaced(game, p, c, u);
       u.srcCard = null;            // 牌已回库，单位不再持有牌
@@ -60,7 +73,7 @@
     // 首次召唤/重召统帅：牌回牌库（征途只有 1 张统帅牌，必须留在库里等升级）
     onCommanderSummoned: function (game, p, c, u) {
       if (g.MUF_MODS_HOOKS && g.MUF_MODS_HOOKS.commanderSummoned) g.MUF_MODS_HOOKS.commanderSummoned(game, p, c, u);
-      if (c.buff && (c.buff.a || c.buff.h)) M.fx.buff(game, u, c.buff.a || 0, c.buff.h || 0, 'perm', true);
+      if (c.buff && (c.buff.a || c.buff.h)) M.fx.buff(game, u, c.buff.a || 0, c.buff.h || 0, 'perm', true, { noAmp: true });
       u.srcCard = null;
       p.deck.push(c);
     },
