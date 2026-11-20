@@ -439,7 +439,13 @@ function cardViewOf(c) {                                   // 手牌实例 / 军
   var isCmd = !!(d.levels && d.levels[0]);                 // ⭐ 统帅靠 levels 识别（数据无 type 字段）
   var st = statsOf(d);
   return {
-    id: d.id, uid: (c && c.uid != null) ? c.uid : '', name: d.name, faction: fac(d.faction_code), cost: d.cost,
+    /* ⭐ 2026-11-19 修（架构债）：手牌/详情上的费用**必须问引擎** `M.costOf()`。
+     *   旧版直接读 `d.cost`（原价）⇒ 有减费时（CC-01 Lv3 锁链法术 −1 / CC-03 Lv2 陨星 −2 /
+     *   MZ-12 增益法术 −1 / 征途「速记」「背水」）卡面显示的仍是原价，与实际扣费不符。
+     *   `costBase` 保留原价：卡组编辑 / 图鉴没有对局上下文，仍按原价展示。 */
+    id: d.id, uid: (c && c.uid != null) ? c.uid : '', name: d.name, faction: fac(d.faction_code),
+    cost: (function () { try { if (c && c.owner != null && typeof G !== 'undefined' && G && G.players) return M.costOf(c, G.players[c.owner]); } catch (e) { } return d.cost; })(),
+    costBase: d.cost,
     // ⭐ 2026-10-21 修（内容总览全员 ❤undefined）：ccCard 读的是 hpCur，而这里原来只填 hp
     atk: st[0], hp: st[1], hpCur: st[1], kws: (d.keywords_list || []), img: cmdArt(d.id, 1) || armUnitImg(d.id) || '',
     speed: speedLabel(d.spell_speed), type: isCmd ? '统帅' : d.type, supplyCost: c.supply_cost || d.supply_cost,
@@ -1063,6 +1069,7 @@ function jrLeave() {
   }
   JRN.on = false; JRN.run = null; JRN.away = false; JRN.finished = 0; JRN.result = null; JRN.lv = 0;
   ui.pace = 1;                                       // ⭐ 回到标准节奏
+  document.body.classList.remove('jn-mode');         // 退回标准模式：恢复原背景
   JRN._sig = null; JRN._lastDeck = 0;
   var h = document.getElementById('jnHud'); if (h) h.style.display = 'none';
   var je = document.getElementById('jnEnd'); if (je) je.classList.remove('open', 'win', 'lose');
@@ -1130,7 +1137,100 @@ function jrEnsureCss() {
     + 'box-shadow:0 3px 8px #000a}'
     + '.jn-actions{flex-direction:row!important;gap:14px;justify-content:center;align-items:center;margin:20px 0 6px}'
     + '.jn-actions .go{min-width:150px}'
-    + '.jn-actions .go[disabled]{opacity:.42;cursor:not-allowed;filter:grayscale(.4)}'+ '.jn-route{width:min(560px,92vw);display:flex;flex-direction:column;gap:8px;position:relative;z-index:2;margin-bottom:6px;padding-left:26px;border-left:1px solid rgba(224,179,76,.20);margin-left:10px}'+ '.jn-node{display:flex;align-items:center;gap:14px;padding:11px 16px;border-radius:11px;border:1px solid rgba(255,255,255,.10);background:rgba(255,255,255,.03);transition:.14s}'+ '.jn-node .nn-i{font:11.5px/1 var(--num,Georgia);color:#9a8f76;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#0d0c0a;border:1px solid rgba(224,179,76,.3);flex:0 0 auto;margin-left:-38px}'+ '.jn-node.cur .nn-i{background:linear-gradient(160deg,#f7dfa8,#d9a63a);color:#1c1403;border-color:#e0b34c;box-shadow:0 0 10px rgba(224,179,76,.5)}'+ '.jn-node.done .nn-i{border-color:rgba(120,180,150,.4);color:#7fbf9a}'+ '.jn-node .nn-b{flex:1;min-width:0}'+ '.jn-node .nn-t{font-family:var(--serif,Georgia);font-size:14.5px;letter-spacing:.08em;color:#e9e4d8}'+ '.jn-node .nn-d{font-size:11px;letter-spacing:.08em;color:#8f8674;margin-top:3px}'+ '.jn-node .nn-s{font-size:11px;letter-spacing:.1em;color:#6f675a}'+ '.jn-node.cur{border-color:rgba(224,179,76,.85);background:rgba(224,179,76,.10);box-shadow:0 0 0 1px rgba(224,179,76,.22),0 10px 28px #000a}'+ '.jn-node.cur .nn-t{color:#f3cd7e}'+ '.jn-node.done{opacity:.42}'+ '.jn-node.next{opacity:.62}'+ '.jn-go{font-family:var(--serif,Georgia);font-size:13px;letter-spacing:.16em;text-indent:.16em;padding:8px 22px;border:none;border-radius:9px;cursor:pointer;font-weight:700;color:#241a05;background:linear-gradient(180deg,#e8bb5c,#bd8a2e);box-shadow:0 6px 18px rgba(224,179,76,.28)}'+ '.jn-go:hover{transform:translateY(-1px)}'+ '.jn-campdeck{grid-template-columns:repeat(4,minmax(0,1fr))!important;max-width:680px}'+ '.jn-campcard.on .hcc{box-shadow:inset 0 0 0 2px rgba(224,179,76,.85),0 0 16px rgba(224,179,76,.25)}'+ '.jn-card{position:relative}'+ '#jnInfoCards{grid-template-columns:repeat(4,minmax(0,1fr));max-width:660px;margin:0 auto}'+ '.jn-card .modbadge{position:absolute;top:-6px;right:-6px;width:20px;height:23px;z-index:9;display:flex;align-items:center;justify-content:center;clip-path:polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);background:linear-gradient(160deg,#f7dfa8,#d9a63a);box-shadow:0 2px 6px #000a}'+ '.jn-card .modbadge b{font:800 11px/1 system-ui,sans-serif;color:#1c1403}'+ '.jn-card .modbadge.purple{background:linear-gradient(160deg,#cdb6e4,#7e62a0)}'+ '.jn-card .modbadge.purple b{color:#1a1322}';
+    + '.jn-actions .go[disabled]{opacity:.42;cursor:not-allowed;filter:grayscale(.4)}'+ '.jn-route{width:min(560px,92vw);display:flex;flex-direction:column;gap:8px;position:relative;z-index:2;margin-bottom:6px;padding-left:26px;border-left:1px solid rgba(224,179,76,.20);margin-left:10px}'+ '.jn-node{display:flex;align-items:center;gap:14px;padding:11px 16px;border-radius:11px;border:1px solid rgba(255,255,255,.10);background:rgba(255,255,255,.03);transition:.14s}'+ '.jn-node .nn-i{font:11.5px/1 var(--num,Georgia);color:#9a8f76;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#0d0c0a;border:1px solid rgba(224,179,76,.3);flex:0 0 auto;margin-left:-38px}'+ '.jn-node.cur .nn-i{background:linear-gradient(160deg,#f7dfa8,#d9a63a);color:#1c1403;border-color:#e0b34c;box-shadow:0 0 10px rgba(224,179,76,.5)}'+ '.jn-node.done .nn-i{border-color:rgba(120,180,150,.4);color:#7fbf9a}'+ '.jn-node .nn-b{flex:1;min-width:0}'+ '.jn-node .nn-t{font-family:var(--serif,Georgia);font-size:14.5px;letter-spacing:.08em;color:#e9e4d8}'+ '.jn-node .nn-d{font-size:11px;letter-spacing:.08em;color:#8f8674;margin-top:3px}'+ '.jn-node .nn-s{font-size:11px;letter-spacing:.1em;color:#6f675a}'+ '.jn-node.cur{border-color:rgba(224,179,76,.85);background:rgba(224,179,76,.10);box-shadow:0 0 0 1px rgba(224,179,76,.22),0 10px 28px #000a}'+ '.jn-node.cur .nn-t{color:#f3cd7e}'+ '.jn-node.done{opacity:.42}'+ '.jn-node.next{opacity:.62}'+ '.jn-go{font-family:var(--serif,Georgia);font-size:13px;letter-spacing:.16em;text-indent:.16em;padding:8px 22px;border:none;border-radius:9px;cursor:pointer;font-weight:700;color:#241a05;background:linear-gradient(180deg,#e8bb5c,#bd8a2e);box-shadow:0 6px 18px rgba(224,179,76,.28)}'+ '.jn-go:hover{transform:translateY(-1px)}'+ '.jn-campdeck{grid-template-columns:repeat(4,minmax(0,1fr))!important;max-width:680px}'+ '.jn-campcard.on .hcc{box-shadow:inset 0 0 0 2px rgba(224,179,76,.85),0 0 16px rgba(224,179,76,.25)}'+ '.jn-card{position:relative}'+ '#jnInfoCards{grid-template-columns:repeat(4,minmax(0,1fr));max-width:660px;margin:0 auto}'+ '.jn-card .modbadge{position:absolute;top:-6px;right:-6px;width:20px;height:23px;z-index:9;display:flex;align-items:center;justify-content:center;clip-path:polygon(50% 0%,100% 25%,100% 75%,50% 100%,0% 75%,0% 25%);background:linear-gradient(160deg,#f7dfa8,#d9a63a);box-shadow:0 2px 6px #000a}'+ '.jn-card .modbadge b{font:800 11px/1 system-ui,sans-serif;color:#1c1403}'+ '.jn-card .modbadge.purple{background:linear-gradient(160deg,#cdb6e4,#7e62a0)}'+ '.jn-card .modbadge.purple b{color:#1a1322}'
+    /* ⭐ 2026-11-20：征途是**独立一页**，进入后换掉标准模式的背景 */
+    + 'body.jn-mode .scene{background:radial-gradient(1200px 620px at 50% -12%,#223040 0%,transparent 62%),'
+    +   'linear-gradient(180deg,#0f141a 0%,#080b0f 100%)!important}'
+    + 'body.jn-mode .scene img,body.jn-mode .scene canvas{display:none!important}'
+    + 'body.jn-mode .scene::before{opacity:.10!important}'
+    /* ⭐ 2026-11-20：补给里的八张立绘卡 */
+    + '.jnpick-row{display:grid;grid-template-columns:repeat(8,1fr);gap:10px;margin-bottom:6px}'
+    + '.jnpick-card{position:relative;border-radius:8px;overflow:visible;cursor:pointer;'
+    +   'background:#1a2029;border:1px solid rgba(224,179,76,.16);display:flex;flex-direction:column;transition:.15s}'
+    + '.jnpick-card.can{border-color:rgba(224,179,76,.6);box-shadow:0 0 0 1px rgba(224,179,76,.35),0 0 18px rgba(224,179,76,.18)}'
+    + '.jnpick-card.can:hover{transform:translateY(-4px);box-shadow:0 0 0 1px rgba(224,179,76,.7),0 0 26px rgba(224,179,76,.3)}'
+    + '.jnpick-card.no{opacity:.4;cursor:not-allowed}'
+    + '.jnpick-card.hasmod{border-color:rgba(224,179,76,.45)}'
+    + '.jnpk-art{position:relative;aspect-ratio:3/4;overflow:hidden;border-radius:7px 7px 0 0;background:#0e1319}'
+    + '.jnpk-art img{width:100%;height:100%;object-fit:cover;display:block}'
+    + '.jnpk-nm{font:11px/1.3 Georgia,serif;text-align:center;padding:3px 4px;color:#e9e4d8;'
+    +   'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(20,26,34,.95)}'
+    + '.jnpk-st{font:9.5px/1.4 system-ui,sans-serif;text-align:center;padding:0 4px 4px;color:#8a8477;background:rgba(20,26,34,.95)}'
+    + '.jnpk-badge{position:absolute;top:-6px;right:-6px;width:20px;height:23px;z-index:5;display:grid;place-items:center;'
+    +   'clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);'
+    +   'background:linear-gradient(160deg,#f7dfa8,#d9a63a);filter:drop-shadow(0 2px 4px rgba(0,0,0,.7))}'
+    + '.jnpk-badge b{font:800 11px/1 system-ui;color:#1c1403}'
+    /* 补给整页三段 */
+    + '.jnsup-top{flex:0 0 auto;height:54px;display:flex;align-items:center;gap:14px;padding:0 24px;'
+    +   'background:linear-gradient(180deg,rgba(16,21,28,.96),rgba(12,16,21,.88));'
+    +   'border-bottom:1px solid rgba(224,179,76,.18)}'
+    + '.jnsup-menu{width:32px;height:32px;border-radius:8px;border:1px solid rgba(224,179,76,.28);'
+    +   'background:rgba(224,179,76,.06);display:grid;place-items:center;font-size:14px;color:#f0d69a}'
+    + '.jnsup-ttl{font-family:Georgia,serif;font-size:16px;letter-spacing:.24em;color:#f0d69a}'
+    + '.jnsup-ttl em{font-style:normal;font-size:11.5px;letter-spacing:.1em;color:#7a7468;margin-left:12px}'
+    + '.jnsup-stats{margin-left:auto;display:flex;gap:20px;font:12px/1 Georgia,serif;color:#9c968a;letter-spacing:.06em}'
+    + '.jnsup-stats b{color:#e0b34c;font-size:14px;font-family:system-ui,sans-serif}'
+    + '.jnsup-body{flex:1;min-height:0;overflow-y:auto;padding:22px 32px 24px}'
+    + '.jnsup-foot{flex:0 0 auto;height:64px;display:flex;align-items:center;gap:16px;padding:0 32px;'
+    +   'border-top:1px solid rgba(224,179,76,.14);background:linear-gradient(180deg,rgba(12,16,21,.6),rgba(8,11,15,.95))}'
+    + '.jnsup-foot .hint{font:12px/1.6 Georgia,serif;color:#8a8477}'
+    + '.jnsup-foot .hint b{color:#e0b34c}'
+    + '.jnsup-foot .hint .warn{color:#c98a7e}'
+    + '.jnsup-btn{margin-left:auto;padding:10px 30px;border-radius:20px;cursor:pointer;border:none;'
+    +   'font:700 13.5px/1 Georgia,serif;letter-spacing:.18em;color:#241a05;'
+    +   'background:linear-gradient(180deg,#e8bb5c,#bd8a2e);box-shadow:0 6px 20px rgba(224,179,76,.3)}'
+    + '.jnsup-btn:disabled{background:rgba(255,255,255,.06);color:#5f594f;box-shadow:none;cursor:not-allowed}'
+    + '.jnsup-lead{font:13px/1.7 Georgia,serif;color:#9c968a;letter-spacing:.04em;margin-bottom:16px}'
+    + '.jnsup-choice{display:grid;grid-template-columns:1fr 1fr;gap:16px;max-width:760px}'
+    + '.jnsup-opt{padding:18px 20px;border-radius:12px;cursor:pointer;transition:.15s;'
+    +   'background:linear-gradient(165deg,#2b2419,#1a1510);border:1px solid rgba(224,179,76,.3)}'
+    + '.jnsup-opt:hover{transform:translateY(-3px);border-color:#e0b34c;box-shadow:0 0 26px rgba(224,179,76,.2)}'
+    + '.jnsup-opt.heal{background:linear-gradient(165deg,#1e2620,#141a16);border-color:rgba(122,154,94,.3)}'
+    + '.jnsup-opt.heal:hover{border-color:#8fae72;box-shadow:0 0 26px rgba(122,154,94,.2)}'
+    + '.jnsup-opt .ot{font:500 17px/1.3 Georgia,serif;letter-spacing:.22em;color:#f0d69a}'
+    + '.jnsup-opt.heal .ot{color:#b8d49a}'
+    + '.jnsup-opt .od{font:13px/1.7 Georgia,serif;color:#cfc7b6;margin-top:7px}'
+    + '.jnsup-opt .od b{color:#e0b34c;font-size:15px}'
+    + '.jnsup-opt.heal .od b{color:#b8d49a}'
+    + '.jnsup-opt .od span{font-size:11px;color:#7d8a6d;margin-left:4px}'
+    + '.jnsup-opt .oc{font:11.5px/1.6 Georgia,serif;color:#c98a7e;margin-top:9px;padding-top:9px;border-top:1px solid rgba(255,255,255,.06)}'
+    + '.jnsup-opt .oc b{color:#e0a89e}'
+    + '.jnsup-heal{padding:18px 22px;border-radius:12px;background:rgba(122,154,94,.10);'
+    +   'border:1px solid rgba(122,154,94,.3);max-width:520px}'
+    + '.jnsup-heal .hl{font:12px/1.6 Georgia,serif;letter-spacing:.18em;color:#a9c48d}'
+    + '.jnsup-heal .hv{font:600 32px/1.2 system-ui,sans-serif;color:#b8d49a;margin:4px 0 2px}'
+    + '.jnsup-heal .hs{font:11.5px/1.7 Georgia,serif;color:#7d8a6d}'
+    + '.jnsup-note{font:12px/1.8 Georgia,serif;color:#c98a7e;margin-top:16px}'
+    + '.jnsup-lead b{color:#f0d69a;font-weight:400}'
+    /* 五件道具 */
+    + '.jnsup-pool{display:grid;grid-template-columns:repeat(5,1fr);gap:11px;margin-bottom:14px}'
+    + '.jnmod{position:relative;border-radius:9px;padding:10px 11px;cursor:pointer;'
+    +   'background:linear-gradient(168deg,#262019,#16120d);border:1px solid rgba(224,179,76,.22);'
+    +   'box-shadow:0 4px 14px rgba(0,0,0,.45);transition:transform .16s,box-shadow .16s,border-color .16s}'
+    + '.jnmod:hover{transform:translateY(-4px);border-color:rgba(224,179,76,.5)}'
+    + '.jnmod.on{border-color:#e0b34c;box-shadow:0 0 0 1px #e0b34c inset,0 0 22px rgba(224,179,76,.25)}'
+    + '.jnmod.out{opacity:.4;filter:saturate(.4);cursor:default}'
+    + '.jnmod.out:hover{transform:none;border-color:rgba(224,179,76,.22)}'
+    + '.jnmod .mh{display:flex;align-items:center;gap:8px;margin-bottom:5px}'
+    + '.jnmod .mhx{width:21px;height:23px;flex:none;display:grid;place-items:center;'
+    +   'clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);'
+    +   'font:700 11px/1 system-ui,sans-serif;color:#1c1403;background:linear-gradient(160deg,#f7dfa8,#d9a63a)}'
+    + '.jnmod .mhx.b{background:linear-gradient(160deg,#cdb6e4,#7e62a0);color:#1a1322}'
+    + '.jnmod .mn{font:13.5px/1.3 Georgia,serif;color:#f0d69a;letter-spacing:.05em}'
+    + '.jnmod .mt{font-size:9px;padding:0 6px;border-radius:7px;margin-left:auto;'
+    +   'font-family:system-ui,sans-serif;line-height:15px}'
+    + '.jnmod .mt.c2{background:rgba(180,84,74,.2);color:#e8a296}'
+    + '.jnmod .mt.c3{background:rgba(122,154,94,.2);color:#b8d49a}'
+    + '.jnmod .mt.c4{background:rgba(140,110,170,.2);color:#c9b2e0}'
+    + '.jnmod .mx{font:11px/1.55 Georgia,serif;color:#a9a395;height:34px;overflow:hidden}'
+    + '.jnmod .mk-done{position:absolute;top:6px;right:8px;font:10px/1 Georgia,serif;color:#e0b34c}'
+    /* 手里 */
+    + '.jnsup-hold{display:flex;align-items:center;gap:10px;padding:8px 14px;border-radius:9px;'
+    +   'background:rgba(224,179,76,.10);border:1px solid rgba(224,179,76,.35);margin-bottom:12px}'
+    + '.jnsup-hold .k{font:11px/1.6 Georgia,serif;color:#8a8268;letter-spacing:.14em}'
+    + '.jnsup-hold .v{font:14.5px/1.4 Georgia,serif;color:#f0d69a;letter-spacing:.06em}'
+    + '.jnsup-hold .r2{font:11.5px/1.5 Georgia,serif}'
+    + '.jnsup-hold .rr{margin-left:auto;font:11.5px/1.5 Georgia,serif;color:#c98a7e}';
   document.head.appendChild(st);
 }
 
@@ -1482,6 +1582,7 @@ function jrResume() {
   tutStopAll();
   _lastBanner = null; _feed = []; _drawerOpen = false;
   JRN.on = true; JRN.away = false; JRN.finished = 0; JRN.result = null;
+  document.body.classList.add('jn-mode');            // 征途：换掉标准模式的背景
   ui.pace = 0.45;                                    // ⭐ 征途：假延迟压到 45%
   JRN.run = r; JRN.lv = r.level;
   var el = document.getElementById('jnPick'); if (el) el.classList.remove('open');
@@ -1501,7 +1602,9 @@ function startJourney(heroId, deck, rank) {
     seed: (typeof CFG !== 'undefined' && CFG.seed) || undefined
   });
   try { window.MUF_RUN.save(JRN.run); } catch (e) { }   // 新局立刻存一次
-  jrOpenMap();                                          // 先进地图，由玩家点「进入」
+  // ⭐ 2026-11-20：开局五选二（只玩家拿，敌方不拿）→ 拿完再进地图
+  if (JRN.run.needOpening) jrOpenSupply(true);
+  else jrOpenMap();
 }
 
 /* 开一关：G 换成 run 层造的这一局，其余交给原有渲染 */
@@ -1607,9 +1710,12 @@ function jrSupPanel() {
   if (el) return el;
   el = document.createElement('div');
   el.className = 'fscreen'; el.id = 'jnSup';
-  el.innerHTML = '<div id="jnSupBox" style="width:min(760px,94vw);max-height:88vh;overflow:auto;'
-    + 'padding:26px 30px;border-radius:16px;background:rgba(18,23,30,.96);'
-    + 'border:1px solid rgba(224,179,76,.42);color:#e9e4d8"></div>';
+  // ⭐ 2026-11-20：补给是**独立一页**，不叠在首页上 —— 不透明底 + 自己的氛围
+  el.style.background = 'radial-gradient(1200px 600px at 50% -10%, #23303c 0%, transparent 62%),'
+    + 'linear-gradient(180deg,#10151b 0%,#0a0d12 100%)';
+  // ⭐ 2026-11-20：整页布局（不再是居中浮框）—— 顶栏 / 主体 / 底栏三段
+  el.innerHTML = '<div id="jnSupBox" style="position:absolute;inset:0;display:flex;flex-direction:column;'
+    + 'padding:0;color:#e9e4d8"></div>';
   document.body.appendChild(el);
   return el;
 }
@@ -1634,14 +1740,89 @@ function jrCanTake(modId, cardId) {
   return already + pending < 4;
 }
 
-function jrOpenSupply() {
+function jrOpenSupply(opening) {
   if (!JRN.run) return;
-  var s = window.MUF_RUN.beginSupply(JRN.run);
+  var s = window.MUF_RUN.beginSupply(JRN.run, opening ? { opening: true } : null);
   JRS.drawn = (s && s.drawn) ? s.drawn.slice() : [];
   JRS.picks = []; JRS.sel = null; JRS.revealed = null;
-  if (!JRS.drawn.length) { jrBeginLevel(); return; }        // 没有道具池就别把玩家卡在空面板里
+  JRS.sup = s || null; JRS.kind = null; JRS.opening = !!opening;
+  if (!JRS.drawn.length) { if (JRS.opening) jrOpenMap(); else jrBeginLevel(); return; }  // 没有道具池就别把玩家卡在空面板里
   jrSupPanel().classList.add('open');                      // ⚠️ 必须先建面板再渲染：renderSupply 要往 #jnSupBox 里写
-  jrRenderSupply();
+  if (JRS.opening) jrRenderSupply();                       // 开局：只拿强化，没有二选一
+  else jrRenderChoice();                                   // 关后：先二选一
+}
+
+/* 二选一：取强化 / 修城墙 */
+/* 补给的整页外壳：顶栏 / 主体 / 底栏 */
+function jrSupShell(bodyHTML, footHTML) {
+  var r = JRN.run || {};
+  var city = r.city || 0, maxC = r.maxCity || 0;
+  var score = r ? Object.keys(r.mods || {}).reduce(function (a, k) { return a + r.mods[k].length; }, 0) : 0;
+  return '<div class="jnsup-top">'
+      +   '<div class="jnsup-menu">☰</div>'
+      +   '<div class="jnsup-ttl">补 给<em>' + (JRS.opening ? '开局准备' : ('第 ' + JRN.lv + ' 关后')) + '</em></div>'
+      +   '<div class="jnsup-stats">'
+      +     '<span>RANK <b>' + (r ? r.rank : 0) + '</b></span>'
+      +     '<span>城血 <b>' + city + '</b> / ' + maxC + '</span>'
+      +     '<span>已装 <b>' + score + '</b> 件</span>'
+      +   '</div>'
+      + '</div>'
+      + '<div class="jnsup-body">' + bodyHTML + '</div>'
+      + '<div class="jnsup-foot">' + (footHTML || '') + '</div>';
+}
+
+function jrRenderChoice() {
+  var box = document.getElementById('jnSupBox');
+  if (!box) return;
+  var sp = JRS.sup || {};
+  var heal = sp.healAmount || 0, foeN = sp.foeTake || 0, lost = sp.lost || 0;
+
+  var main = '<div class="jnsup-lead">这一站，你只能做一件事。</div>'
+    + '<div class="jnsup-choice">'
+    +   '<div class="jnsup-opt" data-kind="mods">'
+    +     '<div class="ot">取 强 化</div>'
+    +     '<div class="od">从五件里带走两件</div>'
+    +     '<div class="oc">它们会从剩下的里拿走 <b>' + foeN + '</b> 件</div>'
+    +   '</div>'
+    +   '<div class="jnsup-opt heal" data-kind="heal">'
+    +     '<div class="ot">修 城 墙</div>'
+    +     '<div class="od">回复 <b>' + heal + '</b> 点城血<span>（已损失 ' + lost + ' 的 50%）</span></div>'
+    +     '<div class="oc">你一件都不拿，它们照样拿 <b>' + foeN + '</b> 件</div>'
+    +   '</div>'
+    + '</div>';
+
+  var foot = '<div class="hint">选一个，进入下一步</div>';
+  box.innerHTML = jrSupShell(main, foot);
+
+  box.querySelectorAll('.jnsup-opt').forEach(function (el) {
+    el.onclick = function () {
+      var kind = el.dataset.kind;
+      JRS.kind = kind;
+      if (kind === 'heal') {
+        var r = window.MUF_RUN.resolveSupply(JRN.run, { kind: 'heal' }) || { healed: 0, foeTook: [] };
+        var names = (r.foeTook || []).map(function (id) { var m = jrModDef(id); return m ? m.name : id; });
+        var healedMain = '<div class="jnsup-lead" style="color:#b8d49a">城 墙 修 缮</div>'
+          + '<div class="jnsup-heal">'
+          +   '<div class="hl">城 池 回 复</div>'
+          +   '<div class="hv">+' + (r.healed || 0) + '</div>'
+          +   '<div class="hs">已损失 ' + lost + ' 点血量的 50%（向上取整）</div>'
+          + '</div>'
+          + '<div class="jnsup-note">它们拿走了：' + (names.length ? names.join('、') : '（无）') + '</div>';
+        var healedFoot = '<div class="hint">城墙修好了 —— 回地图，准备下一场</div>'
+          + '<button class="jnsup-btn" id="jnSupGo2">继 续</button>';
+        box.innerHTML = jrSupShell(healedMain, healedFoot);
+        var b2 = document.getElementById('jnSupGo2');
+        if (b2) b2.onclick = function () {
+          var el2 = document.getElementById('jnSup');
+          if (el2) el2.classList.remove('open');
+          JRS.picks = []; JRS.sel = null; JRS.revealed = null; JRS.drawn = []; JRS.kind = null;
+          jrAfterNode();
+        };
+      } else {
+        jrRenderSupply();
+      }
+    };
+  });
 }
 
 function jrRenderSupply() {
@@ -1650,79 +1831,77 @@ function jrRenderSupply() {
   var pickedIdx = {};
   JRS.picks.forEach(function (p) { pickedIdx[p.i] = p.cardId; });
 
-  var h = '<div style="display:flex;align-items:baseline;justify-content:space-between;margin-bottom:6px">'
-    + '<div style="font:500 20px/1.2 Georgia,serif;letter-spacing:.16em;color:#e0b34c">补 给</div>'
-    + '<div style="font:12px/1.6 Georgia,serif;color:#8d8b84">第 ' + (JRN.lv) + ' 关后 · 抽 5 选 2 · 已选 '
-    + JRS.picks.length + ' / 2</div></div>'
-    + '<div style="font:12px/1.7 Georgia,serif;color:#a8a49a;margin-bottom:14px">'
-    + '你选走的，敌人拿不到。剩下的会被捡走。</div>';
+  /* ---------- 主体 ---------- */
+  var main = '';
 
-  /* ---- 五个道具 ---- */
-  h += '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px">';
+  // 五件道具
+  main += '<div class="jnsup-lead">从这 <b>五件</b> 里拿一件，嵌到下面任意一张牌上。<b>嵌一件，才能拿下一件。</b></div>';
+  main += '<div class="jnsup-pool">';
   JRS.drawn.forEach(function (id, i) {
     var m = jrModDef(id); if (!m) return;
     var isPicked = pickedIdx[i] !== undefined;
     var on = (JRS.sel && JRS.sel.i === i);
-    h += '<div class="jnmod" data-i="' + i + '" style="cursor:pointer;flex:0 0 136px;padding:10px 11px;'
-      + 'border-radius:10px;background:' + (isPicked ? 'rgba(224,179,76,.16)' : (on ? 'rgba(224,179,76,.10)' : 'rgba(255,255,255,.03)'))
-      + ';border:1px solid ' + (isPicked ? 'rgba(224,179,76,.85)' : (on ? 'rgba(224,179,76,.6)' : 'rgba(255,255,255,.12)')) + ';'
-      + 'opacity:' + (isPicked ? '.55' : '1') + '">'
-      + '<div style="font:500 13px/1.4 Georgia,serif;color:#e9e4d8">' + m.name
-      + (isPicked ? '<span style="color:#e0b34c;font-size:11px">　已装</span>' : '') + '</div>'
-      + '<div style="font:11px/1.5 Georgia,serif;color:#8d8b84;margin:2px 0 4px">池 ' + m.pool + ' · ' + m.type + '</div>'
-      + '<div style="font:11px/1.6 Georgia,serif;color:#c9c4b8">' + m.text + '</div>'
-      + (m.req ? '<div style="font:11px/1.5 Georgia,serif;color:#d19a5a;margin-top:4px">' + m.req + '</div>' : '')
+    main += '<div class="jnmod' + (on ? ' on' : '') + (isPicked ? ' out' : '') + '" data-i="' + i + '">'
+      + '<div class="mh"><span class="mhx ' + (m.pool === 'B' ? 'b' : '') + '">' + (m.name[0] || '・') + '</span>'
+      + '<span class="mn">' + m.name + '</span>'
+      + '<span class="mt c' + (m.type === '代价' ? 2 : m.type === '规则' ? 4 : 3) + '">' + m.type + '</span></div>'
+      + '<div class="mx">' + m.text + '</div>'
+      + (isPicked ? '<div class="mk-done">已嵌</div>' : '')
       + '</div>';
   });
-  h += '</div>';
+  main += '</div>';
 
-  /* ---- 选中的道具 → 装到哪张牌 ---- */
-  if (JRS.sel) {
-    var selId = JRS.drawn[JRS.sel.i], selMod = jrModDef(selId);
-    h += '<div style="font:12px/1.6 Georgia,serif;color:#a8a49a;margin-bottom:8px">'
-      + '「' + (selMod ? selMod.name : '') + '」装到哪张牌？</div>'
-      + '<div style="display:flex;gap:8px;flex-wrap:wrap">';
-    var targets = r.deck.concat([r.hero.id]);
-    targets.forEach(function (cid) {
-      var def = jrSupCardDef(cid); if (!def) return;
-      var ok = jrCanTake(selId, cid);
-      var cnt = (r.mods[cid] || []).length;
-      h += '<button class="jntgt" data-cid="' + cid + '" ' + (ok ? '' : 'disabled') + ' style="cursor:'
-        + (ok ? 'pointer' : 'not-allowed') + ';padding:8px 10px;border-radius:8px;text-align:left;'
-        + 'font:12px/1.4 Georgia,serif;background:rgba(255,255,255,.04);border:1px solid '
-        + (ok ? 'rgba(255,255,255,.18)' : 'rgba(255,255,255,.08)') + ';color:' + (ok ? '#e9e4d8' : '#6b6862') + '">'
-        + def.name + '<span style="color:#8d8b84">　' + (jrIsCommanderCard(cid) ? '统帅' : def.type) + '</span>'
-        + (cnt ? '<span style="color:#e0b34c">　+' + cnt + '</span>' : '') + '</button>';
-    });
-    h += '</div>';
-  }
+  // 手里 + 八张牌
+  var targets = r.deck.concat([r.hero.id]);
+  var selId = JRS.sel ? JRS.drawn[JRS.sel.i] : null;
+  var selMod = selId ? jrModDef(selId) : null;
+  main += '<div class="jnsup-hold">'
+    + (selMod
+        ? '<span class="k">手 里</span><span class="v">' + selMod.name + '</span>'
+          + '<span class="r2" style="color:' + (selMod.pool === 'A' ? '#9cc0e0' : '#c9b2e0') + '">只能嵌 '
+          + (selMod.pool === 'A' ? '单位 / 统帅' : '法术') + '</span>'
+          + '<span class="rr">点一张牌 → 嵌入后不可撤回</span>'
+        : '<span class="k">手 里</span><span class="v" style="color:#6c6659">空</span>'
+          + '<span class="rr">先从上面拿一件</span>')
+    + '</div>';
+  main += '<div class="jnpick-row">';
+  targets.forEach(function (cid) {
+    var def = jrSupCardDef(cid); if (!def) return;
+    var ok = selId ? jrCanTake(selId, cid) : false;
+    var cnt = (r.mods[cid] || []).length;
+    var isCmd = jrIsCommanderCard(cid);
+    main += '<div class="jnpick-card ' + (ok ? 'can' : 'no') + (cnt ? ' hasmod' : '') + '" data-cid="' + cid + '">'
+      + (cnt ? '<div class="jnpk-badge"><b>' + cnt + '</b></div>' : '')
+      + '<div class="jnpk-art"><img src="art/' + cid + '.jpg" alt="" onerror="this.style.opacity=0"></div>'
+      + '<div class="jnpk-nm">' + def.name + '</div>'
+      + '<div class="jnpk-st">' + (isCmd ? '统帅' : def.type) + '</div>'
+      + '</div>';
+  });
+  main += '</div>';
 
-  /* ---- 底部：确认 / 揭示 ---- */
-  h += '<div id="jnSupFoot" style="margin-top:20px;display:flex;gap:12px;justify-content:flex-end;align-items:center">';
+  /* ---------- 底栏 ---------- */
+  var foot = '';
   if (JRS.revealed) {
-    var rv = JRS.revealed;
-    h += '<div style="margin-right:auto;font:13px/1.7 Georgia,serif;color:#d19a5a">'
-      + '对手拿走了：' + (rv.foeTook.length
-        ? rv.foeTook.map(function (id) { var m = jrModDef(id); return m ? m.name : id; }).join('、')
-        : '（没有可拿的）') + '</div>'
-      + '<button id="jnSupGo" class="go" style="cursor:pointer">继 续</button>';
+    var names = (JRS.revealed.foeTook || []).map(function (id) { var m = jrModDef(id); return m ? m.name : id; });
+    foot = '<div class="hint">它们拿走了：<b>' + (names.length ? names.join('、') : '（无）') + '</b></div>'
+      + '<button class="jnsup-btn" id="jnSupGo">继 续</button>';
   } else {
-    h += '<button id="jnSupOk" class="go" ' + (JRS.picks.length >= 2 ? '' : 'disabled')
-      + ' style="cursor:' + (JRS.picks.length >= 2 ? 'pointer' : 'not-allowed') + '">确认（' + JRS.picks.length + '/2）</button>';
+    foot = '<div class="hint">已嵌 <b>' + JRS.picks.length + '</b> / 2'
+      + (JRS.picks.length < 2 && selId ? '　<span class="warn">手里这 1 件还没嵌</span>' : '') + '</div>'
+      + '<button class="jnsup-btn" id="jnSupOk" ' + (JRS.picks.length >= 2 ? '' : 'disabled') + '>确 认 补 给</button>';
   }
-  h += '</div>';
-  box.innerHTML = h;
+  box.innerHTML = jrSupShell(main, foot);
 
-  /* ---- 绑定 ---- */
+  /* ---------- 绑定 ---------- */
   Array.prototype.forEach.call(box.querySelectorAll('.jnmod'), function (el) {
     el.onclick = function () {
       if (JRS.revealed) return;
       var i = +el.getAttribute('data-i');
-      if (JRS.picks.some(function (p) { return p.i === i; })) return;   // 已装的不能反悔（与原型一致）
+      if (JRS.picks.some(function (p) { return p.i === i; })) return;   // 已嵌不能反悔
       JRS.sel = { i: i }; jrRenderSupply();
     };
   });
-  Array.prototype.forEach.call(box.querySelectorAll('.jntgt'), function (el) {
+  Array.prototype.forEach.call(box.querySelectorAll('.jnpick-card'), function (el) {
     el.onclick = function () {
       if (!JRS.sel || JRS.revealed) return;
       var cid = el.getAttribute('data-cid'), i = JRS.sel.i;
@@ -1743,23 +1922,18 @@ function jrRenderSupply() {
   if (go) go.onclick = function () {
     var el2 = document.getElementById('jnSup');
     if (el2) el2.classList.remove('open');
-    JRS.picks = []; JRS.sel = null; JRS.revealed = null; JRS.drawn = [];
-    jrAfterNode();                       // 补给属于"这一层的结算"，走完回地图
+    var wasOpening = JRS.opening;
+    JRS.picks = []; JRS.sel = null; JRS.revealed = null; JRS.drawn = []; JRS.opening = false;
+    if (wasOpening) { try { window.MUF_RUN.save(JRN.run); } catch (e) { } jrOpenMap(); }
+    else jrAfterNode();
   };
 }
 
-/* ============================================================================
- * 渲染
- * ========================================================================== */
 /* ⭐ 2026-11-02 · 演出期锁渲染 —— 修「DOM 重建把正在播的动画一起销毁」
- *   根因：renderAll() 把 lanes / bench / hand / stack **整段 innerHTML 重画** ⇒ 动画节点被替换，
- *        动画当场戛然而止。历史上一直靠"先演后画"绕（演完再 render），并散落着若干
- *        "临时封 window.render" 的补丁。
- *   现在：演出链（playEvents → 收兵）期间 render() 只登记不执行，播完统一画一次。
- *   ⛔ jsdom 下不启用：没有真动画，锁定只会拉长「画面 vs 引擎」不一致窗口、毒化 ui_test 的不变量。
- *   ⛔ 每个 renderAndPlay 开头重置计数：被新批次作废的旧批次回调**不会再跑**，
- *      不重置就会把计数漏光 ⇒ 界面永久不刷新（这是最坏的失败模式）。
- *   ⛔ 兜底看门狗：万一哪条路径忘了解锁，FX_HOLD_MAX 后强制解锁并补画一次。 */
+ *   ⛔ jsdom 下不启用（没有真动画）；兜底看门狗 FX_HOLD_MAX 后强制解锁。
+ *   ⚠️ 2026-11-20 事故：重写 jrRenderSupply 时用索引截断，把下面两行声明一起截掉了
+ *      ⇒ 浏览器里 renderLock 抛 ReferenceError，卡在启动遮罩。测试没抓到（jsdom 直接 return）。
+ */
 var _fxHold = 0, _renderPending = false, _fxWatch = null;
 var FX_HOLD_MAX = 4000;
 function renderLock() {
@@ -1868,9 +2042,12 @@ function renderChoiceBox() {
   Array.prototype.forEach.call(document.querySelectorAll('#cpOpts button'), function (b) {
     b.onclick = function () {
       var idx = +b.getAttribute('data-idx');
-      document.getElementById('choiceBox').classList.remove('open');
-      M.humanChoice(G, idx);
-      render();
+      /* ⭐ 2026-11-19 修（用户报「一重映后对局卡住」）：这里**必须走 human() 包装**。
+       *   裸调 `M.humanChoice()` 只清 pending、不推进流程；而模式选择现在发生在**入栈之前**
+       *   （选完才 finishCast 入栈）⇒ 栈里躺着一张没人结算的法术，主按钮永久卡在「结算中…」。
+       *   `human()` 负责「重绘 + advance()」，与军营替换弹窗（#benchPick）同一套收尾。 */
+      human(function () { return M.humanChoice(G, idx); }, 420);
+      if (!G.pendingChoice) document.getElementById('choiceBox').classList.remove('open');
     };
   });
   box.classList.add('open');
@@ -2797,7 +2974,7 @@ function renderStack() {
           + ' title="' + escAttr(nm) + '">'
           + circle
           + '<span class="sord">' + ord + '</span>'
-          + (card && card.def.cost != null ? '<span class="scost">' + card.def.cost + '</span>' : '')
+          + (card ? '<span class="scost">' + (function () { try { return M.costOf(card, G.players[card.owner]); } catch (e) { return card.def.cost; } })() + '</span>' : '')
           + (sp ? '<span class="ssp">' + sp + '</span>' : '')
           + (it.defer ? '<span class="sdefer">⏳</span>' : '')
           + (i === 0 ? '<span class="nextlbl">▼ 下一个结算</span>' : '')
@@ -3098,7 +3275,7 @@ var WHY_TEXT = {
 };
 function whyNotToast(c, why) {
   var p = me(), m = WHY_TEXT[why] || WHY_TEXT.other, text = m.text;
-  var cost = (defOf(c) || {}).cost || 0;
+  var cost = (function () { try { return M.costOf(c, p); } catch (e) { return (defOf(c) || {}).cost || 0; } })();   // ⭐ 按实际费用（含减费）
   if (why === 'cost') text = '还差 ' + Math.max(0, cost - (p.energy || 0)) + ' 点';
   if (why === 'supply') text = '还差 ' + Math.max(0, cost - (p.supply || 0)) + ' 点军备值';
   if (why === 'armused') text = '这个档位本回合已经用过了（每档每回合 1 次，下回合恢复）';
