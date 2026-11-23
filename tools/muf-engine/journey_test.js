@@ -103,7 +103,60 @@ for (var i = 0; i < N; i++) {
   }
 }
 
+/* ⭐ 2026-11-22 新增：模式策略 / 每回合抽 5 / Lv3 统帅阵亡回滚 */
+(function () {
+  if (M.modePolicy.drawCount !== 5 || M.modePolicy.clampCityHp !== true)
+    bad(0, '征途模式策略未注册：' + JSON.stringify(M.modePolicy));
+
+  var gd = J.newGame({
+    seed: 91, human: -1, city: 30, foeCity: 20, p0: 'CB', p1: 'MZ',
+    p0deck: ['CB-X01', 'CB-X02', 'CB-X03', 'CB-X04', 'CB-17', 'CB-21', 'CB-02'],
+    p1deck: ['MZ-X02', 'MZ-X03', 'MZ-20', 'MZ-19', 'MZ-24', 'MZ-14', 'MZ-15']
+  });
+  var st = 0;
+  while (gd.winner === null && st++ < 240) M.step(gd, AI);
+  var drawLogs = gd.log.filter(function (x) { return typeof x === 'string' && /【B2】双方各抽/.test(x); });
+  if (!drawLogs.length) bad(0, '没有任何回合抽牌日志');
+  if (drawLogs.some(function (x) { return /各抽 1 张/.test(x); })) bad(0, '仍有每回合抽 1 张：' + drawLogs[0]);
+  if (!drawLogs.some(function (x) { return /各抽 5 张/.test(x); })) bad(0, '没有每回合抽 5 张的日志');
+
+  var g3 = J.newGame({
+    seed: 92, human: 0, city: 30, foeCity: 20, p0cmd: 'CC-02', heroLv: 3, p0: 'CB', p1: 'MZ',
+    p0deck: ['CB-X01', 'CB-X02', 'CB-X03', 'CB-X04', 'CB-17', 'CB-21', 'CB-02'],
+    p1deck: ['MZ-X02', 'MZ-X03', 'MZ-20', 'MZ-19', 'MZ-24', 'MZ-14', 'MZ-15']
+  });
+  var p3 = g3.players[0];
+  var ids0 = p3.deck.concat(p3.hand).map(function (c) { return c.cardId; });
+  if (ids0.indexOf('CC-S1') < 0) bad(0, 'Lv3 专属牌未替换统帅牌');
+  var cmd3 = M.allUnits(p3).filter(function (u) { return u.isCommander; })[0];
+  if (cmd3) M.damage(g3, cmd3, 999, 'spell');
+  var ids1 = p3.deck.concat(p3.hand).map(function (c) { return c.cardId; });
+  if (ids1.indexOf('CC-02') < 0) bad(0, 'Lv3 统帅阵亡后没有变回 Lv1 统帅牌：' + ids1.filter(function (x) { return /^CC/.test(x); }).join(','));
+  if (ids1.indexOf('CC-S1') >= 0) bad(0, 'Lv3 统帅阵亡后专属牌仍在牌库');
+  var back = p3.hand.concat(p3.deck).filter(function (c) { return c.cardId === 'CC-02'; })[0];
+  if (back) {
+    var i = p3.deck.indexOf(back); if (i >= 0) { p3.deck.splice(i, 1); p3.hand.push(back); }
+    g3.active = 0; p3.energy = 99;
+    var ok = M.humanPlayAI(g3, p3, back, []);
+    var re = M.allUnits(p3).filter(function (u) { return u.isCommander; })[0];
+    if (!ok || !re || re.level !== 1) bad(0, '回滚后的统帅牌不能重召 Lv1（ok=' + ok + '）');
+  }
+
+  var gCity = J.newGame({
+    seed: 93, human: -1, city: 30, foeCity: 20, p0: 'CB', p1: 'MZ',
+    p0deck: ['CB-X01', 'CB-X02', 'CB-X03', 'CB-X04', 'CB-17', 'CB-21', 'CB-02'],
+    p1deck: ['MZ-X02', 'MZ-X03', 'MZ-20', 'MZ-19', 'MZ-24', 'MZ-14', 'MZ-15']
+  });
+  M.damageCity(gCity, gCity.players[0], 999, 'combat');
+  if (gCity.players[0].cityHp !== 0) bad(0, '城池伤害后城血不是 0：' + gCity.players[0].cityHp);
+
+  J.disarm();
+  if (M.modePolicy.drawCount !== 1 || M.modePolicy.clampCityHp !== false)
+    bad(0, 'disarm 后模式策略未复位：' + JSON.stringify(M.modePolicy));
+})();
+
 console.log('=== 征途冒烟：' + N + ' 局 ===');
 console.log('分出胜负 ' + stat.win + ' ｜ 平局 ' + stat.draw + ' ｜ 崩溃 ' + stat.crash);
 if (fail.length) { console.log('\n--- 失败 ' + fail.length + ' 条 ---'); fail.forEach(function (x) { console.log('  ✗ ' + x); }); }
 else console.log('✅ 全部断言通过');
+if (fail.length) process.exit(1);

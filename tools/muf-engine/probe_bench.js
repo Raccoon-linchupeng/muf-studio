@@ -28,12 +28,22 @@ function freshGame(seed) {
   return g;
 }
 let uidc = 5000;
+/* 2026-11-22 T3：连续出牌必须还权（10-29 起只有行动方能打牌）。
+   旧写法第 1 张后 active 变 1，后 6 张全被拒 ⇒ 军营只有 1 个。 */
+function playAs(g, p, fn) {
+  const a0 = g.active;
+  g.active = p.idx;
+  try { return fn(); } finally { g.active = a0; }
+}
 function fillBench(g) {
   const p = g.players[0];
   for (let i = 0; i < 7; i++) {
     const c = mkInst('SD-01', uidc++);
     p.hand.push(c);
-    M.humanPlayAI(g, p, c, []);
+    const ok = playAs(g, p, function () { return M.humanPlayAI(g, p, c, []); });
+    if (!ok || M.benchCount(p) !== i + 1) {
+      throw new Error('fillBench：第 ' + (i + 1) + ' 张未上场（bench=' + M.benchCount(p) + '）');
+    }
   }
   return p;
 }
@@ -77,7 +87,10 @@ function fillBench(g) {
   chk(w.needBenchPick(nu) === true, 'UI：满军营时 needBenchPick = true');
   // 同名统帅升级不该要求替换：先把 CC-01 放上场，再拿一张 CC-01 判断
   const cmd = { cardId: 'CC-01', def: w.MUF.CMDR['CC-01'], kind: 'commander', uid: uidc++ };
-  p.hand.push(cmd); w.MUF.humanPlayAI(g, p, cmd, []);
+  p.hand.push(cmd);
+  if (!playAs(g, p, function () { return w.MUF.humanPlayAI(g, p, cmd, []); })) {
+    throw new Error('UI 前置：CC-01 未上场');
+  }
   const cmd2 = { cardId: 'CC-01', def: w.MUF.CMDR['CC-01'], kind: 'commander', uid: uidc++ };
   chk(w.needBenchPick(cmd2) === false, 'UI：同名统帅升级不要求替换（needBenchPick=' + w.needBenchPick(cmd2) + '）');
 

@@ -9,14 +9,15 @@ require('./core/engine.js');
 require('./core/journey_effects.js');
 require('./core/journey_commander_fx.js');
 require('./core/journey.js');
+require('./core/journey_mods.js');
 require('./core/run.js');
 require('./core/ai.js');
 
-var M = globalThis.MUF, AI = globalThis.MUF_AI, J = globalThis.MUF_JOURNEY;
+var M = globalThis.MUF, AI = globalThis.MUF_AI, J = globalThis.MUF_JOURNEY, MODS = globalThis.MUF_MODS;
 var N = parseInt(process.argv[2] || '2', 10);
 
 var heroes = globalThis.MUF_JOURNEY_HEROES.map(function (h) { return h.id; });
-var stat = { runs: 0, clear: 0, dead: 0, crash: 0, levels: 0, turns: 0 };
+var stat = { runs: 0, clear: 0, dead: 0, crash: 0, levels: 0, turns: 0, supplies: 0 };
 var fails = [];
 
 heroes.forEach(function (hid) {
@@ -28,11 +29,11 @@ heroes.forEach(function (hid) {
         var guard = 0;
         while (!run.done && !run.dead && guard++ < 40) {
           var kind = J.nodeKind(run);
-          if (kind === 'camp') {                     // 营地：回血 + 整备一张牌
-            J.campHeal(run);
-            if (run.deck.length) J.campUpgrade(run, run.deck[guard % run.deck.length]);
-            J.advanceNode(run);
-            continue;
+          // ⭐ 2026-11-22：营地节点已于 11-20 废弃，原 camp 分支永远不执行 ⇒ 该闸门对现行补给零覆盖。
+          //   改成每关胜利后走真实的 beginSupply → resolveSupply（抽5选2 + 敌方拿）。
+          if (kind && kind !== 'battle' && kind !== 'boss') {
+            fails.push(hid + ' R' + rank + ' 出现废弃节点 ' + kind);
+            break;
           }
           var g = J.startLevel(run);
           g.human = -1;                              // 双方都交给 AI
@@ -40,7 +41,23 @@ heroes.forEach(function (hid) {
           while (g.winner === null && steps++ < 1200) M.step(g, AI);
           if (g.winner === null) { fails.push(hid + ' R' + rank + ' 第' + run.level + '关未分胜负'); break; }
           stat.turns += g.turn;
-          J.finishLevel(run, g);
+          var res0 = J.finishLevel(run, g);
+          if (res0.win && !run.done) {
+            var sp = J.beginSupply(run);
+            if (!sp || sp.drawn.length !== 5) fails.push(hid + ' R' + rank + ' 补给没抽到 5 件');
+            else {
+              var a = null, b = null;
+              sp.drawn.forEach(function (id) {
+                if (!a && MODS.byId[id].pool === 'A') a = id;
+                else if (!b && MODS.byId[id].pool === 'B') b = id;
+              });
+              J.resolveSupply(run, { kind: 'mods', picks: [
+                { modId: a || sp.drawn[0], cardId: run.deck[0] || run.hero.id },
+                { modId: b || sp.drawn[1], cardId: run.deck[1] || run.hero.id }
+              ] });
+              stat.supplies++;
+            }
+          }
           if (!run.done) J.advanceNode(run);
         }
         if (run.done) stat.clear++;
@@ -59,10 +76,34 @@ heroes.forEach(function (hid) {
   }
 });
 
+/* ⭐ 2026-11-22：Lv3 统帅关内阵亡、但玩家仍过关 ⇒ 等级必须清零，下一关从 Lv1 重召。
+ *   旧实现只在「场上有统帅」时继承 cm.level，统帅死了就保留旧 cmdLevel=3，
+ *   下一关又把牌换成专属牌并补到 Lv3，等于阵亡回滚白做。 */
+(function () {
+  var r = J.newRun({ hero: 'CC-02', rank: 0, seed: 991 });
+  r.cmdLevel = 3;
+  var g = J.startLevel(r);
+  var u = M.allUnits(g.players[0]).filter(function (x) { return x.isCommander; })[0];
+  if (!u) { fails.push('Lv3 复核：开局没有统帅'); return; }
+  M.damage(g, u, 999, 'spell');
+  g.winner = 0;                                   // 模拟玩家靠城墙伤害过关
+  J.finishLevel(r, g);
+  if (r.cmdLevel !== 1) fails.push('Lv3 统帅阵亡过关后 cmdLevel 应为 1，实际 ' + r.cmdLevel);
+  var g2 = J.startLevel(r);
+  var p2 = g2.players[0];
+  var ids = p2.deck.concat(p2.hand).map(function (c) { return c.cardId; });
+  if (ids.indexOf('CC-S1') >= 0) fails.push('Lv3 统帅阵亡后下一关仍出现专属牌 CC-S1');
+  var u2 = M.allUnits(p2).filter(function (x) { return x.isCommander; })[0];
+  if (u2 && (u2.level || 1) !== 1) fails.push('Lv3 统帅阵亡后下一关统帅等级应为 1，实际 ' + u2.level);
+})();
+
 console.log('=== run 层测试：' + stat.runs + ' 次完整 run（4 统帅 × RANK 0–7）===');
 console.log('通关 ' + stat.clear + ' ｜ 阵亡 ' + stat.dead + ' ｜ 崩溃 ' + stat.crash);
 console.log('平均打到第 ' + (stat.levels / stat.runs).toFixed(1) + ' 关；平均每关 ' + (stat.turns / stat.levels).toFixed(1) + ' 回合');
+console.log('补给流程执行 ' + stat.supplies + ' 次');
+if (!stat.supplies) fails.push('补给分支从未执行（闸门零覆盖）');
 if (fails.length) {
   console.log('\n--- 失败 ' + fails.length + ' 条 ---');
   fails.slice(0, 10).forEach(function (x) { console.log('  ✗ ' + x); });
 } else console.log('✅ 无异常');
+if (fails.length) process.exit(1);

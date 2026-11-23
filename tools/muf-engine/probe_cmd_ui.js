@@ -23,6 +23,12 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const M = w.MUF;
   const fails = [];
   const chk = (ok, msg) => { console.log((ok ? '✅ ' : '❌ ') + msg); if (!ok) fails.push(msg); };
+  /* 2026-11-22 T3：连续出牌必须还权；否则第 1 位统帅后 active=1，第 2 位被拒。 */
+  const playAs = (g, p, fn) => {
+    const a0 = g.active;
+    g.active = p.idx;
+    try { return fn(); } finally { g.active = a0; }
+  };
 
   // 造一个"两统帅 + 手里还有一张同名"的局面（直接改引擎态，不走 UI）
   const G = M.newGame({ seed: 31, human: 0, p0: 'CB', p1: 'GD', p0cmds: ['CC-01', 'CH-01', 'CH-01'] });
@@ -34,8 +40,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const mk = id => ({ uid: n++, def: M.CMDR[id], cardId: id, owner: 0, kind: 'commander' });
   const a = mk('CC-01'), b = mk('CH-01');
   P.hand.push(a, b);
-  M.humanPlayAI(G, P, a, []);
-  M.humanPlayAI(G, P, b, []);
+  if (!playAs(G, P, () => M.humanPlayAI(G, P, a, []))) throw new Error('前置：CC-01 未上场');
+  if (!playAs(G, P, () => M.humanPlayAI(G, P, b, []))) throw new Error('前置：CH-01 未上场');
   const extra = mk('CH-01');                 // 手里再留一张同名 → 应该是"升级"
   P.hand.push(extra);
   w.render();

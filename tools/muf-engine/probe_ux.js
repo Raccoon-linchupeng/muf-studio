@@ -785,7 +785,15 @@ async function U28(browser) {
     if (free) free.click();
     return c.uid;
   });
-  await page.waitForTimeout(500);                       // ⚠️ 等放置那一步的异步 render 结束，否则它会把高亮清掉
+  /* ⭐ 2026-11-23：这里原来是裸等 500ms"等放置那步的异步 render 落定"，但部署演出会 `renderLock()`
+   *   （`_fxHold>0`），而 `render()` 在锁内只登记 `_renderPending` 就 return ⇒ 锁没放时下面 ② 里的
+   *   `render()` 是空调用，`.stackicon` 根本没生成，`withTgt[0].dispatchEvent` 直接崩
+   *   （Loomy 11-22 的 T1 原始输出 `.workbuddy/tmp/t1/probe_ux.raw.txt:26` 就是这么红的，
+   *    同一份代码换个时序又变绿 ⇒ 典型 sleep 型 flaky；T5 只定位到"是时序"，T5b 一直挂着没修）。
+   *   机制已单独 A/B 钉住：锁内 render → icons=0；等锁释放后 render → icons≥1（`C:/tmp/muf-cp/u28_ab.js`）。
+   *   ⇒ 改成**等条件**：轮询 `renderHold()` 变 false（看门狗上限 4s，这里给 8s 余量），再补一次 render。 */
+  await page.waitForFunction(() => !(typeof renderHold === 'function' && renderHold()), null, { timeout: 8000 }).catch(() => { });
+  await page.evaluate(() => { try { render(); } catch (e) { } });   // 锁放掉后把挂起的渲染落实，再往下量
   // ② 造两条栈项（1 条有目标 + 1 条无目标技能），悬停并量所有值（同步完成，避免中间插入 render）
   const r = await page.evaluate((unitUid) => {
     const G = window.G, p0 = G.players[0], M = window.MUF;
@@ -1630,6 +1638,72 @@ const U36_MEASURE = () => {
   });
 };
 
+/* ⭐ 2026-11-23：U36 采样器从"外层循环 + 每 60ms 一次 evaluate"搬到**页内 rAF**。
+ *   原因（量具问题，非演出退化）：外层每帧要付一次 IPC 往返，页内越忙往返越慢；实测城池那组
+ *   1 秒的飘字只被采到 3 个点（判据要 ≥5）⇒ 红的是量具的采样密度，不是飘字被裁。
+ *   ⇒ 页内逐帧采，并按**毫秒**（而非"帧数"）记账：帧率高低不再影响结论。
+ *   时长阈值从 CSS 关键帧推：@floatUpDrift 0%→20% 升到 opacity 1 →100% 降到 0，
+ *   opacity≥0.5 的区间约 [100ms, 600ms] ≈ 500ms，实测稳定落在 380–430ms（采样起止各丢一帧）。
+ *   ⇒ 门槛取 300ms（约等于理论值的 60%），既有余量、又不是"只要出现就过"。
+ *   反证（2026-11-23 实测，两个方向都要）：把 floatOn 改成 absolute + 挂 `.niche` → 可见度 0、宿主
+ *   `niche niche-slot`、本条立刻红（量具能判裁切，不是橡皮图章）；⚠️ 顺带纠正一条旧认识：
+ *   **position:fixed 不受祖先 overflow:hidden 裁剪**，所以"挂 .niche"只在 absolute 时表现为被裁 ——
+ *   "必须挂 body + fixed" 真正守的是层级/定位基准，不是裁切本身。 */
+const U36_SAMPLE = (ms) => new Promise(resolve => {
+  const out = { frames: 0, elapsedMs: 0, presentMs: 0, readableMs: 0, minFrac: 1, host: '', worst: '', txt: '' };
+  const t0 = performance.now();
+  let last = 0;
+  const measure = (d) => {
+    const r = d.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return { frac: 0, opacity: 0, blockers: '' };
+    const keep = d.style.pointerEvents;
+    d.style.pointerEvents = 'auto';            // ⚠️ 仅取样期间临时开，取完立刻还原（不影响绘制）
+    let hit = 0, total = 0; const blockers = {};
+    for (let i = 1; i <= 5; i++) {
+      for (let j = 1; j <= 5; j++) {
+        const x = r.left + r.width * i / 6, y = r.top + r.height * j / 6;
+        total++;
+        if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
+        const stack = document.elementsFromPoint(x, y);
+        if (stack.length && stack[0] === d) hit++;
+        else {
+          const t = stack[0];
+          const k = t ? t.tagName + '.' + String(t.className).slice(0, 20) : '(被裁/出屏)';
+          blockers[k] = (blockers[k] || 0) + 1;
+        }
+      }
+    }
+    d.style.pointerEvents = keep;
+    return {
+      frac: total ? +(hit / total).toFixed(2) : 0,
+      opacity: +getComputedStyle(d).opacity,
+      host: d.parentElement ? (d.parentElement.id || String(d.parentElement.className)) : '(none)',
+      blockers: Object.keys(blockers).slice(0, 2).map(k => k + '×' + blockers[k]).join('|')
+    };
+  };
+  const tick = () => {
+    const now = performance.now();
+    const dt = last ? now - last : 0;
+    last = now;
+    out.frames++;
+    const ds = Array.from(document.querySelectorAll('.dmgnum'));
+    if (ds.length) {
+      out.presentMs += dt;
+      ds.forEach(d => {
+        const m = measure(d);
+        out.txt = d.textContent;
+        if (m.opacity >= 0.5) {
+          out.readableMs += dt;
+          if (m.frac < out.minFrac) { out.minFrac = m.frac; out.worst = m.blockers || ''; out.host = m.host || ''; }
+        }
+      });
+    }
+    if (now - t0 < ms) requestAnimationFrame(tick);
+    else { out.elapsedMs = Math.round(now - t0); resolve(out); }
+  };
+  requestAnimationFrame(tick);
+});
+
 async function U36(browser) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
@@ -1665,23 +1739,6 @@ async function U36(browser) {
   await page.waitForTimeout(900);
   const benchUid = await page.evaluate(() => { const u = (G.players[0].bench || []).filter(Boolean)[0]; return u ? u.uid : null; });
 
-  const sample = async () => {
-    const rows = [];
-    for (let i = 0; i < 16; i++) {
-      const s = await page.evaluate(U36_MEASURE);
-      s.forEach(m => rows.push({ frac: m.frac, op: m.opacity, host: m.host, blk: m.blockers }));
-      await page.waitForTimeout(60);
-    }
-    const good = rows.filter(r => r.op >= 0.5);
-    return {
-      seen: rows.length,
-      readableFrames: good.filter(r => r.frac >= 0.6).length,
-      minFrac: good.length ? Math.min.apply(null, good.map(r => r.frac)) : -1,
-      host: rows.length ? rows[0].host : '(无飘字)',
-      worst: (good.filter(r => r.frac < 0.6)[0] || {}).blk || ''
-    };
-  };
-
   const bad = [];
   if (!uid || benchUid === null) {
     bad.push('没能走通"出牌到军营"，被测场景没建立起来');
@@ -1691,26 +1748,28 @@ async function U36(browser) {
       const t = (p.bench || []).filter(Boolean).filter(x => x.uid === u)[0];
       oneEvent({ t: 'hurt', uid: u, n: 2, owner: t.owner, name: t.name });
     }, benchUid);
-    const bench = await sample();
-    if (!bench.seen) bad.push('军营 hurt 后压根没有飘字（oneEvent 没跑到？）');
+    const bench = await page.evaluate(U36_SAMPLE, 1400);
+    if (!bench.presentMs) bad.push('军营 hurt 后压根没有飘字（oneEvent 没跑到？）');
     else {
-      if (bench.readableFrames < 5) bad.push(`军营飘字可读仅 ${bench.readableFrames} 帧（要 ≥5）· 遮挡=${bench.worst || '无'}`);
+      if (bench.readableMs < 300) bad.push(`军营飘字可读仅 ${Math.round(bench.readableMs)}ms（要 ≥300ms）· 遮挡=${bench.worst || '无'}`);
       if (bench.minFrac < 0.9) bad.push(`军营飘字可见期间最低可见度 ${bench.minFrac}（要 ≥0.9）· 宿主=${bench.host}`);
     }
 
     await page.waitForTimeout(400);
     await page.evaluate(() => { oneEvent({ t: 'city', idx: 0, n: 3 }); });
-    const city = await sample();
-    if (!city.seen) bad.push('城池 hurt 后压根没有飘字（连对照组都空 ⇒ 量具坏了）');
+    const city = await page.evaluate(U36_SAMPLE, 1400);
+    if (!city.presentMs) bad.push('城池 hurt 后压根没有飘字（连对照组都空 ⇒ 量具坏了）');
     else {
-      if (city.readableFrames < 5) bad.push(`城池飘字（对照）可读仅 ${city.readableFrames} 帧（要 ≥5）· 遮挡=${city.worst || '无'}`);
+      if (city.readableMs < 300) bad.push(`城池飘字（对照）可读仅 ${Math.round(city.readableMs)}ms（要 ≥300ms）· 遮挡=${city.worst || '无'}`);
       if (city.minFrac < 0.9) bad.push(`城池飘字（对照）最低可见度 ${city.minFrac}（要 ≥0.9）· 宿主=${city.host}`);
     }
+    var _u36 = { bench: bench, city: city };
   }
   if (errs.length) bad.push('JS 异常：' + errs.slice(0, 2).join('｜'));
   await ctx.close();
   record('U36', '伤害飘字在军营/城池上全程可读（不再被容器裁掉）', bad.length === 0,
-    bad.length ? bad.join('；') : '军营与城池飘字在 1s 动画全程 100% 可见（宿主已迁至 body 层）');
+    bad.length ? bad.join('；')
+      : `军营 ${Math.round(_u36.bench.readableMs)}ms/可见度 ${_u36.bench.minFrac} · 城池 ${Math.round(_u36.city.readableMs)}ms/可见度 ${_u36.city.minFrac}（各采 ${_u36.bench.frames}/${_u36.city.frames} 帧）`);
 }
 
 
@@ -3354,10 +3413,724 @@ async function U56(browser) {
       : `j1=${j1} j2=${j2} j3=${j3} s0=${JSON.stringify(s0)} s1=${JSON.stringify(s1)} s2=${JSON.stringify(s2)} errs=${errs.join('|')}`);
 }
 
+/* U57 · 去网页味 A1：战斗内 reduced-motion 降级 —— 关运动、留信息（2026-11-20） */
+async function U57(browser) {
+  // 用 emulateMedia 模拟系统"减少动态效果"偏好；对照组 = 默认（无偏好）
+  const probe = async (reduce) => {
+    const opts = reduce ? { reducedMotion: 'reduce' } : {};
+    const { ctx, page } = await newPage(browser, null, opts);
+    // 直接打一记城池受创事件，读玩家可见层：震屏 class / CSS animation / 红晕变量 / 数字
+    const s = await page.evaluate(() => {
+      oneEvent({ t: 'city', idx: 0, n: 9 });
+      const st = document.querySelector('.stage');
+      const v = document.getElementById('dmgVig');
+      const cs = getComputedStyle(st);
+      return {
+        shaking: st.classList.contains('shaking'),
+        animName: cs.animationName,
+        vigOn: v ? v.classList.contains('on') : false,
+        vigVal: parseFloat(v ? getComputedStyle(v).getPropertyValue('--vig') : 0) || 0
+      };
+    });
+    await ctx.close();
+    return s;
+  };
+  const normal = await probe(false);
+  const reduced = await probe(true);
+  // 判据：正常模式必须震（对照组，防量具坏）；降级模式不震、但红晕颜色仍在（信息不丢）
+  const g1 = normal.shaking && normal.animName !== 'none';   // 对照组：正常会震
+  const g2 = !reduced.shaking && reduced.animName === 'none'; // 降级：无震屏动画
+  const g3 = reduced.vigOn && reduced.vigVal > 0;             // 降级：红晕颜色仍在
+  const ok = g1 && g2 && g3;
+  record('U57', '战斗内 reduced-motion 降级：关震屏、留红晕（对照组正常会震）', ok,
+    ok ? `正常 shaking=${normal.shaking}/anim=${normal.animName} → 降级 shaking=${reduced.shaking}/anim=${reduced.animName}、红晕=${reduced.vigOn}(${reduced.vigVal})`
+      : `对照组=${JSON.stringify(normal)} 降级=${JSON.stringify(reduced)} g1=${g1} g2=${g2} g3=${g3}`);
+}
+
+/* U58 · 去网页味 A2：抽牌飞入只给新牌、首帧不误触发（2026-11-20） */
+async function U58(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1100);
+  await page.evaluate(() => document.getElementById('menuStart').click());
+  await page.waitForTimeout(600);
+  await page.evaluate(() => {
+    const t = document.querySelectorAll('#vsTiles .vs-tile')[0];
+    if (t) { if (t.onclick) t.onclick({ preventDefault() { }, stopPropagation() { } }); else t.click(); }
+  });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.getElementById('vsGo').click());
+  await page.waitForTimeout(1400);
+  await page.evaluate(() => { const k = document.getElementById('opk'); if (k) k.click(); });
+  await page.waitForTimeout(800);
+  await page.evaluate(() => { const c = document.querySelector('#pkRow .pk-card'); if (c) c.click(); const ok = document.getElementById('pkOk'); if (ok) ok.click(); });
+  await page.waitForTimeout(1200);
+  // 抽 1 张牌 → render → 检查：新增的卡带 .drawin、原有卡不带
+  // 注：window.MUF 是 UI 层受限 API（无 draw），这里直接模拟抽牌净效果（deck→hand），测的是 renderHand 差集本身
+  const s = await page.evaluate(() => {
+    const p0 = window.G.players[0];
+    const before = p0.hand.map(c => c.uid);
+    const drawn = p0.deck.shift();
+    if (drawn) p0.hand.push(drawn);
+    render();
+    const cards = [...document.querySelectorAll('#hand .hc')];
+    const newCard = drawn ? cards.find(el => +el.getAttribute('data-uid') === drawn.uid) : null;
+    const oldCards = cards.filter(el => before.includes(+el.getAttribute('data-uid')));
+    return {
+      drew: !!drawn,
+      newHasAnim: !!(newCard && newCard.classList.contains('drawin')),
+      oldAnyAnim: oldCards.some(el => el.classList.contains('drawin')),
+      newCardCount: cards.filter(el => el.classList.contains('drawin')).length
+    };
+  });
+  await ctx.close();
+  const ok = s.drew && s.newHasAnim && !s.oldAnyAnim && s.newCardCount === 1;
+  record('U58', '抽牌飞入：只给新抽的牌、老牌不重播', ok,
+    ok ? `抽到新牌 → 新卡 drawin ✓、老卡无动画 ✓、共 ${s.newCardCount} 张在播`
+      : JSON.stringify(s));
+}
+
+/* U59 · 去网页味 A3：伤害数字横向漂移 —— 多段伤害不叠成一坨（2026-11-20） */
+async function U59(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const page = await ctx.newPage();
+  await page.goto(URL_BASE, { waitUntil: 'load' });
+  await page.waitForTimeout(1100);
+  await page.evaluate(() => document.getElementById('menuStart').click());
+  await page.waitForTimeout(600);
+  await page.evaluate(() => {
+    const t = document.querySelectorAll('#vsTiles .vs-tile')[0];
+    if (t) { if (t.onclick) t.onclick({ preventDefault() { }, stopPropagation() { } }); else t.click(); }
+  });
+  await page.waitForTimeout(400);
+  await page.evaluate(() => document.getElementById('vsGo').click());
+  await page.waitForTimeout(1300);
+  // 判据在 evaluate 内算好，返回扁平布尔（避免跨边界丢字段）
+  const s = await page.evaluate(() => {
+    // 重造飘字（上一次 evaluate 里造的可能已被 floatOn 的 1s 定时器清掉）
+    document.querySelectorAll('.dmgnum').forEach(d => d.remove());
+    const el = document.querySelector('.cc') || document.body;
+    floatOn(el, '−2', 'sev2'); floatOn(el, '−3', 'sev2');
+    const ds = [...document.querySelectorAll('.dmgnum')];
+    const hosts = ds.map(d => d.parentElement === document.body);
+    const positions = ds.map(d => getComputedStyle(d).position);
+    const anims = ds.map(d => getComputedStyle(d).animationName);
+    const dxs = ds.map(d => d.style.getPropertyValue('--dx'));
+    return {
+      count: ds.length, dxs: dxs,
+      g1: ds.length >= 2,
+      g2: hosts.length > 0 && hosts.every(Boolean) && positions.every(p => p === 'fixed'),
+      g3: anims.length > 0 && anims.every(a => a === 'floatUpDrift'),
+      g4: dxs.length > 0 && dxs.every(dx => /^-?\d+px$/.test(dx)) && new Set(dxs).size >= 2
+    };
+  });
+  await ctx.close();
+  const ok = s.g1 && s.g2 && s.g3 && s.g4;
+  record('U59', '伤害数字横向漂移：--dx 随机、挂 body+fixed、漂移动画生效', ok,
+    ok ? `${s.count} 个飘字 · dx=${s.dxs.join('/')} · anim=floatUpDrift · 全挂 body`
+      : `g1=${s.g1} g2=${s.g2} g3=${s.g3} g4=${s.g4} ${JSON.stringify(s)}`);
+}
+
+/* U60 · 去网页味 C1：城池受创推镜聚焦（分层：震屏在 .stage，推镜在 .board）（2026-11-20） */
+async function U60(browser) {
+  /* ⭐ 2026-11-23 量具修正（C1 回归时踩到，纯量具问题、非演出退化）。原版 =「打一记 city 事件 → 睡 N 毫秒
+   *   → 快照一次」。这条路必然偶发假红/假绿，因为两个窗口都极窄：
+   *     · 推镜：focusCity 自己在 820ms 清 class；
+   *     · 震屏：shakeScreen 自己在 dur+40ms 清 class，轻击时 dur≈150ms ⇒ ~190ms 就没了。
+   *   ⇒ 单点 N 要同时落进「transition 完成 300ms」和「震屏 190ms 前」，交集是空的。把 N 调大
+   *     （150→1800）只会越过推镜自清点，读到的必然是 cam=false（实测就是这么红的）；
+   *     改用 rAF 逐帧采 transition 中途值也不稳（实测同一条闸门 maxScale 在 1 与 1.05 之间跳，camFrames 2↔80）。
+   *   ⇒ 拆成两件事，各自用**无时序**的判法：
+   *     ① 接线（谁加 class、加在哪个元素、与震屏是否同时存在）→ oneEvent 是同步的，
+   *        city 分支无 ctx.unblocked 时 landCity 立刻执行 ⇒ 打完事件**同一 tick** 读一次即可，零时序依赖；
+   *     ② 幅度约束（scale ≤1.06、位移 ≤24px）→ 属于 CSS 契约，直接给 .board 挂 class、
+   *        等过渡走完再读，绕开 focusCity 的 820ms 自清 —— 这才是"受约束"该测的东西。 */
+  // ① 分层接线（同步读）
+  const layer = async () => {
+    const { ctx, page } = await newPage(browser);
+    const s = await page.evaluate(() => {
+      const board = document.querySelector('.board');
+      const city = document.querySelector('.city.left');
+      const stage = document.querySelector('.stage');
+      const out = { hasGame: !!window.G, ok: false };
+      if (!board || !stage || !city) return out;
+      oneEvent({ t: 'city', idx: 0, n: 9 });
+      out.cam = board.classList.contains('cam-left') || board.classList.contains('cam-right');
+      out.camLeft = board.classList.contains('cam-left');
+      out.glow = city.classList.contains('cam-focus');
+      out.shake = stage.classList.contains('shaking');
+      // 分层证据：两个效果写在**不同元素**上（.board 的 transform vs .stage 的 animation）
+      out.onBoard = getComputedStyle(board).transitionProperty;
+      out.onStage = getComputedStyle(stage).animationName !== 'none' || stage.classList.contains('shaking');
+      out.ok = out.cam && out.camLeft && out.glow && out.shake;
+      return out;
+    });
+    await ctx.close();
+    return s;
+  };
+  // ② 幅度约束（直接挂 class，不经过 focusCity 自清）
+  const amp = async (reduce) => {
+    const opts = reduce ? { reducedMotion: 'reduce' } : {};
+    const { ctx, page } = await newPage(browser, null, opts);
+    const s = await page.evaluate(async () => {
+      const board = document.querySelector('.board');
+      if (!board) return { scale: 1, tx: 0, transform: 'none' };
+      board.classList.add('cam-left');
+      await new Promise(r => setTimeout(r, 500));      // .30s 过渡走完
+      const m = getComputedStyle(board).transform;
+      var scale = 1, tx = 0;
+      // 计算值形如 matrix(1.05, 0, 0, 1.05, 14.7, 0) —— 逗号后有空格，别用 [-\d.]+ 硬啃
+      var mm = /matrix\(([^)]+)\)/.exec(m);
+      if (mm) {
+        var nums = mm[1].split(',').map(function (v) { return parseFloat(v); });
+        if (nums.length === 6 && !isNaN(nums[0])) { scale = nums[0]; tx = nums[4]; }
+      }
+      board.classList.remove('cam-left');
+      return { scale: scale, tx: tx, transform: m };
+    });
+    await ctx.close();
+    return s;
+  };
+  const norm = await layer();
+  const ampN = await amp(false);
+  const ampR = await amp(true);
+  /* 判据：
+   *   g1 受创方聚焦（cam-left + 城池高亮）—— 同步读
+   *   g2 幅度受约束：scale ∈ (1.0, 1.061]、|位移| ≤ 24px（审计硬上限）
+   *   g3 与震屏**同一 tick 共存**，且分层写在两个不同元素（.board transform / .stage 动画）
+   *   g4 降级：scale 恒为 1、无位移（CSS transform:none），运动真关掉 */
+  const g1 = norm.cam && norm.camLeft && norm.glow;
+  const g2 = ampN.scale > 1.0 && ampN.scale <= 1.061 && Math.abs(ampN.tx) <= 24;
+  const g3 = norm.ok;
+  const g4 = Math.abs(ampR.scale - 1) < 0.001 && Math.abs(ampR.tx) < 0.001;
+  const ok = g1 && g2 && g3 && g4;
+  record('U60', '城池受创推镜聚焦：受创方+高亮+scale受约束，与震屏分层', ok,
+    ok ? `camLeft ✓ glow ✓ scale=${ampN.scale.toFixed(3)} 位移=${ampN.tx}px（≤24） 推镜/震屏同 tick 共存 ✓ → 降级 transform=${ampR.transform}`
+      : `g1=${g1} g2=${g2} g3=${g3} g4=${g4} layer=${JSON.stringify(norm)} ampN=${JSON.stringify(ampN)} ampR=${JSON.stringify(ampR)}`);
+}
+
+/* U61 · 去网页味 C2：Trauma² 分级震屏 —— 轻击弱、重击猛、连击累积（2026-11-20） */
+async function U61(browser) {
+  const { ctx, page } = await newPage(browser);
+  // 用 evaluate 直接调 shakeScreen 读 --shake-amp（绕开事件时序，专测幅度模型）
+  const s = await page.evaluate(async () => {
+    const st = document.querySelector('.stage');
+    const read = () => parseFloat(getComputedStyle(st).getPropertyValue('--shake-amp')) || 0;
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    // 1) 单次轻击（sev=0.16）：先等 900ms 让上次 trauma 衰减干净（decay 1.5/s × 0.9s > 1）
+    await wait(900);
+    shakeScreen(0.16); const light = read();
+    await wait(900);
+    shakeScreen(0.95); const heavy = read();
+    await wait(900);
+    // 2) 连击：3 次中等冲击快速连发（间隔 60ms，衰减来不及）
+    shakeScreen(0.45); await wait(60);
+    shakeScreen(0.45); await wait(60);
+    shakeScreen(0.45); const combo = read();
+    return { light, heavy, combo };
+  });
+  await ctx.close();
+  // 判据：重击/轻击 幅度比 > 3 —— 这个比例能区分 trauma² 与线性累积
+  //   trauma²: 轻3.8/重14 → 比3.7 ✓ ；线性: 轻6.8/重14.5 → 比2.1 ✗
+  const g1 = s.heavy > s.light + 5 && (s.heavy / s.light) > 3;
+  const g2 = s.combo > s.light + 3;
+  const ok = g1 && g2;
+  record('U61', 'Trauma² 分级震屏：轻击弱/重击猛/连击累积', ok,
+    ok ? `轻击 ${s.light}px → 重击 ${s.heavy}px（+${(s.heavy - s.light).toFixed(1)}）· 三连击 ${s.combo}px`
+      : `g1=${g1} g2=${g2} ${JSON.stringify(s)}`);
+}
+
+/* U62 · P0 血条同步：先演后画期间，卡面血量/城门血量跟着数字逐段走（2026-11-20）
+ *   判据设计成"序列含 8→5→3"：能同时抓住两种错误实现——
+ *   ① 血条不动（漏调 paintHpNow）⇒ 序列只有 8；② 读引擎终值一步到位 ⇒ 序列是 8→3，缺 5。 */
+async function U62(browser) {
+  const { ctx, page } = await newPage(browser);
+  const s = await page.evaluate(async () => {
+    const M = window.MUF, g = window.G, P = g.players[0], O = g.players[1];
+    [P, O].forEach(p => { p.bench = []; p.field = []; p.hand = []; });
+    g.opening = null; g.phase = 'action'; g.active = 0; g.token = 0;
+    P.energy = 99; O.energy = 99;
+    const UNIT = Object.keys(M.CARD).filter(id => M.CARD[id].type === '单位');
+    const c = { uid: 98001, def: M.CARD[UNIT[0]], cardId: UNIT[0], owner: 0, kind: 'regular' };
+    P.hand.push(c); M.humanPlayAI(g, P, c, []);
+    const u = P.bench.filter(Boolean)[0];
+    P.bench = []; P.field = [u]; u.zone = 'field'; u.slot = 0; u.atk = 2; u.hp = 8; u.maxHp = 8;
+    render();
+    await new Promise(r => setTimeout(r, 350));
+    const readHp = () => { const el = elByUid(u.uid); const h = el && el.querySelector('.stp.hp'); return h ? h.textContent.trim() : null; };
+    const readCity = () => { const e2 = document.querySelector('.city.left .ghp b'); return e2 ? e2.textContent.trim() : null; };
+    const bsnap = snapState();
+    const cityStart = readCity();
+    // ctx 与 renderAndPlay 的构造方式一致（startHp 从战前快照抄）
+    const ctx2 = { startHp: {}, hpAccum: {}, startCity: bsnap.city.slice(), cityAccum: [0, 0], pairOf: null, quick: null, spells: null, flyFrom: null, unblocked: null };
+    Object.keys(bsnap.u).forEach(k => { const s2 = bsnap.u[k]; if (s2.hp != null) ctx2.startHp[k] = { hp: s2.hp, maxHp: s2.maxHp || s2.hp }; });
+    // 采样整个演出过程
+    const seq = [];
+    const iv = setInterval(() => { seq.push({ hp: readHp(), city: readCity() }); }, 30);
+    await new Promise(res => {
+      playEvents([
+        { t: 'hurt', uid: u.uid, n: 3, name: u.name, owner: 0 },   // 8→5
+        { t: 'city', idx: 0, n: 5 },                                // 城门 −5
+        { t: 'hurt', uid: u.uid, n: 2, name: u.name, owner: 0 }    // 5→3
+      ], res, ctx2);
+    });
+    await new Promise(r => setTimeout(r, 300));
+    clearInterval(iv);
+    const hpSeq = [...new Set(seq.map(x => x.hp))];
+    const citySeq = [...new Set(seq.map(x => x.city))];
+    return { hpSeq, citySeq, cityStart, lowhp: document.querySelector('.city.left').classList.contains('lowhp') };
+  });
+  await ctx.close();
+  // 解析 "❤8"/"5/8" 这类读数 → 取"/"前的数字
+  const parseHp = v => { const m = String(v).split('/')[0].match(/\d+/); return m ? parseInt(m[0], 10) : null; };
+  const hpNums = s.hpSeq.map(parseHp);
+  const firstIdx = hpNums.indexOf(8), midIdx = hpNums.indexOf(5), lastIdx = hpNums.indexOf(3);
+  const g1 = firstIdx >= 0 && midIdx > firstIdx && lastIdx > midIdx;   // 8→5→3 按序出现
+  const g2 = s.cityStart !== null && s.citySeq.length >= 2 && s.citySeq[s.citySeq.length - 1] !== s.citySeq[0]; // 城门数字变过
+  const ok = g1 && g2;
+  record('U62', '血条同步：先演后画期间卡面血量逐段变（8→5→3）、城门数字跟 city 事件走', ok,
+    ok ? `单位血量序列 [${s.hpSeq.join('→')}] · 城门 [${s.citySeq.join('→')}] · lowhp=${s.lowhp}`
+      : `g1=${g1} g2=${g2} hpSeq=[${s.hpSeq.join(',')}] citySeq=[${s.citySeq.join(',')}]`);
+}
+
+/* U63 · P2/P3/P4：阵亡翻转兜底 + 回营等翻转 + 缺料降级可观测（2026-11-21）
+ *   ① P2：slot 无效时翻转仍播出（走 ②级 closest 或 ③级 body fixed），尺寸=卡面不填满轨道；
+ *   ② P3：retreat 开始时间 ≥ 翻转结束（不再重叠 140ms）；
+ *   ③ P4：无 pairOf 的 hurt 走降级时 ui._fxFallback 计数增加。 */
+async function U63(browser) {
+  const { ctx, page } = await newPage(browser);
+  const s = await page.evaluate(async () => {
+    const M = window.MUF, g = window.G, P = g.players[0], O = g.players[1];
+    [P, O].forEach(p => { p.bench = []; p.field = []; p.hand = []; });
+    g.opening = null; g.phase = 'action'; g.active = 0; g.token = 0;
+    P.energy = 99; O.energy = 99;
+    const UNIT = Object.keys(M.CARD).filter(id => M.CARD[id].type === '单位');
+    const c = { uid: 99001, def: M.CARD[UNIT[0]], cardId: UNIT[0], owner: 0, kind: 'regular' };
+    P.hand.push(c); M.humanPlayAI(g, P, c, []);
+    const u = P.bench.filter(Boolean)[0];
+    P.bench = []; P.field = [u]; u.zone = 'field'; u.slot = 0; u.atk = 2; u.hp = 4; u.maxHp = 4;
+    // ⚠️ 必须有一个**存活的敌方回营者**，否则 retList 为空、playRetreat 直接完成，P3 测不到（第一次写测栽在这）
+    const c2 = { uid: 99002, def: M.CARD[UNIT[1]], cardId: UNIT[1], owner: 1, kind: 'regular' };
+    O.hand.push(c2); const a0 = g.active; g.active = 1; M.humanPlayAI(g, O, c2, []); g.active = a0;
+    const foe = O.bench.filter(Boolean).pop();
+    O.bench = []; O.field = [foe]; foe.zone = 'field'; foe.slot = 0; foe.atk = 1; foe.hp = 6; foe.maxHp = 6;
+    render();
+    await new Promise(r => setTimeout(r, 350));
+    const out = {};
+    /* ---- ① P2：把 slot 故意改坏（=99 越界）→ die 翻转必须仍然播出 ---- */
+    u.slot = 99;                                    // .lane[data-lane="100"] 不存在 ⇒ ①级失败
+    const before = document.querySelectorAll('.cc.dying').length;
+    oneEvent({ t: 'die', uid: u.uid, u: { uid: u.uid, owner: 0, zone: 'field', slot: 99, cardId: u.cardId, name: u.name } });
+    await new Promise(r => setTimeout(r, 90));
+    const dEl = document.querySelector('.cc.dying');
+    out.p2 = {
+      appeared: document.querySelectorAll('.cc.dying').length > before,
+      size: dEl ? { w: Math.round(dEl.getBoundingClientRect().width), h: Math.round(dEl.getBoundingClientRect().height) } : null,
+      fixed: dEl ? getComputedStyle(dEl).position : null,
+      parent: dEl ? (dEl.parentElement === document.body ? 'body' : String(dEl.parentElement.className)) : null
+    };
+    await new Promise(r => setTimeout(r, 800));      // 等翻转移除
+    u.slot = 0;
+    /* ---- ② P3 + ③ P4：真实结算批 —— die + 存活回营 + 一条无 pairOf 的 hurt ---- */
+    const foeUid = foe ? foe.uid : null;
+    // ⚠️ settled 判据要求**战前快照里有 combat** ⇒ 先设 combat 再拍 bsnap，否则走不了"先演后画"分支、
+    //    playRetreat 根本不会被调（第一次写测时栽在这里：retreatAt 恒 -1）。
+    g.combat = { beat: 5, att: O, def: P, pairs: [], attackers: [] };
+    const bsnap = snapState();
+    // 构造 a-snap：单位死了（field 移除、不进 bench），敌方存活回营
+    P.field = []; O.field = [];
+    if (foe) { O.bench = [foe]; foe.zone = 'bench'; foe.slot = 0; }
+    g.combat = null;
+    const asnap = snapState();
+    // 采样：翻转出现/消失、retreat 开始
+    let flipAppearedAt = -1, flipGoneAt = -1, retreatAt = -1;
+    const t0 = performance.now();
+    const iv = setInterval(() => {
+      const t = Math.round(performance.now() - t0);
+      const hasFlip = !!document.querySelector('.cc.dying');
+      if (flipAppearedAt < 0 && hasFlip) flipAppearedAt = t;
+      if (flipAppearedAt >= 0 && flipGoneAt < 0 && !hasFlip) flipGoneAt = t;
+      if (retreatAt < 0 && document.querySelectorAll('.cc.retreat').length > 0) retreatAt = t;
+    }, 16);
+    renderAndPlay(bsnap, asnap, true, { pairOf: null });   // pairOf=null ⇒ hurt 走降级
+    oneEvent({ t: 'hurt', uid: (foeUid || u.uid), n: 3, name: '测试', owner: 1 }, {});  // 无 pairOf ⇒ 计数器+1
+    await new Promise(r => setTimeout(r, 3600));
+    clearInterval(iv);
+    out.p3 = { flipAppearedAt, flipGoneAt, retreatAt, ordered: (flipGoneAt >= 0 && retreatAt >= 0) ? (retreatAt >= flipGoneAt) : null };
+    out.p4 = { fallback: (ui._fxFallback || 0), increased: (ui._fxFallback || 0) > 0 };
+    out.leftover = {
+      dying: document.querySelectorAll('.cc.dying').length,
+      retreat: document.querySelectorAll('.cc.retreat').length
+    };
+    return out;
+  });
+  await ctx.close();
+  const p2ok = s.p2.appeared && s.p2.size && s.p2.size.w >= 80 && s.p2.size.h >= 60;   // 卡面尺寸量级（≈119×158），绝不是轨道大小
+  const p3ok = s.p3.ordered === true;                                                   // retreat 在翻转结束之后
+  const p4ok = s.p4.increased;
+  const ok = p2ok && p3ok && p4ok;
+  record('U63', 'P2 翻转兜底(slot坏仍播出·卡面尺寸) + P3 回营等翻转 + P4 降级计数', ok,
+    ok ? `P2 ${s.p2.fixed}@${s.p2.parent} ${s.p2.size.w}×${s.p2.size.h} · P3 翻转结束${s.p3.flipGoneAt}ms→撤离${s.p3.retreatAt}ms · P4 计数=${s.p4.fallback}`
+      : `p2ok=${p2ok}(${JSON.stringify(s.p2)}) p3ok=${p3ok}(${JSON.stringify(s.p3)}) p4ok=${p4ok}(${JSON.stringify(s.p4)}) leftover=${JSON.stringify(s.leftover)}`);
+}
+
+/* U64 · PR：塌批碰撞（冲刺体）+ 敌方入场（我方/敌方都给）（2026-11-21）
+ *   ① 攻击者的卡已被 render 挪出战场（塌批）时，仍要看到"撞过去"的冲刺体 + 撞击爆光；
+ *   ② 敌方 spawn 也要有入场飞行（原来只有 owner===human 才有 ⇒ 对手单位凭空出现）。 */
+async function U64(browser) {
+  const { ctx, page } = await newPage(browser);
+  const s = await page.evaluate(async () => {
+    const M = window.MUF, g = window.G, P = g.players[0], O = g.players[1];
+    [P, O].forEach(x => { x.bench = []; x.field = []; x.hand = []; });
+    g.opening = null; g.phase = 'action'; g.active = 0; g.token = 0; P.energy = 99; O.energy = 99;
+    const UNIT = Object.keys(M.CARD).filter(id => M.CARD[id].type === '单位');
+    let seq = 99900;
+    function put(pl, id, hp) { const c = { uid: ++seq, def: M.CARD[id], cardId: id, owner: pl.idx, kind: 'regular' }; pl.hand.push(c); const a0 = g.active; g.active = pl.idx; M.humanPlayAI(g, pl, c, []); g.active = a0; const u = pl.bench.filter(Boolean).pop(); if (u) { u.hp = hp; u.maxHp = hp; } return u; }
+    const A = put(P, UNIT[0], 6), B1 = put(O, UNIT[3], 6);
+    P.bench = []; P.field = [A]; A.zone = 'field'; A.slot = 0;
+    O.bench = []; O.field = [B1]; B1.zone = 'field'; B1.slot = 0;
+    render();
+    await new Promise(x => setTimeout(x, 350));
+    const pre = captureUnitRects();
+
+    /* ① 塌批模拟：把双方卡挪进(敌)军营，模拟 render 已把它们搬走 */
+    const bench = document.getElementById('foeBench');
+    [A, B1].forEach(u => { const el = elByUid(u.uid); if (el) { const sl = el.closest('.slotm'); if (sl && bench) bench.appendChild(sl); } });
+    let proxy = false, burst = false, dmg = false;
+    const iv = setInterval(() => {
+      if (document.querySelector('.strike-proxy')) proxy = true;
+      if (document.querySelector('.castburst.hit')) burst = true;
+      if (document.querySelector('.dmgnum')) dmg = true;
+    }, 12);
+    oneEvent({ t: 'hurt', uid: A.uid, n: 3, name: A.name, owner: A.owner },
+      { pairOf: { [A.uid]: B1.uid, [B1.uid]: A.uid }, preRect: pre });
+    await new Promise(x => setTimeout(x, 700));
+    clearInterval(iv);
+
+    /* ② 敌方入场：spawn 一个敌方单位到战场，看是否有飞行体（.flyCard） */
+    document.querySelectorAll('.dmgnum,.castburst,.flyCard').forEach(d => d.remove());
+    const C = put(O, UNIT[4], 5);
+    O.bench = []; O.field = [C]; C.zone = 'field'; C.slot = 0;
+    render();
+    await new Promise(x => setTimeout(x, 200));
+    let foeFly = false;
+    const iv2 = setInterval(() => { if (document.querySelectorAll('.flyCard').length > 0) foeFly = true; }, 12);
+    oneEvent({ t: 'spawn', uid: C.uid, owner: 1, to: 'field', name: C.name });
+    await new Promise(x => setTimeout(x, 400));
+    clearInterval(iv2);
+
+    return { proxy, burst, dmg, foeFly };
+  });
+  await ctx.close();
+  const g1 = s.proxy && s.burst && s.dmg;   // 塌批仍有碰撞（冲刺体+爆光+数字）
+  const g2 = s.foeFly;                      // 敌方入场有飞行
+  const ok = g1 && g2;
+  record('U64', 'PR：塌批时碰撞仍演（冲刺体）+ 敌方入场上场飞行', ok,
+    ok ? `塌批 proxy=${s.proxy} 爆光=${s.burst} 数字=${s.dmg} · 敌方入场 flyCard=${s.foeFly}`
+      : `g1=${g1}(${JSON.stringify(s)}) g2=${g2}`);
+}
+
+/* U65 · P2 事件流消费：战斗结算走 playFxStream，致死那一下也有伤害数字（2026-11-21）
+ *   ① 对账通过时 ui._fxMode==='stream'；
+ *   ② 致死伤害（旧路径拿不到，因为 diff 对死者不产生 hurt）能看见 "−9"；
+ *   ③ 阵亡翻转出现在 die.zone/slot 对应的位置（战场）；
+ *   ④ 对账失败（die 集合不一致）时必须回落 legacy，不许播错。 */
+async function U65(browser) {
+  const { ctx, page } = await newPage(browser);
+  const s = await page.evaluate(async () => {
+    const M = window.MUF, g = window.G, P = g.players[0], O = g.players[1];
+    [P, O].forEach(x => { x.bench = []; x.field = []; x.hand = []; });
+    g.opening = null; g.phase = 'action'; g.active = 0; g.token = 0; P.energy = 99; O.energy = 99;
+    const UNIT = Object.keys(M.CARD).filter(id => M.CARD[id].type === '单位');
+    let seq = 91000;
+    function put(pl, id, hp) {
+      const c = { uid: ++seq, def: M.CARD[id], cardId: id, owner: pl.idx, kind: 'regular' };
+      pl.hand.push(c); const a0 = g.active; g.active = pl.idx;
+      M.humanPlayAI(g, pl, c, []); g.active = a0;
+      const u = pl.bench.filter(Boolean).pop(); if (u) { u.hp = hp; u.maxHp = hp; } return u;
+    }
+    const A = put(P, UNIT[0], 9), B1 = put(O, UNIT[3], 6);   // A 9 血必死（挨 9）
+    P.bench = []; P.field = [A]; A.zone = 'field'; A.slot = 0; A.atk = 3;
+    O.bench = []; O.field = [B1]; B1.zone = 'field'; B1.slot = 0; B1.atk = 9;
+    render();
+    await new Promise(r => setTimeout(r, 350));
+
+    // ⚠️ settled 要求**战前快照里有 combat** —— 不设它就走 else 分支，测不到新路径
+    g.combat = { beat: 5, att: O, def: P, pairs: [{ attackerUid: B1.uid, blockerUid: A.uid }], attackers: [B1] };
+    const bsnap = snapState();
+    A.hp = 0;                                   // 战死
+    P.field = []; P.bench = [];
+    O.field = []; O.bench = [B1]; B1.zone = 'bench'; B1.slot = 0;
+    g.combat = null;                            // ⚠️ 必须清！否则 a.combat 仍为真 → settled=false
+    const asnap = snapState();
+
+    // 构造与引擎一致的 G.fx（P1 已验证格式）
+    g._fxSeq = 0;
+    g.fx = [
+      { t: 'strike', atk: B1.uid, def: A.uid, n: 9, phase: 'normal', pairSeq: 1, seq: 1 },
+      { t: 'strike', atk: A.uid, def: B1.uid, n: 3, phase: 'normal', pairSeq: 1, seq: 2 },
+      { t: 'hurt', uid: A.uid, n: 9, by: B1.uid, name: A.name, owner: A.owner, seq: 3 },
+      { t: 'die', uid: A.uid, by: B1.uid, lastHit: 9, zone: 'field', slot: 0, name: A.name, owner: A.owner, cardId: A.cardId, seq: 4 },
+      { t: 'hurt', uid: B1.uid, n: 3, by: A.uid, name: B1.name, owner: B1.owner, seq: 5 },
+      { t: 'retreat', uid: B1.uid, name: B1.name, owner: B1.owner, seq: 6 }
+    ];
+
+    let sawNine = false, flipParent = null, flipRect = null;
+    const iv = setInterval(() => {
+      [...document.querySelectorAll('.dmgnum')].forEach(d => { if (/9/.test(d.textContent)) sawNine = true; });
+      const dy = document.querySelector('.cc.dying');
+      if (dy && !flipParent) {
+        const p = dy.parentElement;
+        flipParent = p === document.body ? 'body' : String(p.className || p.tagName);
+        const r = dy.getBoundingClientRect(); flipRect = { x: Math.round(r.left), y: Math.round(r.top) };
+      }
+    }, 12);
+
+    ui.useFxStream = true;
+    renderAndPlay(bsnap, asnap, true, { pairOf: { [A.uid]: B1.uid, [B1.uid]: A.uid } });
+    const modeAfterPlay = ui._fxMode;
+    await new Promise(r => setTimeout(r, 2600));
+    clearInterval(iv);
+    const streamMode = modeAfterPlay;
+
+    // ④ 对账失败场景：手造快照（只验回落，不需要真实单位在 DOM）
+    await new Promise(r => setTimeout(r, 300));
+    const B3 = 88881, A3 = 88882;
+    const b3 = { u: { }, city: [20, 20], stack: 0, combat: true, logN: 0, logTail: null };
+    b3.u[A3] = { hp: 4, maxHp: 4, atk: 1, zone: 'field', slot: 0, cardId: UNIT[0], name: '测甲', owner: 0 };
+    b3.u[B3] = { hp: 6, maxHp: 6, atk: 4, zone: 'field', slot: 0, cardId: UNIT[3], name: '测乙', owner: 1 };
+    const a3 = { u: { }, city: [20, 20], stack: 0, combat: false, logN: 0, logTail: null };
+    a3.u[B3] = { hp: 6, maxHp: 6, atk: 4, zone: 'bench', slot: 0, cardId: UNIT[3], name: '测乙', owner: 1 };
+    g.fx = [
+      { t: 'strike', atk: B3, def: A3, n: 4, phase: 'normal', pairSeq: 1, seq: 1 },
+      { t: 'hurt', uid: A3, n: 4, by: B3, name: '测甲', owner: 0, seq: 2 }
+    ];
+    ui._fxMode = 'unset'; ui._fxFallbackReasons = 0; ui._fxLastReason = '';
+    renderAndPlay(b3, a3, true, { pairOf: { [A3]: B3, [B3]: A3 } });
+    const fallbackMode = ui._fxMode, fallbackWhy = ui._fxLastReason || '';
+    await new Promise(r => setTimeout(r, 1800));
+
+    // 翻转是否落在战场（按坐标判，不按挂载点 —— 现在优先用 body fixed 到战前位置）
+    const lanes = [...document.querySelectorAll('.lane')].map(l => { const r = l.getBoundingClientRect(); return { t: r.top, b: r.bottom }; });
+    const bench = (function () { const el = document.getElementById('myBench'); if (!el) return null; const r = el.getBoundingClientRect(); return { t: r.top, b: r.bottom }; })();
+    const inLane = flipRect ? lanes.some(L => flipRect.y >= L.t - 12 && flipRect.y <= L.b) : false;
+    return { streamMode, sawNine, flipParent, flipRect, inLane, lanes: lanes.map(L => Math.round(L.t) + '-' + Math.round(L.b)), fallbackMode, fallbackWhy };
+  });
+  await ctx.close();
+  const g1 = s.streamMode === 'stream';
+  const g2 = s.sawNine === true;
+  const g3 = s.inLane === true;                      // 翻转坐标落在战场 lane 区间内（不是军营）
+  const g4 = s.fallbackMode === 'legacy' && /die 集合不一致/.test(s.fallbackWhy);
+  const ok = g1 && g2 && g3 && g4;
+  record('U65', 'P2 事件流消费：走 stream、致死伤害可见、翻转在战场、对账失败回落', ok,
+    ok ? `mode=${s.streamMode} 致死−9可见=${s.sawNine} 翻转y=${s.flipRect ? s.flipRect.y : '-'}在战场=${s.inLane} · 坏批次回落=${s.fallbackMode}`
+      : `g1=${g1} g2=${g2} g3=${g3} g4=${g4} ${JSON.stringify(s)}`);
+}
+
+/* U66 · 决斗强制站对位：目标轨已被占时，占位者让位，格挡者站在对位（2026-11-21 裁决 B）
+ *   ⛔ 旧实现走 fieldFree 的兜底 ⇒ 格挡者被塞到"第一个空位"（对位数据对、站位错）。 */
+async function U66(browser) {
+  const { ctx, page } = await newPage(browser);
+  const s = await page.evaluate(async () => {
+    const M = window.MUF, g = window.G, P = g.players[0], O = g.players[1];
+    [P, O].forEach(x => { x.bench = []; x.field = []; x.hand = []; });
+    g.opening = null; g.phase = 'action'; g.active = 0; g.token = 0; P.energy = 99; O.energy = 99;
+    const UNIT = Object.keys(M.CARD).filter(id => M.CARD[id].type === '单位');
+    let seq = 96000;
+    function put(pl, id, hp) {
+      const c = { uid: ++seq, def: M.CARD[id], cardId: id, owner: pl.idx, kind: 'regular' };
+      pl.hand.push(c); const a0 = g.active; g.active = pl.idx;
+      M.humanPlayAI(g, pl, c, []); g.active = a0;
+      const u = pl.bench.filter(Boolean).pop(); if (u) { u.hp = hp; u.maxHp = hp; } return u;
+    }
+    const ATK = put(P, UNIT[0], 9);        // 我方攻击者
+    const OCC = put(O, UNIT[3], 6);        // 敌方占位者（本来站在对位轨）
+    const CH = put(O, UNIT[4], 6);         // 被决斗指定的敌方单位（在军营）
+    // 布阵：攻击者在战场 slot0；占位者也在 def 战场 slot0（同一轨的敌方侧）
+    P.bench = []; P.field = [ATK]; ATK.zone = 'field'; ATK.slot = 0;
+    O.field = [OCC]; OCC.zone = 'field'; OCC.slot = 0;
+    O.bench = [CH]; CH.zone = 'bench'; CH.slot = 1;
+    render();
+    await new Promise(r => setTimeout(r, 300));
+
+    // 开局战斗 + 决斗：让 CH 去挡 ATK（ATK 在 slot0）
+    g.combat = { att: P, def: O, attackers: [ATK], pairs: [], challenges: [{ attackerUid: ATK.uid, blockerUid: CH.uid }], beat: 5, defActed: false, afterStack: 5, pass7: 0 };
+    // 模拟"防守方确认格挡"：摆一个空 pairs（AI 不放普通格挡，只有决斗）
+    const cb = g.combat;
+    // 直接调引擎的 commitBlock（走真实逻辑）
+    g.pending = null;
+    const before = { chSlot: M.fieldSlotOf(O, CH), occSlot: M.fieldSlotOf(O, OCC), chZone: CH.zone };
+    // AI 提交：所有 attacker 都不挡
+    const okc = M.aiCommitBlock(g, [{ attackerUid: ATK.uid, blockerUid: null }]);
+    const after = {
+      chSlot: M.fieldSlotOf(O, CH), occSlot: M.fieldSlotOf(O, OCC),
+      chZone: CH.zone, occZone: OCC.zone,
+      pairs: (cb.pairs || []).map(pr => ({ a: pr.attackerUid, b: pr.blockerUid }))
+    };
+    const diag = {
+      attField: (P.field || []).map(x => x ? x.uid : null),
+      defField: (O.field || []).map(x => x ? x.uid : null),
+      atkSlotInAtt: M.fieldSlotOf(P, ATK),
+      combatAttIsP: !!(g.combat && g.combat.att === P),
+      committed: (typeof okc !== 'undefined' ? okc : null)
+    };
+    return { before, after, diag, atkUid: ATK.uid, chUid: CH.uid, occUid: OCC.uid };
+  });
+  await ctx.close();
+  const g1 = s.after.chZone === 'field' && s.after.chSlot === 0;              // 决斗者站到对位（slot0）
+  const g2 = s.after.occZone === 'bench' || s.after.occSlot >= 0;             // 占位者被让位（不在 slot0）
+  const g3 = s.after.occSlot !== 0;
+  const ok = g1 && g3;
+  record('U66', '决斗强制站对位：目标轨被占时占位者让位，格挡者落在对位', ok,
+    ok ? `决斗者 ${s.before.chZone}${s.before.chSlot} → ${s.after.chZone}${s.after.chSlot}（对位✓）；占位者 slot${s.before.occSlot} → ${s.after.occZone}${s.after.occSlot}`
+      : `g1=${g1} g3=${g3} after=${JSON.stringify(s.after)} diag=${JSON.stringify(s.diag)}`);
+}
+
+/* U67 · 单遍按轨道结算：第 1 轨必须先于第 3 轨（哪怕第 3 轨带疾步）（2026-11-21 裁决）
+ *   ⛔ 旧实现"先制段整体优先"⇒ 第 3 轨的疾步会排在第一条（画面上跳轨）。 */
+async function U67(browser) {
+  const { ctx, page } = await newPage(browser);
+  const s = await page.evaluate(async () => {
+    const M = window.MUF, g = window.G, P = g.players[0], O = g.players[1];
+    [P, O].forEach(x => { x.bench = []; x.field = []; x.hand = []; });
+    g.opening = null; g.phase = 'action'; g.active = 0; g.token = 0; P.energy = 99; O.energy = 99;
+    const UNIT = Object.keys(M.CARD).filter(id => M.CARD[id].type === '单位');
+    let seq = 84000;
+    function put(pl, id, hp, atk) {
+      const c = { uid: ++seq, def: M.CARD[id], cardId: id, owner: pl.idx, kind: 'regular' };
+      pl.hand.push(c); const a0 = g.active; g.active = pl.idx;
+      M.humanPlayAI(g, pl, c, []); g.active = a0;
+      const u = pl.bench.filter(Boolean).pop();
+      if (u) { u.hp = hp; u.maxHp = hp; u.baseMaxHp = hp; u.atk = atk; u.baseAtk = atk; }
+      return u;
+    }
+    const A0 = put(P, UNIT[0], 9, 3), A2 = put(P, UNIT[1], 9, 3);
+    const B0 = put(O, UNIT[3], 9, 4), B2 = put(O, UNIT[4], 9, 4);
+    P.bench = []; P.field = [A0, null, A2]; A0.zone = 'field'; A2.zone = 'field';
+    O.bench = []; O.field = [B0, null, B2]; B0.zone = 'field'; B2.zone = 'field';
+    A2.keywords.add('疾步');
+    render();
+    await new Promise(r => setTimeout(r, 250));
+
+    g.fx = []; g._fxSeq = 0;
+    g.combat = {
+      beat: 7, pass7: 2, att: P, def: O, challenges: [], afterStack: 5,
+      attackers: [A0, A2],
+      pairs: [
+        { attackerUid: A0.uid, blockerUid: B0.uid },   // 第 1 轨：常 vs 常
+        { attackerUid: A2.uid, blockerUid: B2.uid }    // 第 3 轨：疾步 vs 常
+      ]
+    };
+    g.pending = null; g.pendingChoice = null; g.stack = []; g.stackPass = 0; g.phase = 'combat';
+    try { M.run(g, null); } catch (e) { }
+
+    const strikes = (g.fx || []).filter(e => e.t === 'strike').map(e => ({ a: e.atk, d: e.def, n: e.n, phase: e.phase, p: e.pairSeq }));
+    return { strikes, uids: { A0: A0.uid, A2: A2.uid, B0: B0.uid, B2: B2.uid } };
+  });
+  await ctx.close();
+  const st = s.strikes || [];
+  const u = s.uids;
+  let mono = true;
+  for (let i = 1; i < st.length; i++) if (st[i].p < st[i - 1].p) mono = false;
+  const firstOfPair2 = st.findIndex(x => x.p === 2);
+  const lastOfPair1 = st.map(x => x.p).lastIndexOf(1);
+  const laneOrder = lastOfPair1 >= 0 && (firstOfPair2 < 0 || lastOfPair1 < firstOfPair2);
+  const p2 = st.filter(x => x.p === 2);
+  const quickIdx = p2.findIndex(x => x.phase === 'quick');
+  const normalIdx = p2.findIndex(x => x.phase === 'normal');
+  const quickFirst = quickIdx >= 0 && (normalIdx < 0 || quickIdx < normalIdx);
+  const quickStrike = p2.find(x => x.phase === 'quick');
+  const quickRight = !!quickStrike && quickStrike.a === u.A2 && quickStrike.d === u.B2;
+  const ok = mono && laneOrder && quickFirst && quickRight && st.length >= 3;
+  record('U67', '单遍按轨道：第1轨先于第3轨，轨内先制在普通之前', ok,
+    ok ? `序列 ${st.map(x => 'p' + x.p + ':' + x.phase).join(' → ')}（第1轨全部在前 ✓ 第3轨先制在普通前 ✓）`
+      : `mono=${mono} laneOrder=${laneOrder} quickFirst=${quickFirst} quickRight=${quickRight} seq=${JSON.stringify(st)}`);
+}
+
+/* U68 · 右键牌详情必须显示「已装强化」的道具名与效果（2026-11-22 bug E）
+ *   旧实现 openDetail 只按 cardId 查静态卡表，牌实例上的 mods 完全不可见。 */
+async function U68(browser) {
+  const { ctx, page } = await newPage(browser);
+  const s = await page.evaluate(async () => {
+    const g = window.G, p = g && g.players[0];
+    if (!p || !p.hand.length) return { skip: true, why: '无手牌' };
+    const c = p.hand[0];
+    c.mods = ['YJ'];                                   // 愈坚：受伤害并存活 → +0/+2
+    g.opening = null; g.phase = 'action'; g.pending = null; g.active = 0;
+    render();
+    await new Promise(r => setTimeout(r, 120));
+    const el = document.querySelector('#hand .hc[data-uid="' + c.uid + '"]');
+    if (!el) return { skip: true, why: '手牌 DOM 缺失' };
+    const r = el.getBoundingClientRect();
+    el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.x + 6, clientY: r.y + 6 }));
+    await new Promise(r => setTimeout(r, 60));
+    const ov = document.getElementById('overlay'), d = document.getElementById('dcard');
+    return { open: !!ov && /open/.test(ov.className), text: (d && d.innerText) || '' };
+  });
+  await ctx.close();
+  const ok = !s.skip && s.open && /已装强化/.test(s.text) && /愈坚/.test(s.text) && /受到伤害/.test(s.text);
+  record('U68', '右键详情显示已装强化名称与效果', ok,
+    ok ? '已装强化 / 愈坚 / 效果正文均可见' : `skip=${s.skip || false} open=${s.open} text=${(s.text || s.why || '').slice(0, 120)}`);
+}
+
+/* U69 · 补给顶栏「已装」与底栏「已嵌」必须同一口径（2026-11-22 bug C） */
+async function U69(browser) {
+  const { ctx, page } = await newPage(browser);
+  const s = await page.evaluate(async () => {
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const mj = document.getElementById('menuJourney'); if (mj) mj.click(); await sleep(60);
+    const heroes = [...document.querySelectorAll('#jnPick .jn-hero')]; if (heroes[1]) heroes[1].click();
+    const ranks = [...document.querySelectorAll('#jnPick .jn-rank')]; if (ranks[0]) ranks[0].click();
+    [...document.querySelectorAll('#jnPick .jn-card')].slice(0, 7).forEach(c => c.click()); await sleep(60);
+    const go = document.getElementById('jnPickGo');
+    if (!go || go.disabled) return { fail: '出发按钮不可用' };
+    go.click(); await sleep(100);
+    const mod = document.querySelector('#jnSupBox .jnmod:not(.out)'); if (mod) mod.click(); await sleep(40);
+    const card = document.querySelector('#jnSupBox .jnpick-card.can'); if (card) card.click(); await sleep(40);
+    return {
+      top: ((document.querySelector('.jnsup-stats') || {}).innerText || '').replace(/\s+/g, ' '),
+      foot: ((document.querySelector('.jnsup-foot') || {}).innerText || '').replace(/\s+/g, ' '),
+      picks: (window.JRS && JRS.picks || []).length
+    };
+  });
+  await ctx.close();
+  const ok = !s.fail && /已装\s*1\s*件/.test(s.top) && /已嵌\s*1\s*\/\s*2/.test(s.foot) && s.picks === 1;
+  record('U69', '补给顶栏/底栏计数一致（嵌入未确认也算）', ok,
+    ok ? s.top + ' | ' + s.foot : (s.fail || (s.top + ' | ' + s.foot + ' picks=' + s.picks)));
+}
+
+/* U70 · 确认防守期间战斗已结算：不能抛空指针，必须给玩家可见反馈（2026-11-22 bug B） */
+async function U70(browser) {
+  const { ctx, page, errs } = await newPage(browser);
+  const s = await page.evaluate(async () => {
+    const g = window.G, P = g.players[0], O = g.players[1];
+    g.opening = null; g.phase = 'combat'; g.pending = { type: 'block' };
+    g.active = 0; g.token = 0; g.pendingChoice = null; g.stack = [];
+    g.combat = { beat: 5, att: P, def: O, attackers: [], pairs: [] };
+    window.ui.pairs = {}; window.ui.think = false;
+    render();
+    await new Promise(r => setTimeout(r, 60));
+    const mb = document.getElementById('mainBtn');
+    if (!mb || mb.disabled) return { fail: '确认防守按钮不可用' };
+    mb.click();
+    await new Promise(r => setTimeout(r, 90));
+    g.combat = null;                                   // 等待窗口里战斗被别的路径结算掉
+    await new Promise(r => setTimeout(r, 1200));
+    const t = document.getElementById('toast');
+    return { toast: (t && t.innerText) || '', shown: !!t && /show/.test(t.className), pending: g.pending };
+  });
+  await ctx.close();
+  const crash = errs.some(e => /attackers/.test(e));
+  const ok = !s.fail && !crash && s.shown && /已经结算/.test(s.toast);
+  record('U70', '格挡确认延迟期间战斗结束：无异常且给出可见反馈', ok,
+    ok ? s.toast : `fail=${s.fail || '-'} crash=${crash} shown=${s.shown} toast=${s.toast}`);
+}
+
 (async () => {
   const t0 = Date.now();
   const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--allow-file-access-from-files'] });
-  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46, U47, U48, U49, U50, U51, U52, U53, U54, U55, U56 };
+  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46, U47, U48, U49, U50, U51, U52, U53, U54, U55, U56, U57, U58, U59, U60, U61, U62, U63, U64, U65, U66, U67, U68, U69, U70 };
   console.log('\n=== probe_ux · 可感知性闸门 ===');
   console.log('目标：' + URL_BASE + '\n');
   for (const [id, fn] of Object.entries(ALL)) {

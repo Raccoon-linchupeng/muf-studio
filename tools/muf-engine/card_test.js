@@ -477,15 +477,18 @@ C('GD-18', '卡德摩斯的龙牙兵 3费8/2：回合结束时 −2/−0', funct
   toTurnEnd(s);
   return [u.atk === a0 - 2, '攻 ' + a0 + '→' + u.atk + '（应 ' + (a0 - 2) + '）'];
 });
-C('GD-19', '阿喀琉斯的盔甲 1费2/2【无法行动】：回合开始若阿喀琉斯在场 → 击杀自身并把身材赋予他', function () {
+/* ⭐ 2026-11-20 用户裁决（commit b99eef5）：盔甲**不自杀**、加成只在**本回合**，
+ *    关键词由【无法行动】拆为【无法进攻】（可格挡，只是不能主动出击）。
+ *    旧断言"自毁 + 永久给身材"已作废。 */
+C('GD-19', '阿喀琉斯的盔甲 1费2/2【无法进攻】：回合开始若阿喀琉斯在场 → 本回合借出身材，自己不阵亡', function () {
   var s = scene('GD'); var cmi = { uid: 1, def: M.CMDR['GC-01'], cardId: 'GC-01', owner: 0, kind: 'commander' };
   s.P.hand.push(cmi); M.humanPlayAI(s.g, s.P, cmi, []);
   var ak = find(s.P, 'GC-01'); var a0 = ak.atk;
   var boy = spawn(s, s.P, 'GD-19');
   toTurnStart(s);
-  return [!find(s.P, 'GD-19') && ak.atk > a0, '盔甲=' + (find(s.P, 'GD-19') ? '仍在' : '已阵亡') + '；阿喀琉斯攻 ' + a0 + '→' + ak.atk];
+  return [!!find(s.P, 'GD-19') && ak.atk > a0, '盔甲=' + (find(s.P, 'GD-19') ? '仍在' : '已阵亡') + '；阿喀琉斯攻 ' + a0 + '→' + ak.atk];
 });
-C('GD-19b', '盔甲【无法行动】：不能出击（宣布后提交 → 取消进攻：战斗取消、attacksLeft 不返还）', function () {
+C('GD-19b', '盔甲【无法进攻】：不能出击（宣布后提交 → 取消进攻：战斗取消、attacksLeft 不返还）', function () {
   // ⭐ 2026-10-16（C+ 口径）：宣布**不看单位**（预留召唤流）；「有没有兵」在提交时判定 = 取消进攻
   var s = scene('GD'); var u = spawn(s, s.P, 'GD-19');
   s.g.token = 0; s.g.attacksLeft = 1; s.g.pending = null;
@@ -867,7 +870,7 @@ C('KW-卡面关键词落地', '**卡面写的每一个关键词，落地后都�
   // ⭐ 这类 bug 最致命：卡面写了、界面也显示，但**单位身上没有** → 效果是"静默失效"，跑一万局都不报错。
   //    法术护盾就是这样：卡面写了 ×1，落地时却被 sync() 抹掉、层数也没读出来（2026-10-10 修）。
   var plan = [
-    ['SD-18', '疾步'], ['GD-02', '决斗'], ['GD-11', '决斗'], ['GD-19', '无法行动'],
+    ['SD-18', '疾步'], ['GD-02', '决斗'], ['GD-11', '决斗'], ['GD-19', '无法进攻'],
     ['SD-24', '法术护盾'], ['GD-14', '法术护盾'], ['GD-23', '法术护盾']
   ];
   var rows = plan.map(function (p) {
