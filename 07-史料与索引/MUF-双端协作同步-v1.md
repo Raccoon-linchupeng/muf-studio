@@ -21,7 +21,7 @@
 | 版本 | **`0.6.2`**（2026-11-23 把 35 个积压批次追溯切成 8 个节点：`0.2.0`→`0.6.2`。口径：**中版本=重大更新 / 小版本=一个中小批次的测试与修复**；此前自 10-20 起一直是 `0.1.0-alpha.1`） |
 | 最后提交 | 以 `git log -1` 为准（本轮三提交：引擎 C1+征途+战报 / 闸门与量具 / 文档与版本治理）。**本文件不写死哈希**——写死会立刻过期 |
 | 发布产物 | `dist/index.html` 0.94 MB（`dist/` 已 gitignore，不入库）。**SHA 以 `python tools/release/release_check.py` 现场输出为准**；当前构建应满足 `dirty:false` 且戳里的 build == `git rev-parse --short HEAD` |
-| 线上 | `muf-demo.pages.dev` = `build:29d91ab · 2026-11-20 · dirty:true`（907,710 B）**尚未上传新包** |
+| 线上 | ✅ **已验收**：`muf-demo.pages.dev` = v0.6.2 · `build 3b1c3be` · `dirty:false`，与本地 dist 逐位一致（`verify_online.js` 绿）；`tag v0.6.2` 已打 |
 | 构建戳 | `v0.6.2` · `dirty:false`（`release_check.py --strict` 必须 0 警告才算"可发布构建"） |
 | 工作区 | 干净（本轮 3 个 commit，未推 GitHub） |
 | 记录状态 | `CHANGELOG.md` 已对齐（11-23 C1 区块，含 U28 修复与当前读数）；11-22 旧读数保留为历史并有"以本条为准"的说明；体验台账已补 T1–T5b 条目 |
