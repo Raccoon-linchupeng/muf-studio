@@ -127,11 +127,16 @@ def main(argv):
     rc, tags, _ = git('tag', '-l')
     taglist = [t for t in tags.split('\n') if t.strip()]
     if ('v' + ver) in taglist:
-        # 已发布过的版本：只要 HEAD 仍是那次发布的提交，重复跑检查不算错（日常复查会跑它）。
-        if pub and pub.get('build') == head:
-            ok('v%s 已发布（tag 在，且 HEAD == 那次发布的构建）' % ver)
+        # 这个号已经发布过。「复查已发布状态」和「想用同一个号再发一份不同内容」必须分开：
+        #   · dist 仍是发布记录里那份（sha256 一致）⇒ 只是复查，放行；HEAD 前进多少都不管
+        #   · dist 变了 ⇒ 你想拿已经用掉的号再发一次内容 ⇒ 红灯（已发布的号不可复用）
+        if not os.path.exists(DIST):
+            ok('v%s 已发布（tag 在；当前没有 dist，无内容可比）' % ver)
+        elif pub and pub.get('version') == ver and pub.get('dist_sha256') == \
+                __import__('hashlib').sha256(io.open(DIST, 'rb').read()).hexdigest():
+            ok('v%s 已发布（dist 仍是发布记录里那份；HEAD 前进不影响）' % ver)
         else:
-            fail('tag v%s 已存在，但 HEAD 已不是那次发布的提交 —— 已发布的号不可复用（要改就发新号）' % ver)
+            fail('tag v%s 已存在，且 dist 已不是发布记录里那份 —— 已发布的号不可复用（要改就发新号）' % ver)
     else:
         sem = [t for t in taglist if parse(t)]
         newer = [t for t in sem if gt(ver, t)]
