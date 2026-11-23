@@ -110,11 +110,28 @@ def main(argv):
     else:
         fail('CHANGELOG 没有 `## [Unreleased]` 占位 —— 下一批会又往正式章节里塞，重演积压')
 
-    # ④ tag：不能重名，且必须比历史 tag 新
+    # ③.5 已发布记录（RELEASE.json）—— 后面 tag 检查与 dist 检查都要用
+    import json as _json
+    pub = None
+    pub_path = os.path.join(ROOT, 'RELEASE.json')
+    if os.path.exists(pub_path):
+        try:
+            pub = _json.loads(io.open(pub_path, encoding='utf-8').read())
+        except Exception:
+            pub = None
+
+    # ④ tag：不能重名，且必须比历史 tag 新（tag 判据要用 HEAD，先取）
+    _rc, head, _ = git('rev-parse', '--short', 'HEAD')
+
+    # ④.1 tag 重名 / 单调
     rc, tags, _ = git('tag', '-l')
     taglist = [t for t in tags.split('\n') if t.strip()]
     if ('v' + ver) in taglist:
-        fail('tag v%s 已存在 —— 已发布的版本号不可复用（要修就发新号）' % ver)
+        # 已发布过的版本：只要 HEAD 仍是那次发布的提交，重复跑检查不算错（日常复查会跑它）。
+        if pub and pub.get('build') == head:
+            ok('v%s 已发布（tag 在，且 HEAD == 那次发布的构建）' % ver)
+        else:
+            fail('tag v%s 已存在，但 HEAD 已不是那次发布的提交 —— 已发布的号不可复用（要改就发新号）' % ver)
     else:
         sem = [t for t in taglist if parse(t)]
         newer = [t for t in sem if gt(ver, t)]
@@ -124,8 +141,7 @@ def main(argv):
             worse = [t for t in sem if not gt(ver, t)]
             fail('版本号不大于历史 tag：%s —— 版本号必须单调递增' % '、'.join(worse[:3]))
 
-    # ⑤ 工作区 / 构建戳
-    rc, head, _ = git('rev-parse', '--short', 'HEAD')
+    # ⑤ 工作区 / 构建戳（head 已在 ④ 取过）
     rc2, dirty_out, _ = git('status', '--porcelain')
     dirty = bool(dirty_out)
     if dirty:
@@ -141,13 +157,29 @@ def main(argv):
             fail('dist/index.html 里没有 MUF_VERSION 构建戳（不是 build.py 产物？）')
         else:
             import json
+            import hashlib
             stamp = json.loads(m.group(1))
-            if stamp.get('version') != ver:
-                fail('dist 是旧版：戳里 version=%s，VERSION=%s ⇒ 重新 build' % (stamp.get('version'), ver))
-            elif stamp.get('build') != head:
-                fail('dist 不是当前提交：戳里 build=%s，HEAD=%s ⇒ 重新 build' % (stamp.get('build'), head))
-            else:
+            # ⭐ 2026-11-23：发布之后 HEAD 一定会前进（哪怕只改文档），若仍要求 dist.build == HEAD，
+            #   就会每天假红一次。⇒ 以 RELEASE.json（已发布记录）为准：dist 与发布记录一致 = 合法"已发布构建"，
+            #   只是提示 HEAD 走到了前面；只有既不是当前提交、也不是已发布构建时才是真过期。
+            #   （pub 在 ③.5 已加载）
+            cur_sha = hashlib.sha256(io.open(DIST, 'rb').read()).hexdigest()
+            is_pub = bool(pub) and stamp.get('version') == pub.get('version') \
+                and stamp.get('build') == pub.get('build') \
+                and stamp.get('dirty') == pub.get('dirty') \
+                and cur_sha == pub.get('dist_sha256')
+            if stamp.get('version') == ver and stamp.get('build') == head:
                 ok('dist 构建戳对得上：v%s · %s · dirty=%s' % (stamp.get('version'), stamp.get('build'), stamp.get('dirty')))
+            elif is_pub:
+                rc2, behind, _ = git('rev-list', '--count', str(pub.get('build')) + '..HEAD')
+                warn('dist 是**已发布构建** v%s · %s（线上已验证 %s）；HEAD 已前进 %s 个提交但未构建进 dist。'
+                     '要发布新内容才 rebuild + 重新上传' % (pub.get('version'), pub.get('build'),
+                                                  pub.get('url', ''), behind or '?'))
+            elif stamp.get('version') != ver:
+                fail('dist 是旧版：戳里 version=%s，VERSION=%s ⇒ 重新 build' % (stamp.get('version'), ver))
+            else:
+                fail('dist 既不是当前提交（build=%s / HEAD=%s）、也不是 RELEASE.json 记录的已发布构建'
+                     ' ⇒ 重新 build' % (stamp.get('build'), head))
     else:
         warn('没有 dist/index.html（还没构建，或已清理）')
 

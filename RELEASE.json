@@ -1,0 +1,11 @@
+{
+  "version": "0.6.2",
+  "build": "3b1c3be",
+  "date": "2026-11-23",
+  "dirty": false,
+  "dist_bytes": 989727,
+  "dist_sha256": "72b6db80adf3a38ca9c9dba71df9e0382fd4b9992fcee9e8a484bd78f934381d",
+  "url": "https://muf-demo.pages.dev",
+  "verified_online": true,
+  "note": "dist 是已发布构建：HEAD 前进（如仅文档改动）不算 dist 过期；rebuild 才会产生新 SHA，需重新上传。"
+}
