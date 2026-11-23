@@ -51,6 +51,14 @@
    *   未注册时，全部走 else 分支 = 原来那行代码，标准模式行为不变。 */
   var HOOKS = {};
 
+  /* ⭐ 2026-11-22：模式策略（结构层）。
+   *   原来「每回合抽几张」「城池血能不能为负」这类差异散落在各模块：
+   *   journey.js 写了 DRAW_PER_TURN=5，引擎却写死抽 1 —— 常量成了死代码。
+   *   ⇒ 引擎只认这一张策略表；模式在 arm() 时注册、disarm() 时清空。
+   *   默认值 = 标准模式原行为；未注册策略时引擎逐字节走老路径。 */
+  var MODE = { drawCount: 1, clampCityHp: false };
+  function resetMode() { MODE.drawCount = 1; MODE.clampCityHp = false; }
+
   // ---------------- 基础工具 ----------------
   var seq = 1; function nid() { return seq++; }
   function mulberry32(a) { return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; var t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
@@ -155,6 +163,17 @@
     var d = (h || 0);
     if (d) { u.maxHp += d; u.hp += d; }
     sync(u);
+    /* ⭐ FX（P1）：增益/回血也走事件流（用户 2026-11-21 要求补齐 heal/buff/levelup）。
+     *   ⚠️ 只在**非 silent** 时推（silent = 光环/构筑期批量加成，推了会刷屏且没有演出价值）。 */
+    /* ⛔ 2026-11-21：只在**玩家可见的动作**期间推（`g._fxBuffOn`）——
+     *   光环重算 / 统帅静态加成会成片调 buff()，全推的话一场战斗 70+ 条事件，
+     *   把真正的打斗淹没（实测：seed=1 一场 77 条，其中 20+ 条是这种噪声）。
+     *   `_fxBuffOn` 由 resolveSpell（法术/技能）与亡语块开启。 */
+    if (!silent && g._fxBuffOn) {
+      if (a) pushFx(g, { t: 'buff', uid: u.uid, n: a, name: u.name, owner: u.owner });
+      if (h > 0) pushFx(g, { t: 'heal', uid: u.uid, n: h, name: u.name, owner: u.owner });
+      else if (h < 0) pushFx(g, { t: 'hurt', uid: u.uid, n: -h, name: u.name, owner: u.owner });
+    }
     if (!silent && (a || h)) log(g, '  └ ' + u.name + ' ' + (a ? (a > 0 ? '+' : '') + a : '') + '/' + (h ? (h > 0 ? '+' : '') + h : '') + (dur === 'temp' ? '（本回合）' : '') + (u.amp > 0 ? '（增幅 ×' + (1 + u.amp) + '）' : ''));
     // ⭐ 「此牌**首次**受到增益时，……」（MZ-01 映镜学徒 / MZ-07 镜廊行者）
     //    只认**正增益**（a>0 或 h>0）且**只触发一次**；先置位再回调 → 回调里再 buff 不会递归。
@@ -268,9 +287,24 @@
     g.players.forEach(function (p) { allUnits(p).forEach(function (u) { u.chain = false; }); });
   }
 
+  /* ⭐ 2026-11-21 FX（P1）：演出事件流 —— 引擎把"做过的事"结构化说出来，供 UI 演出层消费。
+   *   ⛔ 纯附加通道：不改任何判定 / 数值 / 时序，`g.fx` 只是旁路记录。
+   *   ⚠️ 一批 = 一次 run()（run 开头清空）；UI 取走后自行丢弃。
+   *   协议见 tools/muf-engine/MUF-演出事件流-架构与约束-v1.md §二。 */
+  function pushFx(g, ev) {
+    if (!g || !ev) return;
+    if (!g.fx) g.fx = [];
+    ev.seq = (g._fxSeq = (g._fxSeq || 0) + 1);
+    g.fx.push(ev);
+  }
   function applyHit(g, u, n, opts) {
-    u._lastHurtBy = (CAST_BY == null) ? null : CAST_BY;   // 供"击杀时"钩子识别击杀者
+    /* ⭐ FX：战斗伤害的"凶手"是**攻击者本人**，不是 CAST_BY（那才恒为法术施放者 / -1）。
+     *   ⇒ strike 通过 opts.by 显式传下攻击者 uid；没有就回落到 CAST_BY。 */
+    var hitBy = (opts && opts.by != null) ? opts.by : ((CAST_BY == null || CAST_BY < 0) ? null : CAST_BY);
+    u._lastHurtBy = hitBy;                            // 供"击杀时"钩子识别击杀者
     u.hp -= n;
+    u._lastHitN = n;                                  // ⭐ FX：记"这一下多少点"，供 die.lastHit 用
+    pushFx(g, { t: 'hurt', uid: u.uid, n: n, by: hitBy, name: u.name, owner: u.owner, pairSeq: (opts && opts.pairSeq) || 0 });
     if (u.hp <= 0) {
       if (hasKw(u, '不屈') && !u.usedIndomitable) {
         u.hp = 1; u.usedIndomitable = true;
@@ -384,6 +418,14 @@
     if (HOOKS.onUnitKill) HOOKS.onUnitKill(g, u, u._lastHurtBy);
     var p = g.players[u.owner];
     if (u._left) return;                             // 已经离场（被替换 / 已阵亡）→ 不重复结算死亡
+    /* ⭐ FX（规则 E5）：zone/slot 必须取**死亡发生的那一刻**（leaveBoard 会改 zone，必须先抓）。
+     *   ⛔ 这正是"战场阵亡、军营翻转"错位的根治点 —— 位置由引擎给事实，不给 UI 反推的机会。 */
+    var dZone = u.zone;
+    var dSlot = (dZone === 'field') ? fieldSlotOf(p, u) : benchSlotOf(p, u);
+    pushFx(g, {
+      t: 'die', uid: u.uid, by: (u._lastHurtBy == null ? null : u._lastHurtBy),
+      lastHit: (u._lastHitN || 0), zone: dZone, slot: dSlot, name: u.name, owner: u.owner, cardId: u.cardId
+    });
     var goneCard = leaveBoard(g, p, u, 'death');     // 摘出场地 + 牌进弃牌堆
     u.hp = 0;
     log(g, '  └ ' + u.name + ' 阵亡');
@@ -430,9 +472,12 @@
      *   ⚠️ 连带效果（符合直觉、但确实是变化）：亡语打死的人算**该方**的击杀（`_lastHurtBy` 不再是 null）。 */
     var t = TRIG[u.cardId];
     if (t && t.death) {
-      var cbSave = CAST_BY;
-      CAST_BY = u.owner;
-      try { t.death(g, u); } finally { CAST_BY = cbSave; }
+      /* ⭐ FX：亡语必须先于它产生的伤害被播出（规则 S3 的对偶）—— 先亮一下"它在发动亡语"，
+       *   再播它打出的 strike。UI 靠 seq 顺序天然正确。 */
+      pushFx(g, { t: 'rattle', uid: u.uid, cardId: u.cardId, name: u.name, owner: u.owner });
+      var cbSave = CAST_BY, buffWasOn = g._fxBuffOn;
+      CAST_BY = u.owner; g._fxBuffOn = true;             // ⭐ FX：亡语产生的增益也可见
+      try { t.death(g, u); } finally { CAST_BY = cbSave; g._fxBuffOn = buffWasOn; }
     }
     // 全局：任一单位阵亡（拉美西斯 Lv1）
     g.players.forEach(function (q) {
@@ -477,6 +522,11 @@
       return 0;
     }
     d.cityHp -= n;
+    if (MODE.clampCityHp && d.cityHp < 0) d.cityHp = 0;   // 不变量守在伤害源头；UI 不再负责兜底
+    /* ⭐ 2026-11-23 用户裁决：两边城可能在同一次进攻/格挡回合都破；按**先破的那一边**判负。
+     *   旧实现只在战斗结束按 players[0]/[1] 顺序查，先破的顺序会丢。 */
+    if (d.cityHp <= 0 && g.cityBreakFirst == null) g.cityBreakFirst = d.idx;
+    pushFx(g, { t: 'city', idx: d.idx, n: n });
     log(g, '  └ 城池共掉 ' + n + ' 点（剩 ' + Math.max(0, d.cityHp) + '）');
     return n;
   }
@@ -665,7 +715,7 @@
       seed: seed, rng: rng, turn: 1, human: opt.human === undefined ? 0 : opt.human,
       token: rng() < 0.5 ? 0 : 1, active: 0, phase: 'turn_start',
       passCount: 0, attacksLeft: 0, stack: [], stackPass: 0,
-      log: [], winner: null, pending: null, combat: null, players: []
+      log: [], winner: null, pending: null, combat: null, players: [], cityBreakFirst: null
     };
     g.players.push(mkPlayer(0, opt.p0 || 'SD'));
     g.players.push(mkPlayer(1, opt.p1 || 'GD'));
@@ -1725,6 +1775,7 @@
         var lv = CMDR[c.cardId].levels[liveCmd.level || 1];   // 当前等级（1-based）→ 下一级那一行（0-based）
         buff(g, liveCmd, lv.atk_gain, lv.hp_gain, 'perm');
         liveCmd.level = (liveCmd.level || 1) + 1;
+        pushFx(g, { t: 'levelup', uid: liveCmd.uid, lv: liveCmd.level, name: liveCmd.name, owner: liveCmd.owner });   // ⭐ FX：晋升
         cmdTraits(g, p, liveCmd);        // MC-03 的增幅随等级提高
         syncCmdLevel(g, p, liveCmd);     // 该等级 stats 行里的新关键词
         log(g, 'P' + (p.idx + 1) + ' 升级【' + c.def.name + '】→ Lv' + liveCmd.level + '（' + liveCmd.atk + '/' + liveCmd.hp + '）');
@@ -1865,9 +1916,11 @@
   }
   function resolveSpell(g, p, c, t) {
     var prev = CAST_BY; CAST_BY = p.idx;                  // ⭐ MC-02 的"法术伤害 +1"要知道施放者
+    var prevBuffOn = g._fxBuffOn; g._fxBuffOn = true;     // ⭐ FX：法术/技能期间的 buff/heal 才可见
     if (c.kind === 'arm') { var f = ARM_FX[c.cardId]; if (f) f(g, p, t || []); }
     else { var s = SPELL[c.cardId]; if (s) s(g, p, t || [], c); else log(g, '  → ⚠️ ' + c.cardId + ' 的效果尚未实现'); }
     CAST_BY = prev;
+    g._fxBuffOn = prevBuffOn;
     applyAuras(g);
   }
   // ⭐ 栈里"是否还有**活的**项" —— `defer` 项（拍 4–6 的「火攻」）不算，
@@ -2096,15 +2149,41 @@
     var cb = g.combat; if (!cb || cb.beat !== 5) return false;
     assignBlockers(g, cb, pairs);
     if (cb.pairs.some(function (pr) { return !!pr.blockerUid; })) cb.defActed = true;   // 摆了格挡 = 有动作
-    // ⚠️ 格挡者也要**摆上战场**（§7.1 拍 5「把单位摆上战场进行格挡」）。
-    //    修前它一直留在军营 → 吃不到光环、坎新风这类「战场中额外 +1」只算 1 点、界面上也看不到它上阵。
+    /* ⚠️ 格挡者也要**摆上战场**（§7.1 拍 5「把单位摆上战场进行格挡」）。
+     *    修前它一直留在军营 → 吃不到光环、坎新风这类「战场中额外 +1」只算 1 点、界面上也看不到它上阵。
+     * ⭐ 2026-11-21（用户裁决 B）：「决斗 = **强制站到对位**」——
+     *    ⛔ 旧实现 `moveZone(def, bk, 'field', lane)` 在目标格**已被占**时会退到"第一个空位"
+     *      （`fieldFree` 的兜底），于是格挡者跑到别的轨上去 ⇒ 用户实测「确认格挡后它自己挪了位置」
+     *      （对位数据一直是对的，所以结算正确 —— 这正是"结算对、位置错"的来源）。
+     *    ⇒ 现在：先把所有格挡者腾离战场，再按对位落位；**目标格被占时占位者让位**
+     *      （能回格挡者原来的战场格就回那里，否则回军营）—— 等价于"交换位置"。 */
+    var bplan = [];
     cb.pairs.forEach(function (pr) {
       if (!pr.blockerUid) return;
       var bk = findUnit(cb.def, pr.blockerUid); if (!bk || !alive(bk)) return;
-      // ⭐ **格挡者站在它所挡的那个来袭者所在轨**（= 对位）—— 这样界面按轨渲染天然对齐
-      //    （修前：格挡者按"配对顺序"依次落轨 ⇒ 部分格挡时对位线会错位）
-      var lane = fieldSlotOf(cb.att, pr.attackerUid);
-      moveZone(cb.def, bk, 'field', lane >= 0 ? lane : null);
+      /* ⛔⛔ 2026-11-21 实锤：`fieldSlotOf` 要的是**单位对象**，不是 uid（`f[i] === u` 是引用比较）。
+       *   这里原来写成 `fieldSlotOf(cb.att, pr.attackerUid)` ⇒ 传数字 ⇒ **永远 -1** ⇒
+       *   格挡者从未站到对位，一律 `fieldFree(null)` 随机落位。
+       *   这就是"确认格挡后位置乱跳、但结算正确"的真正根源（对位数据一直是对的）。 */
+      var aU = findUnit(cb.att, pr.attackerUid);
+      bplan.push({
+        bk: bk,
+        lane: aU ? fieldSlotOf(cb.att, aU) : -1,        // 攻击者在第几轨（传对象！）
+        fromField: fieldSlotOf(cb.def, bk),             // 格挡者原战场格（-1 = 原本在军营）
+        fromBench: benchSlotOf(cb.def, bk)
+      });
+    });
+    bplan.forEach(function (it) {                       // ① 腾空：格挡者先离开战场
+      if (it.fromField >= 0) moveZone(cb.def, it.bk, 'bench', it.fromBench >= 0 ? it.fromBench : null);
+    });
+    bplan.forEach(function (it) {                       // ② 落位：占位者让位
+      if (it.lane < 0 || it.lane >= R.FIELD) { if (it.fromBench >= 0) moveZone(cb.def, it.bk, 'bench', it.fromBench); return; }
+      var f = fieldNorm(cb.def), occ = f[it.lane];
+      if (occ && occ !== it.bk) {
+        if (it.fromField >= 0) moveZone(cb.def, occ, 'field', it.fromField);   // 占位者回格挡者原格
+        else moveZone(cb.def, occ, 'bench', null);                            // 否则回军营
+      }
+      moveZone(cb.def, it.bk, 'field', it.lane);
     });
     var n = 0, immb = 0;
     cb.pairs.forEach(function (pr) {
@@ -2169,19 +2248,48 @@
   }
   function findUnit(p, uid) { return allUnits(p).filter(function (u) { return u.uid === uid; })[0]; }
   function assignBlockers(g, cb, pairs) {
-    // 格挡者同样受战场 5 格限制：超出的一律改判"放行"
-    var used = {}, cnt = 0;
-    pairs = pairs.map(function (pr) {
-      if (!pr.blockerUid) return pr;
-      if (used[pr.blockerUid] || cnt >= R.FIELD) return { attackerUid: pr.attackerUid, blockerUid: null };
-      used[pr.blockerUid] = 1; cnt++; return pr;
+    /* ⭐ 2026-11-20 修（用户报「决斗拖拽指定的单位没有真的来挡」）：
+     *   旧顺序是「先裁格挡表（去重 / 5 格上限）→ 再把挑战套上去」。
+     *   ⛔ 但挑战的落点是 `cb.pairs` 里**已有的那一项**：防守方**完全不放格挡**时 `pairs` 是空数组，
+     *      挑战无处可套 ⇒ 决斗直接失效（人类点「确认防守」不摆人、或 AI 判定不打时都会触发）。
+     *   ⇒ 现在改成：**先补齐攻击者条目 → 套挑战（决斗是"指定它必须挡"，优先级最高）→ 再裁表**。
+     */
+    pairs = (pairs || []).slice();
+    // ① 每个攻击者都要有条目（缺的补成"未格挡"），挑战才有落点
+    (cb.attackers || []).forEach(function (a) {
+      if (!pairs.some(function (pr) { return pr.attackerUid === a.uid; })) pairs.push({ attackerUid: a.uid, blockerUid: null });
     });
-    cb.pairs = pairs;
+    // ② 套挑战：把指定单位强行挂到对应攻击者身上（先从别处摘下来，避免一个单位挡两路）
     (cb.challenges || []).forEach(function (ch) {
       var a = findUnit(cb.att, ch.attackerUid), b = findUnit(cb.def, ch.blockerUid);
       if (!a || !b || !alive(a) || !alive(b)) return;
-      cb.pairs.forEach(function (pr) { if (pr.blockerUid === b.uid) pr.blockerUid = null; if (pr.attackerUid === a.uid) pr.blockerUid = b.uid; });
+      // ⭐ 【无法行动】的单位挡不了（MZ-19 / GD-19 一类）：指定了也不该让它凭空格挡
+      if (hasKw(b, '无法行动')) { log(g, '  · 【决斗】' + b.name + '【无法行动】，挡不了'); return; }
+      pairs.forEach(function (pr) { if (pr.blockerUid === b.uid) pr.blockerUid = null; });
+      var hit = null;
+      pairs.forEach(function (pr) { if (pr.attackerUid === a.uid) hit = pr; });
+      if (!hit) { hit = { attackerUid: a.uid, blockerUid: null }; pairs.push(hit); }
+      hit.blockerUid = b.uid;
       log(g, '  · 【决斗】' + a.name + ' 指定 ' + b.name + ' 来挡');
+    });
+    /* ③ 【无法行动】的单位挡不了（术语表 §三「不能进攻，也不能格挡」）。
+     *   ⛔ 2026-11-21 修（复核时实测）：旧版只过滤了「不能出击」，格挡路径**完全没有检查**
+     *   ⇒ 挂【无法行动】的单位照样被指派去挡，与卡面写的不符，也让「无法行动 / 无法进攻」实战无差别。 */
+    pairs = pairs.map(function (pr) {
+      if (!pr.blockerUid) return pr;
+      var bk = findUnit(cb.def, pr.blockerUid);
+      if (bk && hasKw(bk, '无法行动')) {
+        log(g, '  → 【无法行动】的 ' + bk.name + ' 不能格挡，已改判放行');
+        return { attackerUid: pr.attackerUid, blockerUid: null };
+      }
+      return pr;
+    });
+    // ④ 去重 + 战场 5 格上限（挑战已经落位，所以被裁掉的只会是普通格挡）
+    var used = {}, cnt = 0;
+    cb.pairs = pairs.map(function (pr) {
+      if (!pr.blockerUid) return pr;
+      if (used[pr.blockerUid] || cnt >= R.FIELD) return { attackerUid: pr.attackerUid, blockerUid: null };
+      used[pr.blockerUid] = 1; cnt++; return pr;
     });
   }
   // 单位在**进攻方战场**上的位置（0 = 最左）。用于「打击 从左到右」排序。
@@ -2194,14 +2302,12 @@
     var p = cb.att, d = cb.def;
     log(g, '  结算：');
 
-    // ① 先"定格"谁被挡住了 —— **必须在战斗伤害之前判定**（§7.7 定稿："在结算前被法术击杀"）。
-    //    在互相伤害那一步被打死的格挡者**不触发格挡失效**（攻击已被它消耗掉；想穿城要靠【无双】）。
-    var blocked = {};                        // attackerUid -> {u, hp} | null
-    cb.pairs.forEach(function (pr) {
-      var b = pr.blockerUid ? findUnit(d, pr.blockerUid) : null;
-      blocked[pr.attackerUid] = (b && alive(b)) ? { u: b, hp: b.hp } : null;
-      if (!blocked[pr.attackerUid] && pr.blockerUid) log(g, '  · 格挡者在结算前已被移除 → 该攻击不被阻止（格挡失效）');
-    });
+    // ① 单遍按轨道：**格挡关系在每条轨开始时重取**，不再做全局快照。
+    //    · 本轨之前已被移除的格挡者 → 该攻击未格挡，立刻冲城（§7.7）。
+    //    · 在本轨“互相伤害”中才死的格挡者 → 仍算挡住（攻击已被它消耗掉，§7.7）。
+    //    · 城伤也在本轨立刻结算，不用等所有轨道打完（README「结算遍历」）。
+    //    ⛔ 旧实现：先 `blocked` 快照、全部轨道打完后统一算 `city` ⇒ 早轨城伤会被晚轨亡语回滚，
+    //       晚轨格挡者中途死亡/加血也不会更新。2026-11-23 按用户裁决改成逐轨。
 
     // ② 打击分两段（= LoR 的 **先制攻击段 Quick Attack → 普通段**，§7.3 第 2/3 步 + §8.1）
     //    · 带【疾步】的单位在**先制段**打；其余单位在**普通段**打 —— **每个单位每场战斗只打一次**。
@@ -2215,45 +2321,75 @@
     var ordered = cb.pairs.slice().sort(function (x, y) {
       return fieldIdx(p, x.attackerUid) - fieldIdx(p, y.attackerUid);
     });
-    var strike = function (quick, label) {
-      var began = false;
-      ordered.forEach(function (pr) {
-        var a = findUnit(p, pr.attackerUid), bk = blocked[pr.attackerUid];
-        if (!a || !bk || !alive(a) || !alive(bk.u)) return;
-        var aHits = (!!hasKw(a, '疾步') === !!quick);
-        var bHits = (!!hasKw(bk.u, '疾步') === !!quick);
-        if (!aHits && !bHits) return;
-        if (!began) { log(g, '  ─ ' + label + '（按战场 从左到右）'); began = true; }
-        // 同一对位＝互相伤害：两边额度先收好，再一起施加 —— 谁被打死，它那一击仍然生效
-        var toB = aHits ? a.atk : 0, toA = bHits ? bk.u.atk : 0;
-        if (toB && alive(bk.u)) { log(g, '  ├ ' + a.name + ' 打 ' + bk.u.name + ' ' + toB); damage(g, bk.u, toB, 'combat'); }
-        if (toA && alive(a)) { log(g, '  ├ ' + bk.u.name + ' 反击 ' + a.name + ' ' + toA); damage(g, a, toA, 'combat'); }
-      });
+    /* ⭐ 2026-11-21（用户裁决）：**单遍按轨道从上到下**结算 —— 一条轨内部再分先制/普通两小步。
+     *   ⛔ 旧实现是「先跑完所有轨的先制段，再跑所有轨的普通段」⇒ lane4 的疾步会抢在 lane1 前面，
+     *      画面上看起来"跳轨"（用户实测："为什么不一条轨一条轨走"）。
+     *   ⇒ 现在：按进攻方战场（= 轨道，从上到下）逐条处理，每条轨内先制在前、普通在后。
+     *   ⚠️ 语义变化（用户 2026-11-21 已知悉并同意）：旧版 laneN 的疾步能先出手、其亡语影响 lane1；
+     *      新版 lane1 先结算，所以 laneN 的亡语只影响 laneN **之后**的轨道。
+     *   ⚠️ 不变：① 格挡关系按轨重取；② 对位内"同时互相伤害"；③ 先制段打死格挡者 → 普通段不反击。
+     *   ⛔ pairSeq = **一条轨一个编号**（同一条轨的先制+普通共用）—— UI 据此把这两小步聚成一组播。 */
+    var pairCounter = 0;
+    var cityAttempt = 0, cityTotal = 0;
+    var strikeOne = function (a, b, pseq, quick, label) {
+      if (!a || !b || !alive(a) || !alive(b)) return;
+      var aHits = (!!hasKw(a, '疾步') === !!quick);
+      var bHits = (!!hasKw(b, '疾步') === !!quick);
+      if (!aHits && !bHits) return;
+      log(g, '  ─ ' + label + '（第 ' + pseq + ' 轨）');
+      // 同一对位＝互相伤害：两边额度先收好，再一起施加 —— 谁被打死，它那一击仍然生效
+      var toB = aHits ? a.atk : 0, toA = bHits ? b.atk : 0;
+      /* ⭐ FX（规则 E4）：同一对位的两条 strike **必须相邻** push —— 演出层靠"同 pairSeq 出现两条"
+       *   判定这是"同时互撞"（双向）而不是"单方面出手"（单向）。 */
+      var phase = quick ? 'quick' : 'normal';
+      if (toB) pushFx(g, { t: 'strike', atk: a.uid, def: b.uid, n: toB, phase: phase, pairSeq: pseq });
+      if (toA) pushFx(g, { t: 'strike', atk: b.uid, def: a.uid, n: toA, phase: phase, pairSeq: pseq });
+      if (toB && alive(b)) { log(g, '  ├ ' + a.name + ' 打 ' + b.name + ' ' + toB); damage(g, b, toB, 'combat', { by: a.uid, pairSeq: pseq }); }
+      if (toA && alive(a)) { log(g, '  ├ ' + b.name + ' 反击 ' + a.name + ' ' + toA); damage(g, a, toA, 'combat', { by: b.uid, pairSeq: pseq }); }
     };
-    strike(true, '先制攻击段（疾步）');
-    strike(false, '普通段');
-
-    // ④ 城池伤害：未被格挡（含格挡者结算前被移除）→ 整份；被挡住 → 只有【无双】溢出
-    var city = 0;
     ordered.forEach(function (pr) {
-      var a = findUnit(p, pr.attackerUid); if (!a || !alive(a)) return;
-      var bk = blocked[pr.attackerUid];
-      if (!bk) {
-        city += a.atk;
-        log(g, '  ├ ' + a.name + ' 未被格挡 → 对城池造成 ' + a.atk + ' 点');
+      var pseq = ++pairCounter;
+      var a = findUnit(p, pr.attackerUid);
+      if (!a || !alive(a)) return;                       // 攻击者在自己的轨道之前已阵亡 → 不出手、不冲城
+
+      // ② 该轨开始时重取格挡者：之前已死 → 未格挡
+      var b = pr.blockerUid ? findUnit(d, pr.blockerUid) : null;
+      if (!b || !alive(b)) {
+        if (pr.blockerUid) log(g, '  · 格挡者在结算前已被移除 → 该攻击不被阻止（格挡失效）');
+        log(g, '  ─ 第 ' + pseq + ' 轨（未格挡）');
+        if (a.atk > 0) {
+          cityAttempt += a.atk;
+          log(g, '  ├ ' + a.name + ' 未被格挡 → 对城池造成 ' + a.atk + ' 点');
+          cityTotal += damageCity(g, d, a.atk, 'combat');
+        } else {
+          log(g, '  ├ ' + a.name + ' 未被格挡，但攻击力为 0 → 城池不掉血');
+        }
         return;
       }
-      if (hasKw(a, '无双')) {
-        var over = a.atk - bk.hp;            // 按格挡者"受伤前"的血量算溢出
-        if (over > 0) { city += over; log(g, '  ├ ' + a.name + '【无双】溢出 ' + over + ' 点转打城池'); }
+
+      // ③ 有格挡：先制/普通两小步；血量取本轨开始时的值（早轨亡语可能已经加过血）
+      var hpBefore = b.hp;
+      strikeOne(a, b, pseq, true, '先制攻击段（疾步）');
+      strikeOne(a, b, pseq, false, '普通段');
+
+      // ④ 无双溢出：用本轨开始时的格挡者血量算；溢出也立刻打城
+      if (alive(a) && hasKw(a, '无双')) {
+        var over = a.atk - hpBefore;
+        if (over > 0) {
+          cityAttempt += over;
+          log(g, '  ├ ' + a.name + '【无双】溢出 ' + over + ' 点转打城池');
+          cityTotal += damageCity(g, d, over, 'combat');
+        }
       }
     });
-    if (city > 0) damageCity(g, d, city, 'combat');
-    else log(g, '  └ 完美格挡：城池不掉血');
+    if (cityAttempt > 0) {
+      if (cityTotal > 0) log(g, '  └ 本轮城池共掉 ' + cityTotal + ' 点');
+    } else log(g, '  └ 完美格挡：城池不掉血');
 
     // ⑤ 存活单位返回军营
-    fieldUnits(p).forEach(function (u) { if (alive(u)) moveZone(p, u, 'bench'); });
-    fieldUnits(d).forEach(function (u) { if (alive(u)) moveZone(d, u, 'bench'); });
+    /* ⭐ FX：retreat 必须排在所有 die 之后（UI 要等阵亡演完才开撤）—— seq 天然保证。 */
+    fieldUnits(p).forEach(function (u) { if (alive(u)) { moveZone(p, u, 'bench'); pushFx(g, { t: 'retreat', uid: u.uid, name: u.name, owner: u.owner }); } });
+    fieldUnits(d).forEach(function (u) { if (alive(u)) { moveZone(d, u, 'bench'); pushFx(g, { t: 'retreat', uid: u.uid, name: u.name, owner: u.owner }); } });
     cb.attackers.forEach(function (u) { if (benchSlotOf(p, u) >= 0) u.zone = 'bench'; });   // 槽位化后：只在真的在槽里才改 zone
     g.combat = null; applyAuras(g); checkWin(g);
   }
@@ -2293,7 +2429,11 @@
     // 手牌里被 GD-21 赋予触发的单位牌：打出时已经处理
     g.players.forEach(function (p) { p.diedThisTurn = false; p.firstDeathDone = false; });
     if (g.turn === 1) log(g, '【B2】第 1 回合不抽牌 —— 起手阶段的「定向检索 1 张统帅」已替代当回合抽牌');
-    else { g.players.forEach(function (p) { draw(p, g); }); log(g, '【B2】双方各抽 1 张（手牌 ' + g.players[0].hand.length + ' / ' + g.players[1].hand.length + '）'); }
+    else {
+      var dn = MODE.drawCount || 1;                  // 标准=1；征途由模式策略注册为 5（双方同口径）
+      g.players.forEach(function (p) { for (var i = 0; i < dn; i++) draw(p, g); });
+      log(g, '【B2】双方各抽 ' + dn + ' 张（手牌 ' + g.players[0].hand.length + ' / ' + g.players[1].hand.length + '）');
+    }
     /* ⭐ 2026-11-02 修「教学能量异常」：教学局的开局脚本会把能量设为固定值（教程一 6 / 教程二 15 / 教程三 9），
      *   但这一行无条件按 `min(ECAP, turn)` 重算 ⇒ 玩家一交回合，上限就从 6 掉到 2（圆点从 6 个变 2 个）。
      *   教程二更致命：15 费是三次升级的本钱，交一次回合就只剩 2，直接卡死。
@@ -2373,10 +2513,25 @@
     if (g.turn > R.MAXR) { g.winner = -1; log(g, '第 ' + R.MAXR + ' 回合 → 平局'); return; }
     g.passCount = 0; g.attacksLeft = 1; g.active = g.token; g.phase = 'turn_start';
   }
-  function checkWin(g) { g.players.forEach(function (p) { if (p.cityHp <= 0 && g.winner === null) { g.winner = 1 - p.idx; log(g, '★ P' + (p.idx + 1) + ' 城池归零 → P' + (1 - p.idx) + ' 获胜'); } }); }
+  function checkWin(g) {
+    if (g.winner !== null) return;
+    /* ⭐ 2026-11-23：先破城的那一边输 —— 两边同回合都破时，不能按 players 顺序判。 */
+    if (g.cityBreakFirst != null) {
+      var fi = g.cityBreakFirst;
+      g.winner = 1 - fi;
+      log(g, '★ P' + (fi + 1) + ' 城池归零（先破）→ P' + (1 - fi + 1) + ' 获胜');
+      return;
+    }
+    g.players.forEach(function (p) { if (p.cityHp <= 0 && g.winner === null) { g.winner = 1 - p.idx; log(g, '★ P' + (p.idx + 1) + ' 城池归零 → P' + (1 - p.idx + 1) + ' 获胜'); } });
+  }
 
   // ---------------- 主动推进 ----------------
   function run(g, ai) {
+    /* ⛔⛔ 2026-11-21 实锤：**清空不能放在这里**。
+     *   玩家的动作（确认格挡 / 出击）是在 UI 的 `fn()` 里跑的，事件在 `fn()` 内就 push 了；
+     *   而 `human()` 随后会调 `advance()` → `M.run()` → 这里一清空 ⇒ **事件全丢**。
+     *   实测症状：真实对局 6 次战斗 `stream=0 / legacy=6`，新路径从未生效。
+     *   ⇒ 批次清空移到 UI 的 `advance()` 开头（一个动作 = 一批）。 */
     if (g.opening) { var n0 = 0; while (g.opening && !g.pending && n0++ < 20) step(g, ai); if (g.pending) return g; }
     // ⭐ 自愈不变量：pending={action} 只可能在"轮到人类"时成立。
     //   若不自洽（行动权已交回 AI），先清掉 —— 否则调用方按什么键都没反应（表现为"卡住"）。
@@ -2527,7 +2682,12 @@
     if (!cb) { g.phase = 'action'; g.active = g.token; return; }
     switch (cb.beat) {
       case 2:                                                   // 拍 2：防守方行动环节
-        if (cb.defPassed) { cb.beat = 3; g.active = cb.att.idx; log(g, '【拍 3】轮到进攻方摆人上战场'); return; }
+        /* ⭐ 2026-11-21：**只有过牌（defPassed）才关窗**。三方法术不关窗，可继续追加；
+         *   单位/统帅由 afterPlay 直接设 defPassed。 */
+        if (cb.defPassed) {
+          cb.beat = 3; g.active = cb.att.idx;
+          log(g, '【拍 3】轮到进攻方摆人上战场'); return;
+        }
         if (g.active === g.human) { g.pending = { type: 'action', combat: 2 }; return; }
         if (!ai) { g.pending = { type: 'action', combat: 2 }; return; }
         ai.combatWindow(g, g.players[g.active], 2); return;
@@ -2572,9 +2732,17 @@
     g.pending = null;
     if (g.combat) {
       var cb = g.combat;
-      // ⭐ 2026-10-28：拍 2 只有「单位/统帅」才用掉那次行动；法术不交权，可以继续打
-      if (cb.beat === 2 && p.idx === cb.def.idx && (r === 'unit' || r === 'commander')) {
-        cb.defPassed = true; g.active = cb.att.idx;
+      /* 拍 2（战前窗口）是防守方的**一个行动环节**（玩法详解 §6.1：打 1 张牌 = 一个行动，
+       * 做完立刻交优先权；只有**瞬时**法术"不占行动、不交优先权"）。
+       * ⛔ 2026-10-28 曾按"法术一律不交权"实现 ⇒ 防守方打完同步法术后还停在自己窗口（用户报）。
+       * ⭐ 2026-11-20 修：非瞬时法术（r === 'stack'，同步/行动）同样**用掉这次行动**，
+       * 但**不立刻切 active** —— 栈还在，防守方仍可响应自己的牌；等栈空了再进拍 3。 */
+      /* ⭐ 2026-11-21 用户裁决（新口径）：**只有打出单位/统帅才立刻关窗**；
+       *   三方法术（瞬时/快速/慢速）一律**窗口保持，直到主动过牌**。
+       *   ⛔ 旧口径是"打 1 张牌 = 一个行动，做完立刻交优先权（瞬时除外）"，
+       *      实现里 `defSpellCast` 让"非瞬时法术"在栈空后自动进拍 3 —— 与用户口径冲突，已删除。 */
+      if (cb.beat === 2 && p.idx === cb.def.idx) {
+        if (r === 'unit' || r === 'commander') { cb.defPassed = true; g.active = cb.att.idx; }
       }
       return;
     }
@@ -2794,8 +2962,15 @@
     TRIG[id] = tbl; return true;
   };
   api.hooks = HOOKS;                                   // 只读引用（调试用）
+  api.modePolicy = MODE;                               // 只读引用（调试/闸门用）
   api.registerHooks = function (h) { for (var k in h) HOOKS[k] = h[k]; };
   api.clearHooks = function () { for (var k in HOOKS) delete HOOKS[k]; };
+  api.setModePolicy = function (p) {
+    if (p && typeof p.drawCount === 'number' && p.drawCount > 0) MODE.drawCount = p.drawCount;
+    if (p && typeof p.clampCityHp === 'boolean') MODE.clampCityHp = p.clampCityHp;
+    return MODE;
+  };
+  api.clearModePolicy = function () { resetMode(); return MODE; };
   /* ⭐ 2026-11-19：动态减费钩子（可注册多个，求和）。
    *   调用方 `journey_mods.js` 一直在调它 —— 但引擎此前**没有这个 API**，
    *   `M.registerCostHook && ...` 静默短路 ⇒ 道具「背水」永久失效（1.6 VP 买空）。

@@ -753,8 +753,17 @@ function notReturnHome(e) { return !isReturnHome(e); }
  *        含 ±46px 方向变量，只是从未接线），播完才 render —— 军营里才出现它们。
  *   ⚠️ 阵亡的单位不参与撤离，而是在同一拍里直接隐去（否则战场上会留着"已经死了却还站着"的卡）。 */
 var RETREAT_MS = 700;                                   // 与 .cc.retreat 的 animation:retreatOut .7s 对齐
+/* ⭐ 2026-11-21 P3：最近一次阵亡翻转的结束时间戳（die 分支写入）。
+ *   playRetreat 用它把撤离推迟到翻转播完 —— 实测二者曾重叠约 140ms（翻转的还在翻，存活者已开始撤）。 */
+var _dieFlipUntil = 0;
 function playRetreat(retList, deadUids, done) {
   var fin = function () { if (done) { try { done(); } catch (e) { } } };
+  /* ⭐ P3：翻转还没播完 ⇒ 等它结束再撤（至多多等 ~780ms，只发生在"阵亡者+撤离"同批的结算） */
+  var now = (window.performance && performance.now) ? performance.now() : Date.now();
+  var waitFlip = _dieFlipUntil - now;
+  if (waitFlip > 30) {
+    return setTimeout(function () { playRetreat(retList, deadUids, done); }, waitFlip + 20);
+  }
   // 已阵亡的：直接隐去（render 之后它们本就不在了，这里只是别让它们"站着不动")
   (deadUids || []).forEach(function (uid) {
     var el = elByUid(uid);
@@ -802,6 +811,24 @@ function orderHurts(ev, b, pairOf, quick, pairAtk) {
   idx.forEach(function (i, k) { ev[i] = items[k]; });
   return ev;
 }
+/* ⭐ 2026-11-21 PR：抓"战前每张卡的真实屏幕位置"（在 render 之前调）。
+ *   ⛔ 为什么必须有：塌批（摆人+结算同批）会走"先画后演"，render 先把单位挪回军营/移除，
+ *      之后 strikeAt / dieFlip 再去量 DOM 就已经量到"军营"或量不到了 ⇒ 碰撞消失、翻转跑军营。
+ *   有了这份快照，演出一律按"战前它在哪儿"来画，与 render 先后无关。
+ *   ⚠️ 用 getBoundingClientRect（fixed 坐标系），与 .dmgnum / .lvupnote 同一套做法。 */
+function captureUnitRects() {
+  var m = {};
+  try {
+    Array.prototype.forEach.call(document.querySelectorAll('.slotm .cc[data-uid], .niche .cc[data-uid]'), function (el) {
+      var uid = parseInt(el.getAttribute('data-uid'), 10); if (!uid) return;
+      var r = el.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) return;
+      var inLane = !!el.closest('.lane');
+      m[uid] = { left: r.left, top: r.top, width: r.width, height: r.height, inLane: inLane };
+    });
+  } catch (e) { }
+  return m;
+}
 function renderAndPlay(b, a, deferOK, cb, unblocked, spells) {
   /* ⭐ 2026-11-02：新批次开始 ⇒ 作废旧批次的渲染锁（旧批次的回调不会再跑，不重置会漏光） */
   _fxHold = 0; _renderPending = false;
@@ -831,9 +858,57 @@ function renderAndPlay(b, a, deferOK, cb, unblocked, spells) {
     quick: quickM, spells: (spells && kSpell) ? spells.slice(0, kSpell) : null,
     instantSpells: inst || null
   };
+  /* ⭐ 2026-11-20 P0a：血条同步的起始值 —— 从战前快照抄，不读引擎终值。
+   *   ⛔ 若直接读 G（终值），两段伤害会在第一段落点就一步到位，数字顺序又脱节了。
+   *   演出层自己记累计变化（hpAccum），显示 = 起始 − 累计，逐段跟数字走。 */
+  ctx.startHp = {};
+  ctx.hpAccum = {};
+  (b && b.u ? Object.keys(b.u) : []).forEach(function (k) {
+    var s = b.u[k];
+    if (s && s.hp != null) ctx.startHp[k] = { hp: s.hp, maxHp: s.maxHp || s.hp };
+  });
+  /* ⭐ P0b：城池起始血量（b.city[idx]）+ 累计变化 */
+  ctx.startCity = (b && b.city) ? b.city.slice() : null;
+  ctx.cityAccum = [0, 0];
+  /* ⭐ PR：战前每张卡的真实位置（此刻 render 还没跑）—— 演出的唯一位置锚点 */
+  ctx.preRect = captureUnitRects();
+  /* ⭐ 2026-11-21（问题 2 修复）：**栈一变就立刻更新栈面板**。
+   *   ⛔ 原来栈在结算后已清空，但画面要等整段演出播完才重绘 ⇒ 玩家看到"栈里还挂着牌"，
+   *      于是以为"栈非空还能打单位"（实测：那种情况逻辑上是合法的，栈真的空了）。
+   *   ⚠️ 只动栈区（renderStack 自成一体），不破坏演出期间的渲染锁。
+   *   ⚠️ **不锁手牌**：演出期间玩家要能追加法术反制对手 —— 手牌一律可点，由 whyNot 判定。 */
+  if (b && a && (b.stack || 0) !== (a.stack || 0)) { try { renderStack(); } catch (e) { } }
+  /* ⭐ FX（规则 E1/E2）：**在这里取走本批事件并立刻清空** —— 不管这批走不走战斗分支。
+   *   ⛔ 不能放在引擎 run() 里：玩家动作在 fn() 内就 emit 了，run 一清就全丢
+   *      （实测：真实对局 6 次战斗 stream=0 / legacy=6）。
+   *   ⛔ 也不能只清不清（放消费后）：非战斗批次会残留，下一场战斗混进来。 */
+  var fxBatch = (G && G.fx && G.fx.length) ? G.fx.slice() : null;
+  if (G) { G.fx = []; G._fxSeq = 0; }
   if (deferOK && !isJsdomEnv() && settled && !toField) {
     var deadUids = ev.filter(function (e) { return e.t === 'die'; }).map(function (e) { return e.uid; });
     renderLock();                                      // ⭐ 整条链（结算 → 收兵）期间不重绘
+    /* ⭐ P2：优先走**事件流**（引擎 emit 的 G.fx），对账不通过才回落 diffEvents。
+     *   事件已在上面统一取走（fxBatch）并清空，这里只做对账与分派。 */
+    var fxList = fxBatch;
+    var rec = fxList ? fxReconcile(fxList, ev) : null;
+    if (rec && rec.ok && ui.useFxStream !== false) {
+      ui._fxMode = 'stream';
+      ui._fxStats = ui._fxStats || { stream: 0, legacy: 0 };
+      ui._fxStats.stream++;
+      playFxStream(fxList, function () {
+        renderUnlock(false);
+        render();
+      }, ctx);
+      return;
+    }
+    if (rec && !rec.ok) {
+      ui._fxFallbackReasons = (ui._fxFallbackReasons || 0) + 1;
+      ui._fxLastReason = rec.why;
+      try { console.warn('[fx] 对账失败，回落旧路径：' + rec.why); } catch (e) { }
+    }
+    ui._fxMode = 'legacy';
+    ui._fxStats = ui._fxStats || { stream: 0, legacy: 0 };
+    ui._fxStats.legacy++;
     playEvents(ev.filter(notReturnHome), function () {
       playRetreat(ev.filter(isReturnHome), deadUids, function () {
         renderUnlock(false);                           // 先解锁，再画（否则这一画会被自己锁掉）
@@ -973,6 +1048,7 @@ function startMatch(noAdvance, opts) {
   tutStopAll();                                          // ⭐ 开任何新局都先清教学状态（出口契约）
   jrLeave();                                             // ⭐ 征途 → 标准：摘钩子、收 HUD、关面板
   _lastBanner = null; _feed = []; _drawerOpen = false;
+  _lastHandUids = null;   // ⭐ A2：新局重置手牌快照 ⇒ 起手牌不误判为"新抽的"播飞入
   ensureStyles(); ensureDrawer();
   opts = opts || {};
   var deck = opts.mine !== undefined ? opts.mine : curPrecon();
@@ -1118,6 +1194,11 @@ function jrEnsureCss() {
     + 'border:1px solid rgba(224,179,76,.22);background:rgba(224,179,76,.04);cursor:pointer;transition:.14s}'
     + '.jn-rank:hover{color:#cfc4ac;border-color:rgba(224,179,76,.45)}'
     + '.jn-rank.on{color:#1c1403;background:linear-gradient(160deg,#f7dfa8,#d9a63a);border-color:#e0b34c;font-weight:700}'
+    /* ⭐ 2026-11-20 B4：征途选将视觉增强 —— RANK 选中做成发光晋级节点、统帅卡选中更像"被点将"。纯 CSS */
+    + '.jn-rank.on{box-shadow:0 0 16px rgba(224,179,76,.45),0 0 0 1px rgba(246,217,139,.6)}'
+    + '.jn-hero{border-radius:14px}'
+    + '.jn-hero.on{box-shadow:0 0 0 2px rgba(246,217,139,.85),0 18px 40px #000b;transform:translateY(-4px)}'
+    + '.jn-hero.on .nn{text-shadow:0 0 14px rgba(224,179,76,.6)}'
     + '.jn-rank i{font-style:normal;opacity:.62;margin-left:5px;font-size:10.5px}'
     + '.jn-rank.on i{opacity:.72}'
     + '.jn-ranksub{font-size:11.5px;letter-spacing:.14em;color:#8f8674;position:relative;z-index:2;margin:9px 0 18px;text-align:center}'
@@ -1430,10 +1511,15 @@ function jrShowInfo() {
 }
 
 /* ============================================================================
- * 征途 · 地图 / 营地 / 存档（2026-11-17）
+ * 征途 · 地图 / 营地 / 存档（2026-11-17；⚠️ 营地区块已于 11-20 废弃）
  * ----------------------------------------------------------------------------
  * 一条路，无分支（用户裁决）：节点顺序固定，只有"当前节点"能进。
- * 节点类型：battle（遭遇战）/ camp（营地补给）/ boss（关底）。
+ * 节点类型：battle（遭遇战）/ boss（关底）。
+ * ⛔ 2026-11-20 设计变更：`core/run.js buildRoute()` 不再产生 `camp` 节点，
+ *    改为"每关后二选一补给（取强化 / 修城墙）"，见 `jrRenderChoice` / `J.resolveSupply`。
+ *    本文件里 `JRMAP` / `jrOpenCamp` / `jnCamp*` 一整段 consequently 成为**死代码**
+ *    （无入口，仅为"废弃=标记不重写"保留）。**别再把它接回流程**——
+ *    守卫断言 probe_journey 的 J2a/J35/J37 会在 camp 复活时变红。
  * 存档按节点存：进入节点前、节点结算后各存一次；关掉浏览器能续。
  * ========================================================================== */
 var JRMAP = {};
@@ -1500,6 +1586,9 @@ function jrEnterNode() {
   try { window.MUF_RUN.save(r); } catch (e) { }        // 进节点前存档
   var k = window.MUF_RUN.nodeKind(r);
   var m = document.getElementById('jnMap'); if (m) m.classList.remove('open');
+  /* ⛔ 死代码分支（11-20 营地废弃）：新 route 不含 camp，这里永远走不到。
+   *   保留仅为"废弃=标记不重写"；真出现 camp 说明有东西把旧设计接回来了，
+   *   probe_journey 的 J2a/J35/J37 会先变红。 */
   if (k === 'camp') { jrOpenCamp(); return; }
   jrBeginLevel();                                       // battle / boss → 战前情报 → 开战
 }
@@ -1538,6 +1627,9 @@ function jrCampPanel() {
   return el;
 }
 
+/* ⛔⛔ 死代码（2026-11-20 营地废弃）：`buildRoute` 不再产生 camp ⇒ **无入口，永不调用**。
+ *   保留仅为遵守"废弃=标记不重写"。二选一补给的现行实现在 `jrRenderChoice` / `J.resolveSupply`。
+ *   ⚠️ 不要把这里接回流程：那会与"每关后二选一"双重补给。 */
 function jrOpenCamp() {
   var r = JRN.run; if (!r) return;
   var got = 0;
@@ -1758,13 +1850,16 @@ function jrSupShell(bodyHTML, footHTML) {
   var r = JRN.run || {};
   var city = r.city || 0, maxC = r.maxCity || 0;
   var score = r ? Object.keys(r.mods || {}).reduce(function (a, k) { return a + r.mods[k].length; }, 0) : 0;
+  /* ⭐ 2026-11-22：顶栏与底栏同一口径 —— 确认前把已嵌入但未提交的也算上。
+   *   以前这里只读 r.mods，嵌完 2 件还写「已装 0 件」，玩家以为没装上。 */
+  var shown = score + (JRS.revealed ? 0 : JRS.picks.length);
   return '<div class="jnsup-top">'
       +   '<div class="jnsup-menu">☰</div>'
       +   '<div class="jnsup-ttl">补 给<em>' + (JRS.opening ? '开局准备' : ('第 ' + JRN.lv + ' 关后')) + '</em></div>'
       +   '<div class="jnsup-stats">'
       +     '<span>RANK <b>' + (r ? r.rank : 0) + '</b></span>'
       +     '<span>城血 <b>' + city + '</b> / ' + maxC + '</span>'
-      +     '<span>已装 <b>' + score + '</b> 件</span>'
+      +     '<span>已装 <b>' + shown + '</b> 件</span>'
       +   '</div>'
       + '</div>'
       + '<div class="jnsup-body">' + bodyHTML + '</div>'
@@ -1959,6 +2054,11 @@ function render() {
   if (renderHold()) { _renderPending = true; return; }      // ⭐ 演出期只登记，播完补一次
   try { renderAll(); } catch (e) { toast('<span class="tag">渲染异常</span>' + e.message, 4000); throw e; }
   if (JRN.on) { try { jrRefreshHud(); } catch (e) { } }   // 城血是活的：每帧同步一次（只是文本）
+  /* ⭐ 2026-11-22 战报：抽屉打开时跟着 G.log 增长刷新；长度没变就不重建 DOM。 */
+  if (_drawerOpen && G && G.log && G.log.length !== _logLen) {
+    _logLen = G.log.length;
+    try { renderDrawer(); } catch (e) { }
+  }
 }
 function renderAll() {
   syncDrafts();
@@ -2325,7 +2425,7 @@ function syncDrafts() {
  */
 function layout() {
   var a = me(), b = op();
-  var L = { myBench: {}, foeBench: {}, myField: {}, foeField: {}, ghost: {} };
+  var L = { myBench: {}, foeBench: {}, myField: {}, foeField: {}, ghost: {}, ghostFoe: {} };
   // ⭐ 2026-10-16：按 **数组真值**（benchSlotOf）取格位，不信 `u.benchSlot` 字段（可能过期）
   M.benchUnits(a).forEach(function (u) { var s = M.benchSlotOf(a, u); if (s >= 0) L.myBench[s] = u; });
   M.benchUnits(b).forEach(function (u) { var s = M.benchSlotOf(b, u); if (s >= 0) L.foeBench[s] = u; });
@@ -2341,6 +2441,29 @@ function layout() {
     Object.keys(ui.attackers || {}).forEach(function (k) {
       var u = findU(a, parseInt(k, 10));
       if (u) lift(u, ui.attackers[k]);
+    });
+  }
+  /* ⭐ 2026-11-20（用户要求）：决斗指定的单位**立刻站到战场上**，不等「确认出击」。
+   *   位置：我方攻击者所在轨的**敌方一侧** —— 这正是拍 6 引擎 `commitBlock` 会把它 `moveZone` 过去的地方，
+   *   所以草稿预览 = 终态的提前显示，确认出击后不会"跳位置"。
+   *   仍遵守位置表铁律：从对面军营/战场**移走**再放进来（同一张卡全屏只出现一次）。 */
+  if (draftActive('attack')) {
+    Object.keys(ui.challenges || {}).forEach(function (k) {
+      var att = parseInt(k, 10), lane = (ui.attackers || {})[att];
+      if (lane == null) return;
+      var fu = findU(b, ui.challenges[k]); if (!fu) return;
+      var fbs = M.benchSlotOf(b, fu); if (fbs >= 0 && L.foeBench[fbs] === fu) delete L.foeBench[fbs];
+      var ffs = M.fieldSlotOf(b, fu); if (ffs >= 0 && L.foeField[ffs] === fu) delete L.foeField[ffs];
+      /* ⭐ 2026-11-21（裁决 B）：草稿必须与引擎**同一个语义** —— 对位格被占时**占位者让位**
+       *   （旧版这里是"退回军营"，与引擎的"挤到第一个空位"不一致 ⇒ 确认后卡片跳位置）。 */
+      if (lane >= 0 && lane < RN.FIELD) {
+        var occ = L.foeField[lane];
+        if (occ && occ !== fu) {
+          if (ffs >= 0) L.foeField[ffs] = occ;             // 占位者回格挡者原来的战场格
+          else if (fbs >= 0) L.foeBench[fbs] = occ;        // 否则回它原来的军营格
+        }
+        L.foeField[lane] = fu; L.ghostFoe[lane] = true;
+      } else if (fbs >= 0) L.foeBench[fbs] = fu;           // 没有任何空轨可站 → 回军营（保留）
     });
   }
   if (draftActive('block')) {
@@ -2384,16 +2507,32 @@ function renderLanes(a, b) {
       d1.innerHTML = ccCard(unitViewOf(foe), { ord: isAtk ? (i + 1) : null, pair: pair });
       el.appendChild(d1);
       if (ui.pickAtk === foe.uid) d1.querySelector('.cc').classList.add('targetable');
-      (function (u, node, laneIdx) {
-        node.onclick = function (e) { e.stopPropagation(); onFoeClick(u); };
+      var isChalGhost = !!L.ghostFoe[i];
+      if (isChalGhost) { var cg = d1.querySelector('.cc'); cg.classList.add('ghost', 'chal'); }
+      (function (u, node, laneIdx, chalGhost, chalAtt) {
+        node.onclick = function (e) {
+          e.stopPropagation();
+          if (chalGhost) { cancelChallenge(chalAtt); return; }   // 点它 = 取消这次决斗指定
+          onFoeClick(u);
+        };
         node.ondragover = function (e) { if (e.preventDefault) e.preventDefault(); };
         node.ondrop = function (e) { if (e.preventDefault) e.preventDefault(); e.stopPropagation(); onLaneDrop(laneIdx); };
+        if (chalGhost) {                                     // 拖它 = 换到别的挑战者 / 拖离 = 取消
+          node.draggable = true;
+          node.ondragstart = function (e) { ui.dragChal = u.uid; ui.dragChalFrom = chalAtt; if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'chal'); } };
+          node.ondragend = function () { ui.dragChal = null; ui.dragChalFrom = null; };
+          return;
+        }
         if (chalPick() != null) {                            // ⭐ 决斗拖拽：敌方单位可拖入我方战场
           node.draggable = true;
           node.ondragstart = function (e) { ui.dragFoe = u.uid; if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'foe'); } };
           node.ondragend = function () { ui.dragFoe = null; };
         }
-      })(foe, d1.querySelector('.cc'), i);
+      })(foe, d1.querySelector('.cc'), i, isChalGhost, (function () {
+        var hit = null;
+        Object.keys(ui.challenges || {}).forEach(function (k) { if (ui.challenges[k] === foe.uid) hit = parseInt(k, 10); });
+        return hit;
+      })());
     }
     if (my) {
       var p2 = null;
@@ -2485,9 +2624,27 @@ function onLaneClick(lane) {
 }
 function onLaneDrop(lane) {
   var pd = G.pending; if (!pd) return;
-  if (ui.dragFoe != null) {                              // ⭐ 决斗拖拽落点：敌方单位落入我方战场
+  if (ui.dragChal != null) {                             // ⭐ 拖着"已被指定来挡"的单位
+    var cf = ui.dragChal, from = ui.dragChalFrom; ui.dragChal = null; ui.dragChalFrom = null;
+    var att = null;
+    Object.keys(ui.attackers || {}).forEach(function (k) { if (ui.attackers[k] === lane) att = +k; });
+    var au = (att != null) ? w2unit(att) : null;
+    if (att != null && att !== from && au && M.hasKw(au, '决斗')) {
+      if (from != null) delete ui.challenges[from];
+      designateChallenge(cf, att);                       // 换到另一只挑战者
+    } else {
+      cancelChallenge(from);                             // 落到别处 / 落回原位 = 取消
+    }
+    return;
+  }
+  if (ui.dragFoe != null) {                              // ⭐ 决斗拖拽落点：敌方单位落到**某个具体挑战者**身上
     var fu = ui.dragFoe; ui.dragFoe = null;
-    designateChallenge(fu);
+    /* LoR「Challenger」口径：拖拽要落到**那只挑战者**上，而不是"我方战场任意位置"。
+     * ⇒ 取这一轨的攻击者当挑战者；这一轨没有【决斗】单位就说明玩家放错了地方。 */
+    var attUid = null;
+    Object.keys(ui.attackers || {}).forEach(function (k) { if (ui.attackers[k] === lane) attUid = +k; });
+    if (attUid == null) { toast('<span class="tag">决斗</span>把它拖到【决斗】单位身上（不是空轨）', 2400); return; }
+    designateChallenge(fu, attUid);
     return;
   }
   if (ui.placeUnit && !ui.drag) { denyPlacement(lane); return; }
@@ -2539,8 +2696,14 @@ function renderBench(el, p, isMine) {
         var fcard = nEl.querySelector('.cc');
         if (fcard) {
           fcard.draggable = true;
-          fcard.ondragstart = function (e) { ui.dragFoe = u.uid; if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'foe'); } };
-          fcard.ondragend = function () { ui.dragFoe = null; };
+          /* ⛔ 2026-11-20 修（用户报「有决斗单位也拖不动」）：这里必须用 IIFE 捕获 `u`。
+           *   `u` 是 `for` 里的 `var`（函数作用域）——回调执行时它已经是**循环结束后**的值
+           *   （多数情况是 null）⇒ `u.uid` 抛 TypeError，dragstart 直接中断，浏览器连拖影都不给。
+           *   上面「我方军营」那条早就用 `(function(uu){...})(u)` 包住了，这条漏了。 */
+          (function (uu) {
+            fcard.ondragstart = function (e) { ui.dragFoe = uu.uid; if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'foe'); } };
+            fcard.ondragend = function () { ui.dragFoe = null; };
+          })(u);
         }
       }
       if (mineBench) {
@@ -2696,8 +2859,17 @@ function clearDropZones() {
   $$('.niche, .lane').forEach(function (n) { n.classList.remove('dropok'); });
 }
 
+/* ⭐ 2026-11-20 去网页味 A2：抽牌飞入用的手牌 uid 快照。
+ *   ⚠️ 首帧（newGame 起手）不播动画——只在"游戏进行中新增的牌"才飞入。
+ *   _lastHandUids === null 表示还没建立过快照（首帧跳过）。 */
+var _lastHandUids = null;
 function renderHand(p) {
   var h = p.hand || [];
+  var handUids = h.map(function (c) { return c.uid; });
+  var hadSnapshot = _lastHandUids !== null;
+  var oldSet = {};
+  (_lastHandUids || []).forEach(function (u) { oldSet[u] = true; });
+  _lastHandUids = handUids.slice();
   $('#hand').innerHTML = h.map(function (c) {
     var v = cardViewOf(c); if (!v) return '';
     v.uid = c.uid;
@@ -2708,6 +2880,15 @@ function renderHand(p) {
     var uid = parseInt(el.getAttribute('data-uid'), 10);
     var inst = h.filter(function (x) { return x.uid === uid; })[0];
     if (!inst) return;
+    /* ⭐ A2：新出现的牌（非首帧、非降级）播飞入动画。
+     *   只加 class，不动 DOM 结构、不重建 —— 与 U55（演出期不重建 DOM）无冲突。 */
+    if (hadSnapshot && !oldSet[uid]) {
+      var rm = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      if (!rm) {
+        el.classList.add('drawin');
+        setTimeout(function () { el.classList.remove('drawin'); }, 340);
+      }
+    }
     el.onclick = function () { onHandClick(inst); };
     var d = defOf(inst);
     if (d && (d.type === '单位' || (d.levels && d.levels[0]))) {   // ⭐ 统帅同样可拖（统帅数据无 type 字段）
@@ -2879,13 +3060,36 @@ function captureDeployFrom(ev) {
 /* ⭐ ③-C 打击感：城池受损时震屏 + 红晕，**血量越低越强**
  *   severity = 1 - 剩余血量比例（0 = 满血，1 = 将破）
  *   ⛔ 只动 transform / opacity，不参与判定，也不改任何布局尺寸。
- *   ⚠️ 用 .stage 的 transform 做震屏：它已经是 position:fixed inset:0 的整体容器。 */
+ *   ⚠️ 用 .stage 的 transform 做震屏：它已经是 position:fixed inset:0 的整体容器。
+ *   ⭐ 2026-11-20 C2：线性 amp=3+9×sev → trauma 累积 + trauma²。
+ *      兼容性：仍写 --shake-amp / --shake-dur / .shaking（U31/U57 断言依赖，且 keyframes 驱动位移）。
+ *      只把"幅度来源"从线性改成 trauma²：轻击几乎不抖、重击才 punch、连击累加。 */
+/* ⭐ 2026-11-20 C3：反馈强度分级表 —— 全游戏的 trauma 增量集中一处，
+ *   值沿用 C2 已验证的口径（不改效果行为，只是把散落的魔数收拢）。
+ *   city 的按血量连续变化保留（它本来就该线性于 sev，不适合归类）。 */
+var FEEDBACK = {
+  light:  0.16,   // 普通受击（4-6 点）
+  medium: 0.30,   // 重击（7+ 点）/ 普通晋升
+  heavy:  0.55    // 满级晋升
+};
+var _shakeTrauma = 0, _shakeTraumaT = 0;
 function shakeScreen(sev) {
   try {
     sev = Math.max(0, Math.min(1, sev || 0));
+    /* ⭐ 2026-11-20 去网页味 A1：降级模式下不触发震屏（运动），但仍压红晕（颜色信息）。 */
+    var reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     var st = document.querySelector('.stage');
-    var amp = (3 + 9 * sev), dur = Math.round(140 + 220 * sev);
-    if (st) {
+    // ⭐ C2：trauma 按真实时间衰减（1.5/秒），再累加本次冲击；抖动 = trauma²
+    var now = (window.performance && performance.now) ? performance.now() : Date.now();
+    var dt = _shakeTraumaT ? (now - _shakeTraumaT) / 1000 : 0;
+    if (dt > 0.5) dt = 0.5;                                  // 切后台回来别一次性清零
+    _shakeTrauma = Math.max(0, _shakeTrauma - 1.5 * dt);
+    _shakeTrauma = Math.min(1, _shakeTrauma + (0.25 + 0.75 * sev));
+    _shakeTraumaT = now;
+    var shake = _shakeTrauma * _shakeTrauma;                  // 核心：trauma² 让轻击弱、重击猛
+    var amp = 2 + 13 * shake;                                 // 2px（几乎不抖）→ 15px（猛击）
+    var dur = Math.round(140 + 220 * shake);
+    if (st && !reduceMotion) {
       st.style.setProperty('--shake-amp', amp.toFixed(1) + 'px');
       st.style.setProperty('--shake-dur', dur + 'ms');
       st.classList.remove('shaking'); void st.offsetWidth; st.classList.add('shaking');
@@ -2900,6 +3104,25 @@ function shakeScreen(sev) {
     shakeScreen._v = setTimeout(function () { v.classList.remove('on'); }, Math.round(240 + 320 * sev));
   } catch (e) { }
 }
+/* ⭐ 2026-11-20 C1：城池受创推镜聚焦 —— 与 shakeScreen 分层（shake 在 .stage，focus 在 .board）。
+ *   ⚠️ 只改 transform/class，不新建 DOM、不动位置表（layout() 唯一位置表铁律）。
+ *   ⚠️ 演出期不重建 DOM（U55）；800ms 后清 class。reduced-motion 由 CSS 兜底（transform:none）。 */
+function focusCity(idx) {
+  try {
+    var board = document.querySelector('.board');
+    var city = (idx === G.human) ? $('.city.left') : $('.city.right');
+    if (!board) return;
+    var side = (idx === G.human) ? 'cam-left' : 'cam-right';
+    board.classList.remove('cam-left', 'cam-right'); void board.offsetWidth;
+    board.classList.add(side);
+    if (city) city.classList.add('cam-focus');
+    clearTimeout(focusCity._t);
+    focusCity._t = setTimeout(function () {
+      board.classList.remove('cam-left', 'cam-right');
+      if (city) city.classList.remove('cam-focus');
+    }, 820);
+  } catch (e) { }
+}
 /* 低血常驻提示：城池面板缓慢搏动（≤30%） */
 function paintLowHp(a, b) {
   try {
@@ -2911,10 +3134,15 @@ function paintLowHp(a, b) {
   } catch (e) { }
 }
 /* 阵亡碎光：在卡片位置放一圈扩散的光环（纯装饰，0.5s 自动移除） */
-function deathRingAt(el) {
+/* ⭐ 2026-11-21 PR2：碎光也可接受"位置对象"（{left,top,width,height}）。
+ *   ⛔ 结构修正：原来只吃 DOM 元素 ⇒ 与 dieFlip（用战前快照）**锚点不一致**：
+ *      render 先画时元素在军营、快照在战场 ⇒ 碎光与翻转分处两地（用户实测报"军营翻转"）。
+ *      现在两者都从 ctx.preRect 取同一个位置。 */
+function deathRingAt(elOrRect) {
   try {
-    if (!el) return;
-    var r = el.getBoundingClientRect();
+    if (!elOrRect) return;
+    var r = (typeof elOrRect.getBoundingClientRect === 'function') ? elOrRect.getBoundingClientRect() : elOrRect;
+    if (!r || !r.width) return;
     var d = Math.max(28, Math.min(r.width, r.height) * 0.9);
     var n = document.createElement('div');
     n.className = 'deathRing';
@@ -3062,14 +3290,25 @@ function renderGuide(a, b) {
   }
 
   if (pd.type === 'block') {
-    var cb = G.combat, n = (cb.attackers || []).length, paired = (cb && ui.pairs ? Object.keys(ui.pairs).length : 0);
+    var cb = G.combat, n = (cb && cb.attackers ? cb.attackers.length : 0), paired = (cb && ui.pairs ? Object.keys(ui.pairs).length : 0);
+    /* ⭐ 2026-11-22：把格挡表**在点击这一刻封存**。
+     *   原来回调里才调 buildPairs()，withThink 的 270–400ms 等待期间战斗可能已结算，
+     *   G.combat 变 null ⇒ TypeError 且动作没提交，玩家卡在「结算中…」。 */
+    var blockPairs = cb ? buildPairs() : null;
     g.innerHTML = '<span class="beat">分配格挡</span><span class="todo">把军营里的单位<b>拖到来袭者那条轨</b>＝配对格挡（也可以点来袭者 → 再点你的单位）；再点一次取消。<b>不挡＝整份冲城</b>' + stk + '</span>';
     setMainBtn({
       text: '确认防守', cls: 'gold', disabled: false,
       // ⭐ 2026-10-30 S3d：这是全回合的情绪峰值（一次 6 单位大交换就在这一下之后），
       //    原来却是**唯一一个零延迟**的主动作 —— 延迟全给了「结束回合」那种平淡动作。
       //    现在补上思考延迟 + 开慢放（结算逐动作 1.9 倍速播，看得清谁先出手）。
-      act: withThink(600, function () { human(function () { return M.humanCommitBlock(G, buildPairs()); }); }, true)
+      act: withThink(600, function () {
+        if (!G || !G.combat || !blockPairs) {
+          if (G && G.pending && G.pending.type === 'block') G.pending = null;   // 过期环节，清掉别再卡住玩家
+          toast('<span class="tag">无需格挡</span>这一波已经结算', 1800);
+          render(); return;
+        }
+        human(function () { return M.humanCommitBlock(G, blockPairs); });
+      }, true)
     });
     return;
   }
@@ -3193,11 +3432,34 @@ function chalPick() {
   });
   return atk.length ? atk[0] : null;
 }
-function designateChallenge(foeUid) {
-  var pick = chalPick();
+/* attUid：拖拽时指定的那只挑战者（LoR 的"拖到它身上"）；点击路径不传 → 取下一个未指定的。
+ * ⭐ 2026-11-20 补两条 LoR 同款校验：
+ *   ① 目标必须**能格挡**（带【无法行动】的挡不了，指定了也白指定）；
+ *   ② 每只挑战者只能挑 1 个，且同一只敌方单位不能同时被两个人挑。 */
+function designateChallenge(foeUid, attUid) {
+  var foe = w2unit(foeUid);
+  if (!foe) return;
+  if (M.hasKw(foe, '无法行动')) {
+    toast('<span class="tag">决斗</span>它【无法行动】，挡不了 —— 换一个', 2400); return;
+  }
+  var pick = (attUid != null) ? attUid : chalPick();
   if (pick == null) { toast('<span class="tag">决斗</span>没有可指定的【决斗】攻击者（或已全部指定）', 2200); return; }
-  ui.challenges = ui.challenges || {}; ui.challenges[pick] = foeUid;
-  toast('<span class="tag">决斗</span>已指定该单位来挡（确认出击后锁定）', 1800);
+  var au = w2unit(pick);
+  if (!au || !M.hasKw(au, '决斗')) { toast('<span class="tag">决斗</span>这一轨的单位没有【决斗】', 2400); return; }
+  ui.challenges = ui.challenges || {};
+  var had = ui.challenges[pick];
+  Object.keys(ui.challenges).forEach(function (k) { if (ui.challenges[k] === foeUid) delete ui.challenges[k]; });   // 一个目标只能被挑一次
+  ui.challenges[pick] = foeUid;
+  toast(had != null && had !== foeUid
+    ? '<span class="tag">决斗</span>已换成新的目标（原目标回自己那边）'
+    : '<span class="tag">决斗</span>已指定该单位来挡（确认出击后锁定）', 1800);
+  render();
+}
+/* 取消某只挑战者的指定（点鬼影卡 / 把它拖离战场 / 换目标时用） */
+function cancelChallenge(attUid) {
+  if (!ui.challenges || attUid == null || ui.challenges[attUid] == null) return;
+  delete ui.challenges[attUid];
+  toast('<span class="tag">决斗</span>已取消指定（它回自己那边）', 1800);
   render();
 }
 function onFoeClick(u) {
@@ -3210,10 +3472,8 @@ function onFoeClick(u) {
     });
     var pick = atk.find(function (auid) { return (ui.challenges || {})[auid] === u.uid; });
     if (pick != null) { delete ui.challenges[pick]; render(); return; }   // 取消指定
-    pick = atk.find(function (auid) { return !(ui.challenges || {})[auid]; });
-    if (pick == null) { toast('<span class="tag">决斗</span>没有可指定的【决斗】攻击者（或已全部指定）', 2200); return; }
-    ui.challenges = ui.challenges || {}; ui.challenges[pick] = u.uid;
-    render(); return;
+    // 点击路径：指定"下一个没挑过对手的挑战者"；校验（无法行动 / 已挑过）统一在 designateChallenge 里
+    designateChallenge(u.uid); return;
   }
   if (pd.type !== 'block') return;
   if (ui.sel) { pairBlock(u.uid, ui.sel.uid); ui.sel = null; }
@@ -3238,13 +3498,19 @@ function applyChallengeMarks() {
 }
 function pairBlock(attackerUid, blockerUid) {
   var cb = G.combat; if (!cb) return;
+  // 【无法行动】的单位挡不了（与引擎同一条口径；这里先拦，给玩家一句人话）
+  var bk0 = w2unit(blockerUid);
+  if (bk0 && M.hasKw(bk0, '无法行动')) {
+    toast('<span class="tag">无法行动</span>它不能格挡，换一个', 2000); return;
+  }
   // 一个格挡者只能挡一个；一个来袭者也只接受一个格挡者
   Object.keys(ui.pairs).forEach(function (k) { if (ui.pairs[k] === blockerUid) delete ui.pairs[k]; });
   ui.pairs[attackerUid] = (ui.pairs[attackerUid] === blockerUid) ? undefined : blockerUid;
   if (!ui.pairs[attackerUid]) delete ui.pairs[attackerUid];
 }
 function buildPairs() {
-  var cb = G.combat, out = [];
+  var cb = G && G.combat, out = [];                  // 结算窗口里 G.combat 可能是 null，别再抛空指针
+  if (!cb) return out;
   (cb.attackers || []).forEach(function (a) {
     out.push({ attackerUid: a.uid, blockerUid: ui.pairs[a.uid] || null });
   });
@@ -3368,14 +3634,20 @@ var SKILL_ART = {
 };
 function skillIcon(name) {
   var k = String(name || '');
-  var p = k.indexOf('·');
-  if (p >= 0) k = k.slice(p + 1);            // "黄盖·火攻" → "火攻"
-  return SKILL_ART[k] || '';
+  /* ⛔ 2026-11-21 修（用户问「入栈都有图标吧」查出）：技能名是**三段**——
+   *   `u.name + '·火攻'`，而统帅名本身带称号（「黄盖·江表虎臣」）⇒ 实际是
+   *   「黄盖·江表虎臣·火攻」。旧实现 `indexOf('·')` 只切第一个分隔符，
+   *   得到「江表虎臣·火攻」→ 查表 miss → 退化成"名字首字"，栈上显示一个「黄」字。
+   *   ⇒ 改成**按后缀匹配**：`火计船·火攻`（两段）与 `黄盖·江表虎臣·火攻`（三段）都能命中。 */
+  for (var key in SKILL_ART) {
+    if (k === key || (k.length > key.length + 1 && k.slice(-(key.length + 1)) === '·' + key)) return SKILL_ART[key];
+  }
+  return '';
 }
 
 var KWDETAIL = {
   '疾步': '进攻结算时，此单位先于普通单位造成伤害；若快速单位消灭了格挡者，溢出伤害直冲城池。',
-  '决斗': '出战时可强制将一个敌方单位拉到自己对位，由你决定谁挡谁。',
+  '决斗': '拍 3 摆人时，把敌方单位拖到【决斗】单位所在轨（也可点该敌方单位）＝指定它来挡，指定后它立刻站上战场。点它可取消；拖另一个敌方单位到同一轨可换人；拖到别的【决斗】单位那轨可改挂。确认出击后锁定，拍 6 强制改对位。可指定敌方军营或战场上的单位。',
   '锁链': '被锁链标记的单位受到单体法术伤害时，其余被标记者受到等量伤害；随后所有锁链一并解除。',
   '法术护盾': '每层抵挡一次法术或法术效果，抵挡后消耗 1 层。',
   '无双': '攻击时对敌方单位造成的溢出伤害作用于敌方城池。',
@@ -3477,9 +3749,33 @@ function dexDef(id) {
   for (var i = 0; i < list.length; i++) if (list[i] && list[i].id === id) return list[i];
   return null;
 }
-function openDetail(id) {
+/* ⭐ 2026-11-22：详情要能显示「这张牌实例」上的强化。
+ *   以前 openDetail 只按 cardId 查静态卡表，牌上的 mods/buff 全部看不见。 */
+function findCardInst(uid) {
+  if (!G || uid == null) return null;
+  uid = +uid;
+  var zones = ['hand', 'deck', 'bench', 'field'];
+  for (var i = 0; i < G.players.length; i++) {
+    for (var z = 0; z < zones.length; z++) {
+      var arr = G.players[i][zones[z]] || [];
+      for (var j = 0; j < arr.length; j++) if (arr[j] && arr[j].uid === uid) return arr[j];
+    }
+  }
+  return null;
+}
+function openDetail(id, uid) {
   var d = dexDef(id); if (!d) return;
   var u = cardViewOf(d); u.id = d.id;
+  var inst = findCardInst(uid);
+  var mods = (inst && inst.mods) || [];
+  var modBox = mods.length
+    ? '<div class="dmods"><div class="dmods-h">已装强化</div>' + mods.map(function (mid) {
+        var m = (window.MUF_MODS && window.MUF_MODS.byId && window.MUF_MODS.byId[mid]) || null;
+        return '<div class="dmod"><b>' + escAttr(m ? m.name : mid) + '</b>'
+          + '<span>' + escAttr(m ? m.text : '') + '</span>'
+          + (m && m.cost ? '<small>代价：' + escAttr(m.cost) + '</small>' : '') + '</div>';
+      }).join('') + '</div>'
+    : '';
   var isU = (u.type === '单位' || u.type === '统帅');
   var kws = (d.keywords_list || []).map(function (k) {
     return '<div class="k"><i class="' + kwCls(k) + '">' + kwIcon(k) + '</i><div><b>' + k + '</b><p>' + (KWDETAIL[k] || '') + '</p></div></div>';
@@ -3498,7 +3794,7 @@ function openDetail(id) {
     '<div class="dhead">' + head + '<span class="dcost"><b>' + (u.cost || 0) + '</b></span><button class="dclose" id="dclose">✕</button>'
     + '<div class="dtitle"><h2>' + escAttr(d.name) + '</h2>'
     + '<div class="tags">' + tags + '</div></div></div>'
-    + '<div class="dbody">' + upBox + stats + (kws ? '<div class="dkw">' + kws + '</div>' : '')
+    + '<div class="dbody">' + upBox + modBox + stats + (kws ? '<div class="dkw">' + kws + '</div>' : '')
     + '<div class="drules">' + escAttr(u.rules || u.eff || '') + '</div>'
     + (d.levels && d.levels.length > 1 ? '<div class="dlv"><div class="dlv-h">三级成长 · 立绘与能力</div>' + d.levels.map(function (L, li) {
         var lvNo = li + 1, art = cmdArt(d.id, lvNo);
@@ -3724,20 +4020,50 @@ function captureStackNow() {
 /* ⭐ S4a —— 对撞：出手方前冲 → 接触爆光 → 伤害数字才出现 → 弹回
  *   ⛔ 只用 animation 里的 transform（`.cc.striking` + CSS 变量 `--lx/--ly`），
  *      不动 layout、不改任何判定；类名在 250ms 后强制摘掉，绝不留位移残留。
- *   ⚠️ 找不到对手 / 无尺寸（jsdom）时**直接落地**，不影响伤害数字出现。 */
+ *   ⚠️ 找不到对手 / 无尺寸（jsdom）时**直接落地**，不影响伤害数字出现。
+ *   ⭐ 2026-11-21 PR：新增 preRect 参数（战前位置快照）。
+ *      —— 塌批（摆人+结算同批）会先 render，卡已被挪回军营/移除，此时 DOM 量不到战场位置
+ *      ⇒ 原来 dist<24 直接落地 ⇒ **玩家看不到碰撞**（实测位移 0px）。现在用快照的两点算距离，
+ *      并在"卡已不在战场"时用**冲刺体**（临时副本）从战前起点冲到落点，碰撞照常演。 */
 var STRIKE_MS = 240, STRIKE_HIT = 96, STRIKE_PX = 26;
-function strikeAt(atkEl, hurtEl, onHit, cold) {
+function strikeAt(atkEl, hurtEl, onHit, cold, preAtk, preHurt) {
   var done = false;
   function fin() { if (done) return; done = true; if (onHit) { try { onHit(); } catch (e) { } } }
   try {
     if (!atkEl || !hurtEl) return fin();
-    var ar = atkEl.getBoundingClientRect(), hr = hurtEl.getBoundingClientRect();
+    var ar0 = atkEl.getBoundingClientRect(), hr0 = hurtEl.getBoundingClientRect();
+    // 卡还要不要在"战场原位"做动作？不在（已回营/被移除）就用冲刺体替代
+    var atkOnField = !!atkEl.closest('.lane');
+    var useProxy = !atkOnField && !!(preAtk && preHurt);
+    var ar = useProxy ? preAtk : ar0, hr = useProxy ? preHurt : hr0;
     if (!ar.width || !hr.width) return fin();
     var dx = (hr.left + hr.width / 2) - (ar.left + ar.width / 2);
     var dy = (hr.top + hr.height / 2) - (ar.top + ar.height / 2);
     var dist = Math.sqrt(dx * dx + dy * dy);
     if (dist < 24) return fin();                              // 两张卡叠在一起：没有"冲过去"这回事
     var px = Math.min(STRIKE_PX, Math.max(14, dist * 0.18));
+    if (useProxy) {
+      /* ⭐ PR：卡已不在战场（塌批先 render 了）⇒ 造一个**冲刺体**从战前起点冲到落点。
+       *   这样"谁撞谁"依然看得见，且动作发生在战场原位（不会跑到军营去动）。 */
+      var proxy = document.createElement('div');
+      proxy.className = 'cc strike-proxy';
+      var pImg = atkEl.querySelector('.ca img');
+      proxy.innerHTML = '<div class="ca">' + (pImg ? '<img src="' + pImg.getAttribute('src') + '" alt="">' : '') + '</div>';
+      proxy.style.cssText = 'position:fixed;pointer-events:none;z-index:120;'
+        + 'left:' + ar.left + 'px;top:' + ar.top + 'px;width:' + ar.width + 'px;height:' + ar.height + 'px;'
+        + 'transition:transform ' + STRIKE_HIT + 'ms cubic-bezier(.4,0,.2,1)';
+      document.body.appendChild(proxy);
+      fxTimers.push(setTimeout(function () { if (proxy.parentNode) proxy.parentNode.removeChild(proxy); }, STRIKE_MS + 220));
+      // 下一帧再位移（保证 transition 生效）
+      requestAnimationFrame(function () {
+        proxy.style.transform = 'translate(' + (dx / dist * px).toFixed(1) + 'px,' + (dy / dist * px).toFixed(1) + 'px)';
+      });
+      try { SFX.play('attack'); } catch (err) { }
+      var cx2 = ((ar.left + ar.width / 2) + (hr.left + hr.width / 2)) / 2;
+      var cy2 = ((ar.top + ar.height / 2) + (hr.top + hr.height / 2)) / 2;
+      fxTimers.push(setTimeout(function () { impactAt(cx2, cy2, cold); fin(); }, STRIKE_HIT));
+      return;
+    }
     atkEl.style.setProperty('--lx', (dx / dist * px).toFixed(1) + 'px');
     atkEl.style.setProperty('--ly', (dy / dist * px).toFixed(1) + 'px');
     /* ⛔ 两条动画（`.striking` / `.hurt-hit`）都写在 `.cc` 的 animation 上 ⇒ 后注入的规则会赢。
@@ -3758,6 +4084,41 @@ function strikeAt(atkEl, hurtEl, onHit, cold) {
  *   ⚠️ 撞人的 `.striking` 与挨打的 `.hurt-hit` 都写在 `.cc` 的 transform 上 ⇒ 互相摘掉，绝不叠。
  *   ⚠️ 没有对手（法术伤害 / 城池）时给一个向下的小顿挫，保证"受击"这件事永远有反馈。 */
 var HURT_MS = 260;
+/* ⭐ 2026-11-20 P0a：血条同步 —— 战斗"先演后画"期间（render 被推迟），让卡面血量跟着伤害数字走。
+ *   显示值 = 战前血量 − 演出层累计变化（ctx.hpAccum），逐段更新；最终 render() 会用引擎真实值收口。
+ *   ⛔ 只改 .stp.hp 的文本与 .hurt 类，不动布局、不触发 render（U55 演出期锁渲染铁律）。 */
+function paintHpNow(el, uid, ctx) {
+  try {
+    if (!el || !ctx || !ctx.startHp) return;
+    var st = ctx.startHp[uid];
+    if (!st) return;
+    var hp = Math.max(0, st.hp - (ctx.hpAccum[uid] || 0));
+    var hpEl = el.querySelector ? el.querySelector('.stp.hp') : null;
+    if (!hpEl) return;
+    hpEl.innerHTML = hp + '<small>/' + st.maxHp + '</small>';
+    if (hp < st.maxHp) hpEl.classList.add('hurt'); else hpEl.classList.remove('hurt');
+  } catch (e) { }
+}
+/* ⭐ 2026-11-20 P0b：城池血量同步 —— 同 paintHpNow，冲城演出期间城门数字/血条跟着 city 事件走。 */
+function paintCityNow(idx, ctx) {
+  try {
+    if (!ctx || !ctx.startCity) return;
+    var start = ctx.startCity[idx];
+    if (start == null) return;
+    var hp = Math.max(0, start - (ctx.cityAccum[idx] || 0));
+    var city = (idx === G.human) ? $('.city.left') : $('.city.right');
+    if (!city) return;
+    var numEl = city.querySelector('.ghp b');
+    var max = (G.players[idx] && G.players[idx].maxCityHp) || start;
+    if (numEl) numEl.textContent = hp;
+    var spanEl = city.querySelector('.hp-line span');
+    if (spanEl) spanEl.textContent = '/ ' + max;
+    var bar = city.querySelector('.ghp i');
+    if (bar) bar.style.setProperty('--citypct', (max ? (hp / max * 100) : 0).toFixed(1) + '%');
+    /* 低血（≤30%）常驻搏动 —— 与 render 的 paintLowHp 同口径 */
+    if (hp > 0 && hp <= max * 0.3) city.classList.add('lowhp'); else city.classList.remove('lowhp');
+  } catch (e) { }
+}
 function hurtFx(hurtEl, n, atkEl) {
   try {
     if (!hurtEl) return;
@@ -4034,6 +4395,180 @@ function fxCancelAll() {
  *      （实测：U48 第一版"挨打方位移=0、闪光=false"，查下来就是这个）。
  *   结算批平时被 playRetreat 的 700ms 兜住了，所以一直没暴露。 */
 var FX_TAIL = 300;                                 // 覆盖最长的单事件动画（后仰/闪光 260、前冲 240）
+/* ==================== ⭐ P2：事件流消费（战斗结算专用） ====================
+ * 数据源换成引擎的 `G.fx`（结算时逐条 emit，带顺序/因果/伤害值/死亡位置）。
+ * ⛔ 只接「战斗结算」这一条路径；其它事件仍走 diffEvents。开关 `ui.useFxStream`（默认开）。
+ * ⚠️ 对账失败自动回落旧路径 —— 宁可少一点演出，也不能播错。
+ * 协议见 MUF-演出事件流-架构与约束-v1.md §二。 */
+/* ⭐ 2026-11-21 P2b：节奏重做 —— 用户实测「结算没有一步一步走的感觉」。
+ *   原因：① 新路径多出 strike 条目，两条 strike 各占 240ms 却什么都不播（开头空等 480ms）；
+ *         ② 同一对位的两条 hurt 分开播 ⇒「双向对撞」被拆成「先后撞」；
+ *         ③ die(360)/city(300) 比旧路径 EV_MS 的 420/480 更快，动画没播完下一条就来了。
+ *   做法：**按 pairSeq 分组**（同一对位的 strike×2 + hurt×2 归一组）⇒ 组内**同时**播（双向对撞），
+ *        组与组之间留 420ms 让人看清"这一对打完了、轮到下一对"。 */
+var FX_GROUP_GAP = 320;                            // 组间间隔（一对打完 → 下一对）
+var FX_STRIKE_LEAD = 220;                          // 组内：先冲撞，撞击后再落数字
+var FX_TAIL = 300;                                 // 覆盖最长的单事件动画（后仰/闪光 260、前冲 240）
+
+function fxBuildGroups(list) {
+  var groups = [], i = 0;
+  while (i < list.length) {
+    var f = list[i];
+    if (f.t === 'retreat') { i++; continue; }             // 撤离最后统一播
+    if (f.t === 'strike') {
+      var seq = f.pairSeq, strikes = [], hurts = [];
+      // 收集本 pairSeq 的所有 strike（相邻）与落在同一组的 hurt（紧跟其后、且 pairSeq 相同）
+      while (i < list.length && list[i].t === 'strike' && list[i].pairSeq === seq) { strikes.push(list[i]); i++; }
+      while (i < list.length && list[i].t === 'hurt' && (list[i].pairSeq === seq || !list[i].pairSeq)) { hurts.push(list[i]); i++; }
+      groups.push({ kind: 'clash', strikes: strikes, hurts: hurts });
+      continue;
+    }
+    if (f.t === 'die') { groups.push({ kind: 'die', f: f }); i++; continue; }
+    if (f.t === 'rattle') { groups.push({ kind: 'rattle', f: f }); i++; continue; }
+    if (f.t === 'city') { groups.push({ kind: 'city', f: f }); i++; continue; }
+    if (f.t === 'hurt') { groups.push({ kind: 'hits', hurts: [f] }); i++; continue; }
+    groups.push({ kind: 'single', f: f }); i++;
+  }
+  return groups;
+}
+function fxGroupDur(g) {
+  /* ⚠️ 时长必须 ≥ 上一个动画播完（后仰/闪光 260、翻转 320），又不能长到让人等——
+   *   实测一回合 20 组：380×20 ≈ 7.6s（可接受）；之前 670×20 ≈ 13s 太拖。 */
+  if (g.kind === 'clash') return FX_STRIKE_LEAD + 160;     // 冲撞 220 + 数字余量 = 380
+  if (g.kind === 'die') return 360;
+  if (g.kind === 'rattle') return 420;
+  if (g.kind === 'city') return 380;
+  if (g.kind === 'hits') return 300;
+  return 240;
+}
+
+function playFxStream(fxList, done, ctx) {
+  if (!fxList || !fxList.length) { if (done) { try { done(); } catch (e) { } } return; }
+  ctx = ctx || {};
+  fxCancelAll();
+  var gen = (ui.fxGen = (ui.fxGen || 0) + 1);
+  var list = fxList.slice(0, MAX_FX);
+  var retreats = [], deadUids = [];
+  list.forEach(function (f) {
+    if (f.t === 'retreat') retreats.push({ t: 'move', uid: f.uid, from: 'field', to: 'bench', name: f.name, owner: f.owner });
+    if (f.t === 'die') deadUids.push(f.uid);
+  });
+  var groups = fxBuildGroups(list);
+  var d = 0;
+  ui.fxBusy = true;
+  groups.forEach(function (g) {
+    var at = d;
+    fxTimers.push(setTimeout(function () {
+      if (gen !== ui.fxGen) return;
+      try { fxExecGroup(g, ctx); } catch (e) { /* 演出不参与判定 */ }
+    }, at));
+    d += fxGroupDur(g);
+  });
+  fxTimers.push(setTimeout(function () {
+    if (gen !== ui.fxGen) return;
+    if (retreats.length) {
+      playRetreat(retreats, deadUids, function () {
+        if (gen === ui.fxGen) { ui.fxBusy = false; fxTimers = []; if (done) { try { done(); } catch (e) { } } }
+      });
+    } else {
+      ui.fxBusy = false; fxTimers = [];
+      if (done) { try { done(); } catch (e) { } }
+    }
+  }, d + FX_TAIL));
+}
+
+function fxExecGroup(g, ctx) {
+  if (g.kind === 'clash') {
+    /* 组内**同时**：两条 hurt 一起触发 ⇒ 双方同时冲、接触点同时爆光（这才是"互相对撞"）。
+     * ⛔ 分开播会变成"先后撞"，用户实测就是这个感觉不对。 */
+    g.hurts.forEach(function (h) { playOneFx(h, ctx); });
+    return;
+  }
+  if (g.kind === 'hits') { g.hurts.forEach(function (h) { playOneFx(h, ctx); }); return; }
+  if (g.kind === 'die') {
+    /* 组内先等撞击那一拍过去（clash 已经给了 FX_STRIKE_LEAD + 余量），这里直接翻转 */
+    playOneFx(g.f, ctx); return;
+  }
+  if (g.kind === 'rattle') { rattleFx(g.f, ctx); return; }
+  if (g.kind === 'city') { oneEvent({ t: 'city', idx: g.f.idx, n: g.f.n }, ctx); return; }
+  if (g.kind === 'single') { playOneFx(g.f, ctx); return; }
+}
+
+/* 对账：只比「硬事实」，不比伤害总量（diff 对死者不产生 hurt，两者天然不等）
+ *   ① die 的 uid 集合必须一致；② 城池掉血总量必须一致；
+ *   ③ 每条 die 之前必须出现过同 uid 的 hurt（因果链完整）。 */
+function fxReconcile(fxList, evList) {
+  try {
+    var fxDie = {}, evDie = {}, fxCity = 0, evCity = 0, seenHurt = {}, evTouch = {}, fxFight = {}, nStrike = 0, nHurt = 0, nDie = 0;
+    (fxList || []).forEach(function (e) {
+      if (e.t === 'die') { fxDie[e.uid] = 1; nDie++; }
+      if (e.t === 'hurt') { seenHurt[e.uid] = 1; nHurt++; }
+      if (e.t === 'city') fxCity += e.n;
+      if (e.t === 'strike') { nStrike++; fxFight[e.atk] = 1; fxFight[e.def] = 1; }
+    });
+    (evList || []).forEach(function (e) {
+      if (e.t === 'die') evDie[e.uid] = 1;
+      if (e.t === 'city') evCity += e.n;
+      if (e.t === 'hurt' || e.t === 'die' || e.t === 'heal' || e.t === 'move') evTouch[e.uid] = 1;
+    });
+    /* ⛔ 第一道闸：本批必须**有伤害或死亡**事件 —— 否则不是战斗结算的产物
+     *   （典型：闸门/手动构造快照、G.fx 是上一批残留）。
+     *   ⚠️ 不能用"必须有 strike"：**法术致死 / 纯攻城**的战斗本来就没有对撞事件，
+     *      那道闸会把合法批次误判成残留（实测：5 次战斗全被拦）。 */
+    if (!nStrike && !nHurt && !nDie && !fxCity) return { ok: false, why: 'fx 无任何实质事件（疑似残留批次）' };
+    var fk = Object.keys(fxDie).sort().join(','), ek = Object.keys(evDie).sort().join(',');
+    if (fk !== ek) return { ok: false, why: 'die 集合不一致 fx=[' + fk + '] diff=[' + ek + ']' };
+    if (fxCity !== evCity) return { ok: false, why: '城池总量不一致 fx=' + fxCity + ' diff=' + evCity };
+    var noCause = Object.keys(fxDie).filter(function (u) { return !seenHurt[u]; });
+    if (noCause.length) return { ok: false, why: '有阵亡缺前置伤害 uid=' + noCause.join(',') };
+    /* 第二道闸：fx 里涉及的每个 uid 都必须在 diff 里也出现过。 */
+    var alien = Object.keys(fxFight).concat(Object.keys(seenHurt)).filter(function (u, i, arr) {
+      return arr.indexOf(u) === i && !evTouch[u] && !fxDie[u];
+    });
+    if (alien.length) return { ok: false, why: 'fx 里有 diff 中不存在的 uid=' + alien.join(',') };
+    return { ok: true };
+  } catch (e) { return { ok: false, why: '对账异常 ' + e.message }; }
+}
+
+function playOneFx(f, ctx) {
+  if (!f) return;
+  if (f.t === 'strike' || f.t === 'retreat') return;
+  if (f.t === 'hurt') {
+    /* ⛔ pairOf 必须**逐条**设：同一单位挨多刀时，每一刀的对手都可能不同。
+     *   预先构造整表只会留下最后一次，碰撞会打到错的人身上。 */
+    var c2 = { startHp: ctx.startHp, hpAccum: ctx.hpAccum, preRect: ctx.preRect, startCity: ctx.startCity, cityAccum: ctx.cityAccum };
+    if (f.by != null && f.by !== f.uid) { c2.pairOf = {}; c2.pairOf[f.uid] = f.by; }
+    oneEvent({ t: 'hurt', uid: f.uid, n: f.n, name: f.name, owner: f.owner }, c2);
+    return;
+  }
+  if (f.t === 'die') {
+    oneEvent({ t: 'die', uid: f.uid, u: { uid: f.uid, owner: f.owner, zone: f.zone, slot: f.slot, name: f.name, cardId: f.cardId, hp: 0 } }, ctx);
+    return;
+  }
+  if (f.t === 'rattle') { rattleFx(f, ctx); return; }
+  if (f.t === 'city') { oneEvent({ t: 'city', idx: f.idx, n: f.n }, ctx); return; }
+  if (f.t === 'heal') { oneEvent({ t: 'heal', uid: f.uid, n: f.n, name: f.name, owner: f.owner }, ctx); return; }
+  if (f.t === 'buff') { oneEvent({ t: 'buff', uid: f.uid, n: f.n }, ctx); return; }
+  if (f.t === 'levelup') { oneEvent({ t: 'levelup', uid: f.uid, lv: f.lv }, ctx); return; }
+}
+/* ⭐ 亡语爆发：在亡语者**原位置**炸一次金光（卡可能已消失 → 用 preRect 定位，body 层 fixed） */
+function rattleFx(f, ctx) {
+  try {
+    var pr = (ctx && ctx.preRect) ? ctx.preRect[f.uid] : null;
+    var el = elByUid(f.uid);
+    var r = pr ? { left: pr.left, top: pr.top, width: pr.width, height: pr.height }
+      : (el ? el.getBoundingClientRect() : null);
+    if (!r) return;
+    var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    var n = document.createElement('div');
+    n.className = 'castburst nova';
+    n.style.cssText = 'position:fixed;left:' + cx + 'px;top:' + cy + 'px;z-index:120;pointer-events:none;'
+      + 'width:200px;height:200px;margin:-100px 0 0 -100px;border-radius:50%;'
+      + 'background:radial-gradient(circle,rgba(255,240,196,.9) 0%,rgba(224,179,76,.45) 38%,transparent 66%)';
+    document.body.appendChild(n);
+    fxTimers.push(setTimeout(function () { if (n.parentNode) n.parentNode.removeChild(n); }, 700));
+  } catch (e) { }
+}
 function playEvents(ev, done, ctx) {
   if (!ev || !ev.length) { if (done) { try { done(); } catch (e) { } } return; }
   ctx = ctx || {};
@@ -4121,18 +4656,35 @@ function oneEvent(e, ctx) {
   else if (e.t === 'move') SFX.play(e.to === 'field' ? 'attack' : 'card');
   else if (e.t === 'spawn') {
     SFX.play(e.to === 'field' ? 'attack' : 'card');
-    // ⭐ ③-D：落点用 **spawn 里的新 uid**（手牌那张的 uid 在上场后被引擎换成新实例，不能拿它找元素）
-    if (ui._flyFrom && e.owner === G.human) {
-      var dst = elByUid(e.uid);
-      /* ⭐ S7b：render 已经把这张卡画到战场上了 ⇒ 落点必须**先隐形**再飞，
-       *   否则同一张卡会出现两份（战场一份 + 飞行体一份）。与 S3e 上阵那条同一套机制。 */
-      if (dst) flyCardTo(dst, ui._flyFrom, true);
+    /* ⭐ 2026-11-21 PR：入场动画**双方都给**（原来只给玩家 ⇒ 对手打单位凭空出现，用户报）。
+     *   玩家版：用 ui._flyFrom（手牌那张的真实位置）。
+     *   敌方版：没有 flyFrom 数据 ⇒ 从**敌方军营**中心飞入（"从营中派上前线"，符合直觉）。 */
+    var dst2 = elByUid(e.uid);
+    if (e.owner === G.human) {
+      if (ui._flyFrom && dst2) { flyCardTo(dst2, ui._flyFrom, true); }
       ui._flyFrom = null;
+    } else if (dst2 && e.to === 'field') {
+      var fb = $('#foeBench');
+      if (fb) {
+        var fr = fb.getBoundingClientRect();
+        if (fr.width > 0) {
+          // 起点 = 敌方军营中心（略偏内侧），落点 = 战场格子
+          flyCardTo(dst2, { x: fr.left + fr.width / 2 - 50, y: fr.top + fr.height / 2 - 60, w: 100, h: 130 }, true);
+        }
+      } else {
+        // 兜底：至少给落点一个"落位闪光"，别静默
+        var slotEl = dst2.closest('.niche');
+        if (slotEl) { slotEl.classList.add('arrive-slot'); setTimeout(function () { slotEl.classList.remove('arrive-slot'); }, 620); }
+      }
     }
   }
   if (e.t === 'die') {
+    /* ⭐ PR2：碎光与翻转**必须同一锚点** —— 都优先用战前位置快照。
+     *   原来碎光用 elByUid（render 后可能已在军营）而翻转用快照 ⇒ 两者分处两地。 */
+    var prRing = (ctx && ctx.preRect) ? ctx.preRect[e.uid] : null;
     var de = elByUid(e.uid != null ? e.uid : (e.u && e.u.uid));
-    if (de) deathRingAt(de);
+    if (prRing) deathRingAt(prRing);
+    else if (de) deathRingAt(de);
   }
   if (e.t === 'hurt') {
     /* ⭐ S4a：伤害不再"凭空出现"。三段：出手方前冲 → 接触爆光 → 这时才掉数字。
@@ -4146,14 +4698,31 @@ function oneEvent(e, ctx) {
       // ⭐ S4b：挨打的那张卡自己也要有反应（朝出手方的反方向弹一下 + 卡面闪光）
       hurtFx(el, e.n, oppEl);
       if (el) floatOn(el.parentNode || el, '−' + e.n, sevClass(e.n));
-      // ⭐ S3c：重击额外给一次轻微震屏（4 点起），让"这一下很重"不只靠字号表达
-      if (e.n >= 4) { try { shakeScreen(e.n >= 7 ? 0.30 : 0.16); } catch (err) { } }
+      /* ⭐ P0a：血条跟着数字走（先演后画期间 render 被推迟，逐段更新）。
+       *   ⛔ ctx 判空：oneEvent / 老闸门路径传入的 ctx 没有 startHp/hpAccum ⇒ 直接跳过同步（行为同改动前），
+       *      否则 TypeError 会炸掉整条演出链（实测殃及 U29/U31/U36/U44/U48/U57/U60 七条）。 */
+      if (el && ctx && ctx.hpAccum) { ctx.hpAccum[e.uid] = (ctx.hpAccum[e.uid] || 0) + e.n; paintHpNow(el, e.uid, ctx); }
+      // ⭐ S3c / C3：重击额外给一次轻微震屏（4 点起）；trauma 增量走 FEEDBACK 分级表
+      if (e.n >= 4) { try { shakeScreen(e.n >= 7 ? FEEDBACK.medium : FEEDBACK.light); } catch (err) { } }
       try { SFX.play('hurt'); } catch (err) { }
       feedAdd(tagOf(e.owner) + ' <b>' + escAttr(e.name) + '</b> 受到 <b class="d">' + e.n + '</b> 点伤害');
     };
     /* ⭐ S4d：出手方带【疾步】⇒ 这一下属于**先制段**，爆光改用冷色，和普通段区分开 */
     var isQuick = !!(ctx.quick && oppUid != null && ctx.quick[oppUid]);
-    if (el && oppEl) { strikeAt(oppEl, el, land, isQuick); return; }
+    /* ⭐ 2026-11-21 P4：降级路径可观测 —— 抄不到对手（法术/城池/结算后对位丢失）时前冲演出静默退化，
+     *   排查困难（审计发现）。console.warn 一条（DevTools 可见）+ ui._fxFallback 计数（自动化断言可读）。
+     *   ⛔ 刻意**不进玩家可见层**（战报/浮字）：文案铁律不许写元语言，玩家也不需要知道内部降级。 */
+    if (!(el && oppEl)) {
+      ui._fxFallback = (ui._fxFallback || 0) + 1;
+      try { console.warn('[演出] hurt 缺配对表，降级直落 uid=' + e.uid + ' n=' + e.n); } catch (err) { }
+    }
+    if (el && oppEl) {
+      /* ⭐ PR：把战前位置快照传进去 —— 塌批时卡已被 render 挪走，靠快照仍能算出战场上的撞击 */
+      var prA = (ctx && ctx.preRect && ctx.preRect[oppUid]) || null;
+      var prH = (ctx && ctx.preRect && ctx.preRect[e.uid]) || null;
+      strikeAt(oppEl, el, land, isQuick, prA, prH);
+      return;
+    }
     land();
     return;
   }
@@ -4167,6 +4736,8 @@ function oneEvent(e, ctx) {
   if (e.t === 'heal') {                                        // ⭐ 统帅 +0/+1 等增益可见化（否则"好像没有效果"）
     var elh = elByUid(e.uid);
     if (elh) floatOn(elh.parentNode || elh, '+' + e.n, 'heal');
+    /* ⭐ P0a：回复/加血也同步血条（buff 的 +hp 部分走 heal 事件）；ctx 判空同上 */
+    if (elh && ctx && ctx.hpAccum) { ctx.hpAccum[e.uid] = (ctx.hpAccum[e.uid] || 0) - e.n; paintHpNow(elh, e.uid, ctx); }
     feedAdd(tagOf(e.owner) + ' <b>' + escAttr(e.name) + '</b> 获得 <b class="s">+' + e.n + '</b>');
     return;
   }
@@ -4184,6 +4755,10 @@ function oneEvent(e, ctx) {
         var pct = pp.maxCityHp ? (pp.cityHp / pp.maxCityHp) : 0.5;
         shakeScreen(1 - pct);
       })();
+      /* ⭐ C1：推镜聚焦受创城池（与震屏分层，不同元素各写 transform，不打架、不延后以保 U31 断言） */
+      try { focusCity(e.idx); } catch (err) { }
+      /* ⭐ P0b：城门血量跟着 city 事件走（先演后画期间逐段更新）；ctx 判空同上 */
+      if (ctx && ctx.cityAccum) { ctx.cityAccum[e.idx] = (ctx.cityAccum[e.idx] || 0) + e.n; paintCityNow(e.idx, ctx); }
       try { SFX.play('city'); } catch (err) { }
       floatOn(c, '−' + e.n, 'city');
       feedAdd((e.idx === G.human ? '你的' : '敌方的') + '城池受到 <b class="d">' + e.n + '</b> 点伤害');
@@ -4207,8 +4782,18 @@ function oneEvent(e, ctx) {
     return;
   }
   if (e.t === 'die') {
-    var mine = (e.u.owner === G.human), host = null;
-    if (e.u.zone === 'field') {
+    var mine = (e.u.owner === G.human), host = null, fixRect = null;
+    /* ⭐ 2026-11-21 PR2【结构修正，优先级最高】：
+     *   有战前位置快照（ctx.preRect）就直接用它做 body 层 fixed 翻转，
+     *   **完全不查 DOM、不看 e.u.zone**。
+     *   为什么：① DOM 在"先画后演"分支里已被 render 改成战后状态（卡回营/被移除）；
+     *          ② e.u.zone 是"动作**之前**"的 zone，一批里若含"上阵"，它会是 bench 而人死亡在战场；
+     *          ③ 按 zone 找格子会命中"同位置的另一张卡"（render 后新上场的单位）。
+     *   ⇒ 三者都不可靠。只有"战前它真实渲染在哪"（preRect）是唯一真相。 */
+    var pr = (ctx && ctx.preRect) ? ctx.preRect[e.uid] : null;
+    if (pr) {
+      fixRect = pr;
+    } else if (e.u.zone === 'field') {
       var lane = $('.lane[data-lane="' + (e.u.slot + 1) + '"]');
       // ⚠️ 只在**卡面大小**的格子上播翻转；格子已空（结算后单位已离场）就跳过 ——
       //    原来退而求其次挂到**整条轨道** ⇒ 一张和轨道一样大的卡做 dieFlip（rotate）
@@ -4218,29 +4803,54 @@ function oneEvent(e, ctx) {
       var be = mine ? $('#myBench') : $('#foeBench');
       host = be ? be.querySelector('.niche[data-niche="' + (e.u.slot + 1) + '"]') : null;
     }
-    if (!host) return;
+    /* 无快照的老路径（oneEvent 直调）：按卡自身 DOM 找，⚠️ 严格限 zone，绝不跨区，
+     *   跨区就会"战场阵亡、军营翻转"（P2 的 `closest('.niche')` 就是栽在这）。 */
+    if (!host && !fixRect) {
+      var selfEl = elByUid(e.uid);
+      if (selfEl) {
+        host = selfEl.closest(e.u.zone === 'field' ? '.slotm' : '.niche');
+        if (!host) {
+          var inRightZone = (e.u.zone === 'field') ? !!selfEl.closest('.lane') : !!selfEl.closest('.bench');
+          if (inRightZone) fixRect = selfEl.getBoundingClientRect();
+        }
+      }
+    }
+    if (!host && !fixRect) return;
     var d = document.createElement('div');
     var fcode = fac((M.CARD[e.u.cardId] || {}).faction_code);
     d.className = 'cc dying ' + fcode;
     // ⭐ 2026-11-06：尺寸必须**等于卡面**（原来 inset:0 填满格子：军营 niche 有 2px 内边距 + 1px 边框
     //   ⇒ 翻转卡比卡面大 4px 且偏左上 2px）。这里按 host 的内容盒算，军营/战场都精确。
-    var cs = getComputedStyle(host);
-    var pl = parseFloat(cs.paddingLeft) || 0, pr = parseFloat(cs.paddingRight) || 0;
-    var pt = parseFloat(cs.paddingTop) || 0, pb = parseFloat(cs.paddingBottom) || 0;
-    var bl = parseFloat(cs.borderLeftWidth) || 0, br2 = parseFloat(cs.borderRightWidth) || 0;
-    var bt = parseFloat(cs.borderTopWidth) || 0, bb = parseFloat(cs.borderBottomWidth) || 0;
-    // ⚠️ 用 clientWidth（= 内容盒 + padding，不含 border）算，别用 calc(100% - …)：
-    //    百分比是相对 **padding 盒** 解析的，会再少 2px（实测 93.2 vs 目标 95.2）。
-    d.style.cssText = 'position:absolute;pointer-events:none;z-index:30;'
-      + 'left:' + (pl + bl) + 'px;top:' + (pt + bt) + 'px;'
-      + 'width:' + (host.clientWidth - pl - pr) + 'px;height:' + (host.clientHeight - pt - pb) + 'px';
+    // ⭐ 2026-11-21 P2 ③级兜底：host 都找不到时挂 body 层 fixed，定位/尺寸用卡自身 rect（恒为卡面大小）。
+    if (fixRect) {
+      d.style.cssText = 'position:fixed;pointer-events:none;z-index:30;'
+        + 'left:' + fixRect.left.toFixed(1) + 'px;top:' + fixRect.top.toFixed(1) + 'px;'
+        + 'width:' + fixRect.width.toFixed(1) + 'px;height:' + fixRect.height.toFixed(1) + 'px';
+    } else {
+      var cs = getComputedStyle(host);
+      var pl = parseFloat(cs.paddingLeft) || 0, pr = parseFloat(cs.paddingRight) || 0;
+      var pt = parseFloat(cs.paddingTop) || 0, pb = parseFloat(cs.paddingBottom) || 0;
+      var bl = parseFloat(cs.borderLeftWidth) || 0, br2 = parseFloat(cs.borderRightWidth) || 0;
+      var bt = parseFloat(cs.borderTopWidth) || 0, bb = parseFloat(cs.borderBottomWidth) || 0;
+      // ⚠️ 用 clientWidth（= 内容盒 + padding，不含 border）算，别用 calc(100% - …)：
+      //    百分比是相对 **padding 盒** 解析的，会再少 2px（实测 93.2 vs 目标 95.2）。
+      d.style.cssText = 'position:absolute;pointer-events:none;z-index:30;'
+        + 'left:' + (pl + bl) + 'px;top:' + (pt + bt) + 'px;'
+        + 'width:' + (host.clientWidth - pl - pr) + 'px;height:' + (host.clientHeight - pt - pb) + 'px';
+    }
     // ⭐ 翻转的必须是「那一张卡」本身：立绘 + 名字条（旧版只塞了名字条 ⇒ 翻的是一张空卡）
     var art = ART[e.u.cardId] || armUnitImg(e.u.cardId) || '';
     d.innerHTML = '<div class="ca">' + (art ? '<img src="' + art + '" alt="">' : motifSvg(fcode)) + '</div>'
       + '<div class="cbar"><span class="nm">' + escAttr(e.u.name) + '</span></div>';
-    if (!/relative|absolute/.test(host.style.position)) host.style.position = 'relative';
-    host.appendChild(d);
+    if (host) {
+      if (!/relative|absolute/.test(host.style.position)) host.style.position = 'relative';
+      host.appendChild(d);
+    } else {
+      document.body.appendChild(d);                 // P2 ③级：fixed 挂 body（不受任何 overflow 裁切）
+    }
     feedAdd(tagOf(e.u.owner) + ' <b>' + escAttr(e.u.name) + '</b> 阵亡');
+    /* ⭐ 2026-11-21 P3：记录翻转结束时间戳 —— playRetreat 用它把"撤离"推迟到翻转播完（消除 140ms 重叠）。 */
+    _dieFlipUntil = (window.performance && performance.now ? performance.now() : Date.now()) + 780;
     setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 780);
     return;
   }
@@ -4288,7 +4898,7 @@ function oneEvent(e, ctx) {
       }
     } catch (err) { }
     try { SFX.play(isMax ? 'levelup3' : 'levelup'); } catch (err) { }
-    try { shakeScreen(isMax ? 0.55 : 0.3); } catch (err) { }
+    try { shakeScreen(isMax ? FEEDBACK.heavy : FEEDBACK.medium); } catch (err) { }
     var host3 = $('#battle');                                  // 战场中央放一次金色爆光
     if (host3) {
       var bu2 = document.createElement('div');
@@ -4353,6 +4963,15 @@ function logFeed(html) {
 
 /* ================= 战报抽屉（JS 自建，不改骨架） ================= */
 var _drawerOpen = false;
+var _logTab = 'engine';          // engine = 引擎原始战报；feed = 事件流
+var _logLen = -1;                 // 已渲染的 G.log 长度（避免每帧重建抽屉）
+var LG_BEAT = { 1: '宣布进攻', 2: '战前窗口', 3: '摆人出击', 4: '攻击触发', 5: '分配格挡', 6: '确认防守', 7: '战斗结算' };
+function lgPhaseText(s) {
+  return String(s)
+    .replace(/[（(]拍\s*([1-7])[)）]/g, '')
+    .replace(/【拍\s*([1-7])】/g, function (_, d) { return '【' + (LG_BEAT[d] || ('阶段' + d)) + '】'; })
+    .replace(/拍\s*([1-7])/g, function (_, d) { return LG_BEAT[d] || ('阶段' + d); });
+}
 /* ⭐ 新增视觉统一注入一小段样式 —— **不改骨架 HTML**（2026-10-16） */
 function ensureStyles() {
   if (document.getElementById('mufUiExtra')) return;
@@ -4469,6 +5088,50 @@ function ensureStyles() {
     '.title-band:hover .tb-track{animation-play-state:paused}',
     '@keyframes tbMarquee{to{transform:translateX(-50%)}}',
     '@media (prefers-reduced-motion:reduce){.title-band .tb-track{animation:none}}',
+    /* ⭐ 2026-11-20 去网页味 A1：战斗内 reduced-motion 降级。
+     *   关掉"运动"（震屏/爆光/上阵飞行/粒子位移），但**保留颜色与数字**——
+     *   伤害数字、红晕颜色、低血脉搏是信息不是装饰，关掉就"降级后看不懂"。
+     *   WCAG 2.3.1：大面积闪光 ≤ 3 次/秒；这里直接把 .castburst 的 scale 动画停掉。 */
+    '@media (prefers-reduced-motion:reduce){' +
+      '.stage.shaking{animation:none!important}' +
+      '#dmgVig{transition:none!important}' +
+      '.castburst,.castburst.hit{animation:none!important;opacity:.45!important}' +
+      '.flyCard{display:none!important}' +
+      '.deathRing{animation:none!important;opacity:.4!important}' +
+      '.cc.promote,.cc.promote3{animation:none!important}' +
+      '.hc.drawin{animation:none!important}' +
+    '}',
+    /* ⭐ 2026-11-20 去网页味 A2：抽牌飞入 —— 牌背从下方 overshoot 落位。
+     *   ⚠️ 只对"新出现的 uid"加 .drawin（在 renderHand 里做 uid 差集）。
+     *   #hand 是每次 render 全量 innerHTML 重建，动画 class 必须在重建之后加。 */
+    '.hc.drawin{animation:drawIn .28s cubic-bezier(.34,1.56,.64,1) both}',
+    '@keyframes drawIn{0%{opacity:0;transform:translateY(42px) scale(.88)}' +
+      '70%{opacity:1;transform:translateY(-3px) scale(1.04)}' +
+      '100%{opacity:1;transform:translateY(0) scale(1)}}',
+    /* ⭐ 2026-11-20 去网页味 A3：伤害数字横向漂移 —— 多段伤害不再叠成一坨。
+     *   --dx 由 floatOn 按 ±8px 随机注入；覆盖 demo 静态区的 @floatUp（静态区 transform 无 translateX）。
+     *   ⚠️ 漂移幅度刻意小：U36 要求飘字全程可读，不能跑出可视区。 */
+    '@keyframes floatUpDrift{0%{opacity:0;transform:translate(calc(-50% + var(--dx,0px)),6px)}' +
+      '20%{opacity:1}100%{opacity:0;transform:translate(calc(-50% + var(--dx,0px)),-30px)}}',
+    '.dmgnum{animation:floatUpDrift 1s forwards}',
+    /* ⭐ 2026-11-20 C1：相机语义 —— 城池受创时 .board 推镜聚焦受创方。
+     *   ⚠️ 与震屏分层：震屏在 .stage（@screenShake 写 transform），推镜在 .board（本规则写 transform），
+     *      两个不同元素各写各的 transform，绝不抢同一属性 —— 这是"focus 与 shake 分层"的落地方式。
+     *   受约束：scale≤1.06、位移≤24px，transform-origin 指向受创城池，只叠视觉层、不动 layout() 位置。 */
+    '.board{transition:transform .30s cubic-bezier(.4,0,.2,1)}',
+    '.board.cam-left{transform-origin:12% 50%;transform:scale(1.05) translate(14px,0)}',
+    '.board.cam-right{transform-origin:88% 50%;transform:scale(1.05) translate(-14px,0)}',
+    '.city.cam-focus{border-color:#e8c36a;box-shadow:0 0 0 2px rgba(232,195,106,.4),0 0 26px rgba(224,179,76,.35)}',
+    '@media (prefers-reduced-motion:reduce){.board{transition:none}.board.cam-left,.board.cam-right{transform:none}}',
+    /* ⭐ 2026-11-20 B2：首页模式卡场景化 —— 给两张 mode-plate 加战场/城门大图 + 暗角。
+     *   ⚠️ 纯 CSS 注入，不动首页静态 DOM（MEMORY 铁律：首页 = 静态预渲染终态）。
+     *   ::before 做背景图（z-index 0，在 .mp-* 文字 z-index 1 之下）；::after 的金色径向光保留。 */
+    '#menuStart::before,#menuJourney::before{content:"";position:absolute;inset:0;z-index:0;' +
+      'background-size:cover;background-position:center;filter:brightness(.5) saturate(.85);transition:transform .3s,filter .3s}',
+    '#menuStart::before{background-image:url(\'art-anchor/battlefield.jpg\')}',
+    '#menuJourney::before{background-image:url(\'art-anchor/gate-sd.jpg\')}',
+    '.mode-plate:hover::before{transform:scale(1.06);filter:brightness(.65) saturate(.95)}',
+    '.mode-plate .mp-kicker,.mode-plate .mp-name,.mode-plate .mp-desc{text-shadow:0 2px 10px #000,0 1px 4px #000}',
     // ⭐ 2026-10-27 晋升演出加强：满级更亮更久 + 新能力提示条（fixed，挂 body，避免被军营 overflow 裁掉）
     '.cc.promote3{animation:castPopSoft 1.2s ease-out;box-shadow:0 0 0 2px rgba(240,214,154,.9),0 0 28px 6px rgba(224,179,76,.75)}',
     '.lvupnote{position:fixed;transform:translateX(-50%);z-index:78;max-width:190px;padding:3px 7px;border-radius:7px;' +
@@ -4536,7 +5199,9 @@ function ensureStyles() {
     + 'border:1px solid rgba(224,179,76,.45);background:rgba(14,16,20,.72);color:#e8e2d6}',
     '.title-btns .home-btn:hover{transform:translateY(-1px);border-color:rgba(240,220,174,.9);color:#f0dcae}',
     /* 卡牌图鉴 */
-    '#dexScreen{background:rgba(8,9,12,.96);flex-direction:column;padding:18px 22px;gap:12px;z-index:310}',
+    /* ⭐ 2026-11-20 B1：背景改不透明 —— 原来 rgba(...,.96) 让首页"万界归墟/开始对战"透出，
+     *   在规则文字后面形成一层幽灵文字，是"文档味+杂乱"的最大来源。改成实色零功能风险。 */
+    '#dexScreen{background:#08090c;flex-direction:column;padding:18px 22px;gap:12px;z-index:310}',
     '.dex-head{display:flex;align-items:center;gap:16px;color:#f0dcae;font:700 20px/1 var(--serif,serif);letter-spacing:.3em}',
     '.dex-head span{font:12px/1 var(--ui,sans-serif);letter-spacing:.1em;opacity:.7}',
     '.dex-head button{margin-left:auto;font:13px/1 var(--ui,sans-serif);padding:8px 14px;border-radius:8px;'
@@ -4571,6 +5236,13 @@ function ensureStyles() {
     '.rule-card b{display:block;font-size:12.5px;color:#e8e2d5;margin:4px 0 3px;font-weight:400}',
     '.rule-card p{margin:0;font-size:12px;line-height:1.7;color:#c0b9aa}',
     '.rule-card p strong{color:#d8d1c2}',
+    /* ⭐ 2026-11-20 B1：图鉴视觉升级 —— 规则页从"文档表格"往"规则手册"走。
+     *   只加装饰性 CSS，不动任何 DOM/类名/JS（probe_dex 依赖 .rule-card/.src/.dex-sec 全部保留）。 */
+    '.dex-body{background:radial-gradient(900px 380px at 50% -8%,rgba(224,179,76,.07),transparent 62%)}',
+    '.dex-sec h4{padding-left:11px;border-left:2px solid rgba(224,179,76,.75);line-height:1.3}',
+    '.rule-card{transition:border-color .15s,box-shadow .15s,transform .15s}',
+    '.rule-card:hover{border-color:rgba(224,179,76,.45);box-shadow:0 4px 18px rgba(0,0,0,.35);transform:translateY(-2px)}',
+    '.rule-card .ri{color:#f0d69a;opacity:.9}',
     '.kw-item{display:flex;gap:10px;background:#12171e;border:1px solid #262d38;border-left:2px solid #d9b46b;border-radius:6px;padding:9px 11px;margin-bottom:7px;align-items:flex-start}',
     '.kw-item .kicon{width:26px;height:26px;flex:0 0 auto;display:grid;place-items:center;color:#f0d69a}',
     /* ⭐ 2026-10-28 边界节：命名技能 / 衍生法术 芯片（图标或卡图缩略 + 名字） */
@@ -4718,11 +5390,25 @@ function ensureStyles() {
     /* 战报抽屉（统一主题） */
     '#logDrawer .lghead{font:700 13px/1 var(--serif,serif);letter-spacing:.24em;color:#f0dcae;'
     + 'padding-bottom:10px;border-bottom:1px solid rgba(224,179,76,.3);margin-bottom:10px}',
-    '#logBody>div{padding:5px 2px;border-bottom:1px dashed rgba(140,154,180,.16);line-height:1.75}',
+    '#logDrawer .lgtabs{display:flex;gap:8px;margin:0 0 8px}',
+    '#logDrawer .lgtabs button{flex:1;padding:7px 0;border-radius:7px;cursor:pointer;'
+    + 'border:1px solid rgba(140,154,180,.28);background:rgba(255,255,255,.03);color:#a9a294;'
+    + 'font:600 12px/1 var(--ui,sans-serif);letter-spacing:.08em}',
+    '#logDrawer .lgtabs button.on{border-color:rgba(224,179,76,.7);background:rgba(224,179,76,.14);color:#f0dcae}',
+    '#logDrawer .lgsub{font-size:11px;line-height:1.6;color:#8f9aab;margin:0 0 10px}',
+    '#logBody>div{padding:4px 2px;border-bottom:1px dashed rgba(140,154,180,.13);line-height:1.7;'
+    + 'white-space:pre-wrap;word-break:break-word}',
     '#logBody>div:nth-child(odd){background:rgba(255,255,255,.02)}',
-    '#logClose{margin-top:14px;width:100%;padding:10px 0;border-radius:8px;cursor:pointer;'
+    '#logBody .lg-turn{color:#e8c883;font-weight:700;margin-top:6px}',
+    '#logBody .lg-combat{color:#b9c7da}',
+    '#logBody .lg-city{color:#e8a58c}',
+    '#logBody .lg-dead{color:#d99a9a}',
+    '#logBody .lg-note{color:#9cc0e0}',
+    '#logDrawer .lgfoot{display:flex;gap:8px;margin-top:14px}',
+    '#logDrawer .lgfoot button{flex:1;padding:9px 0;border-radius:8px;cursor:pointer;'
     + 'border:1px solid rgba(224,179,76,.45);background:rgba(14,16,20,.85);color:#e8e2d6;'
-    + 'font:600 13px/1 var(--ui,sans-serif);letter-spacing:.2em}',
+    + 'font:600 12px/1 var(--ui,sans-serif);letter-spacing:.12em}',
+    '#logDrawer .lgfoot button:hover{border-color:rgba(240,220,174,.9);color:#f0dcae}',
     '#logClose:hover{border-color:rgba(240,220,174,.9);color:#f0dcae}',
     '.chainbadge{position:absolute;left:2px;bottom:2px;font-size:11px;line-height:1;padding:2px 4px;border-radius:6px;'
     + 'background:rgba(120,26,26,.92);color:#ffd9d9;border:1px solid rgba(255,140,140,.6);z-index:3}',
@@ -4779,6 +5465,13 @@ function ensureStyles() {
     + 'background:rgba(224,179,76,.10);color:#f0dcae;font-size:12.5px;line-height:1.65}',
     '.dup b{display:block;color:#f6d98f;margin-bottom:3px;letter-spacing:.04em}',
     '.dup span{display:block;opacity:.88}',
+    /* ⭐ 2026-11-22 征途强化：详情里的「已装强化」段（实例驱动，静态卡表查不到） */
+    '.dmods{margin:0 0 10px;padding:8px 10px;border-radius:8px;border:1px solid rgba(190,156,214,.45);'
+    + 'background:rgba(140,110,170,.12);color:#e5d8ee;font-size:12.5px;line-height:1.55}',
+    '.dmods-h{color:#d9bdf0;font:700 11px/1.4 var(--ui,sans-serif);letter-spacing:.1em;margin-bottom:5px}',
+    '.dmod{padding:3px 0;border-top:1px dashed rgba(190,156,214,.22)}',
+    '.dmod b{display:inline-block;margin-right:8px;color:#f0dcae}',
+    '.dmod small{display:block;opacity:.72}',
     /* ══════════════════════════════════════════════════════════════════════
      * ⭐ 2026-11-02 统帅 Lv2/Lv3「箔面」动效（学炉石金卡，⛔ 无粒子）
      *   四效果 = ①箔纹（静态细斜纹）②高光扫（只动 transform）③描金框（inset 阴影）④光呼吸（opacity）
@@ -4841,17 +5534,35 @@ function ensureDrawer() {
   var d = document.createElement('div');
   d.id = 'logDrawer';
   d.setAttribute('aria-hidden', 'true');
-  d.style.cssText = 'position:fixed;right:0;top:0;height:100%;width:290px;z-index:120;'
-    + 'background:rgba(12,10,8,.94);border-left:1px solid rgba(224,179,76,.35);padding:14px 14px 22px;'
-    + 'overflow:auto;font:12px/1.95 var(--ui,sans-serif);color:#e8e2d6;transform:translateX(100%);'
+  d.style.cssText = 'position:fixed;right:0;top:0;height:100%;width:min(430px,94vw);z-index:320;'
+    + 'background:rgba(12,10,8,.96);border-left:1px solid rgba(224,179,76,.35);padding:14px 14px 22px;'
+    + 'overflow:auto;font:12px/1.7 var(--ui,sans-serif);color:#e8e2d6;transform:translateX(100%);'
     + 'transition:transform .22s ease;pointer-events:auto';
-  d.innerHTML = '<div class="lghead">战 报 · 事 件 流</div>'
+  d.innerHTML = '<div class="lghead">战 报</div>'
+    + '<div class="lgtabs"><button id="logTabEngine" class="on">引擎战报</button>'
+    + '<button id="logTabFeed">事件流</button></div>'
+    + '<div class="lgsub" id="lgSub">引擎原始流水：按轨显示谁打谁、伤害、亡语、阵亡、未格挡、无双、城池伤害</div>'
     + '<div id="logBody"></div>'
-    + '<button id="logClose">关 闭</button>';
+    + '<div class="lgfoot"><button id="logCopy">复制战报</button><button id="logClose">关 闭</button></div>';
   document.body.appendChild(d);
   d.querySelector('#logClose').onclick = function () { toggleDrawer(false); };
+  d.querySelector('#logTabEngine').onclick = function () { _logTab = 'engine'; _logLen = -1; renderDrawer(); };
+  d.querySelector('#logTabFeed').onclick = function () { _logTab = 'feed'; _logLen = -1; renderDrawer(); };
+  d.querySelector('#logCopy').onclick = function () {
+    var txt = (G && G.log ? G.log.map(lgPhaseText).join('\n') : '')
+      + '\n\n— 事件流 —\n' + _feed.join('\n').replace(/<[^>]+>/g, '');
+    var ok = false;
+    try { if (navigator.clipboard) { navigator.clipboard.writeText(txt); ok = true; } } catch (e) { }
+    if (!ok) {
+      var ta = document.createElement('textarea'); ta.value = txt;
+      ta.style.cssText = 'position:fixed;left:-9999px;top:0'; document.body.appendChild(ta);
+      ta.select(); try { document.execCommand('copy'); ok = true; } catch (e) { }
+      ta.parentNode.removeChild(ta);
+    }
+    toast(ok ? '<span class="tag">战报</span>已复制到剪贴板' : '<span class="tag">战报</span>复制失败', 1800);
+  };
   var btn = document.createElement('button');
-  btn.id = 'logMenuBtn'; btn.textContent = '战报（事件流）';
+  btn.id = 'logMenuBtn'; btn.textContent = '战 报';
   var mp = $('#menuPop');
   if (mp) { var hr = mp.querySelector('hr'); if (hr) mp.insertBefore(btn, hr); else mp.appendChild(btn); }
   btn.onclick = function () { toggleDrawer(!_drawerOpen); };
@@ -4867,8 +5578,33 @@ function toggleDrawer(on) {
 function renderDrawer() {
   if (!_drawerOpen) return;
   var body = document.getElementById('logBody'); if (!body) return;
-  body.innerHTML = _feed.length ? _feed.slice(-60).map(function (t) { return '<div>' + t + '</div>'; }).join('')
-    : '<div style="opacity:.5">（本局还没有事件）</div>';
+  var te = document.getElementById('logTabEngine'), tf = document.getElementById('logTabFeed');
+  if (te) te.className = (_logTab === 'engine') ? 'on' : '';
+  if (tf) tf.className = (_logTab === 'feed') ? 'on' : '';
+  var logs = (G && G.log) ? G.log : [];
+  _logLen = logs.length;
+  if (_logTab === 'feed') {
+    var sub0 = document.getElementById('lgSub');
+    if (sub0) sub0.textContent = '事件流：按玩家可见层归纳的摘要（伤害 / 阵亡 / 增益 / 城池）';
+    body.innerHTML = _feed.length ? _feed.slice(-80).map(function (t) { return '<div>' + t + '</div>'; }).join('')
+      : '<div style="opacity:.5">（本局还没有事件）</div>';
+    return;
+  }
+  if (!logs.length) { body.innerHTML = '<div style="opacity:.5">（本局还没有战报）</div>'; return; }
+  var start = Math.max(0, logs.length - 800);
+  var sub = document.getElementById('lgSub');
+  if (sub) sub.textContent = '引擎原始流水 · 共 ' + logs.length + ' 行'
+    + (start > 0 ? '（只显示最后 800 行）' : '') + ' · 按轨显示谁打谁 / 亡语 / 城池伤害';
+  body.innerHTML = logs.slice(start).map(function (s) {
+    s = lgPhaseText(s);
+    var cls = 'lgline';
+    if (/^—— 第 |^【[BE]\d/.test(s)) cls += ' lg-turn';
+    else if (/^  ─ |^  ├ |^  └ |^  结算：/.test(s)) cls += ' lg-combat';
+    if (/城池|未格挡|无双|完美格挡|冲城/.test(s)) cls += ' lg-city';
+    if (/阵亡|亡语|击杀/.test(s)) cls += ' lg-dead';
+    if (/【宣布进攻】|【RANK|【征途】/.test(s)) cls += ' lg-note';
+    return '<div class="' + cls + '">' + escAttr(s) + '</div>';
+  }).join('');
 }
 
 /* ================= 分区标签（阶段 2 收尾） ================= */
@@ -5024,6 +5760,15 @@ function edEnsure() {
     '.ed-st .n{font-family:var(--serif,Georgia,serif);font-size:14px;width:18px;text-align:center}' +
     '.ed-st.on{border-color:#d9b46b;color:#f0d69a}' +
     '.ed-st.done .n{color:#9fd89f}' +
+    /* ⭐ 2026-11-20 B3：卡组编辑视觉升级 —— 步骤条做成"符文印记"，卡池/面板加场景感。
+     *   纯 CSS 增强，不动 ed-steps DOM（数字 1/2/3/4 保留，闸门 probe_deckedit 依赖）。 */
+    '.ed-st{border-radius:8px;transition:box-shadow .15s,border-color .15s}' +
+    '.ed-st .n{border:1px solid #4a4132;border-radius:50%;width:24px;height:24px;line-height:22px;' +
+      'display:inline-grid;place-items:center;font-size:12px;background:rgba(0,0,0,.3)}' +
+    '.ed-st.on .n{border-color:#f0d69a;background:rgba(224,179,76,.18);box-shadow:0 0 12px rgba(224,179,76,.35);color:#f6d98f}' +
+    '.ed-st.on{box-shadow:inset 0 0 20px rgba(224,179,76,.08)}' +
+    '.ed-panel{background:linear-gradient(180deg,rgba(20,24,30,.96),rgba(10,12,16,.96))}' +
+    '.ed-head{border-bottom:1px solid rgba(224,179,76,.18)}',
     '.ed-body{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:12px;align-items:start}' +
     '.ed-panel{position:relative;background:linear-gradient(180deg,#10141a,#0c1015);border:1px solid #262d38;' +
     'border-radius:6px;padding:14px 16px}' +
@@ -5868,6 +6613,11 @@ function ensureVsScreen() {
     + 'font-family:var(--serif,Georgia,serif);font-size:23px;letter-spacing:.06em;color:#f0d69a;'
     + 'border:1px solid rgba(224,179,76,.5);background:radial-gradient(circle,rgba(224,179,76,.14),transparent 72%);'
     + 'box-shadow:0 0 0 9px rgba(224,179,76,.045),0 0 0 10px rgba(224,179,76,.12)}'
+    /* ⭐ 2026-11-20 B5：VS 圆环发光增强 + 缓慢呼吸（降级模式关动画）。纯 CSS */
+    + '.vs-vs .ring{box-shadow:0 0 0 9px rgba(224,179,76,.06),0 0 0 10px rgba(224,179,76,.22),0 0 34px rgba(224,179,76,.35);animation:vsPulse 3.6s ease-in-out infinite}'
+    + '@keyframes vsPulse{0%,100%{box-shadow:0 0 0 9px rgba(224,179,76,.06),0 0 0 10px rgba(224,179,76,.22),0 0 26px rgba(224,179,76,.28)}'
+    + '50%{box-shadow:0 0 0 9px rgba(224,179,76,.09),0 0 0 10px rgba(224,179,76,.34),0 0 44px rgba(224,179,76,.5)}}'
+    + '@media(prefers-reduced-motion:reduce){.vs-vs .ring{animation:none}}'
     + '.vs-vs::before,.vs-vs::after{content:"";position:absolute;top:50%;width:56px;height:1px;'
     + 'background:linear-gradient(90deg,transparent,rgba(224,179,76,.55))}'
     + '.vs-vs::before{left:-4px}.vs-vs::after{right:-4px;transform:scaleX(-1)}'
@@ -7213,6 +7963,12 @@ function floatOn(el, txt, cls, dy) {
   // ⭐ dy：血量与攻击力可能同一下变化，两个数字不能叠在一起 ⇒ 允许纵向错位
   d.style.top = Math.round(r.top + Math.min(28, r.height * 0.34) + (dy || 0)) + 'px';
   d.style.zIndex = '150';
+  /* ⭐ A3：横向随机漂移 —— 多段伤害散开、不叠成一坨（@floatUpDrift 读这个变量）。
+   *   ⚠️ 单纯 random 有概率两个数字撞同一值 ⇒ 用递增序列做底 + 随机微调，保证连续两个必不同。
+   *   幅度 ±14px：够散开，又不至于跑出可视区（U36 要求全程可读）。 */
+  floatOn._seq = (floatOn._seq || 0) + 1;
+  var dx = Math.round(((floatOn._seq % 3) - 1) * 10 + (Math.random() * 2 - 1) * 4);
+  d.style.setProperty('--dx', dx + 'px');
   document.body.appendChild(d);
   setTimeout(function () { if (d.parentNode) d.parentNode.removeChild(d); }, 1000);
 }
@@ -7273,7 +8029,11 @@ function bindUi() {
   }, true);
   document.addEventListener('contextmenu', function (e) {
     var el = e.target.closest ? e.target.closest('[data-detail]') : null;
-    if (el) { e.preventDefault(); e.stopPropagation(); openDetail(el.getAttribute('data-detail')); return; }
+    if (el) {
+      e.preventDefault(); e.stopPropagation();
+      openDetail(el.getAttribute('data-detail'), el.getAttribute('data-uid'));
+      return;
+    }
     if (e.target.closest && e.target.closest('#menuPop')) e.preventDefault();
   });
   document.addEventListener('keydown', function (e) {

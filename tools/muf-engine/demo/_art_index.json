@@ -1,10 +1,15 @@
 {
- "generated": "2026-11-20",
+ "generated": "2026-11-23",
  "items": [
   {
    "rel": "art-anchor/avatar-p2.jpg",
    "sha": "8fabb33e6571a5926c1685ea1847b6fe507315c3",
    "bytes": 15731
+  },
+  {
+   "rel": "art-anchor/battlefield.jpg",
+   "sha": "4101a0e7923c8c6cd70178a68aae05e2b3f607ab",
+   "bytes": 132198
   },
   {
    "rel": "art-anchor/gate-cb.jpg",

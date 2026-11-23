@@ -1,7 +1,7 @@
 {
   "meta": {
     "schema_version": "1.0",
-    "exported_at": "2026-10-13T02:28:32",
+    "exported_at": "2026-11-22T01:27:37",
     "source_xlsx": "MUF-完整卡牌清单-v1.xlsx",
     "generator": "tools/muf-engine/export_data.py",
     "note": "纯数据层，不含规则；规则口径与开关见同目录 params.json",
@@ -872,16 +872,16 @@
       "spell_speed": null,
       "atk": 2,
       "hp": 2,
-      "keywords": "无法行动",
+      "keywords": "无法进攻",
       "keywords_list": [
-        "无法行动"
+        "无法进攻"
       ],
-      "effect": "回合开始时，若阿喀琉斯在场，则击杀此牌并将此牌的身材赋予阿喀琉斯",
+      "effect": "回合开始时，若阿喀琉斯在场，本回合将此牌的身材赋予阿喀琉斯",
       "flavor": "—",
       "status": "已设计",
-      "vp_total": 2,
+      "vp_total": 3,
       "vp_budget": 3,
-      "delta": -1
+      "delta": 0
     },
     {
       "id": "GD-20",
@@ -3178,6 +3178,12 @@
       "−2 VP",
       "🅒 首次引入负价",
       "机制定价锚提案"
+    ],
+    [
+      "无法进攻",
+      "−1 VP",
+      "🅒 只限制主动出击、仍可格挡（= 无法行动的一半）；2026-11-21 从「无法行动」拆出",
+      "玩法详解 §8 / GD-19 裁决"
     ],
     [
       "法术三类系数",

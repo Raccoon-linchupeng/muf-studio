@@ -187,6 +187,12 @@
     run.city = Math.max(0, game.players[0].cityHp);      // 城血继承
     var cm = g.MUF.cmdUnits(game.players[0])[0];
     if (cm) run.cmdLevel = cm.level || 1;                // 等级继承
+    else {
+      /* ⭐ 2026-11-22：统帅在关内阵亡且没来得及重召，但玩家仍过关 ⇒ 等级必须清零。
+       *   否则下一关会按旧 cmdLevel 又把牌换成 Lv3 专属牌并补到 Lv3 —— 与「阵亡变回 Lv1」冲突。 */
+      run.cmdLevel = 1;
+      run.log.push('【过关】场上无统帅 → 统帅等级清零（下一关从 Lv1 重召）');
+    }
     run.log.push('【过关】第 ' + run.level + ' 关｜剩血 ' + run.city + '｜第 ' + game.turn + ' 回合');
 
     run.level += 1;                       // 回血已改由「营地」节点负责（见 J.campHeal）

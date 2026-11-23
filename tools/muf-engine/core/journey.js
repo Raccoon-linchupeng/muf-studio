@@ -43,6 +43,45 @@
     OPEN_HAND: 5
   };
 
+  /* ⭐ 2026-11-22：Lv3 统帅牌 ↔ 专属牌的**可逆映射**。
+   *   原来 newGame 里把牌库唯一那张统帅牌直接替换成专属牌（CC-02 → CC-S1），
+   *   统帅阵亡后牌库只剩专属牌，再也抽不到 Lv1 统帅 ⇒ 永久失去核心单位。
+   *   规格 §4.3 要求「阵亡 → 变回 Lv1 可重召，等级清零、道具保留」，敌我同口径。
+   *   ⇒ 映射提到模块级：升级时把 mods/buff 带到专属牌；阵亡时再带回来。 */
+  var LV3_EXCLUSIVE = { 'GC-01': 'GC-S1', 'CC-02': 'CC-S1', 'MC-03': 'MC-S1', 'CH-01': 'CH-S1' };
+  var EXCLUSIVE_TO_CMD = {};
+  Object.keys(LV3_EXCLUSIVE).forEach(function (k) { EXCLUSIVE_TO_CMD[LV3_EXCLUSIVE[k]] = k; });
+
+  function swapCardState(from, to) {
+    if (!from || !to) return;
+    if (from.mods && from.mods.length) to.mods = from.mods.slice();
+    if (from.buff && (from.buff.a || from.buff.h)) to.buff = { a: from.buff.a || 0, h: from.buff.h || 0 };
+    if (from.costMod) to.costMod = from.costMod;
+  }
+
+  /* 统帅阵亡：牌库/手牌里那张专属牌变回 Lv1 统帅牌（双方都调用，敌我同口径） */
+  function restoreCommanderCard(game, p, u) {
+    if (!u || !u.isCommander) return false;
+    var cmdId = u.cardId, exId = LV3_EXCLUSIVE[cmdId];
+    if (!exId) return false;
+    ['deck', 'hand'].forEach(function (zone) {
+      (p[zone] || []).forEach(function (c, i) {
+        if (!c || c.cardId !== exId) return;
+        var nc = M.makeCard(cmdId, p.idx, 'commander');
+        if (!nc) return;
+        swapCardState(c, nc);                       // 道具/整备跨形态保留
+        nc.uid = c.uid;                              // 牌库签名按 uid 记，必须沿用原 uid
+        p[zone][i] = nc;
+        if (p.deckSig) {
+          var s = p.deckSig.indexOf(c.uid);
+          if (s < 0) p.deckSig.push(nc.uid);
+        }
+        if (game.log) game.log.push('【征途】' + (cmdId) + ' 阵亡 → 专属牌变回 Lv1 统帅牌（可再次打出）');
+      });
+    });
+    return true;
+  }
+
   /* ---------------- 钩子：征途的三条差异 ---------------- */
   var HOOKS = {
     /* ⭐ 2026-11-19：拉美西斯 Lv3 的升级门槛**征途 15 / 标准 20**（用户 2026-11-16 裁决「不要动」）。
@@ -84,6 +123,7 @@
     // 单位离场：牌回牌库，并且**阻止引擎的兜底造牌**（否则每个阵亡单位都会凭空多一张牌）
     onUnitLeft: function (game, p, u, cause, card) {
       if (card) p.deck.push(card);
+      if (cause === 'death' && u && u.isCommander) restoreCommanderCard(game, p, u);
       return true;   // 已接管：不造兜底牌、不进弃牌堆
     },
     // ④ 回合结束：剩余手牌全部洗回牌库
@@ -163,11 +203,13 @@
   J.arm = function () {
     injectData();
     M.registerHooks(HOOKS);
+    M.setModePolicy({ drawCount: J.DRAW_PER_TURN, clampCityHp: true });   // 双方每回合抽 5；城池伤害不出现负数
     if (g.MUF_MODS_HOOKS && g.MUF_MODS_HOOKS.arm) g.MUF_MODS_HOOKS.arm();
     g.MUF_ROLE = ROLE;
   };
   J.disarm = function () {
     M.clearHooks();
+    M.clearModePolicy();
     if (g.MUF_MODS_HOOKS && g.MUF_MODS_HOOKS.disarm) g.MUF_MODS_HOOKS.disarm();
     if (g.MUF_ROLE) delete g.MUF_ROLE;
     ejectData();
@@ -300,14 +342,15 @@
 
     // ⑤.5 Lv3 专属牌：把牌库里的统帅牌换成它
     //     ⚠️ 必须在 summonCommander 之后（否则统帅召唤不出来）、deckSig 之前（否则签名对不上）
-    var EXC = { 'GC-01': 'GC-S1', 'CC-02': 'CC-S1', 'MC-03': 'MC-S1', 'CH-01': 'CH-S1' };
-    if (opt.heroLv >= 3 && EXC[opt.p0cmd]) {
+    var exId = LV3_EXCLUSIVE[opt.p0cmd];
+    if (opt.heroLv >= 3 && exId) {
       var pp = game.players[0], nEx = 0;
       ['deck', 'hand'].forEach(function (zone) {
         pp[zone] = pp[zone].map(function (c) {
           if (c.kind !== 'commander') return c;
-          var nc = M.makeCard(EXC[opt.p0cmd], 0, 'regular');
+          var nc = M.makeCard(exId, 0, 'regular');
           if (!nc) return c;
+          swapCardState(c, nc);                     // 道具/整备跟着牌走，阵亡回滚时才不会丢
           nEx++;
           return nc;
         });

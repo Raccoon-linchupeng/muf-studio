@@ -885,16 +885,16 @@
       "spell_speed": null,
       "atk": 2,
       "hp": 2,
-      "keywords": "无法行动",
+      "keywords": "无法进攻",
       "keywords_list": [
-        "无法行动"
+        "无法进攻"
       ],
-      "effect": "回合开始时，若阿喀琉斯在场，则击杀此牌并将此牌的身材赋予阿喀琉斯",
+      "effect": "回合开始时，若阿喀琉斯在场，本回合将此牌的身材赋予阿喀琉斯",
       "flavor": "—",
       "status": "已设计",
-      "vp_total": 2,
+      "vp_total": 3,
       "vp_budget": 3,
-      "delta": -1
+      "delta": 0
     },
     {
       "id": "GD-20",

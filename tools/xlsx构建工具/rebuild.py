@@ -28,16 +28,24 @@ def find_recalc():
     for p in RECALC_CANDIDATES:
         if os.path.exists(p):
             return p
-    # 兜底：扫插件缓存目录里所有版本的 recalc.py
-    base = r"C:\Users\林.DESKTOP-M8I1KVG\.workbuddy\plugins\cache\workbuddy-builtin\sheetagent"
+    # 兜底：扫插件缓存里所有版本的 recalc.py。
+    # ⚠️ 2026-11-21 修：插件目录从 `sheetagent/.../excel-generation` 改成了
+    #    `workbuddy-sheetagent/.../workbuddy-sheet-generation`，旧版只扫前者 ⇒ 找不到
+    #    ⇒ 主表写回整个被跳过（改动静默丢失）。
+    base = r"C:\Users\林.DESKTOP-M8I1KVG\.workbuddy\plugins\cache\workbuddy-builtin"
+    hits = []
     if os.path.isdir(base):
-        hits = []
-        for d in os.listdir(base):
-            p = os.path.join(base, d, "skills", "excel-generation", "scripts", "recalc.py")
-            if os.path.exists(p):
-                hits.append(p)
-        if hits:
-            return sorted(hits)[-1]
+        for pkg in os.listdir(base):
+            root = os.path.join(base, pkg)
+            if not os.path.isdir(root):
+                continue
+            for ver in os.listdir(root):
+                for sk in ("excel-generation", "workbuddy-sheet-generation"):
+                    p = os.path.join(root, ver, "skills", sk, "scripts", "recalc.py")
+                    if os.path.exists(p):
+                        hits.append(p)
+    if hits:
+        return sorted(hits)[-1]
     return None
 
 
