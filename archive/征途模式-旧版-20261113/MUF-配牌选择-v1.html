@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MUF · 征途模式 · 配牌选择</title>
+<style>
+:root{
+  --bg:#F5F2EC; --card:#FDFCFA; --line:#E2DCD2; --line2:#D3CCC0;
+  --t1:#2B2A27; --t2:#6E6A62; --t3:#97928A;
+  --gd:#54789B; --cb:#A05142; --mz:#56857C; --sd:#9A7A46;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  background:var(--bg);color:var(--t1);
+  font-family:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  font-size:13px;line-height:1.55;padding:24px 24px 100px;
+}
+.wrap{max-width:1120px;margin:0 auto}
+h1{font-size:19px;font-weight:600}
+.sub{color:var(--t2);margin-top:5px;font-size:13px}
+.note{
+  margin:16px 0 20px;padding:12px 16px;background:#EFEAE0;
+  border-left:3px solid #B39A6A;border-radius:4px;color:#5A554C;font-size:12.5px;line-height:1.75;
+}
+.note b{color:#3E3A33}
+.note .lg{display:inline-block;margin-right:14px}
+.badge{display:inline-block;padding:0 5px;border-radius:3px;font-size:11px;line-height:16px;vertical-align:1px}
+.badge.w{background:#F3E3C4;color:#7A5A18}
+.badge.b{background:#F5D6D2;color:#8E3A30}
+.hero{
+  background:var(--card);border:1px solid var(--line);border-radius:10px;
+  margin-bottom:16px;overflow:hidden;
+}
+.hh{display:flex;align-items:center;gap:11px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.stripe{width:4px;height:32px;border-radius:2px}
+.hn .a{font-size:15px;font-weight:600}
+.hn .b{font-size:11.5px;color:var(--t3);margin-top:1px}
+.prog{margin-left:auto;display:flex;gap:14px;font-size:12px;color:var(--t2)}
+.prog span b{color:var(--t1);font-variant-numeric:tabular-nums}
+.prog span.ok b{color:#41653F}
+.sec{padding:10px 16px 14px}
+.sh{font-size:11.5px;font-weight:600;color:#8C8578;letter-spacing:.04em;margin-bottom:6px;display:flex;gap:8px;align-items:center}
+.sh .cnt{font-weight:400;color:var(--t3)}
+.row{
+  display:flex;align-items:flex-start;gap:9px;padding:5px 8px;border-radius:5px;
+  cursor:pointer;transition:.1s;
+}
+.row:hover{background:#F7F4ED}
+.row.on{background:#F0EDE3}
+.box{
+  flex:none;width:15px;height:15px;border:1.4px solid var(--line2);border-radius:3px;
+  margin-top:2px;display:flex;align-items:center;justify-content:center;
+  font-size:10px;color:transparent;background:#fff;
+}
+.row.on .box{background:#3E3A33;border-color:#3E3A33;color:#fff}
+.row.dis{opacity:.42}
+.cid{flex:none;width:48px;font-size:11.5px;color:#9A9488;font-variant-numeric:tabular-nums;padding-top:1px}
+.cst{flex:none;width:32px;margin-right:6px;font-size:11.5px;color:#7A7468;text-align:right;padding-top:1px}
+.csp{flex:none;width:40px;margin-right:6px;font-size:11.5px;text-align:center;padding-top:1px;font-variant-numeric:tabular-nums}
+.csp.st{font-weight:600;color:#3E3A33}
+.csp.s1{color:#8A7343}
+.csp.s2{color:#4A6E90}
+.csp.s3{color:#8A8478}
+.cnm{flex:none;width:120px;font-size:12.5px;font-weight:600;color:#3E3A33;line-height:1.4;padding-top:1px}
+.cef{flex:1;font-size:12px;color:#57534B;line-height:1.6}
+.cef .tag{font-size:11px;color:#8A7343}
+footer{
+  position:fixed;left:0;right:0;bottom:0;background:rgba(253,252,250,.96);
+  border-top:1px solid var(--line2);padding:11px 24px;z-index:50;backdrop-filter:blur(6px);
+}
+.fin{max-width:1120px;margin:0 auto;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.fitem{font-size:12.5px;color:var(--t2)}
+.fitem b{color:var(--t1)}
+.fitem.ok b{color:#41653F}
+.btn{
+  border:1px solid var(--line2);background:none;color:var(--t2);padding:6px 14px;
+  border-radius:16px;cursor:pointer;font-size:12.5px;font-family:inherit;transition:.15s;
+}
+.btn:hover{border-color:#A99E8C;color:var(--t1)}
+.btn.pri{background:#3E3A33;color:#F5F2EC;border-color:#3E3A33}
+.btn.pri:hover{background:#2B2A27;color:#fff}
+.ml{margin-left:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>征途模式 · 配牌选择</h1>
+  <div class="sub">每位统帅：<b>严格 3 张单位 + 7 张法术</b>（开局从 10 张里选 7 张进牌库，连同统帅共 8 张）</div>
+
+  <div class="note">
+    <b>已按你的四位统帅重排候选池。</b>默认勾选的是我建议的一套，你可以直接改。
+    <br><span class="lg"><span class="badge w">需调整</span> 在本模式下效果失衡或打不出，选入后要做专属平衡</span>
+    <span class="lg"><span class="badge b">失效</span> 依赖本模式不存在的东西（弃牌堆 / 诸葛亮 / 多统帅），选了也是死牌</span>
+    <br><b>数值列：</b>单位牌为 <b>攻/血</b>（如 5/2）；法术牌为速度 <b>慢速 / 快速 / 瞬发</b>。
+    <br><b>提示：</b>7 费及以上的牌在 5 回合战斗里基本打不出（能量 = 回合数），已灰显。
+  </div>
+
+  <div id="app"></div>
+</div>
+
+<footer>
+  <div class="fin" id="fin"></div>
+</footer>
+
+<script>
+const DATA = [
+{
+ code:'gd', col:'--gd', name:'阿喀琉斯', sub:'苍穹 · 速攻 3–4 回合 · Lv1 5/2 疾步',
+ units:[
+  {id:'GD-16',c:1,n:'雅典的公民兵',e:'攻击时，此牌本回合获得 +3/+0',d:1},
+  {id:'GD-02',c:2,n:'阿尔戈斯的持矛者',e:'决斗',d:1},
+  {id:'GD-07',c:2,n:'迈锡尼的持盾者',e:'打出此牌时，本回合 +3/+0',d:0},
+  {id:'GD-01',c:1,n:'轻盾手',e:'白板',d:0},
+  {id:'GD-11',c:4,n:'阿尔戈号的水手',e:'决斗 · 攻击时获得疾步',d:1},
+  {id:'GD-08',c:3,n:'温泉关的守兵',e:'打出此牌时，本回合获得不屈',d:0},
+  {id:'GD-03',c:3,n:'马拉松的信使',e:'白板',d:0},
+  {id:'GD-23',c:4,n:'青铜世代的盾墙',e:'法术护盾 ×1；每回合首次有我方攻≥8 单位阵亡时生成同名',d:0,m:'w',mn:'依赖攻≥8，本套难达成'},
+  {id:'GD-05',c:5,n:'阿瑞斯的旗手',e:'白板',d:0},
+  {id:'GD-10',c:5,n:'塔罗斯',e:'亡语：我方攻≥5 的单位获得 +0/+2',d:0},
+  {id:'GD-19',c:1,n:'阿喀琉斯的盔甲',e:'无法行动。回合开始时若阿喀琉斯在场，击杀此牌并把身材赋予它',d:0,m:'w',mn:'占军营格，8 张库里易卡手'},
+  {id:'GD-17',c:6,n:'涅墨亚的狮子',e:'白板',d:0},
+  {id:'GD-18',c:3,n:'卡德摩斯的龙牙兵',e:'回合结束时 −2/−0',d:0}
+ ],
+ spells:[
+  {id:'GD-04',c:2,n:'阿尔忒弥斯的箭',e:'对 1 个敌方非统帅单位造成 3 点伤害，或对敌方城池造成 1 点',d:1},
+  {id:'GD-24',c:3,n:'碎甲之矛',e:'对 1 个敌方单位造成 2 点伤害；若有护盾则改为 3 次 2 点',d:1},
+  {id:'GD-09',c:4,n:'宙斯的雷霆',e:'对至多 2 个敌方单位各造成 2 点伤害',d:1},
+  {id:'GD-06',c:3,n:'涅墨亚的桂冠',e:'赋予 1 个我方单位 +2/+0，并抽 1 张牌',d:1},
+  {id:'GD-12',c:4,n:'雅典娜的埃癸斯',e:'赋予 1 个我方攻≥5 单位 1 层法术护盾和 +2/+0',d:1},
+  {id:'GD-25',c:1,n:'跻身神列',e:'将 1 个我方单位的攻击力提升至 8',d:1},
+  {id:'GD-20',c:3,n:'美杜莎的凝视',e:'将 1 个敌方非统帅单位攻击力降为 3，并生成 1 张同名',d:1},
+  {id:'GD-15',c:3,n:'尼刻的加冕',e:'赋予 1 个我方攻≥8 的单位无双',d:0,m:'w',mn:'依赖攻≥8，需配合跻身神列'},
+  {id:'GD-21',c:7,n:'第十二项试炼',e:'我方各处单位获得「打出时及回合开始 +1/+0」',d:0,m:'w',mn:'7 费，本模式打不出'}
+ ]
+},
+{
+ code:'cb', col:'--cb', name:'黄盖', sub:'赤壁 · 爆发 4–6 回合 · Lv1 5/5 攻击时火攻',
+ units:[
+  {id:'CB-24',c:3,n:'火计船',e:'攻击时，施放技能「火攻」',d:1},
+  {id:'CB-16',c:2,n:'锦帆贼',e:'疾步',d:1},
+  {id:'CB-08',c:3,n:'殿后之卒',e:'疾步',d:1},
+  {id:'CB-06',c:1,n:'丹杨兵',e:'本牌局我方下一张打出的赤壁单位牌获得 +1/+1',d:0},
+  {id:'CB-01',c:1,n:'江东水卒',e:'白板',d:0},
+  {id:'CB-13',c:3,n:'屯田吏',e:'亡语：在手牌中生成 2 张「连锁」',d:0},
+  {id:'CB-04',c:3,n:'江陵之垒',e:'白板',d:0},
+  {id:'CB-17',c:4,n:'江夏守军',e:'每有 1 个我方赤壁单位阵亡，此牌 +1/+1',d:0},
+  {id:'CB-23',c:7,n:'蒙冲斗舰',e:'打出时以及亡语：召唤 2 个「火计船」',d:0,m:'w',mn:'7 费，本模式打不出'}
+ ],
+ spells:[
+  {id:'CB-03',c:2,n:'系舟之索',e:'对 1 个敌方单位施加锁链',d:1},
+  {id:'CB-25',c:1,n:'连锁',e:'对 1 个敌方单位施加锁链；若已施加则解除',d:1},
+  {id:'CB-18',c:3,n:'沿索之火',e:'本回合，所有被施加锁链的敌方单位 −2/−0',d:1},
+  {id:'CB-21',c:4,n:'同时发火',e:'赋予 1 个我方单位无双；本牌局每施放 1 次火攻额外 +1/+0',d:1},
+  {id:'CB-05',c:4,n:'一炬连舟',e:'立即及下回合开始，对同 1 个敌方单位各造成 2 点伤害',d:1},
+  {id:'CB-11',c:2,n:'八阵之护',e:'使 1 个我方单位获得 1 层法术护盾',d:1},
+  {id:'CB-07',c:2,n:'衔枚夜袭',e:'本回合，1 个我方非统帅单位获得疾步和 +1/+0',d:1},
+  {id:'CB-15',c:5,n:'连弩齐射',e:'对 1 个敌方单位造成 1 点伤害，共 5 次',d:0},
+  {id:'CB-09',c:3,n:'穿阵而过',e:'赋予 1 个我方单位：攻击力≤3 的单位无法格挡此牌',d:0},
+  {id:'CB-22',c:3,n:'出师表',e:'赋予 1 个我方单位 1 层护盾；每打出 1 次天降陨星额外 +0/+1',d:0,m:'w',mn:'后半段依赖天降陨星，本套没有'},
+  {id:'CB-10',c:5,n:'锁而后焚',e:'对 1 个敌方单位施加锁链，然后造成 2 点伤害',d:0},
+  {id:'CB-02',c:5,n:'军令连坐',e:'回合结束时，对所有未施加锁链的敌方单位施加锁链',d:0},
+  {id:'CB-14',c:5,n:'锦囊之计',e:'使手牌中所有法术牌费用 −1',d:0,m:'w',mn:'8 张库里手牌少，减费收益低'},
+  {id:'CB-26',c:1,n:'夜观天象',e:'赋予诸葛亮 1 层法术护盾',d:0,m:'b',mn:'本套没有诸葛亮，纯死牌'},
+  {id:'CB-27',c:5,n:'天降陨星',e:'消耗诸葛亮的全部护盾层数，造成 3×层数伤害',d:0,m:'b',mn:'本套没有诸葛亮，纯死牌'},
+  {id:'CB-19',c:6,n:'首尾相接',e:'对 2 个敌方单位施加锁链并抽 2 张牌',d:0}
+ ]
+},
+{
+ code:'mz', col:'--mz', name:'镜外无名', sub:'镜庭 · 增益 4–5 回合 · Lv1 4/4 护盾，受增益 +50%',
+ units:[
+  {id:'MZ-01',c:1,n:'映镜学徒',e:'此牌首次受到增益时，获得 +1/+1',d:1},
+  {id:'MZ-07',c:3,n:'镜廊行者',e:'此牌首次受到增益时，获得疾步',d:1},
+  {id:'MZ-05',c:2,n:'数重之眼',e:'我方打出法术时，此牌获得 +1/+0',d:1},
+  {id:'MZ-03',c:3,n:'执镜卒',e:'不屈；触发不屈时获得 +2/+2',d:0},
+  {id:'MZ-02',c:2,n:'镜卫军',e:'亡语：抽 1 张法术牌',d:0},
+  {id:'MZ-04',c:4,n:'双镜相照',e:'打出此牌时，赋予 1 个我方单位 1 层法术护盾',d:0},
+  {id:'MZ-08',c:4,n:'叠影术士',e:'回合结束时，若本回合打出过法术牌，此牌 +1/+1',d:0},
+  {id:'MZ-09',c:4,n:'镜痕之盾',e:'决斗；攻击时若格挡者拥有增益或特性，此牌 +3/+0',d:0},
+  {id:'MZ-11',c:5,n:'千面映者',e:'打出时，我方每有 1 个拥有增益的单位，此牌 +1/+0',d:0},
+  {id:'MZ-10',c:5,n:'承镜重甲',e:'此牌不会受到来自敌方的减益效果',d:0},
+  {id:'MZ-12',c:6,n:'万镜之壁',e:'法术护盾 ×1；此牌在场时我方增益型法术费用 −1',d:0,m:'w',mn:'6 费偏高，难以及时上场'}
+ ],
+ spells:[
+  {id:'MZ-13',c:1,n:'折光入镜',e:'本回合赋予 1 个我方单位 +1/+1',d:1},
+  {id:'MZ-14',c:2,n:'一重映',e:'赋予 1 个我方单位 +0/+2 或 +2/+0',d:1},
+  {id:'MZ-17',c:3,n:'二重映',e:'本回合赋予 1 个我方单位 +2/+2',d:1},
+  {id:'MZ-20',c:5,n:'万镜重光',e:'赋予我方所有单位 +1/+1',d:1},
+  {id:'MZ-19',c:3,n:'缚于镜中',e:'使 1 个敌方单位本回合无法进攻或格挡',d:1},
+  {id:'MZ-24',c:4,n:'千重之限',e:'格挡 1 个技能或法术',d:1},
+  {id:'MZ-15',c:2,n:'破镜之刺',e:'对 1 个敌方单位造成 2 点伤害；若击杀则抽 1 张牌',d:1},
+  {id:'MZ-18',c:3,n:'拭镜归无',e:'移除 1 个敌方单位身上所有增益效果',d:0},
+  {id:'MZ-16',c:4,n:'磨镜去尘',e:'使 1 个敌方非统帅单位的法术护盾全部失效',d:0},
+  {id:'MZ-25',c:4,n:'镜花水月',e:'指定 1 个我方非统帅单位，召唤 1 个相同的复制体',d:0,m:'w',mn:'复制效果在 8 张库下偏强，需平衡'},
+  {id:'MZ-22',c:2,n:'往返之映',e:'在手牌中随机生成 1 张本回合已打出过的法术',d:0,m:'w',mn:'牌库小，易重复生成'},
+  {id:'MZ-23',c:5,n:'照留其形',e:'指定 1 个我方场上的统帅，在手牌中生成 1 张该统帅牌',d:0,m:'w',mn:'统帅 Lv3 时生成为死牌'},
+  {id:'MZ-21',c:6,n:'众镜齐明',e:'赋予 1 个我方单位 +2/+2、1 层护盾，并抽 1 张牌',d:0}
+ ]
+},
+{
+ code:'sd', col:'--sd', name:'拉美西斯二世', sub:'沙河 · 耐久 6–8 回合 · Lv1 5/5，单位阵亡则 +0/+1',
+ units:[
+  {id:'SD-12',c:2,n:'亚历山大里亚的使节',e:'此牌在场时，我方所有生命值≥5 的单位获得 +1/+0',d:1},
+  {id:'SD-02',c:3,n:'青铜门闩',e:'打出时以及回合结束时，此牌获得 +0/+1',d:1},
+  {id:'SD-08',c:4,n:'尼罗河盾列',e:'打出时，我方每有 1 个生命值≥6 的单位，此牌 +0/+2',d:1},
+  {id:'SD-23',c:2,n:'涅杰斯民兵',e:'白板',d:0},
+  {id:'SD-07',c:3,n:'纪年者',e:'打出时以及回合结束时，赋予我方最强非统帅单位 +0/+1',d:0},
+  {id:'SD-11',c:2,n:'王室译吏',e:'亡语：抽 1 张牌',d:0},
+  {id:'SD-01',c:1,n:'负石者',e:'亡语：我方下一个打出的单位获得 +0/+1',d:0},
+  {id:'SD-05',c:5,n:'永恒之墙',e:'亡语：我方最强的 1 个统帅获得 +0/+3',d:0},
+  {id:'SD-26',c:4,n:'法老战车',e:'白板',d:0},
+  {id:'SD-10',c:6,n:'米坦尼的降卒',e:'格挡时，此牌获得 +3/+3',d:0,m:'w',mn:'6 费偏高'},
+  {id:'SD-18',c:6,n:'鳄鱼神索贝克',e:'疾步',d:0,m:'w',mn:'6 费偏高'},
+  {id:'SD-15',c:7,n:'眼镜蛇神瓦吉特',e:'亡语：对敌方所有生命值≤3 的单位造成 3 点伤害',d:0,m:'w',mn:'7 费，本模式打不出'}
+ ],
+ spells:[
+  {id:'SD-03',c:3,n:'铭刻永生',e:'赋予 1 个我方单位 +0/+3；若该单位是统帅则改为 +2/+3',d:1},
+  {id:'SD-19',c:3,n:'阿布辛贝的曙光',e:'本牌局我方下一张打出的统帅获得 +0/+3',d:1},
+  {id:'SD-14',c:5,n:'敕令四境',e:'我方各处的统帅获得 +0/+2，并抽 1 张牌',d:1},
+  {id:'SD-22',c:1,n:'开口仪式',e:'本回合赋予 1 个我方单位 +0/+2',d:1},
+  {id:'SD-16',c:4,n:'坎新风',e:'对所有敌方单位造成 1 点伤害；处于战场则改为 2 点',d:1},
+  {id:'SD-20',c:2,n:'围城七月',e:'对 1 个敌方单位造成 2 点伤害；若击杀则在手牌中复制 1 张',d:1},
+  {id:'SD-04',c:4,n:'往生之渡',e:'若本回合我方有单位阵亡：对 1 个敌方单位造成 2 点伤害并赋予我方 1 个单位 +0/+2',d:1},
+  {id:'SD-06',c:2,n:'隘道急行',e:'本回合，我方最强的 1 个单位获得疾步',d:0},
+  {id:'SD-21',c:1,n:'女王遗命',e:'若本回合我方有单位阵亡，赋予 1 个我方统帅 1 层法术护盾',d:0},
+  {id:'SD-09',c:3,n:'尼罗河泛滥',e:'对 1 个敌方生命值≥8 的单位造成 5 点伤害',d:0},
+  {id:'SD-17',c:3,n:'唤名之仪',e:'从牌库中抽 1 张统帅牌；若没有则抽 1 张牌',d:0,m:'w',mn:'8 张库里统帅牌 62.5% 已在手，效果打折'},
+  {id:'SD-13',c:3,n:'冥府归返',e:'将我方弃牌堆中 1 张统帅牌移回牌库',d:0,m:'b',mn:'本模式没有弃牌堆，纯死牌'}
+ ]
+}
+];
+
+const NEED = {u:3, s:7};
+const state = {};
+DATA.forEach(h=>{
+  state[h.code] = {u:new Set(), s:new Set()};
+  h.units.filter(x=>x.d).forEach(x=>state[h.code].u.add(x.id));
+  h.spells.filter(x=>x.d).forEach(x=>state[h.code].s.add(x.id));
+});
+
+const DET={'CB-01':['2/1',''],'CB-02':['','慢速'],'CB-03':['','瞬发'],'CB-04':['2/4',''],'CB-05':['','快速'],'CB-06':['1/1',''],'CB-07':['','瞬发'],'CB-08':['4/2',''],'CB-09':['','瞬发'],'CB-10':['','快速'],'CB-11':['','快速'],'CB-13':['2/2',''],'CB-14':['','慢速'],'CB-15':['','慢速'],'CB-16':['2/2',''],'CB-17':['3/5',''],'CB-18':['','瞬发'],'CB-19':['','瞬发'],'CB-21':['','瞬发'],'CB-22':['','慢速'],'CB-23':['5/3',''],'CB-24':['0/2',''],'CB-25':['','快速'],'CB-26':['','慢速'],'CB-27':['','慢速'],'GD-01':['3/1',''],'GD-02':['3/2',''],'GD-03':['5/2',''],'GD-04':['','慢速'],'GD-05':['8/3',''],'GD-06':['','瞬发'],'GD-07':['2/1',''],'GD-08':['4/2',''],'GD-09':['','快速'],'GD-10':['5/3',''],'GD-11':['5/2',''],'GD-12':['','瞬发'],'GD-15':['','慢速'],'GD-16':['0/2',''],'GD-17':['8/5',''],'GD-18':['8/2',''],'GD-19':['2/2',''],'GD-20':['','瞬发'],'GD-21':['','瞬发'],'GD-23':['3/4',''],'GD-24':['','快速'],'GD-25':['','瞬发'],'MZ-01':['1/1',''],'MZ-02':['0/2',''],'MZ-03':['0/2',''],'MZ-04':['2/2',''],'MZ-05':['0/4',''],'MZ-07':['3/3',''],'MZ-08':['2/4',''],'MZ-09':['5/2',''],'MZ-10':['3/5',''],'MZ-11':['1/8',''],'MZ-12':['3/6',''],'MZ-13':['','瞬发'],'MZ-14':['','快速'],'MZ-15':['','慢速'],'MZ-16':['','慢速'],'MZ-17':['','瞬发'],'MZ-18':['','慢速'],'MZ-19':['','慢速'],'MZ-20':['','快速'],'MZ-21':['','瞬发'],'MZ-22':['','瞬发'],'MZ-23':['','慢速'],'MZ-24':['','快速'],'MZ-25':['','慢速'],'SD-01':['1/2',''],'SD-02':['2/3',''],'SD-03':['','快速'],'SD-04':['','慢速'],'SD-05':['2/5',''],'SD-06':['','瞬发'],'SD-07':['2/2',''],'SD-08':['4/3',''],'SD-09':['','快速'],'SD-10':['2/5',''],'SD-11':['1/2',''],'SD-12':['2/2',''],'SD-13':['','瞬发'],'SD-14':['','瞬发'],'SD-15':['2/6',''],'SD-16':['','快速'],'SD-17':['','快速'],'SD-18':['6/5',''],'SD-19':['','瞬发'],'SD-20':['','慢速'],'SD-21':['','瞬发'],'SD-22':['','瞬发'],'SD-23':['1/4',''],'SD-26':['4/4','']};
+
+function rowHTML(h, x, kind){
+  const on = state[h.code][kind].has(x.id);
+  const bad = x.m==='b';
+  let bd = '';
+  if(x.m==='w') bd = `<span class="badge w">需调整</span>`;
+  if(x.m==='b') bd = `<span class="badge b">失效</span>`;
+  const tail = x.mn ? ` <span class="tag">（${x.mn}）</span>` : '';
+  const det = DET[x.id] || ['',''];
+  const mid = det[0]
+    ? `<div class="csp st">${det[0]}</div>`
+    : `<div class="csp ${det[1]==='瞬发'?'s1':det[1]==='快速'?'s2':'s3'}">${det[1]||'—'}</div>`;
+  return `<div class="row${on?' on':''}" data-h="${h.code}" data-k="${kind}" data-id="${x.id}">
+    <div class="box">✓</div>
+    <div class="cid">${x.id}</div>
+    <div class="cst">${x.c}费</div>
+    ${mid}
+    <div class="cnm">${x.n}</div>
+    <div class="cef">${x.e}${bd}${tail}</div>
+  </div>`;
+}
+
+function heroHTML(h){
+  const uSel = state[h.code].u.size, sSel = state[h.code].s.size;
+  return `<div class="hero">
+    <div class="hh">
+      <div class="stripe" style="background:var(${h.col})"></div>
+      <div class="hn"><div class="a">${h.name}</div><div class="b">${h.sub}</div></div>
+      <div class="prog">
+        <span class="${uSel===NEED.u?'ok':''}">单位 <b>${uSel}</b>/${NEED.u}</span>
+        <span class="${sSel===NEED.s?'ok':''}">法术 <b>${sSel}</b>/${NEED.s}</span>
+      </div>
+    </div>
+    <div class="sec">
+      <div class="sh">单位牌 · 选 ${NEED.u} 张 <span class="cnt">（候选 ${h.units.length}）</span></div>
+      ${h.units.map(x=>rowHTML(h,x,'u')).join('')}
+    </div>
+    <div class="sec" style="border-top:1px solid var(--line)">
+      <div class="sh">法术牌 · 选 ${NEED.s} 张 <span class="cnt">（候选 ${h.spells.length}）</span></div>
+      ${h.spells.map(x=>rowHTML(h,x,'s')).join('')}
+    </div>
+  </div>`;
+}
+
+function render(){
+  document.getElementById('app').innerHTML = DATA.map(heroHTML).join('');
+  document.querySelectorAll('.row').forEach(el=>{
+    el.addEventListener('click',()=>{
+      const h = el.dataset.h, k = el.dataset.k, id = el.dataset.id;
+      const set = state[h][k];
+      const need = k==='u'?NEED.u:NEED.s;
+      if(set.has(id)) set.delete(id);
+      else{
+        if(set.size>=need) return;
+        set.add(id);
+      }
+      render();
+    });
+  });
+  renderFin();
+}
+
+function renderFin(){
+  const parts = DATA.map(h=>{
+    const u = state[h.code].u.size, s = state[h.code].s.size;
+    const ok = u===NEED.u && s===NEED.s;
+    return `<span class="fitem ${ok?'ok':''}">${h.name} <b>${u}u+${s}s</b></span>`;
+  });
+  const all = DATA.every(h=>state[h.code].u.size===NEED.u && state[h.code].s.size===NEED.s);
+  document.getElementById('fin').innerHTML =
+    parts.join('') +
+    `<button class="btn pri ml" id="copy">${all?'复制结果':'未选满'}</button>`;
+  document.getElementById('copy').addEventListener('click',()=>{
+    const lines = DATA.map(h=>{
+      const u = h.units.filter(x=>state[h.code].u.has(x.id)).map(x=>x.id+' '+x.n);
+      const s = h.spells.filter(x=>state[h.code].s.has(x.id)).map(x=>x.id+' '+x.n);
+      return `${h.name}\n  单位(3)：${u.join(' / ')}\n  法术(7)：${s.join(' / ')}`;
+    });
+    const txt = 'MUF 征途模式 · 配牌方案\n\n' + lines.join('\n\n');
+    navigator.clipboard.writeText(txt).then(()=>{
+      const b = document.getElementById('copy');
+      b.textContent = '已复制';
+      setTimeout(()=>{b.textContent = all?'复制结果':'未选满';},1500);
+    }).catch(()=>{
+      alert(txt);
+    });
+  });
+}
+
+render();
+</script>
+</body>
+</html>

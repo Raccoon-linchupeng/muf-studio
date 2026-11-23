@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MUF · 征途模式 · 统帅选择</title>
+<style>
+:root{
+  --bg:#F5F2EC; --card:#FDFCFA; --line:#E2DCD2; --line2:#D3CCC0;
+  --t1:#2B2A27; --t2:#6E6A62; --t3:#97928A;
+  --sd:#9A7A46; --gd:#54789B; --cb:#A05142; --mz:#56857C;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  background:var(--bg); color:var(--t1);
+  font-family:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  font-size:13px; line-height:1.6; padding:24px 24px 96px;
+}
+header{max-width:1180px;margin:0 auto 8px}
+h1{font-size:19px;font-weight:600;letter-spacing:.02em}
+.sub{color:var(--t2);font-size:13px;margin-top:6px}
+.note{
+  max-width:1180px;margin:16px auto 20px;padding:12px 16px;
+  background:#EFEAE0;border-left:3px solid #B39A6A;border-radius:4px;
+  color:#5A554C;font-size:12.5px;line-height:1.7;
+}
+.note b{color:#3E3A33}
+.bar{
+  max-width:1180px;margin:0 auto 16px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;
+}
+.fbtn{
+  border:1px solid var(--line2);background:#FDFCFA;color:var(--t2);
+  padding:5px 13px;border-radius:16px;cursor:pointer;font-size:12.5px;
+  font-family:inherit;transition:.15s;
+}
+.fbtn:hover{border-color:#A99E8C;color:var(--t1)}
+.fbtn.on{background:#3E3A33;color:#F5F2EC;border-color:#3E3A33}
+.grid{
+  max-width:1180px;margin:0 auto;
+  display:grid;grid-template-columns:repeat(2,1fr);gap:14px;
+}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+.card{
+  background:var(--card);border:1px solid var(--line);border-radius:10px;
+  padding:0;overflow:hidden;cursor:pointer;transition:.15s;position:relative;
+}
+.card:hover{border-color:#BDB4A4;box-shadow:0 2px 10px rgba(60,50,30,.06)}
+.card.sel{border-color:#3E3A33;box-shadow:0 0 0 2px #3E3A33 inset}
+.card.dim{opacity:.42}
+.top{display:flex;align-items:center;gap:10px;padding:11px 40px 9px 14px}
+.stripe{width:4px;height:30px;border-radius:2px;flex:none}
+.nm{flex:1;min-width:0}
+.nm .n1{font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nm .n2{font-size:11.5px;color:var(--t3);margin-top:1px}
+.cost{
+  font-size:11.5px;color:var(--t2);border:1px solid var(--line2);
+  border-radius:4px;padding:1px 6px;flex:none;
+}
+.sc{
+  font-size:15px;font-weight:600;flex:none;min-width:42px;text-align:right;
+  font-variant-numeric:tabular-nums;
+}
+.sc.hi{color:#41653F}.sc.mid{color:#7A6636}.sc.lo{color:#875F52}.sc.bad{color:#8E4438}
+.lvs{padding:0 14px 10px}
+.lv{display:flex;gap:9px;padding:6px 0;border-top:1px dashed #E8E2D7}
+.lv:first-child{border-top:none}
+.tag{
+  flex:none;width:34px;font-size:11px;font-weight:600;color:#8C8578;
+  padding-top:1px;letter-spacing:.03em;
+}
+.tag.l3{color:#7A6636}
+.body{flex:1;min-width:0}
+.st{font-size:12.5px;font-weight:600;color:#3E3A33;margin-bottom:2px;font-variant-numeric:tabular-nums}
+.ab{font-size:12.5px;color:#4A463F;line-height:1.55}
+.cond{
+  font-size:11.5px;color:#8A7343;margin-top:3px;
+  padding-left:9px;position:relative;
+}
+.cond::before{content:"↑";position:absolute;left:0;color:#B39A6A}
+.judge{padding:9px 14px 12px;border-top:1px solid #EDE7DC;background:#FBFAF6}
+.row{display:flex;gap:7px;margin-top:5px;font-size:12px;line-height:1.6}
+.row:first-child{margin-top:0}
+.k{flex:none;width:16px;font-weight:700}
+.k.p{color:#41653F}.k.c{color:#8E4438}.k.f{color:#8A7343}
+.v{color:#57534B}
+.vd{
+  margin-top:8px;padding-top:7px;border-top:1px dashed #E8E2D7;
+  font-size:12px;color:#7A6636;font-style:normal;
+}
+.pick{
+  position:absolute;top:9px;right:9px;width:20px;height:20px;border-radius:50%;
+  border:1.5px solid var(--line2);background:#fff;display:flex;
+  align-items:center;justify-content:center;font-size:12px;color:transparent;
+}
+.card.sel .pick{background:#3E3A33;border-color:#3E3A33;color:#fff}
+footer{
+  position:fixed;left:0;right:0;bottom:0;background:rgba(253,252,250,.96);
+  border-top:1px solid var(--line2);padding:12px 24px;
+  display:flex;gap:14px;align-items:center;justify-content:center;
+  backdrop-filter:blur(6px);z-index:50;
+}
+.finfo{font-size:13px;color:var(--t2)}
+.finfo b{color:var(--t1)}
+.selname{color:#3E3A33;font-weight:600}
+.clr{
+  border:1px solid var(--line2);background:none;color:var(--t2);
+  padding:5px 14px;border-radius:16px;cursor:pointer;font-size:12.5px;font-family:inherit;
+}
+.clr:hover{border-color:#A99E8C;color:var(--t1)}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>征途模式 · 统帅选择</h1>
+  <div class="sub">12 位统帅 · 按「这个模式下的适配度」评分排序 · 点击选中，选满 4 位</div>
+</header>
+
+<div class="note">
+  <b>评分依据（与主对战的强弱标准不同）：</b>
+  开局免费召唤 Lv1 让「费用」几乎失效，但<b>牌库里那张统帅牌打出来要付费</b>，而能量是 <b>min(10, 回合数)</b> ——
+  所以 5 费 = 第 5 回合才能升级，8 费 = 5 回合战斗里<b>永远升不了级</b>。权重：开局站场 25% · 升级可达性 25% · Lv3 终局 20% · 强化协同 15% · 配牌可行性 15%。
+  <br><b>分档：</b>8.3+ 优先考虑　·　7.2–8.3 可用，但要调条件　·　6.5–7.2 有明确短板　·　6.5 以下 机制或身材拖累　·　3.0 机制失效
+</div>
+
+<div class="bar">
+  <button class="fbtn on" data-f="all">全部 12 位</button>
+  <button class="fbtn" data-f="top">8 分以上（4 位）</button>
+  <button class="fbtn" data-f="sd">沙河</button>
+  <button class="fbtn" data-f="gd">苍穹</button>
+  <button class="fbtn" data-f="cb">赤壁</button>
+  <button class="fbtn" data-f="mz">镜庭</button>
+</div>
+
+<div class="grid" id="grid"></div>
+
+<footer>
+  <div class="finfo">已选 <b id="cnt">0</b> / 4 <span id="names" class="selname"></span></div>
+  <button class="clr" id="clr">清空</button>
+</footer>
+
+<script>
+const C = [
+{id:'GC-01',name:'阿喀琉斯·神怒',fac:'苍穹神域',code:'gd',cost:3,sc:8.60,
+ lv:[{n:'Lv1',s:'5/2',k:'疾步',a:'若本回合我方拥有进攻权，则此牌本回合获得 +0/+2',c:'在场时，敌方阵亡 2 个单位'},
+     {n:'Lv2',s:'+2/+2',a:'升级时，立即对敌方所有生命值不小于 5 的单位造成 2 点伤害',c:'在场时，敌方阵亡 4 个单位'},
+     {n:'Lv3',s:'+2/+2',a:'回合结束时，击杀敌方所有攻击力不大于 3 的单位',c:''}],
+ p:'3 费第 3 回合就能升级；疾步是全 12 位唯一直接服务「对位」的关键词；Lv3 每回合清掉所有攻≤3 的小怪，专治铺场。',
+ c:'2 血极脆，2 点伤害就死。但死了正好触发牌库重召机制，反而变成容错。',
+ f:'',v:'最像「MUF 的爬塔」的那一个'},
+
+{id:'CH-02',name:'图特摩斯三世·帝国的征服者',fac:'沙河王座',code:'sd',cost:4,sc:8.35,
+ lv:[{n:'Lv1',s:'4/4',a:'回合结束时，此牌和我方最强的 1 个非统帅单位各获得 +1/+1',c:'此牌在场时，完成 1 次击杀'},
+     {n:'Lv2',s:'+2/+2',a:'升级时立即召唤 1 个法老战车；回合开始时若战场上没有法老战车，则立即召唤 1 个',c:'此牌在场时，完成 3 次击杀'},
+     {n:'Lv3',s:'+2/+2',a:'回合开始时，此牌和我方最强的 1 个非统帅单位各获得 +2/+2',c:''}],
+ p:'自己会成长，第 5 回合自然涨到 9/9，完全不依赖强化；升级只要杀 1 个；Lv3 每回合 +2/+2，越拖越强。',
+ c:'4 费，升级卡在第 4 回合。速攻型局偏慢，只适合耐久节奏。',
+ f:'',v:'最稳的滚雪球，最适合「堆身材」这一路'},
+
+{id:'CC-02',name:'黄盖·江表虎臣',fac:'赤壁',code:'cb',cost:5,sc:8.35,
+ lv:[{n:'Lv1',s:'5/5',a:'攻击时，施放技能「火攻」',c:'此牌在场时，「火攻」成功施放 1 次'},
+     {n:'Lv2',s:'+4/+4',a:'攻击时，施放 2 次技能「火攻」',c:'此牌在场时，「火攻」成功施放 4 次'},
+     {n:'Lv3',s:'+4/+4',a:'升级时，赋予我方所有单位决斗和 +2/+2',c:''}],
+ p:'5/5 打底 + 攻击自带 AOE，前期就能一换多；Lv3 是 13/13 + 全体决斗 +2/+2，爆发力全场最高。',
+ c:'5 费升级卡在最后一回合；升级条件「火攻成功 1 次」太容易，第一次攻击就达成。',
+ f:'条件改为「火攻成功 3 次」',v:'上限最高的一位，但费用和条件都要调'},
+
+{id:'MC-03',name:'镜外无名·不被映照者',fac:'镜庭',code:'mz',cost:4,sc:8.05,
+ lv:[{n:'Lv1',s:'4/4',k:'法术护盾 ×1',a:'此牌受到的增益提高 50%',c:'此牌存活 2 个回合'},
+     {n:'Lv2',s:'+1/+1',a:'此牌受到的增益提高 100%',c:'此牌存活 4 个回合'},
+     {n:'Lv3',s:'+1/+1',a:'升级时，在手牌中生成 2 张「镜花水月」',c:''}],
+ p:'全 12 位唯一直接放大「强化」系统的统帅 —— 而强化是这个模式唯一的成长轴，5 次上限 × 100% 加成 = 单张牌吃满双倍收益。',
+ c:'升级条件「存活 2 回合」太快，第 2 回合就升满，没有成长曲线；不强化则身材平庸。',
+ f:'存活条件改为 3 / 6 回合',v:'它把「强化」这个系统本身变成了一个统帅特性'},
+
+{id:'CH-01',name:'拉美西斯二世·不朽的建造者',fac:'沙河王座',code:'sd',cost:5,sc:7.45,
+ lv:[{n:'Lv1',s:'5/5',a:'场上任一单位阵亡时，此牌获得 +0/+1',c:'生命值不小于 10'},
+     {n:'Lv2',s:'+5/+5',a:'回合开始时，若此牌没有法术护盾，则获得 1 层法术护盾',c:'生命值不小于 20'},
+     {n:'Lv3',s:'+5/+5',a:'存活时，我方城池所受伤害转移给此牌',c:''}],
+ p:'Lv3「城池伤害转移给此牌」在 30 血的低血量池里等于免死金牌，是全模式唯一的保命机制。',
+ c:'升级要「生命值 ≥10」，5/5 得涨 5 血，5 回合内几乎不可能；5 费又卡最后一回合 —— 双重卡壳。',
+ f:'条件改为「受到 5 点伤害」',v:'终局最强，但现在的条件根本到不了'},
+
+{id:'GC-02',name:'赫拉克勒斯·大力神',fac:'苍穹神域',code:'gd',cost:8,sc:7.25,
+ lv:[{n:'Lv1',s:'8/6',a:'回合开始时，在手牌中生成 1 张法术牌「跻身神列」',c:'我方攻击力不小于 8 的单位累计攻击 4 次'},
+     {n:'Lv2',s:'+6/+6',a:'攻击时，战场上我方每有 1 个攻击力不小于 8 的单位，此牌获得 +2/+0',c:'我方攻击力不小于 8 的单位累计攻击 8 次'},
+     {n:'Lv3',s:'+6/+6',k:'无双',a:'攻击时，施放技能「天赐神力」',c:''}],
+ p:'8/6 是开局最强身材，免费召唤等于白送一个巨兽；Lv3 20/18 + 无双，终局最强。',
+ c:'8 费 —— 5 回合战斗里永远升不了级，整场只能玩它的 Lv1，等于这局你只玩了三分之一。',
+ f:'费用改为 5',v:'两极分化最极端：Lv1 和 Lv3 都强，中间的路是断的'},
+
+{id:'CC-01',name:'周瑜·江东大都督',fac:'赤壁',code:'cb',cost:3,sc:7.10,
+ lv:[{n:'Lv1',s:'2/3',k:'法术护盾 ×1',a:'打出此牌时以及回合开始时，在手牌中生成 1 张法术牌「连锁」',c:'我方为 4 个敌方单位施加锁链'},
+     {n:'Lv2',s:'+2/+2',a:'回合开始时，对 1 个敌方最弱且未被施加锁链的单位施加锁链',c:'我方为 8 个敌方单位施加锁链'},
+     {n:'Lv3',s:'+2/+2',k:'法术护盾 ×2',a:'此牌存活时，我方所有锁链类型法术牌费用 −1',c:''}],
+ p:'8 张牌库下「白送牌」价值极高 —— 等于把你的牌库扩容成 10 张，送的还是锁链牌；3 费升级最早。',
+ c:'2/3 身材太薄，强化收益差；Lv3 只有 4/5，终局存在感弱；升级要 4 个锁链，取决于配牌里锁链牌够不够。',
+ f:'若选它，赤壁 10 张必须配 4–5 张锁链牌',v:'机制契合但身材拖后腿，是个「辅助型主角」'},
+
+{id:'GC-03',name:'珀尔修斯·金雨之子',fac:'苍穹神域',code:'gd',cost:6,sc:6.95,
+ lv:[{n:'Lv1',s:'4/4',k:'决斗',a:'打出此牌时以及攻击时，此牌获得 +2/+2',c:'本牌局我方累计击杀 6 个敌方单位'},
+     {n:'Lv2',s:'+4/+4',a:'在场时，敌方所有非统帅单位攻击力 −2',c:'本牌局我方击杀 1 个敌方统帅'},
+     {n:'Lv3',s:'+4/+4',k:'无双 · 法术护盾 ×2',a:'攻击中击杀敌方统帅时，此牌获得 +4/+0、不屈',c:''}],
+ p:'决斗 + 攻击成长，进攻压迫感强；Lv3 无双 + 护盾 ×2 是很硬的终局。',
+ c:'6 费来不及升级；Lv3 条件「击杀敌方统帅」在 5 回合里几乎不可达。',
+ f:'费用改为 4；Lv3 条件改为「造成 20 点伤害」',v:'机制漂亮，但两个门槛都卡在「时间不够」上'},
+
+{id:'CC-03',name:'诸葛亮·卧龙',fac:'赤壁',code:'cb',cost:3,sc:6.90,
+ lv:[{n:'Lv1',s:'2/3',a:'打出此牌时以及回合开始时，从「夜观天象」或「天降陨星」中选择 1 张加入手牌',c:'我方打出 1 次天降陨星'},
+     {n:'Lv2',s:'+1/+1',a:'此牌在场时，我方各处的「天降陨星」法术牌费用 −2',c:'我方打出 3 次天降陨星'},
+     {n:'Lv3',s:'+1/+1',k:'法术护盾 ×1',a:'回合开始时获得 1 层法术护盾；「天降陨星」可额外指定 1 个目标',c:''}],
+ p:'3 费升级快，每回合白送法术，法术资源不断档。',
+ c:'身材太薄（Lv3 才 4/5），终局存在感最低；纯法术向，和「强化身材」的主轴不合。',
+ f:'',v:'适合做辅助，不适合当这模式的主角'},
+
+{id:'MC-02',name:'映心照法·万法之瞳',fac:'镜庭',code:'mz',cost:4,sc:6.70,
+ lv:[{n:'Lv1',s:'3/4',k:'法术护盾 ×1',a:'此牌在场且拥有法术护盾时，我方所有法术伤害 +1',c:'本牌局我方造成 10 点法术伤害'},
+     {n:'Lv2',s:'+1/+1',a:'升级时复制我方场上所有统帅牌；回合结束时复制本回合最后打出的法术牌',c:'本牌局我方造成 20 点法术伤害'},
+     {n:'Lv3',s:'+1/+1',a:'我方每打出 1 张法术牌时，我方最强的 1 个单位获得 +1/+1',c:''}],
+ p:'Lv3「每打 1 张法术，最强单位 +1/+1」和强化轴有协同。',
+ c:'升级要「10 点法术伤害」，8 张库里法术占比不确定，可能永远攒不够；Lv2「复制所有统帅牌」在单统帅下几乎无价值。',
+ f:'',v:'两个关键技能都依赖「多牌/多统帅」，在本模式被削弱'},
+
+{id:'MC-01',name:'千镜织华·增幅之主',fac:'镜庭',code:'mz',cost:2,sc:6.30,
+ lv:[{n:'Lv1',s:'1/2',a:'我方攻击时，若此牌不在战场，则施放技能「织镜」',c:'我方施放 2 次「织镜」'},
+     {n:'Lv2',s:'+1/+1',a:'我方攻击时，若此牌不在战场，则施放 2 次技能「织镜」',c:'我方施放 6 次「织镜」'},
+     {n:'Lv3',s:'+1/+1',k:'法术护盾 ×1',a:'「织镜」强化：额外赋予我方最强的 1 个单位此牌的特性（不可叠加的特性不会重复）',c:''}],
+ p:'2 费最快升级；「不在战场时施放织镜」意味着它待在军营就能持续产出，很契合「统帅不必上前线」。',
+ c:'1/2 是全 12 位最差身材，开局免费送一个 1/2 等于白给；Lv3 也只有 3/4，强化 5 次才救到 6/7。',
+ f:'',v:'机制契合但身材太差，开局的免费召唤优势被抵消'},
+
+{id:'CH-03',name:'克利奥帕特拉七世·埃及艳后',fac:'沙河王座',code:'sd',cost:6,sc:3.00,
+ lv:[{n:'Lv1',s:'3/3',a:'打出此牌时，赋予我方各处统帅 +0/+2；我方其他统帅阵亡时，在牌库中复制 1 张该统帅牌',c:'存活时，1 个其他统帅阵亡'},
+     {n:'Lv2',s:'+3/+3',a:'升级时，立即在手牌中生成 1 张「克利奥帕特拉七世」，并赋予我方各处统帅 +0/+3',c:'存活时，再有 1 个其他统帅阵亡'},
+     {n:'Lv3',s:'+3/+3',a:'回合开始时，对敌方城池造成我方所有统帅等级的伤害',c:''}],
+ p:'理论上 Lv3 的直伤很强。',
+ c:'技能全部围绕「其他统帅」——「其他统帅阵亡」「按所有统帅等级造成伤害」。本模式只有 1 位统帅，这些条件永远触发不了。',
+ f:'不建议选，除非为模式重做技能',v:'机制直接失效，出局'}
+];
+
+const FACC = {sd:'--sd',gd:'--gd',cb:'--cb',mz:'--mz'};
+const FNAME = {sd:'沙河王座',gd:'苍穹神域',cb:'赤壁',mz:'镜庭'};
+const sel = new Set();
+const grid = document.getElementById('grid');
+
+function scCls(v){ return v>=8.3?'hi':v>=7.2?'mid':v>=6.5?'lo':'bad'; }
+
+function cardHTML(c, rank){
+  const lvHTML = c.lv.map((l,i)=>`
+    <div class="lv">
+      <div class="tag ${i===2?'l3':''}">${l.n}</div>
+      <div class="body">
+        <div class="st">${l.s}${l.k?' · '+l.k:''}</div>
+        <div class="ab">${l.a}</div>
+        ${l.c&&l.c!=='—'?`<div class="cond">升级条件：${l.c}</div>`:''}
+      </div>
+    </div>`).join('');
+  return `
+  <div class="card" data-id="${c.id}" data-code="${c.code}" data-sc="${c.sc}">
+    <div class="pick">✓</div>
+    <div class="top">
+      <div class="stripe" style="background:var(${FACC[c.code]})"></div>
+      <div class="nm">
+        <div class="n1">${c.name}</div>
+        <div class="n2">#${rank} · ${c.id} · ${c.fac}</div>
+      </div>
+      <div class="cost">${c.cost} 费</div>
+      <div class="sc ${scCls(c.sc)}">${c.sc.toFixed(2)}</div>
+    </div>
+    <div class="lvs">${lvHTML}</div>
+    <div class="judge">
+      <div class="row"><span class="k p">优</span><span class="v">${c.p}</span></div>
+      <div class="row"><span class="k c">劣</span><span class="v">${c.c}</span></div>
+      ${c.f?`<div class="row"><span class="k f">调</span><span class="v">${c.f}</span></div>`:''}
+      <div class="vd">${c.v}</div>
+    </div>
+  </div>`;
+}
+
+const RANKED = C.slice().sort((a,b)=>b.sc-a.sc);
+const RANK = {}; RANKED.forEach((c,i)=>{RANK[c.id]=i+1;});
+
+function render(filter){
+  let list = RANKED.slice();
+  if(filter==='top') list = list.filter(x=>x.sc>=8);
+  else if(['sd','gd','cb','mz'].includes(filter)) list = list.filter(x=>x.code===filter);
+  grid.innerHTML = list.map(c=>cardHTML(c,RANK[c.id])).join('');
+  bindCards();
+}
+
+function bindCards(){
+  grid.querySelectorAll('.card').forEach(el=>{
+    el.addEventListener('click',()=>{
+      const id = el.dataset.id;
+      if(sel.has(id)) sel.delete(id);
+      else{
+        if(sel.size>=4){ return; }
+        sel.add(id);
+      }
+      syncSel();
+    });
+  });
+  syncSel();
+}
+
+function syncSel(){
+  grid.querySelectorAll('.card').forEach(el=>{
+    const on = sel.has(el.dataset.id);
+    el.classList.toggle('sel', on);
+    el.classList.toggle('dim', sel.size>=4 && !on);
+  });
+  document.getElementById('cnt').textContent = sel.size;
+  const names = C.filter(c=>sel.has(c.id)).map(c=>c.name.split('·')[0]);
+  document.getElementById('names').textContent = names.length?('　'+names.join(' / ')):'';
+}
+
+document.querySelectorAll('.fbtn').forEach(b=>{
+  b.addEventListener('click',()=>{
+    document.querySelectorAll('.fbtn').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on');
+    render(b.dataset.f);
+  });
+});
+document.getElementById('clr').addEventListener('click',()=>{sel.clear();syncSel();});
+
+render('all');
+</script>
+</body>
+</html>

@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>征途模式 · 敌方 20 张卡挑选</title>
+<style>
+:root{
+  --bg:#F4F1EA; --card:#FFFDF9; --line:#E3DCD0; --line2:#CFC6B6;
+  --t1:#26251F; --t2:#66625A; --t3:#98928A;
+  --pick:#3E6B4A;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--t1);
+  font-family:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  font-size:13.5px;line-height:1.6;padding:24px 24px 92px}
+.wrap{max-width:1180px;margin:0 auto}
+h1{font-size:20px;font-weight:600}
+.sub{color:var(--t2);margin-top:5px;font-size:13px}
+.tip{background:#EDE8DE;border-left:3px solid #B39A6A;border-radius:4px;
+  padding:11px 15px;font-size:12.5px;color:#57534B;line-height:1.8;margin:14px 0 18px}
+.tip b{color:#3E3A33}
+
+.dash{display:flex;gap:9px;margin:0 0 16px;flex-wrap:wrap}
+.stat{flex:1;min-width:120px;background:var(--card);border:1px solid var(--line);
+  border-radius:8px;padding:8px 13px}
+.stat .k{font-size:11px;color:var(--t3)}
+.stat .v{font-size:19px;font-weight:600;font-variant-numeric:tabular-nums}
+.stat .v em{font-size:13px;font-weight:400;color:var(--t3);font-style:normal}
+
+.gtitle{display:flex;align-items:baseline;gap:10px;margin:20px 0 8px;padding-bottom:6px;
+  border-bottom:1px solid var(--line2)}
+.gtitle span{font-size:15px;font-weight:600}
+.gtitle em{font-size:12px;color:var(--t3);font-style:normal}
+.gtitle .cnt{margin-left:auto;font-size:12.5px;color:var(--t2)}
+.gtitle .cnt b{color:var(--t1)}
+
+table{width:100%;border-collapse:separate;border-spacing:0;background:var(--card);
+  border:1px solid var(--line);border-radius:9px;overflow:hidden}
+th{background:#F2EEE5;color:#6B665E;font-weight:500;font-size:11px;
+  padding:6px 5px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:6px 5px;border-bottom:1px solid #F2EDE3;vertical-align:top;font-size:12.5px}
+tr:last-child td{border-bottom:none}
+td.c{text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.id{color:#9A9488;font-size:11px;width:56px;text-align:center}
+td.nm{font-weight:600;white-space:nowrap;width:110px}
+td.ef{color:#4A463F;line-height:1.55}
+td.wh{color:#8A7343;font-size:11.5px;line-height:1.5;width:190px}
+td.ck{width:34px;text-align:center}
+tbody tr{cursor:pointer;transition:background .1s}
+tbody tr:hover{background:#F9F5EC}
+tbody tr.on{background:#EEF3EC}
+.box{width:16px;height:16px;border:1.4px solid var(--line2);border-radius:4px;
+  display:inline-flex;align-items:center;justify-content:center;
+  font-size:10px;color:transparent;background:#fff}
+tr.on .box{background:var(--pick);border-color:var(--pick);color:#fff}
+
+.tg{display:inline-block;padding:0 5px;border-radius:7px;font-size:9.5px;line-height:15px;
+  vertical-align:1px;margin-left:4px;white-space:nowrap}
+.tg.d{background:#E7E0F0;color:#6B5B87}
+.tg.g{background:#E2ECDC;color:#4F6E3E}
+.tg.k{background:#DDE7F1;color:#3D6690}
+.tg.b{background:#F5E0DC;color:#9C4A3A}
+
+footer{position:fixed;left:0;right:0;bottom:0;background:rgba(255,253,249,.97);
+  border-top:1px solid var(--line2);padding:10px 24px;z-index:40;backdrop-filter:blur(6px)}
+.fin{max-width:1180px;margin:0 auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.fin .msg{font-size:12px;color:var(--t2)}
+.btn{border:1px solid var(--line2);background:none;color:var(--t2);
+  padding:6px 15px;border-radius:14px;cursor:pointer;font-size:12.5px;font-family:inherit}
+.btn:hover{border-color:#A79C88;color:var(--t1)}
+.btn.pri{background:#3E3A33;color:#F7F4ED;border-color:#3E3A33}
+.btn.pri:hover{background:#26251F;color:#fff}
+.ml{margin-left:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>征途模式 · 敌方 20 张卡挑选</h1>
+  <div class="sub">从现有 103 张里挑 <b>8 单位 + 12 法术</b>，作为敌方阵营的卡池。点行勾选。</div>
+
+  <div class="tip">
+    候选都是<b>机制上能当敌人</b>的牌——亡语、成长、不屈、控不住、惩罚强化这些“逼玩家改变打法”的东西。
+    纯白板只放了一张（<b>涅墨亚的狮子</b> 8/5），用来当数值压迫的锚。<br>
+    <b>缺的你自己设计</b>：勾完以后剩下的位置，你补新卡。
+  </div>
+
+  <div class="dash" id="dash"></div>
+
+  <div class="gtitle"><span>单位牌</span><em>候选 18 张 · 选 8</em><span class="cnt" data-cnt="u"></span></div>
+  <table id="tbU"></table>
+
+  <div class="gtitle"><span>法术牌</span><em>候选 20 张 · 选 12</em><span class="cnt" data-cnt="s"></span></div>
+  <table id="tbS"></table>
+</div>
+<footer><div class="fin" id="fin"></div></footer>
+
+<script>
+const UNITS = [
+{id:'SD-05',n:'永恒之墙',c:5,a:2,h:5,m:'阵亡',w:'死了还给最强统帅 +0/+3，不处理会滚雪球',e:'亡语：我方最强的 1 个统帅获得 +0/+3'},
+{id:'SD-08',n:'尼罗河盾列',c:4,a:4,h:3,m:'成长',w:'按场上生命≥6 的单位数加血，配大身材能长成 4/7',e:'打出此牌时，我方每有 1 个生命值不小于 6 的单位，此牌获得 +0/+2'},
+{id:'SD-10',n:'米坦尼的降卒',c:6,a:2,h:5,m:'成长',w:'格挡时 +3/+3——你越打它越硬，逼你换一条线打',e:'格挡时，此牌获得 +3/+3'},
+{id:'SD-18',n:'鳄鱼神索贝克',c:6,a:6,h:5,m:'疾步',w:'6/5 疾步，攻击前先结算，格挡窗口被压掉',e:'疾步'},
+{id:'SD-15',n:'眼镜蛇神瓦吉特',c:7,a:2,h:6,m:'阵亡',w:'死后清掉你所有攻≤3 的小兵，专治铺场',e:'亡语：对敌方所有生命值不大于 3 的单位造成 3 点伤害'},
+{id:'GD-08',n:'温泉关的守兵',c:3,a:4,h:2,m:'不屈',w:'3 费 4/2 还带不屈，要打两次，前期很烦',e:'打出此牌时，此牌本回合获得不屈'},
+{id:'GD-10',n:'塔罗斯',c:5,a:5,h:3,m:'阵亡',w:'死后给你所有攻≥5 的单位 +0/+2，越死越强',e:'亡语：赋予我方所有攻击力不小于 5 的单位 +0/+2'},
+{id:'GD-17',n:'涅墨亚的狮子',c:6,a:8,h:5,m:'白板',w:'唯一的纯数值锚：8/5 没有花招，就是压得你喘不上气',e:'—'},
+{id:'GD-23',n:'青铜世代的盾墙',c:4,a:3,h:4,m:'生成',w:'攻≥8 单位阵亡时生成同名，配合大兵能无限续',e:'此牌在场时，每回合首次有我方攻击力不小于 8 的单位阵亡时，在手牌中生成 1 张相同的牌'},
+{id:'CB-13',n:'屯田吏',c:3,a:2,h:2,m:'阵亡',w:'死后给你塞 2 张「连锁」，被迫吃锁链',e:'亡语：在手牌中生成 2 张「连锁」'},
+{id:'CB-17',n:'江夏守军',c:4,a:3,h:5,m:'成长',w:'友军每死一个 +1/+1，拖久了会变成怪物',e:'每有 1 个我方赤壁单位阵亡，此牌获得 +1/+1'},
+{id:'CB-23',n:'蒙冲斗舰',c:7,a:5,h:3,m:'铺场',w:'打出和亡语各召 2 个火计船，清不干净就铺满',e:'打出此牌时以及亡语：召唤 2 个「火计船」'},
+{id:'CB-24',n:'火计船',c:3,a:0,h:2,m:'火攻',w:'每次攻击都施放火攻，不管你挡不挡都要掉 1 点',e:'攻击时，施放技能「火攻」'},
+{id:'MZ-02',n:'镜卫军',c:2,a:0,h:2,m:'阵亡',w:'死了给你抽 1 张法术，2 费的牌有 3 费的收益',e:'亡语：抽 1 张法术牌'},
+{id:'MZ-03',n:'执镜卒',c:3,a:0,h:2,m:'不屈',w:'拒不屈就 +2/+2，等于要打三次',e:'触发不屈时，此牌获得 +2/+2'},
+{id:'MZ-09',n:'镜痕之盾',c:4,a:5,h:2,m:'惩罚',w:'专打你被增益过的单位 +3/+0——直接惩罚玩家强化',e:'攻击时，若格挡的敌方单位拥有增益或特性，则此牌获得 +3/+0'},
+{id:'MZ-10',n:'承镜重甲',c:5,a:3,h:5,m:'免疫',w:'免疫敌方减益，降攻/锁链全废，只能硬打',e:'此牌不会受到来自敌方的减益效果'},
+{id:'MZ-11',n:'千面映者',c:5,a:1,h:8,m:'成长',w:'每个有增益的单位 +1/+0，上限极高，越拖越大',e:'打出此牌时，我方每有 1 个拥有增益的单位，此牌获得 +1/+0'}
+];
+
+const SPELLS = [
+{id:'GD-06',n:'涅墨亚的桂冠',c:3,s:'瞬发',m:'增益',w:'+2/+0 还抽 1，一张牌两份收益',e:'赋予 1 个我方单位 +2/+0，并抽 1 张牌'},
+{id:'GD-09',n:'宙斯的雷霆',c:4,s:'快速',m:'伤害',w:'双目标各 2 伤，专清你摆出的两个小兵',e:'对不大于 2 个敌方单位各造成 2 点伤害'},
+{id:'GD-12',n:'雅典娜的埃癸斯',c:4,s:'瞬发',m:'增益',w:'护盾 + 加攻，让它的大兵更啃不动',e:'赋予 1 个我方攻击力不小于 5 的单位 1 层法术护盾和 +2/+0'},
+{id:'GD-15',n:'尼刻的加冕',c:3,s:'慢速',m:'穿透',w:'给攻≥8 的单位无双——溢出的伤害直接打你的城',e:'赋予 1 个我方攻击力不小于 8 的单位无双'},
+{id:'GD-20',n:'美杜莎的凝视',c:3,s:'瞬发',m:'控制',w:'降攻为 3 还生成一张同名——无限压制，永远有下一张',e:'将 1 个敌方非统帅单位的攻击力降低为 3，并在手牌中生成 1 张「美杜莎的凝视」'},
+{id:'GD-24',n:'碎甲之矛',c:3,s:'快速',m:'破盾',w:'对护盾单位造成 3 次 2 伤，专门破你的护盾流',e:'对 1 个敌方单位造成 2 点伤害；若该单位有法术护盾，则造成 3 次 2 点伤害'},
+{id:'CB-02',n:'军令连坐',c:5,s:'慢速',m:'锁链',w:'回合末给全体上锁链——和沿索之火是一套组合技',e:'回合结束时，对所有未被施加锁链的敌方单位施加锁链'},
+{id:'CB-05',n:'一炬连舟',c:4,s:'快速',m:'持续',w:'2 伤 ×2 回合，补刀和骚扰都行',e:'立即以及下个回合开始时，对同 1 个敌方单位造成 2 点伤害'},
+{id:'CB-15',n:'连弩齐射',c:5,s:'慢速',m:'多段',w:'1 伤 ×5，专破不屈和护盾，也能磨死小兵',e:'对 1 个敌方单位造成 1 点伤害，共 5 次'},
+{id:'CB-18',n:'沿索之火',c:3,s:'瞬发',m:'锁链',w:'锁链单位 -2/-0，配合军令连坐一次全场削攻',e:'本回合，所有被施加锁链的敌方单位获得 −2/−0'},
+{id:'CB-19',n:'首尾相接',c:6,s:'瞬发',m:'锁链',w:'2 个锁链还抽 2 张——敌人版的“过牌 + 铺标记”',e:'对 2 个敌方单位施加锁链并抽 2 张牌'},
+{id:'MZ-18',n:'拭镜归无',c:3,s:'慢速',m:'惩罚',w:'直接清掉你叠起来的增益，专治强化流',e:'移除 1 个敌方单位身上所有增益效果'},
+{id:'MZ-19',n:'缚于镜中',c:3,s:'慢速',m:'控制',w:'禁攻禁挡一回合，让你的对位直接断掉',e:'使 1 个敌方单位本回合无法进攻或格挡'},
+{id:'MZ-20',n:'万镜重光',c:5,s:'快速',m:'增益',w:'全体 +1/+1，铺场后一次拉满',e:'赋予我方所有单位 +1/+1'},
+{id:'MZ-24',n:'千重之限',c:4,s:'快速',m:'反制',w:'格挡你的法术——让你算好的那一手直接落空',e:'格挡 1 个技能或法术'},
+{id:'SD-04',n:'往生之渡',c:4,s:'慢速',m:'触发',w:'靠“我方有单位阵亡”触发，敌方死得越多越强',e:'若本回合我方单位阵亡，对 1 个敌方单位造成 2 点伤害并赋予 1 个我方单位 +0/+2'},
+{id:'SD-09',n:'尼罗河泛滥',c:3,s:'快速',m:'斩杀',w:'对血≥8 的单位 5 伤——专杀你的大兵',e:'对 1 个敌方生命值不小于 8 的单位造成 5 点伤害'},
+{id:'SD-14',n:'敕令四境',c:5,s:'瞬发',m:'强化首领',w:'给统帅 +0/+2 还抽 1——直接喂强它的 Boss',e:'我方各处的统帅获得 +0/+2，并抽 1 张牌'},
+{id:'SD-16',n:'坎新风',c:4,s:'快速',m:'AOE',w:'全体 1 伤、战场 2 伤，清场最狠',e:'对所有敌方单位造成 1 点伤害；若其处于战场，则改为造成 2 点伤害'},
+{id:'SD-20',n:'围城七月',c:2,s:'慢速',m:'滚雪球',w:'2 伤，击杀就复制一张——清小兵会越清越多',e:'对 1 个敌方单位造成 2 点伤害，若此牌造成击杀，则在手牌中复制 1 张此牌'}
+];
+
+const NEED = {u:8, s:12};
+const picked = {u:new Set(), s:new Set()};
+const MT = {阵亡:'d', 成长:'g', 不屈:'k', 控制:'k', 惩罚:'b', 锁链:'d', 增益:'g', 伤害:'b', 破盾:'b', 反制:'k', 铺场:'g', 免疫:'k', 疾步:'k', 生成:'g', 火攻:'b', 持续:'b', 多段:'b', 斩杀:'b', 强化首领:'g', AOE:'b', 滚雪球:'g', 穿透:'b', 触发:'d', 白板:'d'};
+
+function rowHTML(x, kind){
+  const on = picked[kind].has(x.id);
+  const body = kind==='u' ? `${x.a}/${x.h}` : x.s;
+  const tg = MT[x.m] || 'd';
+  return `<tr data-id="${x.id}" data-k="${kind}" class="${on?'on':''}">
+    <td class="ck"><span class="box">✓</span></td>
+    <td class="id">${x.id}</td>
+    <td class="nm">${x.n}<span class="tg ${tg}">${x.m}</span></td>
+    <td class="c">${x.c} 费</td>
+    <td class="c">${body}</td>
+    <td class="ef">${x.e}</td>
+    <td class="wh">${x.w}</td>
+  </tr>`;
+}
+
+function render(){
+  document.getElementById('tbU').innerHTML =
+    '<thead><tr><th></th><th>ID</th><th>卡名</th><th>费</th><th>身材</th><th>效果</th><th>为什么能当敌人</th></tr></thead><tbody>' +
+    UNITS.map(x=>rowHTML(x,'u')).join('') + '</tbody>';
+  document.getElementById('tbS').innerHTML =
+    '<thead><tr><th></th><th>ID</th><th>卡名</th><th>费</th><th>速度</th><th>效果</th><th>为什么能当敌人</th></tr></thead><tbody>' +
+    SPELLS.map(x=>rowHTML(x,'s')).join('') + '</tbody>';
+  bind(); refresh();
+}
+
+function bind(){
+  document.querySelectorAll('tr[data-id]').forEach(tr=>{
+    tr.onclick = ()=>{
+      const k = tr.dataset.k, id = tr.dataset.id, set = picked[k], need = NEED[k];
+      if(set.has(id)) set.delete(id);
+      else { if(set.size >= need) return; set.add(id); }
+      render();
+    };
+  });
+}
+
+function refresh(){
+  const u = picked.u.size, s = picked.s.size;
+  document.querySelector('[data-cnt="u"]').innerHTML = `<b>${u}</b> / ${NEED.u}`;
+  document.querySelector('[data-cnt="s"]').innerHTML = `<b>${s}</b> / ${NEED.s}`;
+  document.getElementById('dash').innerHTML = `
+    <div class="stat"><div class="k">单位</div><div class="v">${u} <em>/ ${NEED.u}</em></div></div>
+    <div class="stat"><div class="k">法术</div><div class="v">${s} <em>/ ${NEED.s}</em></div></div>
+    <div class="stat"><div class="k">总计</div><div class="v">${u+s} <em>/ 20</em></div></div>`;
+  const done = u===NEED.u && s===NEED.s;
+  document.getElementById('fin').innerHTML =
+    `<span class="msg" style="color:${done?'#3F6B3C':'#8A7343'}">${done?'已选满 20 张':'还差 ' + (NEED.u-u) + ' 单位 / ' + (NEED.s-s) + ' 法术'}</span>
+     <button class="btn ml" id="clr">清空</button>
+     <button class="btn pri" id="cpy">复制结果</button>`;
+  document.getElementById('clr').onclick = ()=>{ picked.u.clear(); picked.s.clear(); render(); };
+  document.getElementById('cpy').onclick = copy;
+}
+
+function copy(){
+  const U = UNITS.filter(x=>picked.u.has(x.id));
+  const S = SPELLS.filter(x=>picked.s.has(x.id));
+  const L = ['征途模式 · 敌方 20 张卡',''];
+  L.push(`【单位 ${U.length} 张】`);
+  U.forEach(x=>L.push(`  ${x.id} ${x.n} ${x.c}费 ${x.a}/${x.h} ｜ ${x.m} ｜ ${x.e}`));
+  L.push('');
+  L.push(`【法术 ${S.length} 张】`);
+  S.forEach(x=>L.push(`  ${x.id} ${x.n} ${x.c}费 ${x.s} ｜ ${x.m} ｜ ${x.e}`));
+  if(U.length<8 || S.length<12){
+    L.push('');
+    L.push(`缺：单位 ${8-U.length} 张 / 法术 ${12-S.length} 张（需新设计）`);
+  }
+  const txt = L.join('\n');
+  navigator.clipboard.writeText(txt).then(()=>{
+    const b=document.getElementById('cpy'); b.textContent='已复制';
+    setTimeout(()=>b.textContent='复制结果',1500);
+  }).catch(()=>alert(txt));
+}
+
+render();
+</script>
+</body>
+</html>

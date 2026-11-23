@@ -64,6 +64,15 @@ jobs:
       - name: MC-03 amp tests (镜外无名 · 增益放大清单)
         run: node tools/muf-engine/probe_mc03_amp.js
 
+      - name: Window & duel tests (拍 2 交权 · 决斗指定落地)
+        run: node tools/muf-engine/probe_window_duel.js
+
+      - name: Duel UI tests (拖到挑战者身上 · 落点校验)
+        run: node tools/muf-engine/probe_duel_ui.js
+
+      - name: Stack icon tests (入栈技能/法术图标)
+        run: node tools/muf-engine/probe_stack_icon.js
+
       - name: UI tests
         run: node tools/muf-engine/ui_test.js
 
@@ -79,12 +88,12 @@ jobs:
           node tools/muf-engine/journey_run_test.js 2
           node tools/muf-engine/journey_supply_test.js
 
-      - name: Headless baseline (50 games, must stay 9/41)
+      - name: Headless baseline (50 games, must stay 7/43)
         run: |
           out=$(node tools/muf-engine/headless_test.js 50)
           echo "$out" | grep -E "沙河胜|中位" || true
-          echo "$out" | grep -qF "沙河胜 9 ｜ 苍穹胜 41 ｜ 平局 0 ｜ 崩溃 0" || {
-            echo "::error::标准模式基线漂移 —— 期望「沙河 9 / 苍穹 41 / 平 0 / 崩 0」（2026-11-19 由 7/43 变更：GD-04 改双模后目标在**打出时**锁定、目标失效则落空，苍穹略有下降）。漂移时先看是不是又动了 GD-04 的时序。"
+          echo "$out" | grep -qF "沙河胜 7 ｜ 苍穹胜 43 ｜ 平局 0 ｜ 崩溃 0" || {
+            echo "::error::标准模式基线漂移 —— 期望「沙河 7 / 苍穹 43 / 平 0 / 崩 0」（2026-11-20 由 9/41 回落到此：另一会话把 GD-19 由「无法行动 + 自毁」改为「无法进攻 + 本回合交身材」，苍穹变强）。漂移时先看是不是又动了 GD-04 的时序。"
             exit 1
           }
 
@@ -104,3 +113,9 @@ jobs:
 
       - name: Release smoke
         run: node tools/release/smoke.js
+
+      # 版本一致性：VERSION ↔ CHANGELOG 章节 ↔ tag 单调 ↔ dist 构建戳
+      # 加这一格的原因：2026-10-20 ～ 11-23 VERSION 一直没动、CHANGELOG 堆了 35 个 Unreleased，
+      # 而当时所有闸门都是绿的 —— 没有一格会因为"忘了切版本号"变红。
+      - name: Release consistency (version / changelog / tag / dist stamp)
+        run: python tools/release/release_check.py

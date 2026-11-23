@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MUF · 全流程界面「去网页味」对比预览 v1</title>
+<style>
+  :root{
+    --gold:#e0b34c; --gold2:#f0d69a; --serif:Georgia,"Songti SC","SimSun",serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#eef0f3;color:#23262c;font:14px/1.65 -apple-system,"Microsoft YaHei",sans-serif;padding:24px 20px 70px}
+  .wrap{max-width:1280px;margin:0 auto}
+  h1{font:500 21px var(--serif);letter-spacing:.04em;margin:0 0 4px}
+  .lede{color:#5a6270;font-size:13px;margin:0 0 16px;max-width:960px}
+  .lede b{color:#8a6a1f}
+
+  .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;border-bottom:2px solid #d9dde4;padding-bottom:10px}
+  .tabs button{font:inherit;font-size:13px;padding:8px 15px;border-radius:8px;cursor:pointer;border:1.5px solid #d9dde4;background:#fff;color:#5a6270;transition:.14s}
+  .tabs button:hover{border-color:#b9a066;color:#7a5c14}
+  .tabs button.on{background:#2e281c;border-color:#b9a066;color:#ecdfb8}
+
+  .stageNote{background:#fff;border:1px solid #d9dde4;border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:12.5px;color:#5a6270}
+  .stageNote b{color:#2f3540}
+  .stageNote .why{display:block;margin-top:3px;color:#8a909b;font-size:11.5px}
+
+  .compare{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .pane{background:#fff;border:1px solid #d9dde4;border-radius:12px;overflow:hidden;box-shadow:0 3px 14px #0000000a}
+  .pane header{padding:9px 13px;border-bottom:1px solid #e6e9ee;background:#fafbfc;display:flex;align-items:center;gap:9px}
+  .pane header .tag{font:500 13px var(--serif)}
+  .pane.before header .tag{color:#7b8494}
+  .pane.after header .tag{color:#8a6a1f}
+  .pane header .badge{margin-left:auto;font-size:10.5px;padding:2px 8px;border-radius:99px;background:#eef1f5;color:#7b8494}
+  .pane.after header .badge{background:#f6efdc;color:#8a6a1f}
+
+  /* 视口：忠实游戏的暗色，16:9 内缩放 */
+  .view{position:relative;aspect-ratio:16/10;overflow:hidden;background:#0a0806;color:#e9e3d6;
+    font-family:-apple-system,"Microsoft YaHei",sans-serif}
+  .view canvas,.view .bg{position:absolute;inset:0}
+  .bgimg{position:absolute;inset:0;background-size:cover;background-position:center}
+  .veil{position:absolute;inset:0}
+  .caption{padding:9px 13px;background:#fafbfc;border-top:1px solid #e6e9ee;font-size:11.8px;color:#6b7381;min-height:56px}
+  .caption b{color:#3c424c}
+  .after .caption b{color:#7a5c14}
+
+  /* ========== 通用游戏内组件 ========== */
+  .gbtn{font-family:var(--serif);cursor:pointer;letter-spacing:.22em;text-indent:.22em;transition:transform .14s,filter .14s}
+  .gbtn:hover{transform:translateY(-2px);filter:brightness(1.1)}
+
+  /* ---------- 页面1：首页（真实：双模式卡并排） ---------- */
+  .home-old-bg{background:linear-gradient(90deg,rgba(4,3,2,.72),rgba(4,3,2,.88) 50%,rgba(4,6,10,.6)),
+    linear-gradient(90deg,#2a2418 0 34%,#0b1018 34% 100%)}
+  .home-old-bg::before,.home-old-bg::after{content:"";position:absolute;top:0;bottom:0;width:34%;background-size:cover;background-position:center;filter:brightness(.5) saturate(.8)}
+  .home-old-bg::before{left:0;background-image:url('art-anchor/gate-sd.jpg')}
+  .home-old-bg::after{right:0;background-image:url('art-anchor/gate-cb.jpg')}
+  .login-card{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:430px;
+    background:rgba(10,8,6,.9);border:1px solid rgba(240,220,174,.18);border-radius:12px;padding:16px 22px 13px;text-align:center;box-shadow:0 18px 50px #000a}
+  .login-card h2{font:600 27px var(--serif);letter-spacing:.24em;text-indent:.24em;color:var(--gold2);margin:0 0 2px}
+  .login-card .s{font-size:8px;letter-spacing:.2em;color:#9a8f78;margin-bottom:3px}
+  .login-card .tagline{font:10px var(--serif);letter-spacing:.14em;color:#c9b98f;margin-bottom:10px}
+  .modecards2{display:flex;gap:8px;margin-bottom:9px}
+  .modecards2 .mc{flex:1;text-align:left;background:rgba(18,15,11,.6);border:1px solid rgba(240,220,174,.22);border-radius:7px;padding:8px 10px;cursor:pointer}
+  .modecards2 .mc .k{font-size:8px;letter-spacing:.12em;color:#9a8f78}
+  .modecards2 .mc .t{font:600 14px var(--serif);color:#f0e5cb;letter-spacing:.08em;margin:2px 0}
+  .modecards2 .mc .d{font-size:8px;color:#a89d86;line-height:1.5}
+  .pillrow{display:flex;gap:6px;justify-content:center;margin-bottom:9px}
+  .pillrow span{font-size:8.5px;padding:3px 10px;border:1px solid #3a3228;border-radius:99px;color:#bfb6a3}
+  .pillrow span.off{opacity:.4}
+  .cardstrip{display:flex;gap:3px;justify-content:center;margin-bottom:7px}
+  .cardstrip img{width:30px;height:40px;object-fit:cover;border-radius:2px;border:1px solid #3a3228;filter:brightness(.8)}
+  .login-card .foot{font-size:7.5px;color:#7a7163;line-height:1.5}
+
+  /* 改后：沉浸式场景 + 首页直接选模式（保留真实结构，只升级视觉） */
+  .home-new-bg{background-image:url('art-anchor/gate-cb.jpg')}
+  .home-new .veil{background:linear-gradient(90deg,rgba(6,5,3,.92) 0%,rgba(6,5,3,.7) 45%,rgba(6,5,3,.2) 80%),
+    linear-gradient(0deg,rgba(6,5,3,.9) 0%,transparent 45%)}
+  .home-new .brand{position:absolute;left:6%;top:13%}
+  .home-new .brand .eyebrow{font:10px var(--serif);letter-spacing:.5em;color:var(--gold);opacity:.8;margin-bottom:4px}
+  .home-new .brand h2{font:600 40px/1.1 var(--serif);letter-spacing:.16em;color:#f4ead4;margin:0;
+    text-shadow:0 3px 24px #000,0 0 40px rgba(224,179,76,.25)}
+  .home-new .brand .tag{font:11px var(--serif);letter-spacing:.24em;color:#c9b98f;margin-top:7px}
+  .home-new .modes2{position:absolute;left:6%;right:6%;top:40%;display:flex;gap:14px}
+  .home-new .modes2 .mode{position:relative;flex:1;height:118px;border-radius:10px;overflow:hidden;cursor:pointer;
+    border:1px solid rgba(224,179,76,.28);transition:transform .16s,border-color .16s,box-shadow .16s}
+  .home-new .modes2 .mode:hover{transform:translateY(-5px);border-color:var(--gold);box-shadow:0 12px 30px #000a,0 0 24px rgba(224,179,76,.2)}
+  .home-new .modes2 .mode .bgi{position:absolute;inset:0;background-size:cover;background-position:center;filter:brightness(.5) saturate(.85)}
+  .home-new .modes2 .mode.std .bgi{background-image:url('art-anchor/battlefield.jpg')}
+  .home-new .modes2 .mode.jrn .bgi{background-image:url('art-anchor/gate-sd.jpg')}
+  .home-new .modes2 .mode .sh{position:absolute;inset:0;background:linear-gradient(0deg,rgba(6,5,3,.96),rgba(6,5,3,.1) 75%)}
+  .home-new .modes2 .mode .tx{position:absolute;left:14px;right:14px;bottom:12px}
+  .home-new .modes2 .mode .tx .k{font-size:9px;letter-spacing:.16em;color:var(--gold);opacity:.9}
+  .home-new .modes2 .mode .tx .t{font:600 19px var(--serif);color:#f6edd8;letter-spacing:.12em;margin:2px 0 3px}
+  .home-new .modes2 .mode .tx .d{font-size:9px;color:#c2b79e;line-height:1.4}
+  .home-new .modes2 .mode .arw{position:absolute;right:13px;top:12px;width:24px;height:24px;border:1px solid rgba(224,179,76,.5);border-radius:50%;display:grid;place-items:center;font-size:12px;color:var(--gold2)}
+  .home-new .minrow{position:absolute;left:6%;top:70%;display:flex;gap:9px}
+  .home-new .minrow .m{font-size:10px;letter-spacing:.1em;color:#d9c9a0;background:rgba(10,8,5,.55);border:1px solid rgba(240,220,174,.22);border-radius:99px;padding:6px 15px;cursor:pointer;backdrop-filter:blur(4px)}
+  .home-new .minrow .m:hover{border-color:var(--gold)}
+  .home-new .ver{position:absolute;right:6%;top:6%;font-size:9px;letter-spacing:.16em;color:#8d8270}
+  .home-new .corridor{position:absolute;bottom:0;left:0;right:0;height:60px;display:flex;gap:3px;padding:6px 12px;background:linear-gradient(0deg,rgba(6,5,3,.95),transparent)}
+  .home-new .corridor img{width:44px;height:56px;object-fit:cover;border-radius:2px;border:1px solid rgba(224,179,76,.2);filter:brightness(.75)}
+
+  /* ---------- 页面2：模式选择 ---------- */
+  .mode-view .veil{background:linear-gradient(180deg,rgba(6,5,3,.6),rgba(6,5,3,.9))}
+  .mode-old-bg{background:#0d0b08}
+  .mode-old .hd{text-align:center;padding:16px 0 8px}
+  .mode-old .hd h3{font:500 16px var(--serif);letter-spacing:.24em;color:var(--gold2);margin:0}
+  .mode-old .hd p{font-size:9px;color:#8d8270;letter-spacing:.1em;margin:3px 0}
+  .mode-cards{display:flex;gap:12px;justify-content:center;padding:6px 22px}
+  .mode-cards .m{width:46%;border:1px solid var(--line,#3a3228);border-radius:6px;background:#16130f;overflow:hidden;cursor:pointer}
+  .mode-cards .m .pic{height:88px;background-size:cover;background-position:center;filter:brightness(.7)}
+  .mode-cards .m .b{padding:8px 10px}
+  .mode-cards .m .t{font:13px var(--serif);color:var(--gold2,#f0d69a);letter-spacing:.12em}
+  .mode-cards .m .d{font-size:9px;color:#9d9384;line-height:1.5;margin-top:3px}
+  .mode-cards .m.sel{border-color:var(--gold);box-shadow:inset 0 0 0 1px var(--gold)}
+  .diffrow{display:flex;gap:7px;justify-content:center;margin-top:12px;align-items:center}
+  .diffrow .lb{font-size:10px;color:#9a8f78;letter-spacing:.14em}
+  .diffrow .d{font-size:10px;padding:5px 12px;border:1px solid #3a3228;border-radius:99px;color:#bfb6a3;cursor:pointer}
+  .diffrow .d.on{border-color:var(--gold);color:var(--gold2);background:rgba(224,179,76,.08)}
+
+  /* 改后：两条"道路" */
+  .mode-new .veil{background:linear-gradient(180deg,rgba(4,3,2,.35),rgba(4,3,2,.92))}
+  .mode-new .paths{position:absolute;inset:0;display:flex;align-items:stretch;padding:0}
+  .mode-new .path{position:relative;width:50%;overflow:hidden;cursor:pointer;transition:filter .2s}
+  .mode-new .path .bg2{position:absolute;inset:0;background-size:cover;background-position:center;filter:brightness(.5) saturate(.85);transition:transform .4s,filter .3s}
+  .mode-new .path.std .bg2{background-image:url('art-anchor/battlefield.jpg')}
+  .mode-new .path.jrn .bg2{background-image:url('art-anchor/gate-sd.jpg')}
+  .mode-new .path .shade{position:absolute;inset:0;background:linear-gradient(0deg,rgba(4,3,2,.95),rgba(4,3,2,.25) 60%)}
+  .mode-new .path:hover .bg2{transform:scale(1.06);filter:brightness(.68) saturate(.95)}
+  .mode-new .path .inner{position:absolute;left:0;right:0;bottom:0;padding:16px 20px 18px}
+  .mode-new .path .idx{font:11px var(--serif);letter-spacing:.3em;color:var(--gold);opacity:.85}
+  .mode-new .path h3{font:500 25px var(--serif);letter-spacing:.18em;color:#f4ead4;margin:5px 0}
+  .mode-new .path .desc{font-size:10px;color:#c2b79e;line-height:1.6;max-width:250px}
+  .mode-new .path .enter{margin-top:11px;display:inline-flex;align-items:center;gap:8px;font:12px var(--serif);letter-spacing:.2em;color:#241a08;background:linear-gradient(180deg,#f0d183,#c19436);padding:7px 18px;border-radius:5px}
+  .mode-new .path .mid{position:absolute;right:-1px;top:0;bottom:0;width:1px;background:linear-gradient(180deg,transparent,var(--gold),transparent)}
+  .mode-new .difficulty{position:absolute;left:50%;top:14px;transform:translateX(-50%);display:flex;gap:9px;background:rgba(10,8,5,.75);border:1px solid rgba(224,179,76,.25);border-radius:99px;padding:6px 14px;backdrop-filter:blur(6px)}
+  .mode-new .difficulty span{font-size:10px;letter-spacing:.14em;color:#9a8f78;padding:2px 9px;cursor:pointer}
+  .mode-new .difficulty span.on{color:#f2e2b8}
+  .mode-new .difficulty span.on::before{content:"◆ ";color:var(--gold)}
+
+  /* ---------- 页面3：选卡组 ---------- */
+  .vs-old-bg{background:radial-gradient(700px 380px at 50% 0%,#1c1810,#0a0805)}
+  .vs-old .hd{text-align:center;padding-top:14px}
+  .vs-old .hd h3{font:500 15px var(--serif);letter-spacing:.22em;color:var(--gold2);margin:0}
+  .vs-old .hd p{font-size:9px;color:#8d8270;margin:3px 0 0}
+  .deckpick{display:flex;gap:14px;justify-content:center;align-items:center;padding:10px 20px 4px}
+  .deckpick .big{width:210px;height:150px;border-radius:7px;overflow:hidden;position:relative;border:1px solid #3a3228}
+  .deckpick .big img{width:100%;height:100%;object-fit:cover;filter:brightness(.82)}
+  .deckpick .big .o{position:absolute;inset:0;background:linear-gradient(0deg,#0a0805ee,transparent 60%)}
+  .deckpick .big .nm{position:absolute;left:10px;bottom:8px;font:13px var(--serif);color:#f2ecdd}
+  .deckpick .big .meta{position:absolute;left:10px;bottom:24px;font-size:9px;color:#c9b98f}
+  .deckpick .big.q{border-color:var(--gold);box-shadow:0 0 18px rgba(224,179,76,.2)}
+  .deckpick .vsring{width:52px;height:52px;border-radius:50%;border:1px solid var(--gold);display:grid;place-items:center;font:italic 15px Georgia;color:var(--gold);background:rgba(10,8,5,.7)}
+  .deckpick .big.mystery{display:grid;place-items:center;background:repeating-linear-gradient(45deg,#141a16,#141a16 8px,#111614 8px,#111614 16px);border-style:dashed}
+  .deckpick .big.mystery .q{font:44px Georgia;color:#4a86c8;opacity:.6}
+  .deckstrip{display:flex;gap:6px;justify-content:center;padding:6px 18px;flex-wrap:wrap}
+  .deckstrip .d{width:56px;text-align:center;cursor:pointer}
+  .deckstrip .d img{width:100%;height:40px;object-fit:cover;border-radius:3px;border:1px solid #3a3228;filter:brightness(.75)}
+  .deckstrip .d.sel img{border-color:var(--gold);box-shadow:0 0 8px rgba(224,179,76,.4);filter:brightness(1)}
+  .deckstrip .d .n{font-size:8px;color:#9d9384;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .vs-old .foot{text-align:center;padding-top:6px}
+  .vs-old .foot .g{background:linear-gradient(180deg,#e8c36a,#c2973c);color:#221806;border:0;border-radius:6px;padding:7px 22px;font-size:11px}
+
+  .vs-new .veil{background:radial-gradient(600px 320px at 50% 30%,rgba(6,5,3,.35),rgba(6,5,3,.92))}
+  .vs-new .bgimg{background-image:url('art-anchor/battlefield.jpg');filter:brightness(.32) saturate(.7)}
+  .vs-new .hd{position:absolute;top:11px;left:0;right:0;text-align:center}
+  .vs-new .hd h3{font:500 15px var(--serif);letter-spacing:.3em;color:#f0d69a;margin:0;text-shadow:0 2px 10px #000}
+  .vs-new .hd p{font-size:9px;color:#b5a98e;margin:2px 0}
+  .vs-new .stage{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);display:flex;align-items:center;gap:22px}
+  .vs-new .hero{width:240px;height:168px;position:relative;border-radius:10px;overflow:hidden;box-shadow:0 16px 44px #000b}
+  .vs-new .hero img{width:100%;height:100%;object-fit:cover;filter:brightness(.86) contrast(1.05)}
+  .vs-new .hero .grad{position:absolute;inset:0;background:linear-gradient(0deg,rgba(6,5,3,.96),transparent 62%)}
+  .vs-new .hero.sel{outline:2px solid var(--gold);outline-offset:2px}
+  .vs-new .hero .num{position:absolute;left:11px;top:8px;font:600 22px var(--serif);color:var(--gold2);text-shadow:0 2px 8px #000}
+  .vs-new .hero .info{position:absolute;left:12px;bottom:9px}
+  .vs-new .hero .info .nm{font:600 15px var(--serif);color:#f6edd8;letter-spacing:.06em}
+  .vs-new .hero .info .mt{font-size:9px;color:#c9b98f;margin-top:1px}
+  .vs-new .hero .info .kw{display:flex;gap:4px;margin-top:5px}
+  .vs-new .hero .info .kw i{font-size:8px;font-style:normal;border:1px solid rgba(224,179,76,.4);border-radius:99px;padding:1px 6px;color:#d9c9a0}
+  .vs-new .hero.mystery{background:repeating-linear-gradient(45deg,#151b18,#151b18 9px,#111614 9px,#111614 18px);display:grid;place-items:center;border:1px dashed #4a6a58}
+  .vs-new .hero.mystery .qq{font:52px Georgia;color:#5aa0d0;opacity:.5}
+  .vs-new .versus{width:58px;height:58px;border-radius:50%;border:1px solid var(--gold);display:grid;place-items:center;font:italic 18px Georgia;color:var(--gold2);
+    background:rgba(10,8,5,.8);box-shadow:0 0 30px rgba(224,179,76,.3),inset 0 0 20px rgba(224,179,76,.08)}
+  .vs-new .rack{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);display:flex;gap:6px;padding:8px 12px;background:rgba(10,8,5,.6);border-radius:8px;border:1px solid rgba(224,179,76,.16);backdrop-filter:blur(5px)}
+  .vs-new .rack .d{width:50px;cursor:pointer;transition:transform .15s}
+  .vs-new .rack .d:hover{transform:translateY(-5px)}
+  .vs-new .rack .d img{width:100%;height:40px;object-fit:cover;border-radius:3px;border:1px solid #3a3228;filter:brightness(.7)}
+  .vs-new .rack .d.sel img{border-color:var(--gold);filter:brightness(1.05);box-shadow:0 0 10px rgba(224,179,76,.5)}
+  .vs-new .go{position:absolute;right:5%;bottom:20px;background:linear-gradient(180deg,#f0d183,#c19436);border:1px solid #f6e0a8;border-radius:6px;
+    padding:9px 22px;font:600 12px var(--serif);letter-spacing:.24em;text-indent:.24em;color:#241a08;cursor:pointer;box-shadow:0 6px 22px rgba(224,179,76,.35)}
+
+  /* ---------- 页面4：内容总览/图鉴 ---------- */
+  .dex-old-bg{background:#0d0b08}
+  .dex-old .hd{text-align:center;padding:11px 0 6px}
+  .dex-old .hd h3{font:500 15px var(--serif);letter-spacing:.26em;color:var(--gold2);margin:0}
+  .dex-old .hd p{font-size:9px;color:#8d8270;margin:2px 0 7px}
+  .dex-old .tabrow{display:flex;gap:6px;justify-content:center;margin-bottom:9px}
+  .dex-old .tabrow span{font-size:9px;padding:3px 11px;border:1px solid #3a3228;border-radius:99px;color:#bfb6a3}
+  .dex-old .tabrow span.on{border-color:var(--gold);color:var(--gold2)}
+  .docgrid{padding:0 16px;columns:3;column-gap:8px}
+  .doc{break-inside:avoid;margin-bottom:7px;background:#151210;border:1px solid #2a241c;border-radius:5px;padding:7px 9px}
+  .doc .h{display:flex;align-items:center;gap:5px;font:11px var(--serif);color:#e0d6bf;margin-bottom:3px}
+  .doc .h em{font-style:normal;font-size:9px}
+  .doc .x{font-size:8.5px;line-height:1.5;color:#9d9384}
+  .doc .tag{font-size:7.5px;color:#7a7163;margin-top:3px}
+
+  .dex-new .veil{background:linear-gradient(180deg,rgba(6,5,3,.7),rgba(6,5,3,.93))}
+  .dex-new .bgimg{background-image:url('art-anchor/gate-mz.jpg');filter:brightness(.22) saturate(.6)}
+  .dex-new .bar{position:absolute;top:0;left:0;right:0;height:46px;display:flex;align-items:center;gap:14px;padding:0 18px;
+    background:rgba(8,7,5,.72);border-bottom:1px solid rgba(224,179,76,.18);backdrop-filter:blur(8px)}
+  .dex-new .bar .logo{font:500 14px var(--serif);letter-spacing:.2em;color:var(--gold2)}
+  .dex-new .bar .tabs2{display:flex;gap:3px;margin-left:8px}
+  .dex-new .bar .tabs2 span{font-size:9.5px;padding:4px 11px;border-radius:5px;color:#a89d86;cursor:pointer}
+  .dex-new .bar .tabs2 span.on{background:rgba(224,179,76,.14);color:var(--gold2)}
+  .dex-new .bar .search{margin-left:auto;width:110px;height:24px;border:1px solid rgba(224,179,76,.22);border-radius:5px;background:rgba(0,0,0,.3)}
+  .dex-new .body{position:absolute;top:46px;left:0;right:0;bottom:0;display:flex}
+  .dex-new .factions{width:90px;background:rgba(8,7,5,.6);border-right:1px solid rgba(224,179,76,.12);padding:9px 7px;display:flex;flex-direction:column;gap:6px}
+  .dex-new .factions .f{border-radius:5px;overflow:hidden;position:relative;height:58px;cursor:pointer;border:1px solid transparent}
+  .dex-new .factions .f img{width:100%;height:100%;object-fit:cover;filter:brightness(.55)}
+  .dex-new .factions .f .nm{position:absolute;inset:0;display:grid;place-items:center;font:10px var(--serif);color:#e8dfc8;text-shadow:0 1px 4px #000}
+  .dex-new .factions .f.on{border-color:var(--gold)}
+  .dex-new .factions .f.on img{filter:brightness(.9)}
+  .dex-new .gallery{flex:1;padding:10px 12px;display:grid;grid-template-columns:repeat(5,1fr);grid-auto-rows:1fr;gap:6px;align-content:start}
+  .dex-new .gallery .card{position:relative;border-radius:5px;overflow:hidden;border:1px solid #3a3228;cursor:pointer;transition:transform .15s}
+  .dex-new .gallery .card:hover{transform:translateY(-4px);border-color:var(--gold)}
+  .dex-new .gallery .card img{width:100%;height:100%;object-fit:cover;filter:brightness(.82)}
+  .dex-new .gallery .card .cost{position:absolute;left:4px;top:4px;width:16px;height:16px;border-radius:50%;background:linear-gradient(180deg,#f0d183,#c19436);color:#241a08;font:600 9px Georgia;display:grid;place-items:center}
+  .dex-new .gallery .card .nm{position:absolute;left:0;right:0;bottom:0;text-align:center;font:9px var(--serif);color:#f0e7d2;background:linear-gradient(0deg,#0a0805ee,transparent);padding:8px 2px 3px}
+
+  /* ---------- 页面5：卡组编辑 ---------- */
+  .edit-old-bg{background:#0d0b08}
+  .edit-old .hd{text-align:center;padding:11px 0 5px}
+  .edit-old .hd h3{font:500 15px var(--serif);letter-spacing:.24em;color:var(--gold2);margin:0}
+  .steps{display:flex;gap:5px;padding:5px 16px}
+  .steps .st{flex:1;text-align:center;font-size:8.5px;padding:5px 2px;border:1px solid #3a3228;border-radius:4px;color:#9d9384}
+  .steps .st.on{border-color:var(--gold);color:var(--gold2)}
+  .steps .st.done{color:#9fd89f}
+  .edit-grid{display:grid;grid-template-columns:1fr 150px;gap:9px;padding:6px 16px}
+  .cardlist{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+  .cardlist .c{aspect-ratio:3/4;border:1px solid #3a3228;border-radius:4px;overflow:hidden;position:relative}
+  .cardlist .c img{width:100%;height:100%;object-fit:cover;filter:brightness(.7)}
+  .cardlist .c .ct{position:absolute;bottom:0;left:0;right:0;font-size:7px;text-align:center;color:#e8dfc8;background:#0a0805cc;padding:2px 0;white-space:nowrap;overflow:hidden}
+  .edit-side{background:#151210;border:1px solid #2a241c;border-radius:5px;padding:8px}
+  .edit-side .t{font:11px var(--serif);color:var(--gold2);letter-spacing:.12em;margin-bottom:6px}
+  .edit-side .row{display:flex;justify-content:space-between;font-size:9px;color:#bfb6a3;padding:3px 0;border-bottom:1px solid #2a241c}
+  .edit-side .row b{color:#e9e3d6;font-weight:400}
+  .edit-side .prog{height:5px;background:#2a241c;border-radius:3px;margin-top:8px;overflow:hidden}
+  .edit-side .prog i{display:block;height:100%;width:62%;background:linear-gradient(90deg,#c19436,#f0d183)}
+
+  .edit-new .veil{background:linear-gradient(180deg,rgba(6,5,3,.82),rgba(6,5,3,.94))}
+  .edit-new .bgimg{background-image:url('art-anchor/battlefield.jpg');filter:brightness(.18)}
+  .edit-new .top{position:absolute;top:0;left:0;right:0;height:48px;display:flex;align-items:center;gap:16px;padding:0 18px;background:rgba(8,7,5,.7);border-bottom:1px solid rgba(224,179,76,.18);backdrop-filter:blur(8px)}
+  .edit-new .top .logo{font:500 14px var(--serif);letter-spacing:.2em;color:var(--gold2)}
+  .edit-new .runes{display:flex;gap:6px;margin-left:10px}
+  .edit-new .runes .r{display:flex;align-items:center;gap:6px;font-size:9px;color:#a89d86}
+  .edit-new .runes .r i{width:18px;height:18px;border-radius:50%;border:1px solid rgba(224,179,76,.4);display:grid;place-items:center;font:9px var(--serif);font-style:normal;color:var(--gold2)}
+  .edit-new .runes .r.on{color:var(--gold2)}
+  .edit-new .runes .r.on i{background:rgba(224,179,76,.2);border-color:var(--gold)}
+  .edit-new .runes .ln{width:16px;height:1px;background:#5a4a2a}
+  .edit-new .workspace{position:absolute;top:48px;left:0;right:0;bottom:0;display:flex}
+  .edit-new .pool{width:66%;padding:9px 12px;border-right:1px solid rgba(224,179,76,.12)}
+  .edit-new .pool .cap{font-size:9px;color:#a89d86;letter-spacing:.16em;margin-bottom:6px}
+  .edit-new .pool .pgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:7px;align-content:start}
+  .edit-new .pool .c{aspect-ratio:3/4;border-radius:4px;overflow:hidden;position:relative;border:1px solid #3a3228;cursor:pointer;transition:transform .14s}
+  .edit-new .pool .c:hover{transform:translateY(-5px) scale(1.04);border-color:var(--gold);z-index:2}
+  .edit-new .pool .c img{width:100%;height:100%;object-fit:cover;filter:brightness(.78)}
+  .edit-new .pool .c .cost{position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:linear-gradient(180deg,#f0d183,#c19436);color:#241a08;font:600 8px Georgia;display:grid;place-items:center}
+  .edit-new .deckzone{flex:1;padding:9px 12px;background:rgba(10,8,5,.5)}
+  .edit-new .deckzone .top2{display:flex;align-items:baseline;gap:8px;margin-bottom:7px}
+  .edit-new .deckzone .top2 h4{font:500 13px var(--serif);color:var(--gold2);letter-spacing:.14em;margin:0}
+  .edit-new .deckzone .top2 .cnt{font-size:9px;color:#a89d86}
+  .edit-new .deckzone .slots{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+  .edit-new .deckzone .slots .s{aspect-ratio:3/4;border-radius:3px;border:1px dashed #3a3228;display:grid;place-items:center;color:#4a4034;font-size:13px}
+  .edit-new .deckzone .slots .s.f{border-style:solid;overflow:hidden;position:relative}
+  .edit-new .deckzone .slots .s.f img{width:100%;height:100%;object-fit:cover;filter:brightness(.8)}
+  .edit-new .deckzone .stats{margin-top:16px;border-top:1px solid rgba(224,179,76,.15);padding-top:10px}
+  .edit-new .deckzone .stats .row{display:flex;justify-content:space-between;font-size:9px;color:#bfb6a3;padding:2px 0}
+  .edit-new .deckzone .curve{display:flex;align-items:flex-end;gap:3px;height:34px;margin-top:6px}
+  .edit-new .deckzone .curve i{flex:1;background:linear-gradient(180deg,var(--gold),#8a6a1f);border-radius:2px 2px 0 0;opacity:.8}
+
+  .page{display:none}
+  .page.on{display:block}
+  @media(max-width:900px){.compare{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>MUF · 全流程界面「去网页味」对比预览</h1>
+  <p class="lede">顶部切换页面，每个页面都是 <b>左现状（真实界面提炼）/ 右改后</b>。这些是独立设计稿，<b>不改 MUF 任何源码</b>。核心思路：把"网页表单/文档面板"换回"游戏场景 + 立绘 + 大卡牌"的视觉语言。</p>
+
+  <div class="tabs">
+    <button class="on" data-p="p1">① 首页</button>
+    <button data-p="p2">② 征途选将 + 关卡</button>
+    <button data-p="p3">③ 标准模式选卡组</button>
+    <button data-p="p4">④ 内容总览 / 图鉴</button>
+    <button data-p="p5">⑤ 卡组编辑</button>
+  </div>
+
+  <!-- ============ 页面1：首页 ============ -->
+  <div class="page on" id="p1">
+    <div class="stageNote"><b>首页 · 现状（2026-11-20 真实 demo 核对）</b>：首页<b>已经能在直接选模式了</b>——标准对战 / 征途两张模式卡并排，下面三个胶囊入口（教程/图鉴/卡组），底部一条卡面走廊。不存在"先开始对战再选模式"的问题。
+      <span class="why">改后：保留"首页即选模式"这个正确结构，只升级视觉——模式卡做成带场景大图、悬浮抬升的实体卡；胶囊和卡面走廊保留。⚠️ 之前那版把首页画成旧的单按钮登录框是错的，已按真实 DOM 重做。</span></div>
+    <div class="compare">
+      <div class="pane before">
+        <header><span class="tag">现状 · 双模式卡（真实界面）</span><span class="badge">BEFORE</span></header>
+        <div class="view">
+          <div class="bg home-old-bg"></div>
+          <div class="login-card">
+            <h2>万界归墟</h2>
+            <div class="s">M-UNIVERSE'S FIGHT</div>
+            <div class="tagline">总有一个宇宙，收容所有未曾完成的伟业。</div>
+            <div class="modecards2">
+              <div class="mc"><div class="k">1 v 1 · 人机</div><div class="t">标准对战</div><div class="d">对位格挡 · 七拍时序<br>8 套预组 · 12 位统帅</div></div>
+              <div class="mc"><div class="k">PvE · 爬塔</div><div class="t">征途</div><div class="d">八张牌库循环 · 局间强化<br>你放弃的，会变成它的武器</div></div>
+            </div>
+            <div class="pillrow"><span>新手教程</span><span>卡牌图鉴</span><span>卡组配置</span><span class="off">商店即将开放</span></div>
+            <div class="cardstrip">
+              <img src="art/SD-01.jpg"><img src="art/SD-03.jpg"><img src="art/CB-01.jpg"><img src="art/GD-01.jpg"><img src="art/MZ-01.jpg"><img src="art/CB-05.jpg"><img src="art/SD-08.jpg">
+            </div>
+            <div class="foot">四阵营 · 103 张常规卡 + 12 件军备 · 胜负由规则引擎实时判定</div>
+          </div>
+        </div>
+        <div class="caption">这是当前真实首页：两个模式入口已经在首页并排，流程本身是对的。差的只是视觉——模式卡是深色小方块，背景城门被压暗，没把世界观用起来。</div>
+      </div>
+      <div class="pane after">
+        <header><span class="tag">改后 · 保留双模式，升级视觉</span><span class="badge">AFTER</span></header>
+        <div class="view home-new">
+          <div class="bgimg home-new-bg"></div><div class="veil"></div>
+          <div class="ver">万界归墟 · v0.1</div>
+          <div class="brand">
+            <div class="eyebrow">M-UNIVERSE'S FIGHT</div>
+            <h2>万界归墟</h2>
+            <div class="tag">总有一个宇宙，收容所有未曾完成的伟业</div>
+          </div>
+          <div class="modes2">
+            <div class="mode std"><div class="bgi"></div><div class="sh"></div><div class="arw">→</div>
+              <div class="tx"><div class="k">1 v 1 · 人机</div><div class="t">标准对战</div><div class="d">对位格挡 · 七拍时序 · 8 套预组</div></div></div>
+            <div class="mode jrn"><div class="bgi"></div><div class="sh"></div><div class="arw">→</div>
+              <div class="tx"><div class="k">PvE · 爬塔</div><div class="t">征途</div><div class="d">八张牌库循环 · 局间强化</div></div></div>
+          </div>
+          <div class="minrow"><div class="m">新手教程</div><div class="m">卡牌图鉴</div><div class="m">卡组配置</div></div>
+          <div class="corridor">
+            <img src="art/SD-01.jpg"><img src="art/SD-03.jpg"><img src="art/CB-01.jpg"><img src="art/GD-01.jpg"><img src="art/MZ-01.jpg"><img src="art/CB-05.jpg"><img src="art/SD-08.jpg"><img src="art/GD-03.jpg"><img src="art/CB-09.jpg">
+          </div>
+        </div>
+        <div class="caption"><b>改了什么</b>：结构完全保留（首页直接选模式，没多一步）。模式卡换成战场/城门大图 + 悬浮抬升 + 箭头；胶囊入口与卡面走廊保留但压低视觉权重。玩家一眼就知道"进哪个门"。</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 页面2：征途模式选择（真实流程第二步） ============ -->
+  <div class="page" id="p2">
+    <div class="stageNote"><b>征途模式 · 选择界面（真实流程第二步）</b>：点首页「征途」后进入——上方 4 位统帅卡、中间 RANK 1–7 关卡胶囊、下方"选 7 张进牌库"与出发按钮。现状是纯深色面板 + 小胶囊。
+      <span class="why">改后：统帅卡做成带立绘的实体卡（悬浮抬升）、RANK 关卡做成一条"晋级之路"节点、选牌进度可视化。"选统帅 → 挑 7 张 → 出发"的仪式感做出来。</span></div>
+    <div class="compare">
+      <div class="pane before">
+        <header><span class="tag">现状 · 统帅卡 + RANK 胶囊</span><span class="badge">BEFORE</span></header>
+        <div class="view" style="background:#0a0806">
+          <div style="text-align:center;padding-top:12px">
+            <div style="font:500 15px var(--serif);letter-spacing:.24em;color:var(--gold2)">征 途</div>
+            <div style="font-size:8.5px;color:#8d8270;margin:3px 0 8px">先选统帅，再从配牌里选 7 张 · 八张牌库一直循环，打出去就洗回来</div>
+          </div>
+          <div style="display:flex;gap:7px;justify-content:center;padding:0 20px">
+            <div style="flex:1;height:92px;border-radius:6px;overflow:hidden;position:relative;border:1px solid #3a3228">
+              <img src="art/SD-11.jpg" style="width:100%;height:100%;object-fit:cover;filter:brightness(.7)">
+              <div style="position:absolute;inset:0;background:linear-gradient(0deg,#0a0805ee,transparent);padding:5px 7px;display:flex;align-items:flex-end;font:10px var(--serif);color:#f0e5cb">阿喀琉斯</div></div>
+            <div style="flex:1;height:92px;border-radius:6px;overflow:hidden;position:relative;border:1px solid #3a3228">
+              <img src="art/CB-13.jpg" style="width:100%;height:100%;object-fit:cover;filter:brightness(.7)">
+              <div style="position:absolute;inset:0;background:linear-gradient(0deg,#0a0805ee,transparent);padding:5px 7px;display:flex;align-items:flex-end;font:10px var(--serif);color:#f0e5cb">黄盖</div></div>
+            <div style="flex:1;height:92px;border-radius:6px;overflow:hidden;position:relative;border:1px solid #3a3228">
+              <img src="art/MZ-05.jpg" style="width:100%;height:100%;object-fit:cover;filter:brightness(.7)">
+              <div style="position:absolute;inset:0;background:linear-gradient(0deg,#0a0805ee,transparent);padding:5px 7px;display:flex;align-items:flex-end;font:10px var(--serif);color:#f0e5cb">镜外无名</div></div>
+            <div style="flex:1;height:92px;border-radius:6px;overflow:hidden;position:relative;border:1px solid #3a3228">
+              <img src="art/SD-20.jpg" style="width:100%;height:100%;object-fit:cover;filter:brightness(.7)">
+              <div style="position:absolute;inset:0;background:linear-gradient(0deg,#0a0805ee,transparent);padding:5px 7px;display:flex;align-items:flex-end;font:10px var(--serif);color:#f0e5cb">拉美西斯二世</div></div>
+          </div>
+          <div style="display:flex;gap:5px;justify-content:center;margin-top:10px;flex-wrap:wrap;padding:0 16px">
+            <span style="font-size:8px;padding:3px 8px;border:1px solid var(--gold);border-radius:99px;color:var(--gold2)">RANK 0</span>
+            <span style="font-size:8px;padding:3px 8px;border:1px solid #3a3228;border-radius:99px;color:#bfb6a3">RANK 1</span>
+            <span style="font-size:8px;padding:3px 8px;border:1px solid #3a3228;border-radius:99px;color:#bfb6a3">RANK 2</span>
+            <span style="font-size:8px;padding:3px 8px;border:1px solid #3a3228;border-radius:99px;color:#bfb6a3">RANK 3</span>
+            <span style="font-size:8px;padding:3px 8px;border:1px solid #3a3228;border-radius:99px;color:#bfb6a3">RANK 4</span>
+            <span style="font-size:8px;padding:3px 8px;border:1px solid #3a3228;border-radius:99px;color:#bfb6a3">RANK 5</span>
+          </div>
+          <div style="text-align:center;margin-top:18px;font-size:9px;color:#a89d86">选 7 张进牌库 · 0 / 7</div>
+          <div style="text-align:center;margin-top:24px">
+            <button style="border:1px solid #3a3228;background:#17130f;color:#bfb6a3;border-radius:5px;padding:7px 22px;font-size:10px;margin-right:8px">返 回</button>
+            <button style="border:0;background:linear-gradient(180deg,#e8c36a,#c2973c);color:#221806;border-radius:5px;padding:7px 26px;font:600 11px var(--serif)">出 发</button>
+          </div>
+        </div>
+        <div class="caption">统帅是 4 张小卡、RANK 是一排等宽胶囊，选牌区空着——"选将、闯关、配牌"的仪式感基本没有。</div>
+      </div>
+      <div class="pane after">
+        <header><span class="tag">改后 · 选将 + 晋级之路</span><span class="badge">AFTER</span></header>
+        <div class="view" style="background:radial-gradient(600px 300px at 50% 0%,#1c1810,#0a0805);display:flex;flex-direction:column;justify-content:space-between;padding:16px 0 22px">
+          <div style="text-align:center">
+            <div style="font:500 17px var(--serif);letter-spacing:.3em;color:#f0d69a">征 途</div>
+            <div style="font-size:9.5px;color:#b5a98e;margin:4px 0 0">选一位统帅 · 挑 7 张配牌 · 踏上晋级之路</div>
+          </div>
+          <div style="display:flex;gap:11px;justify-content:center;padding:0 30px">
+            <div style="flex:1;height:132px;border-radius:9px;overflow:hidden;position:relative;border:2px solid var(--gold);box-shadow:0 8px 22px #000a">
+              <img src="art/SD-11.jpg" style="width:100%;height:100%;object-fit:cover;filter:brightness(.85)">
+              <div style="position:absolute;inset:0;background:linear-gradient(0deg,#0a0805f2,transparent 70%)"></div>
+              <div style="position:absolute;left:9px;top:7px;font:600 17px var(--serif);color:var(--gold2)">01</div>
+              <div style="position:absolute;left:9px;right:9px;bottom:8px"><div style="font:600 12px var(--serif);color:#f6edd8">阿喀琉斯</div><div style="font-size:8px;color:#c9b98f">城血26 · 速攻 · 配牌10</div></div></div>
+            <div style="flex:1;height:132px;border-radius:9px;overflow:hidden;position:relative;border:1px solid rgba(224,179,76,.25)">
+              <img src="art/CB-13.jpg" style="width:100%;height:100%;object-fit:cover;filter:brightness(.65)">
+              <div style="position:absolute;inset:0;background:linear-gradient(0deg,#0a0805f2,transparent 70%)"></div>
+              <div style="position:absolute;left:9px;right:9px;bottom:8px"><div style="font:600 12px var(--serif);color:#e8dfc8">黄盖</div><div style="font-size:8px;color:#a89d86">城血30 · 爆发</div></div></div>
+            <div style="flex:1;height:132px;border-radius:9px;overflow:hidden;position:relative;border:1px solid rgba(224,179,76,.25)">
+              <img src="art/MZ-05.jpg" style="width:100%;height:100%;object-fit:cover;filter:brightness(.65)">
+              <div style="position:absolute;inset:0;background:linear-gradient(0deg,#0a0805f2,transparent 70%)"></div>
+              <div style="position:absolute;left:9px;right:9px;bottom:8px"><div style="font:600 12px var(--serif);color:#e8dfc8">镜外无名</div><div style="font-size:8px;color:#a89d86">城血28 · 增益</div></div></div>
+            <div style="flex:1;height:132px;border-radius:9px;overflow:hidden;position:relative;border:1px solid rgba(224,179,76,.25)">
+              <img src="art/SD-20.jpg" style="width:100%;height:100%;object-fit:cover;filter:brightness(.65)">
+              <div style="position:absolute;inset:0;background:linear-gradient(0deg,#0a0805f2,transparent 70%)"></div>
+              <div style="position:absolute;left:9px;right:9px;bottom:8px"><div style="font:600 12px var(--serif);color:#e8dfc8">拉美西斯二世</div><div style="font-size:8px;color:#a89d86">城血34 · 耐久</div></div></div>
+          </div>
+          <div>
+            <div style="position:relative;margin:0 34px;height:24px;display:flex;align-items:center;justify-content:space-between">
+              <div style="position:absolute;left:0;right:0;height:1px;background:linear-gradient(90deg,var(--gold),#5a4a2a)"></div>
+              <div style="position:relative;width:15px;height:15px;border-radius:50%;background:var(--gold);box-shadow:0 0 12px var(--gold)"></div>
+              <div style="position:relative;width:11px;height:11px;border-radius:50%;background:#3a3228;border:1px solid #6a5a38"></div>
+              <div style="position:relative;width:11px;height:11px;border-radius:50%;background:#3a3228;border:1px solid #6a5a38"></div>
+              <div style="position:relative;width:11px;height:11px;border-radius:50%;background:#3a3228;border:1px solid #6a5a38"></div>
+              <div style="position:relative;width:11px;height:11px;border-radius:50%;background:#3a3228;border:1px solid #6a5a38"></div>
+              <div style="position:relative;width:11px;height:11px;border-radius:50%;background:#3a3228;border:1px solid #6a5a38"></div>
+              <div style="position:relative;width:11px;height:11px;border-radius:50%;background:#3a3228;border:1px solid #6a5a38"></div>
+            </div>
+            <div style="display:flex;justify-content:space-between;padding:0 34px;font-size:8px;color:#8d8270;margin-top:3px"><span>RANK 0 · 启程</span><span>RANK 7 · 终局</span></div>
+          </div>
+          <div style="text-align:center">
+            <div style="font-size:10px;color:#d9c9a0;letter-spacing:.1em">挑选配牌 <span style="color:var(--gold2)">0 / 7</span></div>
+            <div style="display:flex;gap:4px;justify-content:center;margin-top:7px">
+              <div style="width:34px;height:44px;border:1px dashed #5a4a2a;border-radius:3px"></div>
+              <div style="width:34px;height:44px;border:1px dashed #5a4a2a;border-radius:3px"></div>
+              <div style="width:34px;height:44px;border:1px dashed #5a4a2a;border-radius:3px"></div>
+              <div style="width:34px;height:44px;border:1px dashed #5a4a2a;border-radius:3px"></div>
+              <div style="width:34px;height:44px;border:1px dashed #5a4a2a;border-radius:3px"></div>
+              <div style="width:34px;height:44px;border:1px dashed #5a4a2a;border-radius:3px"></div>
+              <div style="width:34px;height:44px;border:1px dashed #5a4a2a;border-radius:3px"></div>
+            </div>
+          </div>
+          <div style="text-align:center">
+            <button style="border:1px solid rgba(224,179,76,.3);background:rgba(10,8,5,.6);color:#bfb6a3;border-radius:5px;padding:7px 22px;font-size:10px;margin-right:9px">返 回</button>
+            <button style="border:1px solid #f6e0a8;background:linear-gradient(180deg,#f0d183,#c19436);color:#241a08;border-radius:5px;padding:8px 28px;font:600 12px var(--serif);box-shadow:0 5px 18px rgba(224,179,76,.35)">出 发 →</button>
+          </div>
+        </div>
+        <div class="caption"><b>改了什么</b>：统帅卡带编号/城血/风格、选中卡金框突出；7 个 RANK 变成一条从"现在"通向"终局"的发光晋级之路；7 个选牌空位可视化；出发按钮做成金色实体。流程没变，仪式感补全。</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 页面3：选卡组 ============ -->
+  <div class="page" id="p3">
+    <div class="stageNote"><b>选卡组 · 问题</b>：这页其实底子不错（有大卡组封面、VS 圆环、分组）。问题在"卡组缩略图条"太像网页标签栏，且缺"抽出一支队伍"的仪式感。
+      <span class="why">改后：强化主卡组的立绘与信息层级（编号/名称/标签/费用），卡组条做成浮起的"卡架"，悬浮抬升；开战按钮做大做金。</span></div>
+    <div class="compare">
+      <div class="pane before">
+        <header><span class="tag">现状 · 大卡 + 缩略图条</span><span class="badge">BEFORE</span></header>
+        <div class="view vs-old-bg vs-old">
+          <div class="hd"><h3>选 择 出 战 卡 组</h3><p>共 8 套可选 · 人机从其余卡组中随机应战</p></div>
+          <div class="deckpick">
+            <div class="big q"><img src="art-anchor/gate-cb.jpg"><div class="o"></div><div class="meta">赤壁 · 33 张</div><div class="nm">增幅双生</div></div>
+            <div class="vsring">VS</div>
+            <div class="big mystery"><div class="q">?</div></div>
+          </div>
+          <div class="deckstrip">
+            <div class="d"><img src="art-anchor/gate-sd.jpg"><div class="n">永生队列</div></div>
+            <div class="d"><img src="art-anchor/gate-sd.jpg"><div class="n">铜墙铁壁</div></div>
+            <div class="d sel"><img src="art-anchor/gate-cb.jpg"><div class="n">增幅双生</div></div>
+            <div class="d"><img src="art-anchor/gate-gd.jpg"><div class="n">护罩控制</div></div>
+            <div class="d"><img src="art-anchor/gate-mz.jpg"><div class="n">法术</div></div>
+          </div>
+          <div class="foot"><button class="g">开始对战 →</button></div>
+        </div>
+        <div class="caption">大卡组封面与 VS 构图已经不错，但缩略图 strip 偏网页标签栏，开战按钮偏小。</div>
+      </div>
+      <div class="pane after">
+        <header><span class="tag">改后 · 抽出一支队伍</span><span class="badge">AFTER</span></header>
+        <div class="view vs-new">
+          <div class="bgimg"></div><div class="veil"></div>
+          <div class="hd"><h3>选 择 出 战 卡 组</h3><p>八套待命 · 对手将自行选择</p></div>
+          <div class="stage">
+            <div class="hero sel"><img src="art-anchor/gate-cb.jpg"><div class="grad"></div><div class="num">06</div>
+              <div class="info"><div class="nm">增幅双生</div><div class="mt">赤壁 · 33 张 · 周瑜 / 黄盖</div>
+                <div class="kw"><i>中速</i><i>法术连</i><i>直伤×5</i></div></div></div>
+            <div class="versus">VS</div>
+            <div class="hero mystery"><div class="qq">?</div></div>
+          </div>
+          <div class="rack">
+            <div class="d"><img src="art-anchor/gate-sd.jpg"></div>
+            <div class="d"><img src="art-anchor/gate-sd.jpg"></div>
+            <div class="d sel"><img src="art-anchor/gate-cb.jpg"></div>
+            <div class="d"><img src="art-anchor/gate-gd.jpg"></div>
+            <div class="d"><img src="art-anchor/gate-mz.jpg"></div>
+            <div class="d"><img src="art-anchor/gate-sd.jpg"></div>
+          </div>
+          <div class="go">开 始 对 战 →</div>
+        </div>
+        <div class="caption"><b>改了什么</b>：战场虚化做底、卡组像"被抽出来的实物"（编号/名称/阵营/统帅/标签齐全）；卡组条浮起成卡架、悬浮抬升；开战按钮放大到右下角金色实体。这页改动最小，因为底子本就好。</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 页面4：内容总览/图鉴 ============ -->
+  <div class="page" id="p4">
+    <div class="stageNote"><b>内容总览 / 图鉴 · 问题（全项目文档味最重）</b>：现在是纯文字卡片瀑布流——29 条规则速记塞进十几张小卡片，且叠在半透明战斗画面上，字挤、难读、毫无"翻图鉴"的乐趣。
+      <span class="why">改后：拆成"卡牌画廊"——顶部标签页 + 左侧城邦筛选 + 中间真实卡面网格。规则文字不再是主体，卡面才是。信息从"读文档"变成"逛收藏"。</span></div>
+    <div class="compare">
+      <div class="pane before">
+        <header><span class="tag">现状 · 文字卡片瀑布流</span><span class="badge">BEFORE</span></header>
+        <div class="view dex-old-bg dex-old">
+          <div class="hd"><h3>内 容 总 览</h3><p>规则速览 · 29 条</p></div>
+          <div class="tabrow"><span class="on">规则入门</span><span>关键词</span><span>军备</span><span>全卡池</span><span>征途专属</span></div>
+          <div class="docgrid">
+            <div class="doc"><div class="h">▣ 城池血量</div><div class="x">沙河/苍穹 22、赤壁 25、镜庭 25，一方城池血量归零 对方获胜。</div><div class="tag">§1 §5</div></div>
+            <div class="doc"><div class="h">▣ 军营 7 格 · 战场 5 格</div><div class="x">单位都在军营待命，宣布进攻才上战场，格挡同样要上阵。</div><div class="tag">§1 §1.1</div></div>
+            <div class="doc"><div class="h">▣ 能量</div><div class="x">每回合能量上限 +1（第1回合1点，第10回合封顶10）并回满。</div><div class="tag">§2 §4</div></div>
+            <div class="doc"><div class="h">▣ 牌库 33 张</div><div class="x">3 统帅+30常规；起手4张，第1回合开始时可换。</div><div class="tag">§1 §4</div></div>
+            <div class="doc"><div class="h">▣ 卡组构成</div><div class="x">33张=3统帅+30常规单位/法术；一局最多2个阵营。</div><div class="tag">§3 §4</div></div>
+            <div class="doc"><div class="h">▣ 回合开始（B1-B3）</div><div class="x">给上一回合登记的延迟效果→双方各抽1张→能量上限+1并回满。</div><div class="tag">§5.2</div></div>
+            <div class="doc"><div class="h">✕ 行动环节</div><div class="x">双方轮换做每一个行动：打1张牌/宣布进攻/过牌。爆发法术不交权。</div><div class="tag">§5.2</div></div>
+            <div class="doc"><div class="h">☾ 回合结束（E1-E5）</div><div class="x">结算效果→其他回合效果→未用完的1点转入军备值→攻击指令无条件交给对方。</div><div class="tag">§5.2</div></div>
+            <div class="doc"><div class="h">⚑ 宣布进攻</div><div class="x">按「进攻带谁」只选宣告，不派人；随后防守方先获得一个行动窗口。</div><div class="tag">§7.1</div></div>
+            <div class="doc"><div class="h">✕ 摆人出击</div><div class="x">进攻方把单位摆上战场（同时打爆发/快速法术）；确认进攻才进入格挡。</div><div class="tag">§7.1</div></div>
+            <div class="doc"><div class="h">⚑ 分配格挡</div><div class="x">防守方逐个分配格挡；默认拦截，若暗守军令无动作则直接结算。</div><div class="tag">§7.1</div></div>
+            <div class="doc"><div class="h">▣ 结束与草尾</div><div class="x">回到进攻方：可施法补刀；随后结算战斗；未格挡的伤害=攻击力。</div><div class="tag">§7.1</div></div>
+          </div>
+        </div>
+        <div class="caption">29 条规则被切成等大小卡片铺满屏幕，字小、密度高，与背后的战斗画面叠在一起——这就是"文档味"的典型。</div>
+      </div>
+      <div class="pane after">
+        <header><span class="tag">改后 · 卡牌画廊</span><span class="badge">AFTER</span></header>
+        <div class="view dex-new">
+          <div class="bgimg"></div><div class="veil"></div>
+          <div class="bar">
+            <div class="logo">万乘图鉴</div>
+            <div class="tabs2"><span class="on">全卡池</span><span>规则</span><span>关键词</span><span>军备</span></div>
+            <div class="search"></div>
+          </div>
+          <div class="body">
+            <div class="factions">
+              <div class="f on"><img src="art-anchor/gate-sd.jpg"><div class="nm">沙河</div></div>
+              <div class="f"><img src="art-anchor/gate-gd.jpg"><div class="nm">苍穹</div></div>
+              <div class="f"><img src="art-anchor/gate-cb.jpg"><div class="nm">赤壁</div></div>
+              <div class="f"><img src="art-anchor/gate-mz.jpg"><div class="nm">镜庭</div></div>
+            </div>
+            <div class="gallery">
+              <div class="card"><img src="art/SD-01.jpg"><div class="cost">1</div><div class="nm">沙河力士</div></div>
+              <div class="card"><img src="art/SD-02.jpg"><div class="cost">2</div><div class="nm">持盾甲士</div></div>
+              <div class="card"><img src="art/SD-03.jpg"><div class="cost">3</div><div class="nm">王庭弓手</div></div>
+              <div class="card"><img src="art/SD-04.jpg"><div class="cost">2</div><div class="nm">夯土守卫</div></div>
+              <div class="card"><img src="art/SD-05.jpg"><div class="cost">4</div><div class="nm">神柱祭司</div></div>
+              <div class="card"><img src="art/SD-06.jpg"><div class="cost">1</div><div class="nm">斥候</div></div>
+              <div class="card"><img src="art/SD-07.jpg"><div class="cost">3</div><div class="nm">铜戈方阵</div></div>
+              <div class="card"><img src="art/SD-08.jpg"><div class="cost">5</div><div class="nm">王座卫士</div></div>
+              <div class="card"><img src="art/SD-09.jpg"><div class="cost">2</div><div class="nm">石碑卫士</div></div>
+              <div class="card"><img src="art/SD-10.jpg"><div class="cost">4</div><div class="nm">沙河统帅</div></div>
+              <div class="card"><img src="art/SD-11.jpg"><div class="cost">3</div><div class="nm">阿喀琉斯</div></div>
+              <div class="card"><img src="art/SD-12.jpg"><div class="cost">2</div><div class="nm">圣殿侍从</div></div>
+              <div class="card"><img src="art/SD-13.jpg"><div class="cost">5</div><div class="nm">不朽军团</div></div>
+              <div class="card"><img src="art/SD-14.jpg"><div class="cost">1</div><div class="nm">哨兵</div></div>
+              <div class="card"><img src="art/SD-15.jpg"><div class="cost">3</div><div class="nm">王庭祭司</div></div>
+            </div>
+          </div>
+        </div>
+        <div class="caption"><b>改了什么</b>：卡面成为绝对主角——真实立绘铺成画廊，顶部标签 + 左侧城邦筛选（带城门缩略图）+ 悬浮放大。规则文字挪到独立"规则"标签页，不再和卡面抢屏。从"读说明书"变成"翻收藏册"。</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 页面5：卡组编辑 ============ -->
+  <div class="page" id="p5">
+    <div class="stageNote"><b>卡组编辑 · 问题</b>：现在是四步向导 + 左侧卡牌九宫格 + 右侧统计表，本质还是"填表工具"；步骤是文字胶囊，缺"正在组建一支军队"的过程感。
+      <span class="why">改后：顶部四步改成"符文印记"进度（城邦→统帅→主卡组→军备）；中间卡牌池悬浮抬升；右侧卡组槽位是真实的小卡位，底部费用曲线可视化。</span></div>
+    <div class="compare">
+      <div class="pane before">
+        <header><span class="tag">现状 · 四步表单 + 统计表</span><span class="badge">BEFORE</span></header>
+        <div class="view edit-old-bg edit-old">
+          <div class="hd"><h3>卡 组 配 置</h3></div>
+          <div class="steps"><div class="st done">① 城邦</div><div class="st done">② 统帅</div><div class="st on">③ 主卡组</div><div class="st">④ 军备</div></div>
+          <div class="edit-grid">
+            <div class="cardlist">
+              <div class="c"><img src="art/SD-01.jpg"><div class="ct">沙河力士</div></div>
+              <div class="c"><img src="art/SD-02.jpg"><div class="ct">持盾甲士</div></div>
+              <div class="c"><img src="art/SD-03.jpg"><div class="ct">王庭弓手</div></div>
+              <div class="c"><img src="art/SD-04.jpg"><div class="ct">夯土守卫</div></div>
+              <div class="c"><img src="art/SD-05.jpg"><div class="ct">神柱祭司</div></div>
+              <div class="c"><img src="art/CB-01.jpg"><div class="ct">江东锐士</div></div>
+              <div class="c"><img src="art/CB-02.jpg"><div class="ct">焚舟</div></div>
+              <div class="c"><img src="art/CB-03.jpg"><div class="ct">火攻</div></div>
+              <div class="c"><img src="art/CB-04.jpg"><div class="ct">楼船</div></div>
+              <div class="c"><img src="art/GD-01.jpg"><div class="ct">苍穹斥候</div></div>
+              <div class="c"><img src="art/GD-02.jpg"><div class="ct">云隙游侠</div></div>
+              <div class="c"><img src="art/GD-03.jpg"><div class="ct">风帆</div></div>
+              <div class="c"><img src="art/SD-06.jpg"><div class="ct">斥候</div></div>
+              <div class="c"><img src="art/SD-07.jpg"><div class="ct">铜戈方阵</div></div>
+              <div class="c"><img src="art/SD-08.jpg"><div class="ct">王座卫士</div></div>
+            </div>
+            <div class="edit-side">
+              <div class="t">当前卡组</div>
+              <div class="row"><span>城邦</span><b>沙河</b></div>
+              <div class="row"><span>统帅</span><b>2 位</b></div>
+              <div class="row"><span>卡牌</span><b>19 / 30</b></div>
+              <div class="row"><span>阵营</span><b>沙河 · 赤壁</b></div>
+              <div class="row"><span>均费</span><b>2.9</b></div>
+              <div class="prog"><i></i></div>
+            </div>
+          </div>
+        </div>
+        <div class="caption">卡牌是小九宫格缩略图，统计是纯文字表格，步骤是文字胶囊——整体像后台配置系统，不像在"组一支军队"。</div>
+      </div>
+      <div class="pane after">
+        <header><span class="tag">改后 · 组建军队</span><span class="badge">AFTER</span></header>
+        <div class="view edit-new">
+          <div class="bgimg"></div><div class="veil"></div>
+          <div class="top">
+            <div class="logo">编 组 卡 组</div>
+            <div class="runes">
+              <div class="r on"><i>壹</i>城邦</div><div class="ln"></div>
+              <div class="r on"><i>贰</i>统帅</div><div class="ln"></div>
+              <div class="r on"><i>叁</i>卡组</div><div class="ln"></div>
+              <div class="r"><i>肆</i>军备</div>
+            </div>
+          </div>
+          <div class="workspace">
+            <div class="pool">
+              <div class="cap">卡 牌 池 · 点击加入卡组</div>
+              <div class="pgrid">
+                <div class="c"><img src="art/SD-01.jpg"><div class="cost">1</div></div>
+                <div class="c"><img src="art/SD-02.jpg"><div class="cost">2</div></div>
+                <div class="c"><img src="art/SD-03.jpg"><div class="cost">3</div></div>
+                <div class="c"><img src="art/SD-04.jpg"><div class="cost">2</div></div>
+                <div class="c"><img src="art/SD-05.jpg"><div class="cost">4</div></div>
+                <div class="c"><img src="art/SD-06.jpg"><div class="cost">1</div></div>
+                <div class="c"><img src="art/CB-01.jpg"><div class="cost">2</div></div>
+                <div class="c"><img src="art/CB-02.jpg"><div class="cost">1</div></div>
+                <div class="c"><img src="art/CB-03.jpg"><div class="cost">3</div></div>
+                <div class="c"><img src="art/CB-04.jpg"><div class="cost">4</div></div>
+                <div class="c"><img src="art/GD-01.jpg"><div class="cost">2</div></div>
+                <div class="c"><img src="art/GD-02.jpg"><div class="cost">3</div></div>
+                <div class="c"><img src="art/GD-03.jpg"><div class="cost">1</div></div>
+                <div class="c"><img src="art/SD-07.jpg"><div class="cost">3</div></div>
+                <div class="c"><img src="art/SD-08.jpg"><div class="cost">5</div></div>
+                <div class="c"><img src="art/SD-09.jpg"><div class="cost">2</div></div>
+                <div class="c"><img src="art/CB-05.jpg"><div class="cost">3</div></div>
+                <div class="c"><img src="art/CB-07.jpg"><div class="cost">1</div></div>
+                <div class="c"><img src="art/GD-05.jpg"><div class="cost">4</div></div>
+                <div class="c"><img src="art/SD-10.jpg"><div class="cost">2</div></div>
+                <div class="c"><img src="art/CB-09.jpg"><div class="cost">3</div></div>
+                <div class="c"><img src="art/SD-11.jpg"><div class="cost">4</div></div>
+                <div class="c"><img src="art/CB-11.jpg"><div class="cost">2</div></div>
+                <div class="c"><img src="art/GD-07.jpg"><div class="cost">3</div></div>
+              </div>
+            </div>
+            <div class="deckzone">
+              <div class="top2"><h4>我的卡组</h4><span class="cnt">19 / 30</span></div>
+              <div class="slots">
+                <div class="s f"><img src="art/SD-01.jpg"></div>
+                <div class="s f"><img src="art/SD-02.jpg"></div>
+                <div class="s f"><img src="art/CB-01.jpg"></div>
+                <div class="s f"><img src="art/SD-03.jpg"></div>
+                <div class="s f"><img src="art/CB-02.jpg"></div>
+                <div class="s f"><img src="art/GD-01.jpg"></div>
+                <div class="s f"><img src="art/SD-04.jpg"></div>
+                <div class="s f"><img src="art/CB-03.jpg"></div>
+                <div class="s">+</div><div class="s">+</div><div class="s">+</div><div class="s">+</div>
+              </div>
+              <div class="stats">
+                <div class="row"><span>均费</span><b style="color:#f0d69a">2.9</b></div>
+                <div class="row"><span>阵营</span><b style="color:#f0d69a">沙河 · 赤壁</b></div>
+                <div class="curve"><i style="height:40%"></i><i style="height:75%"></i><i style="height:100%"></i><i style="height:60%"></i><i style="height:85%"></i><i style="height:45%"></i><i style="height:25%"></i></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="caption"><b>改了什么</b>：步骤变成"壹贰叁肆"符文印记（带连线，有进度仪式感）；卡牌池悬浮抬升、可点击加入；右侧卡组槽位是真实小卡位（虚线空位待填）；费用曲线用金色柱图可视化。从"配置表单"变成"编排军队"。</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+<script>
+  document.querySelectorAll('.tabs button').forEach(function(b){
+    b.addEventListener('click',function(){
+      document.querySelectorAll('.tabs button').forEach(function(x){x.classList.remove('on')});
+      document.querySelectorAll('.page').forEach(function(x){x.classList.remove('on')});
+      b.classList.add('on');
+      document.getElementById(b.dataset.p).classList.add('on');
+    });
+  });
+</script>
+</body>
+</html>

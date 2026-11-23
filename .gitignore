@@ -53,3 +53,7 @@ workbuddy_*
 tools/muf-engine/.shots2/
 tools/muf-engine/.tmp_*.js
 *.orig
+
+# ---- 过程件：11MB 级构建备份 / 2MB 级截图序列（本地保有，不入仓） ----
+archive/demo-before-*.html
+tools/muf-engine/mockups/_seq_*.png

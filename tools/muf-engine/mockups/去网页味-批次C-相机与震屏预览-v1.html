@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MUF · 批次C 相机语义 + Trauma² 震屏 效果预览</title>
+<style>
+  :root{--gold:#e0b34c;--gold2:#f0d69a;--serif:Georgia,"Songti SC","SimSun",serif}
+  *{box-sizing:border-box}
+  body{margin:0;background:#eef0f3;color:#23262c;font:14px/1.65 -apple-system,"Microsoft YaHei",sans-serif;padding:24px 20px 70px}
+  .wrap{max-width:1400px;margin:0 auto}
+  h1{font:500 21px var(--serif);letter-spacing:.04em;margin:0 0 4px}
+  .lede{color:#5a6270;font-size:13px;margin:0 0 14px;max-width:1000px}
+  .lede b{color:#8a6a1f}
+  .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#fff;border:1px solid #d9dde4;border-radius:12px;padding:12px 14px;margin-bottom:14px;box-shadow:0 2px 10px #00000008}
+  .toolbar .lbl{font-size:12px;color:#8a909b;letter-spacing:.12em;margin-right:4px}
+  button.tb{font:inherit;font-size:13px;padding:7px 14px;border-radius:8px;cursor:pointer;border:1.5px solid #b9a066;background:#2e281c;color:#ecdfb8;transition:transform .12s,filter .12s}
+  button.tb:hover{filter:brightness(1.25);transform:translateY(-1px)}
+  button.tb.alt{border-color:#9aa7bd;background:#1f2a3a;color:#d6e0ef}
+  button.tb.danger{border-color:#b06a5a;background:#3a201c;color:#f0c4b8}
+  .toolbar .sep{width:1px;height:24px;background:#dfe3e9;margin:0 6px}
+  .note{margin-left:auto;font-size:12px;color:#98a0ad}
+
+  .readout{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px}
+  .ro{background:#fff;border:1px solid #d9dde4;border-radius:10px;padding:9px 13px}
+  .ro .k{font-size:11px;color:#8a909b;letter-spacing:.06em}
+  .ro .v{font:600 18px var(--serif);color:#2f3540;margin-top:2px}
+  .ro .v small{font-size:11px;color:#98a0ad;font-weight:400}
+  .ro.hi .v{color:#8a6a1f}
+
+  .compare{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .pane{background:#fff;border:1px solid #d9dde4;border-radius:12px;overflow:hidden;box-shadow:0 3px 14px #0000000a}
+  .pane header{padding:9px 13px;border-bottom:1px solid #e6e9ee;background:#fafbfc;display:flex;align-items:center;gap:9px}
+  .pane header .tag{font:500 13px var(--serif)}
+  .pane.before header .tag{color:#7b8494}
+  .pane.after header .tag{color:#8a6a1f}
+  .pane header .badge{margin-left:auto;font-size:10.5px;padding:2px 8px;border-radius:99px;background:#eef1f5;color:#7b8494}
+  .pane.after header .badge{background:#f6efdc;color:#8a6a1f}
+
+  /* 视口：忠实 MUF 暗色。三层结构：.cam(推镜) > .shake(震屏) > 内容 */
+  .view{position:relative;aspect-ratio:16/10;overflow:hidden;background:#0a0d13;color:#e9e3d6;font-family:-apple-system,"Microsoft YaHei",sans-serif}
+  .cam{position:absolute;inset:0;transform-origin:50% 50%;will-change:transform;transition:none}
+  .shake{position:absolute;inset:0;will-change:transform}
+  .vig{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 80px 16px #000b;opacity:.5;transition:opacity .3s,box-shadow .3s}
+  .vig.focus{opacity:1;box-shadow:inset 0 0 130px 40px rgba(6,4,2,.9)}
+
+  .hud{position:absolute;top:9px;left:0;right:0;display:flex;justify-content:space-between;padding:0 12px;z-index:5}
+  .city{border:1px solid #4a3a22;background:linear-gradient(180deg,#2a2116,#181410);border-radius:8px;padding:5px 10px;min-width:112px;transition:box-shadow .2s,border-color .2s}
+  .city.focused{border-color:#e8c36a;box-shadow:0 0 0 2px rgba(232,195,106,.4),0 0 26px rgba(224,179,76,.35)}
+  .city .nm{font:12px var(--serif);color:#e6ddc8;letter-spacing:.08em}
+  .city .hp{height:5px;border-radius:3px;background:#3a201c;margin-top:4px;overflow:hidden}
+  .city .hp i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#c0392b,#e05a3a);transition:width .35s}
+  .turn{font:12px var(--serif);letter-spacing:.14em;color:#d9c999;background:#1b1a14;border:1px solid #4a3a22;border-radius:99px;padding:4px 13px;height:fit-content}
+
+  .row{position:absolute;left:12px;right:12px;display:flex;gap:8px;justify-content:center}
+  .row.enemy{top:60px} .row.ally{top:212px}
+  .slot{position:relative;width:112px;height:128px;border:1px solid #2f3a4b;border-radius:7px;background:#101722;overflow:hidden;flex:0 0 auto}
+  .slot.enemy{border-color:#4a3340}
+  .slot img{width:100%;height:100%;object-fit:cover;display:block;filter:saturate(.86) brightness(.92)}
+  .slot .fade{position:absolute;inset:0;background:linear-gradient(180deg,transparent 45%,#080b11e8 100%)}
+  .slot .nm{position:absolute;left:0;right:0;bottom:17px;text-align:center;font:600 11px/1.2 var(--serif);color:#f0e9d6;text-shadow:0 1px 4px #000}
+  .slot .bar{position:absolute;left:8px;right:8px;bottom:6px;height:5px;border-radius:3px;background:#0009;display:flex;gap:2px}
+  .slot .bar i{flex:1;border-radius:2px;background:#5aa86a}
+  .slot .bar i.dmg{background:#c0392b}
+  .slot.empty{background:#0d131c;border-style:dashed;border-color:#222c3a}
+  .slot .hint{position:absolute;inset:0;display:grid;place-items:center;color:#2d3a4c;font:11px var(--serif)}
+
+  .hand{position:absolute;left:12px;right:12px;bottom:10px;height:88px;display:flex;gap:6px;align-items:flex-end;border-top:1px solid #232d3b;padding-top:7px}
+  .hc{position:relative;width:88px;height:76px;border:1px solid #4a3a22;border-radius:6px;overflow:hidden;background:#1a160f;flex:0 0 auto}
+  .hc img{width:100%;height:100%;object-fit:cover;filter:saturate(.8) brightness(.78)}
+  .hc .ov{position:absolute;inset:0;background:linear-gradient(180deg,transparent 40%,#0b0a07e0)}
+  .hc .t{position:absolute;bottom:4px;left:0;right:0;text-align:center;font:11px var(--serif);color:#e8dcc0}
+
+  .dmgnum{position:absolute;z-index:30;pointer-events:none;font:700 26px/1 Georgia,serif;color:#ff6a58;text-shadow:0 2px 7px #000,0 0 12px #ff4a2e88;left:0;top:0;transform:translateX(-50%)}
+  .dmgnum.small{font-size:17px;color:#ffb3a6}
+  .dmgnum{animation:numFloat 1s cubic-bezier(.2,.7,.3,1) forwards}
+  @keyframes numFloat{0%{opacity:0;transform:translate(calc(-50% + var(--dx,0px)),6px) scale(.6)}
+    18%{opacity:1;transform:translate(calc(-50% + var(--dx,0px)),-9px) scale(1.2)}
+    100%{opacity:0;transform:translate(calc(-50% + var(--dx,0px)),-50px) scale(.95)}}
+
+  .caption{padding:9px 13px;background:#fafbfc;border-top:1px solid #e6e9ee;font-size:11.8px;color:#6b7381;min-height:58px}
+  .caption b{color:#3c424c}
+  .after .caption b{color:#7a5c14}
+
+  .legend{margin-top:16px;background:#fff;border:1px solid #d9dde4;border-radius:12px;padding:14px 18px;font-size:12.5px;color:#5a6270}
+  .legend h3{font:500 14px var(--serif);color:#2f3540;margin:0 0 8px}
+  .legend code{font:12px ui-monospace,Consolas,monospace;background:#eceff3;padding:1px 5px;border-radius:4px;color:#555}
+  .legend .rowl{display:flex;gap:24px;flex-wrap:wrap;margin-top:8px}
+  .legend .rowl div{max-width:420px}
+  .legend b{color:#7a5c14}
+  .warn{background:#fff8ef;border:1px solid #eccf9a;border-radius:10px;padding:10px 14px;margin-top:12px;font-size:12px;color:#7a5c14}
+  @media(max-width:1000px){.compare{grid-template-columns:1fr}.readout{grid-template-columns:1fr 1fr}}
+  @media(prefers-reduced-motion:reduce){.dmgnum{animation-duration:.01ms}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>批次 C · 相机语义 + Trauma² 震屏 — 效果预览</h1>
+  <p class="lede">这是<b>尚未落地</b>的两个改动的独立演示（不改 MUF 源码）。左「现状」右「改后」，点同一按钮看差别。重点看两条：① 镜头会不会"注意"受创的城池；② 轻击和重击的抖动是否分层。</p>
+
+  <div class="toolbar">
+    <span class="lbl">触发</span>
+    <button class="tb" onclick="evLight()">① 轻击 −3</button>
+    <button class="tb" onclick="evHeavy()">② 城池重击 −9</button>
+    <button class="tb alt" onclick="evCombo()">③ 三连击</button>
+    <div class="sep"></div>
+    <button class="tb danger" onclick="resetAll()">重置</button>
+    <span class="note">推镜 scale≤1.06 · 位移≤24px（防战场切出视野）</span>
+  </div>
+
+  <div class="readout">
+    <div class="ro"><div class="k">trauma（改后累积值）</div><div class="v" id="roTrauma">0.00 <small>/ 1.0</small></div></div>
+    <div class="ro hi"><div class="v" id="roShake" style="margin-top:6px">0.000 <small>shake = trauma²</small></div></div>
+    <div class="ro"><div class="k">现状轻击振幅</div><div class="v" id="roOld">4.4px <small>线性 3+9×0.16</small></div></div>
+    <div class="ro"><div class="k">改后镜头</div><div class="v" id="roCam">静止 <small>scale 1.000</small></div></div>
+  </div>
+
+  <div class="compare">
+    <!-- 现状 -->
+    <section class="pane before">
+      <header><span class="tag">现状 · 固定视口 + 线性震屏</span><span class="badge">BEFORE</span></header>
+      <div class="view" id="stageB">
+        <div class="cam"><div class="shake" id="shakeB">
+          <div class="vig"></div>
+          <div class="hud">
+            <div class="city" id="cityBL"><div class="nm">沙河王庭</div><div class="hp"><i id="hpB" style="width:100%"></i></div></div>
+            <div class="turn">第 3 回合 · 我方</div>
+            <div class="city" style="text-align:right"><div class="nm">苍穹神域</div><div class="hp"><i style="width:88%"></i></div></div>
+          </div>
+          <div class="row enemy">
+            <div class="slot enemy"><img src="art/GD-01.jpg"><div class="fade"></div><div class="nm">苍穹斥候</div><div class="bar"><i></i><i class="dmg"></i></div></div>
+            <div class="slot enemy"><img src="art/GD-02.jpg"><div class="fade"></div><div class="nm">云隙游侠</div><div class="bar"><i></i><i></i></div></div>
+            <div class="slot empty"><div class="hint">空</div></div>
+          </div>
+          <div class="row ally" id="rowB">
+            <div class="slot" id="tgtB"><img src="art/CB-01.jpg"><div class="fade"></div><div class="nm">江东锐士</div><div class="bar"><i></i><i></i></div></div>
+            <div class="slot"><img src="art/CB-05.jpg"><div class="fade"></div><div class="nm">楼船校尉</div><div class="bar"><i></i><i></i></div></div>
+            <div class="slot empty"><div class="hint">空</div></div>
+          </div>
+          <div class="hand">
+            <div class="hc"><img src="art/CB-02.jpg"><div class="ov"></div><div class="t">焚舟</div></div>
+            <div class="hc"><img src="art/CB-03.jpg"><div class="ov"></div><div class="t">火攻</div></div>
+            <div class="hc"><img src="art/CB-06.jpg"><div class="ov"></div><div class="t">铁索</div></div>
+          </div>
+        </div></div>
+      </div>
+      <div class="caption" id="capB">城池受创：整屏按线性幅度震一下（轻击也抖 4.4px），<b>镜头固定不动</b>，玩家看不出"这一下打在谁身上"。</div>
+    </section>
+
+    <!-- 改后 -->
+    <section class="pane after">
+      <header><span class="tag">改后 · 相机聚焦 + Trauma² 分级震屏</span><span class="badge">AFTER</span></header>
+      <div class="view" id="stageA">
+        <div class="cam" id="camA"><div class="shake" id="shakeA">
+          <div class="vig" id="vigA"></div>
+          <div class="hud">
+            <div class="city" id="cityAL"><div class="nm">沙河王庭</div><div class="hp"><i id="hpA" style="width:100%"></i></div></div>
+            <div class="turn">第 3 回合 · 我方</div>
+            <div class="city" style="text-align:right"><div class="nm">苍穹神域</div><div class="hp"><i style="width:88%"></i></div></div>
+          </div>
+          <div class="row enemy">
+            <div class="slot enemy"><img src="art/GD-01.jpg"><div class="fade"></div><div class="nm">苍穹斥候</div><div class="bar"><i></i><i class="dmg"></i></div></div>
+            <div class="slot enemy"><img src="art/GD-02.jpg"><div class="fade"></div><div class="nm">云隙游侠</div><div class="bar"><i></i><i></i></div></div>
+            <div class="slot empty"><div class="hint">空</div></div>
+          </div>
+          <div class="row ally" id="rowA">
+            <div class="slot" id="tgtA"><img src="art/CB-01.jpg"><div class="fade"></div><div class="nm">江东锐士</div><div class="bar"><i></i><i></i></div></div>
+            <div class="slot"><img src="art/CB-05.jpg"><div class="fade"></div><div class="nm">楼船校尉</div><div class="bar"><i></i><i></i></div></div>
+            <div class="slot empty"><div class="hint">空</div></div>
+          </div>
+          <div class="hand">
+            <div class="hc"><img src="art/CB-02.jpg"><div class="ov"></div><div class="t">焚舟</div></div>
+            <div class="hc"><img src="art/CB-03.jpg"><div class="ov"></div><div class="t">火攻</div></div>
+            <div class="hc"><img src="art/CB-06.jpg"><div class="ov"></div><div class="t">铁索</div></div>
+          </div>
+        </div></div>
+      </div>
+      <div class="caption" id="capA"><b>城池重击：</b>镜头推向受创城池（scale 1.05、位移 ≤24px）+ 暗角收拢；trauma 累积到近满才猛抖。<b>推镜与震屏分层、时间错开</b>，先聚焦再震，不互相打架。</div>
+    </section>
+  </div>
+
+  <div class="legend">
+    <h3>这两条改动到底在改什么</h3>
+    <div class="rowl">
+      <div><b>相机语义（C1）</b>：现在所有事件都在一个死板视口里发生。改后让镜头"注意"关键事件——城池受创时推近受创方、暗角收拢，玩家一眼知道"这下打在谁身上"。幅度严格受限于 <code>scale≤1.06</code>、<code>位移≤24px</code>，且只叠视觉层、不搬位置（<code>layout()</code> 唯一位置表铁律）。</div>
+      <div><b>Trauma² 震屏（C2）</b>：现在是线性 <code>amp=3+9×sev</code>，轻击也抖 4.4px，属于"每下都抖、真重击反而不突出"。改后 trauma 累加、抖动 = <code>trauma²</code>：轻击 0.2²=0.04 几乎不抖，重击 0.85²≈0.72 才 punch，连续攻击会累积。用分层正弦噪声，不用逐帧随机（否则像静电噪音）。</div>
+    </div>
+  </div>
+
+  <div class="warn">
+    <b>落地风险提示（为什么要你先看）</b>：C1 和 C2 都会动到已覆盖的闸门——<code>probe_ux.js:599-637</code> 的 U31 震屏断言依赖 <code>--shake-amp</code> / <code>.shaking</code> / hi-lo 对照组。落地时必须同步更新断言且保留 hi&gt;lo 对照，否则要么假绿、要么把老断言改红。C2 风险最高（动了已有行为），按规划排在最后。
+  </div>
+</div>
+
+<script>
+/* ---- 现状：线性震屏（幅度/时长按 sev 直通，轻击也抖） ---- */
+function oldShake(sev){
+  var s=document.getElementById('shakeB');
+  var amp=3+9*sev, dur=Math.round(140+220*sev);
+  s.style.setProperty('--amp',amp.toFixed(1)+'px');
+  s.style.setProperty('--dur',dur+'ms');
+  s.classList.remove('kick'); void s.offsetWidth; s.classList.add('kick');
+  document.getElementById('roOld').innerHTML=amp.toFixed(1)+'px <small>线性 3+9×'+sev.toFixed(2)+'</small>';
+}
+
+/* ---- 改后：trauma² + 真实时间衰减 + 分层正弦噪声 ---- */
+var trauma=0, decay=1.25, last=performance.now();
+function addTrauma(a){ trauma=Math.min(1,trauma+a); }
+function tick(now){
+  var dt=(now-last)/1000; last=now; if(dt>0.1)dt=0.1;
+  trauma=Math.max(0,trauma-decay*dt);
+  var shake=trauma*trauma, t=now/1000;
+  // 分层正弦（非逐帧 random）：平滑、像真实镜头Shake
+  var x=12*shake*(0.6*Math.sin(t*11)+0.4*Math.sin(t*23));
+  var y=8*shake*(0.6*Math.sin(t*13+1)+0.4*Math.sin(t*27+2));
+  var el=document.getElementById('shakeA');
+  if(el)el.style.transform='translate('+x.toFixed(2)+'px,'+y.toFixed(2)+'px)';
+  document.getElementById('roTrauma').innerHTML=trauma.toFixed(2)+' <small>/ 1.0</small>';
+  document.getElementById('roShake').innerHTML=shake.toFixed(3)+' <small>shake = trauma²</small>';
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+/* ---- 相机聚焦：推向受创方（左城池），受约束 scale≤1.06 / 位移≤24px ---- */
+function focusCity(){
+  var cam=document.getElementById('camA'), vig=document.getElementById('vigA'), city=document.getElementById('cityAL');
+  // transform-origin 指向左城池（约视口左侧 12%）
+  cam.style.transformOrigin='12% 12%';
+  cam.style.transition='transform .32s cubic-bezier(.4,0,.2,1)';
+  cam.style.transform='scale(1.05) translate(14px,6px)';
+  vig.classList.add('focus'); city.classList.add('focused');
+  document.getElementById('roCam').innerHTML='聚焦中 <small>scale 1.050</small>';
+  setTimeout(function(){
+    cam.style.transform='scale(1) translate(0,0)';
+    vig.classList.remove('focus'); city.classList.remove('focused');
+    document.getElementById('roCam').innerHTML='静止 <small>scale 1.000</small>';
+  },820);
+}
+
+function popNum(layer,val,small,nth){
+  var stage=document.getElementById(layer==='A'?'stageA':'stageB');
+  var tgt=document.getElementById(layer==='A'?'tgtA':'tgtB');
+  var tr=tgt.getBoundingClientRect(), sr=stage.getBoundingClientRect();
+  var d=document.createElement('div');
+  d.className='dmgnum'+(small?' small':'');
+  d.textContent='-'+val;
+  d.style.setProperty('--dx',((Math.random()*2-1)*14).toFixed(1)+'px');
+  d.style.left=(tr.left-sr.left+tr.width/2)+'px';
+  d.style.top=(tr.top-sr.top+22+(nth||0)*13)+'px';
+  stage.appendChild(d);
+  setTimeout(function(){if(d.parentNode)d.parentNode.removeChild(d);},1050);
+}
+
+function hpDrop(pct){
+  document.getElementById('hpB').style.width=(100-pct)+'%';
+  document.getElementById('hpA').style.width=(100-pct)+'%';
+  setTimeout(function(){
+    document.getElementById('hpB').style.width='100%';
+    document.getElementById('hpA').style.width='100%';
+  },1700);
+}
+
+/* ---- 三个事件 ---- */
+function evLight(){
+  oldShake(0.16);
+  addTrauma(0.20);
+  popNum('B',3,true,0); popNum('A',3,true,0);
+  document.getElementById('capB').innerHTML='<b>轻击 −3：</b>现状整屏抖 4.4px，轻重不分。';
+  document.getElementById('capA').innerHTML='<b>轻击 −3：</b>trauma +0.20 → shake=0.04，<b>几乎不抖</b>；数字轻微漂移表达命中，不乱晃镜头。';
+}
+function evHeavy(){
+  oldShake(0.95);
+  addTrauma(0.85);
+  focusCity();
+  hpDrop(38);
+  popNum('B',9,false,0); popNum('A',9,false,0);
+  document.getElementById('capB').innerHTML='<b>城池重击 −9：</b>只有线性震屏 + 静态血条，镜头纹丝不动。';
+  document.getElementById('capA').innerHTML='<b>城池重击 −9：</b>镜头推向受创城池 + 暗角收拢，trauma 冲到近满才猛抖，先聚焦后震、分层不打架。';
+}
+function evCombo(){
+  var vals=[2,4,7];
+  oldShake(0.42);
+  vals.forEach(function(v,i){
+    setTimeout(function(){
+      addTrauma(0.22);
+      popNum('B',v,true,i); popNum('A',v,true,i);
+    },i*150);
+  });
+  document.getElementById('capB').innerHTML='<b>三连击：</b>三个数字笔直上浮、震屏恒定，看不出越打越重。';
+  document.getElementById('capA').innerHTML='<b>三连击：</b>trauma 逐次累加（0.22→0.44→0.66），越打越抖；数字横向漂移散开，不叠成一坨。';
+}
+function resetAll(){
+  trauma=0;
+  var cam=document.getElementById('camA');
+  cam.style.transition='none'; cam.style.transform='scale(1) translate(0,0)';
+  document.getElementById('vigA').classList.remove('focus');
+  document.getElementById('cityAL').classList.remove('focused');
+  document.getElementById('shakeA').style.transform='translate(0,0)';
+  document.getElementById('shakeB').classList.remove('kick');
+  document.getElementById('hpB').style.width='100%'; document.getElementById('hpA').style.width='100%';
+  document.querySelectorAll('.dmgnum').forEach(function(d){d.remove();});
+  document.getElementById('roCam').innerHTML='静止 <small>scale 1.000</small>';
+  document.getElementById('capB').innerHTML='城池受创：整屏按线性幅度震一下（轻击也抖 4.4px），镜头固定不动。';
+  document.getElementById('capA').innerHTML='<b>城池重击：</b>镜头推向受创城池 + 暗角收拢；trauma 累积到近满才猛抖。推镜与震屏分层、时间错开。';
+}
+</script>
+<style>
+  .before .shake.kick{animation:oldShakeAnim var(--dur,220ms) cubic-bezier(.36,.07,.19,.97)}
+  @keyframes oldShakeAnim{
+    12%{transform:translate(calc(var(--amp) * -1),calc(var(--amp) * .5))}
+    28%{transform:translate(var(--amp),calc(var(--amp) * -.6))}
+    46%{transform:translate(calc(var(--amp) * -.7),calc(var(--amp) * -.3))}
+    64%{transform:translate(calc(var(--amp) * .5),calc(var(--amp) * .4))}
+    82%{transform:translate(calc(var(--amp) * -.3),0)}100%{transform:none}}
+</style>
+</body>
+</html>

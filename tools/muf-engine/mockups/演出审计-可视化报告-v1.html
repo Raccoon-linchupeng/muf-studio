@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MUF · 战斗演出审计报告（可视化）</title>
+<style>
+  :root{--gold:#e0b34c;--gold2:#f6d98f;--serif:Georgia,"Songti SC",SimSun,serif;--ink:#23262c;--muted:#6b7381;--line:#dfe3e9}
+  *{box-sizing:border-box}
+  body{margin:0;background:#eef0f3;color:var(--ink);font:14px/1.7 -apple-system,"Microsoft YaHei",sans-serif;padding:26px 20px 80px}
+  .wrap{max-width:1280px;margin:0 auto}
+  h1{font:500 24px var(--serif);letter-spacing:.03em;margin:0 0 5px}
+  .sub{color:var(--muted);font-size:13px;margin:0 0 6px}
+  .meta{font-size:12px;color:#98a0ad;margin:0 0 22px}
+  .meta code{background:#e6e9ee;padding:1px 6px;border-radius:4px;color:#555;font-size:11.5px}
+
+  h2{font:500 17px var(--serif);margin:34px 0 12px;padding-left:11px;border-left:3px solid var(--gold);letter-spacing:.02em}
+  h2 .badge{font:600 10.5px -apple-system,sans-serif;letter-spacing:.06em;padding:2px 8px;border-radius:99px;margin-left:9px;vertical-align:middle}
+  .b-p0{background:#fdecea;color:#b3261e}
+  .b-p1{background:#fff4e5;color:#a05a00}
+  .b-ok{background:#e8f5e9;color:#2e7d32}
+
+  /* 结论卡片 */
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;position:relative;box-shadow:0 2px 10px #00000008}
+  .card .st{position:absolute;right:12px;top:12px;font-size:10.5px;font-weight:600;padding:2px 8px;border-radius:99px}
+  .card .t{font:600 14.5px var(--serif);margin:0 0 6px;padding-right:64px}
+  .card .d{font-size:12.3px;color:var(--muted);line-height:1.65}
+  .card .ev{font:11.5px ui-monospace,Consolas,monospace;background:#f6f8fa;border-radius:6px;padding:6px 8px;margin-top:9px;color:#4a5058;white-space:pre-wrap;line-height:1.55}
+  .ok .st{background:#e8f5e9;color:#2e7d32}
+  .warn .st{background:#fdecea;color:#b3261e}
+  .mid .st{background:#fff4e5;color:#a05a00}
+
+  /* 时序图 */
+  .tl{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px 20px 10px;overflow-x:auto}
+  .tl svg{display:block}
+
+  /* 对比小样 */
+  .lab{display:flex;gap:0;margin-bottom:0;border:1px solid var(--line);border-radius:12px 12px 0 0;overflow:hidden;background:#fff}
+  .lab .lf{flex:1;padding:9px 16px;font:600 13px var(--serif);border-right:1px solid var(--line)}
+  .lab .lf.before{color:#7b8494;background:#fafbfc}
+  .lab .lf.after{color:#8a6a1f;background:#fdfaf2}
+  .lab .lf small{display:block;font:11px -apple-system,sans-serif;font-weight:400;color:#9aa2ae;margin-top:2px}
+  .lab .lf.after small{color:#a8894a}
+
+  .demo{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-top:none;background:#fff}
+  .demo .pane{border-right:1px solid var(--line);min-width:0}
+  .demo .pane:last-child{border-right:none}
+
+  /* —— 游戏画面（暗色，贴近真实 MUF） —— */
+  .field{position:relative;height:250px;background:radial-gradient(500px 220px at 50% 25%,#151d27,#0a0d13);overflow:hidden;display:flex;align-items:center;justify-content:center;gap:26px}
+  .field .lane-tag{position:absolute;top:8px;left:12px;font:10px var(--serif);letter-spacing:.2em;color:#4a5a6e}
+  .unit{position:relative;width:118px;height:150px;border-radius:7px;overflow:hidden;border:1px solid #35414f;background:#101722;flex:0 0 auto;transition:box-shadow .2s,border-color .2s}
+  .unit img{width:100%;height:100%;object-fit:cover;filter:saturate(.85) brightness(.9);display:block}
+  .unit .fade{position:absolute;inset:0;background:linear-gradient(180deg,transparent 42%,#080b11ea)}
+  .unit .atk{position:absolute;right:5px;top:5px;font:600 12px var(--serif);color:#f0dcae;background:#0c1118cc;border:1px solid #4a3a22;border-radius:4px;padding:1px 5px}
+  .unit .hp{position:absolute;right:5px;top:27px;font:700 15px/1 Georgia,serif;color:#8fd18f;background:#0c1118cc;border:1px solid #2f4a2f;border-radius:5px;padding:3px 6px;transition:color .15s,background .15s,border-color .15s}
+  .unit .hp small{font-size:10px;color:#6f8f6f;font-weight:400}
+  .unit .hp.hurt{color:#ff7a6a;border-color:#6a2a22;background:#1a0f0cdd;box-shadow:0 0 10px #ff4a2e55}
+  .unit .nm{position:absolute;left:0;right:0;bottom:6px;text-align:center;font:600 11px var(--serif);color:#f0e9d6;text-shadow:0 1px 4px #000}
+
+  .dmg{position:absolute;z-index:20;font:700 28px/1 Georgia,serif;color:#ff6a58;text-shadow:0 2px 8px #000,0 0 14px #ff4a2e99;transform:translateX(-50%);pointer-events:none}
+  .dmg.small{font-size:19px}
+
+  .dmg{animation:none}
+  @keyframes dmgFloat{0%{opacity:0;transform:translate(calc(-50% + var(--dx,0px)),6px) scale(.6)}
+    18%{opacity:1;transform:translate(calc(-50% + var(--dx,0px)),-10px) scale(1.18)}
+    100%{opacity:0;transform:translate(calc(-50% + var(--dx,0px)),-52px) scale(.95)}}
+
+  /* 改前：卡"撤退"动作（表示血条未动） */
+  .stale{position:absolute;left:50%;top:8px;transform:translateX(-50%);font:11px -apple-system,sans-serif;padding:3px 10px;border-radius:99px;background:#3a1d1acc;color:#ffb9b1;border:1px solid #6a2a22;opacity:0;transition:opacity .2s;white-space:nowrap;z-index:25}
+  .stale.on{opacity:1}
+
+  .meter{height:26px;display:flex;align-items:center;gap:8px;padding:0 14px;background:#fafbfc;border-top:1px solid var(--line);font:11.5px ui-monospace,Consolas,monospace;color:#7b8494}
+  .meter b{color:#2f3540}
+  .meter .dot{width:7px;height:7px;border-radius:50%;background:#c9ced6}
+  .meter .dot.on{background:#e0a33c;box-shadow:0 0 8px #e0a33c}
+
+  .cap{padding:11px 14px;background:#fafbfc;border-top:1px solid var(--line);font-size:12.2px;color:#6b7381;min-height:64px}
+  .cap b{color:#3c424c}
+  .cap .after-note{color:#8a6a1f}
+
+  .playbar{display:flex;gap:9px;align-items:center;padding:13px 16px;background:#fff;border:1px solid var(--line);border-top:none;border-radius:0 0 12px 12px}
+  button.go{font:inherit;font-size:13px;padding:8px 18px;border-radius:8px;cursor:pointer;border:1.5px solid #b9a066;background:#2e281c;color:#ecdfb8;transition:transform .12s,filter .12s}
+  button.go:hover{filter:brightness(1.25);transform:translateY(-1px)}
+  button.ghost{border-color:#c3cad4;background:#fff;color:#5a6270}
+  button.ghost:hover{background:#f4f6f9}
+  .playbar .hint{margin-left:auto;font-size:12px;color:#98a0ad}
+
+  /* 排期表 */
+  table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:13px}
+  th,td{padding:10px 13px;text-align:left;border-bottom:1px solid #eef1f5;vertical-align:top}
+  th{background:#fafbfc;font:600 12px -apple-system,sans-serif;color:#7b8494;letter-spacing:.03em}
+  tr:last-child td{border-bottom:none}
+  td .p{font:700 12px -apple-system,sans-serif;padding:1px 7px;border-radius:5px;background:#fdecea;color:#b3261e}
+  td .p.low{background:#f1f3f6;color:#7b8494}
+  .risk-h{color:#b3261e;font-weight:600}.risk-m{color:#a05a00;font-weight:600}.risk-l{color:#2e7d32;font-weight:600}
+
+  .ask{background:#fff8ef;border:1px solid #eccf9a;border-radius:12px;padding:16px 20px;margin-top:14px}
+  .ask h3{font:600 14px var(--serif);color:#7a5c14;margin:0 0 10px}
+  .ask ol{margin:0;padding-left:20px;font-size:13px;color:#6b5a35;line-height:1.9}
+  .ask b{color:#5a4210}
+
+  .foot{margin-top:26px;font-size:12px;color:#9aa2ae;text-align:center}
+
+  @media(max-width:880px){.demo{grid-template-columns:1fr}.demo .pane{border-right:none;border-bottom:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>战斗演出审计报告</h1>
+  <p class="sub">七拍进攻 / 格挡 / 结算 —— 阵亡翻转 · 攻击碰撞 · 伤害顺序 · 军营战场残留</p>
+  <p class="meta">实测方法：真浏览器 Edge，每 16–20ms 采样一次 DOM 时序 ｜ 逐行核对 <code>ui_v2.js</code> 演出链路 ｜ 对照演出总表 §12 已关闭项，不重复报已修问题 ｜ 未改任何源码</p>
+
+  <!-- ============ 结论速览 ============ -->
+  <h2>结论速览</h2>
+  <div class="grid">
+    <div class="card ok">
+      <span class="st">✅ 正常</span>
+      <div class="t">阵亡卡牌翻转</div>
+      <div class="d">有，尺寸精确 129.6×94.3，含立绘+名字条。t=609ms 出现，780ms 后移除。但有 2 个静默跳过隐患。</div>
+      <div class="ev">t= 609ms  dying=1
+t=1393ms  dying=0</div>
+    </div>
+    <div class="card mid">
+      <span class="st">⚠️ 隐患</span>
+      <div class="t">攻击碰撞</div>
+      <div class="d">前冲+爆光+音效都有，但依赖配对表；抄不到就退化成"数字凭空出现"。</div>
+      <div class="ev">有 pairOf → striking=1
+无 pairOf → striking=0</div>
+    </div>
+    <div class="card warn">
+      <span class="st">⚠️ 真问题</span>
+      <div class="t">伤害数字 vs 血条</div>
+      <div class="d"><b>数字先飘、血条 1.7 秒后才变。</b>玩家看到"−4 飘出来，但卡上血量没动"，信息矛盾。</div>
+      <div class="ev">t= 200ms  −4 飘出（血条还是 5）
+t=1702ms  血条才跳到 1</div>
+    </div>
+    <div class="card ok">
+      <span class="st">✅ 干净</span>
+      <div class="t">军营 / 战场残留</div>
+      <div class="d">结束后战场 0 残留、临时节点全清、阵亡单位不留在场上。回营合并成一拍。</div>
+      <div class="ev">field 0/0 · bench 2/2
+dying/deathRing/retreat/dmg = 0</div>
+    </div>
+    <div class="card mid">
+      <span class="st" style="background:#f1f3f6;color:#7b8494">❌ 已撤销</span>
+      <div class="t">血条更新时机不一致</div>
+      <div class="d"><b>本条结论有误，复核后撤销。</b>wait&gt;0 时引擎不跑 ⇒ settled 恒 false，不会走另一分支；AI 行动批（:890）deferOK 传字面 true ⇒ 同样先演后画。所有战斗结算血条都延后，<b>本来就统一</b>。</div>
+      <div class="ev">:867 if(... && !wait) M.run(...)  ← wait>0 不跑
+:890 renderAndPlay(b2,a2, true, ...) ← AI 批也是先演后画
+⇒ P1 无需改动</div>
+    </div>
+    <div class="card mid">
+      <span class="st">⚠️ 轻微</span>
+      <div class="t">翻转与回营时序重叠</div>
+      <div class="d">翻转还在播（到 1393ms）时，存活者已在 1249ms 开始撤离，重叠约 140ms。对象不同，大概率不冲突。</div>
+      <div class="ev">t=1249ms retreat 开始
+t=1393ms 翻转才结束</div>
+    </div>
+  </div>
+
+  <!-- ============ 时序图 ============ -->
+  <h2>实测时序图 <span style="font-size:12px;color:#98a0ad;font-weight:400">（2 打 2 结算，单位各挨 4 点）</span></h2>
+  <div class="tl">
+    <svg width="1180" height="230" viewBox="0 0 1180 230" font-family="-apple-system,Microsoft YaHei,sans-serif">
+      <!-- 刻度 -->
+      <g stroke="#e6e9ee" stroke-width="1">
+        <line x1="150" y1="30" x2="150" y2="200"/><line x1="405" y1="30" x2="405" y2="200"/>
+        <line x1="660" y1="30" x2="660" y2="200"/><line x1="915" y1="30" x2="915" y2="200"/><line x1="1130" y1="30" x2="1130" y2="200"/>
+      </g>
+      <g fill="#98a0ad" font-size="11" text-anchor="middle">
+        <text x="150" y="220">0ms</text><text x="405" y="220">500</text><text x="660" y="220">1000</text>
+        <text x="915" y="220">1500</text><text x="1130" y="220">2000</text>
+      </g>
+      <!-- 轨道标签 -->
+      <g fill="#5a6270" font-size="12" text-anchor="end">
+        <text x="138" y="48">伤害数字</text><text x="138" y="88">阵亡翻转</text><text x="138" y="128">回营撤离</text>
+        <text x="138" y="168" font-weight="700" fill="#b3261e">血条更新</text>
+      </g>
+      <!-- 伤害数字轨道：时间点 200/361/541/701 -->
+      <g fill="#ff8a7a">
+        <circle cx="252" cy="44" r="5"/><circle cx="334" cy="44" r="5"/><circle cx="425" cy="44" r="5"/><circle cx="509" cy="44" r="5"/>
+      </g>
+      <g fill="#8a6a1f" font-size="10.5"><text x="252" y="32" text-anchor="middle">−4</text><text x="334" y="32" text-anchor="middle">−4</text><text x="425" y="32" text-anchor="middle">−3</text><text x="509" y="32" text-anchor="middle">−3</text></g>
+      <!-- 翻转轨道：609→1393 -->
+      <rect x="462" y="76" width="411" height="16" rx="8" fill="#c9a94e" opacity=".55"/>
+      <g fill="#6b5a1a" font-size="10.5"><text x="467" y="89">609ms 翻转开始</text><text x="873" y="89" text-anchor="end">1393 结束</text></g>
+      <!-- 回营轨道：1249→1702(700ms) -->
+      <rect x="781" y="116" width="376" height="16" rx="8" fill="#6a9fd0" opacity=".5"/>
+      <g fill="#3a6288" font-size="10.5"><text x="786" y="129">1249ms 撤离（700ms）</text></g>
+      <!-- 血条轨道：1702 单点 -->
+      <circle cx="1063" cy="164" r="6" fill="#e0483a"/>
+      <g fill="#b3261e" font-size="10.5"><text x="1073" y="160">1702ms 才变</text><text x="1073" y="176" font-size="10">← 太迟</text></g>
+      <!-- 高亮"矛盾窗口" 200→1702 -->
+      <rect x="252" y="188" width="811" height="5" rx="2.5" fill="#f3d2cd"/>
+      <text x="657" y="205" text-anchor="middle" font-size="10.5" fill="#b3261e">↑ 这段 1.5 秒里：数字已说"掉了"，血条却说"没掉"</text>
+    </svg>
+  </div>
+
+  <!-- ============ 小样1：血条同步 ============ -->
+  <h2>【P0】伤害数字 vs 血条 · 改前 / 改后 <span class="badge b-p0">建议优先做</span></h2>
+  <div class="lab">
+    <div class="lf before">改前 · 血条延后更新<small>数字飘出 → 血条 1.7 秒后才变</small></div>
+    <div class="lf after">改后 · 血条跟数字同步<small>数字飘出的同时，血条立刻变</small></div>
+  </div>
+  <div class="demo">
+    <div class="pane">
+      <div class="field" id="fB">
+        <span class="lane-tag">战 场 · 2</span>
+        <div class="stale" id="staleB">数字说 −4，血条没动…</div>
+        <div class="unit" id="uB">
+          <img src="art/CB-01.jpg"><div class="fade"></div>
+          <span class="atk">⚔3</span><span class="hp" id="hpB">5<small>/5</small></span>
+          <div class="nm">江东锐士</div>
+        </div>
+      </div>
+      <div class="meter"><span class="dot" id="dotB1"></span>数字 <b id="mB1">待命</b> &nbsp;·&nbsp; <span class="dot" id="dotB2"></span>血条 <b id="mB2">5 / 5</b></div>
+      <div class="cap" id="capB">点「打出 −4」：数字立刻飘出，但血量停在上一次渲染的旧值（<b>5</b>），要等整段演出播完（约 1.7 秒）才一次性跳到 1。</div>
+    </div>
+    <div class="pane">
+      <div class="field" id="fA">
+        <span class="lane-tag">战 场 · 2</span>
+        <div class="unit" id="uA">
+          <img src="art/CB-01.jpg"><div class="fade"></div>
+          <span class="atk">⚔3</span><span class="hp" id="hpA">5<small>/5</small></span>
+          <div class="nm">江东锐士</div>
+        </div>
+      </div>
+      <div class="meter"><span class="dot" id="dotA1"></span>数字 <b id="mA1">待命</b> &nbsp;·&nbsp; <span class="dot" id="dotA2"></span>血条 <b id="mA2">5 / 5</b></div>
+      <div class="cap" id="capA"><span class="after-note"><b>改后：</b></span>点「打出 −4」：数字飘出的<b>同一帧</b>，血条就变成 1（红字 + 标红敲边）。玩家读到的信息前后一致。</div>
+    </div>
+  </div>
+  <div class="playbar">
+    <button class="go" onclick="playHp()">打出 −4</button>
+    <button class="ghost" onclick="resetHp()">重置</button>
+    <span class="hint">两侧同时播放，直接对比血条变化时机</span>
+  </div>
+
+  <!-- ============ 小样2：阵亡翻转 ============ -->
+  <h2>【P2】阵亡翻转 · 正常 vs 静默跳过 <span class="badge b-p1">隐患</span></h2>
+  <div class="lab">
+    <div class="lf before">隐患 · 找不到格子 → 静默跳过<small>只留一个碎光环，卡"凭空消失"</small></div>
+    <div class="lf after">正常 · 卡面翻转淡出<small>立绘+名字一起翻，780ms</small></div>
+  </div>
+  <div class="demo">
+    <div class="pane">
+      <div class="field" id="fD1">
+        <span class="lane-tag">战 场 · 1</span>
+        <div class="unit" id="uD1">
+          <img src="art/GD-01.jpg"><div class="fade"></div>
+          <span class="atk">⚔4</span><span class="hp hurt">0<small>/5</small></span>
+          <div class="nm">苍穹斥候</div>
+        </div>
+        <div class="ring" id="ring1"></div>
+      </div>
+      <div class="cap"><b>`if (!host) return;`</b>（<code>ui_v2.js:4306</code>）：slot 缺失或格子已空时直接返回。战报仍记"阵亡"，但玩家只看到一个碎光，<b>没有"这张卡死了"的视觉</b>。</div>
+    </div>
+    <div class="pane">
+      <div class="field" id="fD2">
+        <span class="lane-tag">战 场 · 1</span>
+        <div class="unit" id="uD2">
+          <img src="art/GD-01.jpg"><div class="fade"></div>
+          <span class="atk">⚔4</span><span class="hp hurt">0<small>/5</small></span>
+          <div class="nm">苍穹斥候</div>
+        </div>
+      </div>
+      <div class="cap"><span class="after-note"><b>正常：</b></span>卡面做 3D 翻转 + 淡出（<code>.cc.dying</code>），碎光同时炸开。玩家清楚知道"这一张没了"。</div>
+    </div>
+  </div>
+  <div class="playbar">
+    <button class="go" onclick="playDie()">让它阵亡</button>
+    <button class="ghost" onclick="resetDie()">重置</button>
+    <span class="hint">左：无翻转只有碎光 · 右：翻转淡出</span>
+  </div>
+
+  <!-- ============ 小样3：攻击碰撞 ============ -->
+  <h2>【P4】攻击碰撞 · 有配对表 vs 抄不到（降级） <span class="badge b-p1">隐患</span></h2>
+  <div class="lab">
+    <div class="lf before">抄不到 pairOf · 数字凭空出现<small>没有前冲、没有爆光（静默降级）</small></div>
+    <div class="lf after">有 pairOf · 前冲 → 爆光 → 掉数字<small>撞击那一刻才出数字 + 音效</small></div>
+  </div>
+  <div class="demo">
+    <div class="pane">
+      <div class="field" id="fC1" style="height:220px">
+        <span class="lane-tag">战 场 · 3</span>
+        <div class="unit" id="cAtk1">
+          <img src="art/GD-02.jpg"><div class="fade"></div><span class="atk">⚔4</span><span class="hp">5<small>/5</small></span><div class="nm">云隙游侠</div>
+        </div>
+        <div class="unit" id="cDef1">
+          <img src="art/CB-05.jpg"><div class="fade"></div><span class="atk">⚔2</span><span class="hp">5<small>/5</small></span><div class="nm">楼船校尉</div>
+        </div>
+      </div>
+      <div class="cap">配对表抄不到时（法术/城池/部分合成路径），代码直接 <b>`land()`</b> 落地：数字凭空出现，<b>看不出谁打了谁</b>。</div>
+    </div>
+    <div class="pane">
+      <div class="field" id="fC2" style="height:220px">
+        <span class="lane-tag">战 场 · 3</span>
+        <div class="unit" id="cAtk2">
+          <img src="art/GD-02.jpg"><div class="fade"></div><span class="atk">⚔4</span><span class="hp">5<small>/5</small></span><div class="nm">云隙游侠</div>
+        </div>
+        <div class="unit" id="cDef2">
+          <img src="art/CB-05.jpg"><div class="fade"></div><span class="atk">⚔2</span><span class="hp">5<small>/5</small></span><div class="nm">楼船校尉</div>
+        </div>
+      </div>
+      <div class="cap"><span class="after-note"><b>正常：</b></span>出手方前冲到目标面前 → 接触点爆一道光 → 这时才掉数字。因果清楚。</div>
+    </div>
+  </div>
+  <div class="playbar">
+    <button class="go" onclick="playHit()">发起攻击</button>
+    <button class="ghost" onclick="resetHit()">重置</button>
+    <span class="hint">左：数字直接冒出来 · 右：先冲过去再爆</span>
+  </div>
+
+  <!-- ============ 残留 ============ -->
+  <h2>【已确认正常】军营 / 战场残留 <span class="badge b-ok">不用改</span></h2>
+  <div class="card ok" style="padding:16px 20px">
+    <div class="d" style="margin-bottom:10px">演出全部播完 + 4.2 秒后实测 DOM：</div>
+    <div class="ev" style="margin:0">fieldMine=0   fieldFoe=0        ← 战场零残留
+benchMine=2   benchFoe=2        ← 存活者正确回营
+dying=0  deathRing=0  retreat=0  dmg=0  flyCard=0   ← 临时节点/类全清
+deadStillOnField=false          ← 阵亡单位确实不在战场</div>
+  </div>
+
+  <!-- ============ 排期 ============ -->
+  <h2>建议排期</h2>
+  <table>
+    <thead><tr><th style="width:60px">优先</th><th>改什么</th><th>理由</th><th style="width:80px">风险</th></tr></thead>
+    <tbody>
+      <tr><td><span class="p">P0</span></td><td>血条跟着伤害数字实时更新（局部改 <code>span.stp.hp</code>，不触发全量 render）</td><td>观感矛盾最明显："数字说掉 4，血条没动"</td><td class="risk-l">低</td></tr>
+      <tr><td><span class="p low" style="background:#f1f3f6;color:#7b8494;text-decoration:line-through">P1</span></td><td>~~统一血条更新时机~~ <b style="color:#2e7d32">已撤销：复核确认本来就统一（都先演后画）</b></td><td>初版结论有误，已在当轮纠正</td><td class="risk-l">—</td></tr>
+      <tr><td><span class="p low">P2</span></td><td>阵亡翻转加"兜底宿主"：找不到格子时挂到卡面尺寸容器，而非跳过</td><td>避免"随机不播"；但要防"整条轨道转一下"老坑</td><td class="risk-m">中</td></tr>
+      <tr><td><span class="p low">P3</span></td><td>回营延后到翻转结束（+140ms）</td><td>消除轻微时序重叠</td><td class="risk-l">低</td></tr>
+      <tr><td><span class="p low">P4</span></td><td>"抄不到配对表"的路径补战报提示</td><td>目前静默降级，排查困难</td><td class="risk-l">低</td></tr>
+    </tbody>
+  </table>
+
+  <div class="ask">
+    <h3>决议记录（2026-11-20 你已拍板）</h3>
+    <ol>
+      <li><b>③ 血条同步（P0）：做。</b>已批准，按下方开工规划执行。</li>
+      <li><b>⑤ 血条时机统一</b>：你最初拍"统一成总是先演后画"——但复核发现<b>本来就是统一的</b>（所有战斗结算都先演后画，血条都延后）。我的初版结论有误，已当轮纠正，此项无需改动。</li>
+    </ol>
+  </div>
+
+  <p class="foot">审计未改任何源码 · 数据来自真浏览器 Edge 实测（16–20ms/帧采样）· 报告文件：MUF-演出审计报告-20261120-v1.md</p>
+</div>
+
+<script>
+/* ---------- 小样1：血条同步 ---------- */
+function makeDmg(host, txt, dx, small){
+  var d=document.createElement('div');
+  d.className='dmg'+(small?' small':'');
+  d.textContent=txt;
+  d.style.setProperty('--dx',dx+'px');
+  var r=host.getBoundingClientRect(), hr=host.parentElement.getBoundingClientRect();
+  d.style.left=(r.left-hr.left+r.width/2)+'px';
+  d.style.top=(r.top-hr.top+26)+'px';
+  d.style.animation='dmgFloat 1s cubic-bezier(.2,.7,.3,1) forwards';
+  host.parentElement.appendChild(d);
+  setTimeout(function(){ if(d.parentNode) d.parentNode.removeChild(d); },1050);
+}
+var hpTimers=[];
+function playHp(){
+  resetHp();
+  // 改前：数字立刻，血条 1700ms 后才变
+  makeDmg(document.getElementById('uB'),'−4',-6,false);
+  document.getElementById('dotB1').classList.add('on');
+  document.getElementById('mB1').textContent='−4 已飘出';
+  document.getElementById('staleB').classList.add('on');
+  hpTimers.push(setTimeout(function(){
+    var hp=document.getElementById('hpB');
+    hp.textContent='1'; hp.appendChild(Object.assign(document.createElement('small'),{textContent:'/5'}));
+    hp.classList.add('hurt');
+    document.getElementById('dotB2').classList.add('on');
+    document.getElementById('mB2').textContent='1 / 5';
+    document.getElementById('staleB').classList.remove('on');
+    document.getElementById('capB').innerHTML='<b>改前结局：</b>整整 <b>1.7 秒</b>里血条纹丝不动，最后才"补票"跳成 1。这期间玩家读到的是矛盾信息。';
+  },1700));
+
+  // 改后：数字与血条同一帧
+  makeDmg(document.getElementById('uA'),'−4',6,false);
+  var hpA=document.getElementById('hpA');
+  hpA.textContent='1'; hpA.appendChild(Object.assign(document.createElement('small'),{textContent:'/5'}));
+  hpA.classList.add('hurt');
+  document.getElementById('dotA1').classList.add('on');
+  document.getElementById('dotA2').classList.add('on');
+  document.getElementById('mA1').textContent='−4 已飘出';
+  document.getElementById('mA2').textContent='1 / 5';
+  document.getElementById('capA').innerHTML='<span class="after-note"><b>改后：</b></span>数字与血条<b>同一帧</b>变化。玩家立刻知道"这一下打掉了 4 点"。';
+}
+function resetHp(){
+  hpTimers.forEach(function(t){clearTimeout(t)}); hpTimers=[];
+  ['hpB','hpA'].forEach(function(id){
+    var hp=document.getElementById(id);
+    hp.textContent='5'; hp.appendChild(Object.assign(document.createElement('small'),{textContent:'/5'}));
+    hp.classList.remove('hurt');
+  });
+  ['dotB1','dotB2','dotA1','dotA2'].forEach(function(id){document.getElementById(id).classList.remove('on')});
+  document.getElementById('mB1').textContent='待命'; document.getElementById('mB2').textContent='5 / 5';
+  document.getElementById('mA1').textContent='待命'; document.getElementById('mA2').textContent='5 / 5';
+  document.getElementById('staleB').classList.remove('on');
+  document.getElementById('capB').innerHTML='点「打出 −4」：数字立刻飘出，但血量停在上一次渲染的旧值（<b>5</b>），要等整段演出播完（约 1.7 秒）才一次性跳到 1。';
+  document.getElementById('capA').innerHTML='<span class="after-note"><b>改后：</b></span>点「打出 −4」：数字飘出的<b>同一帧</b>，血条就变成 1（红字 + 标红敲边）。玩家读到的信息前后一致。';
+  document.querySelectorAll('#fB .dmg,#fA .dmg').forEach(function(d){d.remove()});
+}
+
+/* ---------- 小样2：阵亡翻转 ---------- */
+var dieTimers=[];
+function playDie(){
+  resetDie();
+  // 左：静默跳过 —— 只碎光，卡"凭空消失"
+  var r1=document.getElementById('ring1');
+  r1.classList.add('go');
+  var u1=document.getElementById('uD1');
+  dieTimers.push(setTimeout(function(){ u1.style.transition='opacity .18s'; u1.style.opacity='0'; },260));
+  // 右：正常翻转淡出
+  var u2=document.getElementById('uD2');
+  u2.style.transition='transform .7s cubic-bezier(.4,0,.2,1),opacity .7s';
+  dieTimers.push(setTimeout(function(){ u2.style.transform='rotateY(88deg) scale(.9)'; u2.style.opacity='.15'; },60));
+}
+function resetDie(){
+  dieTimers.forEach(function(t){clearTimeout(t)}); dieTimers=[];
+  ['uD1','uD2'].forEach(function(id){
+    var u=document.getElementById(id);
+    u.style.transition='none'; u.style.opacity='1'; u.style.transform='none';
+  });
+  document.getElementById('ring1').classList.remove('go');
+}
+
+/* ---------- 小样3：攻击碰撞 ---------- */
+var hitTimers=[];
+function playHit(){
+  resetHit();
+  var c1=document.getElementById('fC1');
+  // 左：数字凭空
+  hitTimers.push(setTimeout(function(){ makeDmg(document.getElementById('cDef1'),'−4',-4,false); },120));
+  // 右：前冲 → 爆光 → 数字
+  var atk=document.getElementById('cAtk2'), def=document.getElementById('cDef2');
+  var ar=atk.getBoundingClientRect(), dr=def.getBoundingClientRect();
+  var dx=dr.left-ar.left-70; // 冲到目标前方
+  hitTimers.push(setTimeout(function(){ atk.style.transition='transform .18s cubic-bezier(.4,0,.2,1)'; atk.style.transform='translateX('+dx+'px)'; },50));
+  hitTimers.push(setTimeout(function(){
+    var burst=document.createElement('div');
+    burst.className='burst';
+    var mr=def.getBoundingClientRect(), fr=document.getElementById('fC2').getBoundingClientRect();
+    burst.style.left=(mr.left-fr.left+mr.width/2)+'px';
+    burst.style.top=(mr.top-fr.top+mr.height/2)+'px';
+    def.parentElement.appendChild(burst);
+    setTimeout(function(){if(burst.parentNode)burst.parentNode.removeChild(burst)},360);
+    makeDmg(def,'−4',4,false);
+  },250));
+  hitTimers.push(setTimeout(function(){ atk.style.transition='transform .22s ease-out'; atk.style.transform='none'; },430));
+}
+function resetHit(){
+  hitTimers.forEach(function(t){clearTimeout(t)}); hitTimers=[];
+  ['cAtk1','cAtk2'].forEach(function(id){var u=document.getElementById(id); u.style.transition='none'; u.style.transform='none';});
+  document.querySelectorAll('#fC1 .dmg,#fC2 .dmg,#fC2 .burst').forEach(function(d){d.remove()});
+}
+</script>
+<style>
+  /* 碎光环 */
+  .ring{position:absolute;width:110px;height:110px;border-radius:50%;left:50%;top:50%;transform:translate(-50%,-50%) scale(.4);opacity:0;
+    border:2px solid rgba(255,220,160,.9);box-shadow:0 0 24px rgba(255,200,120,.8),inset 0 0 20px rgba(255,200,120,.6);pointer-events:none}
+  .ring.go{animation:ringPop .55s ease-out forwards}
+  @keyframes ringPop{0%{opacity:0;transform:translate(-50%,-50%) scale(.3)}30%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(1.5)}}
+  /* 撞击爆光 */
+  .burst{position:absolute;width:96px;height:96px;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;z-index:15;
+    background:radial-gradient(circle,rgba(255,248,226,.98) 0%,rgba(255,202,120,.6) 34%,transparent 64%);animation:burstPop .34s ease-out forwards}
+  @keyframes burstPop{0%{opacity:0;transform:translate(-50%,-50%) scale(.3)}35%{opacity:1;transform:translate(-50%,-50%) scale(1.1)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.5)}}
+  .field{position:relative}
+</style>
+</body>
+</html>

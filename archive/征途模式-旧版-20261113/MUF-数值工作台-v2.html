@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MUF 征途 · 数值工作台</title>
+<style>
+:root{
+  --bg:#F4F1EA; --card:#FFFDF9; --line:#E3DCD0; --line2:#CFC6B6;
+  --t1:#26251F; --t2:#66625A; --t3:#98928A;
+  --over:#C25B4C; --under:#5B7FA6; --ok:#5F8A5C;
+  --gd:#54789B; --cb:#A05142; --mz:#56857C; --sd:#9A7A46;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--t1);
+  font-family:-apple-system,"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  font-size:13px;line-height:1.5;padding:20px 20px 80px}
+.wrap{max-width:1320px;margin:0 auto}
+h1{font-size:19px;font-weight:600}
+.sub{color:var(--t2);margin-top:3px;font-size:12.5px}
+
+/* 统计 */
+.dash{display:flex;gap:9px;margin:14px 0}
+.stat{flex:1;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+.stat .k{font-size:11px;color:var(--t3)}
+.stat .v{font-size:20px;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums}
+.stat.o .v{color:var(--over)} .stat.u .v{color:var(--under)} .stat.g .v{color:var(--ok)}
+
+/* 价目表 */
+.pricebox{background:var(--card);border:1px solid var(--line);border-radius:9px;
+  margin-bottom:16px;overflow:hidden}
+.ph{display:flex;align-items:center;gap:10px;padding:10px 14px;background:#EDE8DD;
+  border-bottom:1px solid var(--line)}
+.ph .t{font-size:14px;font-weight:600}
+.ph .note{font-size:11.5px;color:#7D7770}
+.ph .toggle{margin-left:auto;font-size:12px;color:#6B665E;cursor:pointer;
+  border:1px solid var(--line2);border-radius:12px;padding:2px 10px;background:var(--card)}
+.pbody{padding:12px 14px;display:grid;grid-template-columns:repeat(4,1fr);gap:6px 14px}
+.pbody.closed{display:none}
+.pitem{display:flex;align-items:center;gap:6px;font-size:12px}
+.pitem .nm{flex:1;color:#4A463F;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pitem .lv{font-size:10px;padding:0 4px;border-radius:3px;flex:none}
+.lv.A{background:#DDE9DC;color:#3F6B3C}
+.lv.B{background:#FAEEDA;color:#7A5A18}
+.lv.C{background:#EFE4E0;color:#8A5A4E}
+.pitem input{width:52px;border:1px solid var(--line2);border-radius:4px;
+  background:#FBF8F1;text-align:right;font-size:12px;font-family:inherit;padding:2px 4px;
+  font-variant-numeric:tabular-nums;color:var(--t1)}
+.pitem input:focus{outline:none;border-color:#8C8474;background:#fff}
+.pdiv{grid-column:1/-1;border-top:1px dashed var(--line2);margin:4px 0 2px}
+
+/* 分组 */
+.gtitle{display:flex;align-items:baseline;gap:9px;margin:18px 0 8px;padding-bottom:6px;
+  border-bottom:1px solid var(--line2)}
+.gtitle span{font-size:14.5px;font-weight:600}
+.gtitle em{font-size:11.5px;color:var(--t3);font-style:normal}
+
+.hero{margin-bottom:12px}
+.hh{display:flex;align-items:center;gap:8px;margin-bottom:5px}
+.stripe{width:4px;height:18px;border-radius:2px}
+.hh .nm{font-size:13.5px;font-weight:600}
+.hh .meta{font-size:11.5px;color:var(--t3)}
+.hh .sum{margin-left:auto;font-size:11.5px;color:var(--t2)}
+
+table{width:100%;border-collapse:separate;border-spacing:0;background:var(--card);
+  border:1px solid var(--line);border-radius:8px;overflow:hidden}
+th{background:#F2EEE5;color:#6B665E;font-weight:500;font-size:11px;
+  padding:6px 3px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:4px 3px;border-bottom:1px solid #F2EDE3;text-align:center;
+  font-size:12px;font-variant-numeric:tabular-nums;vertical-align:middle}
+tr:last-child td{border-bottom:none}
+td.l,th.l{text-align:left;padding-left:8px}
+td.id{color:#9A9488;font-size:11px;width:52px}
+td.nm{text-align:left;font-size:12px;font-weight:500;white-space:nowrap}
+input.num{width:42px;border:1px solid transparent;background:#F5F1E7;border-radius:4px;
+  text-align:center;font-size:12px;font-family:inherit;padding:2px;color:var(--t1);
+  font-variant-numeric:tabular-nums}
+input.num:hover{border-color:var(--line2)}
+input.num:focus{outline:none;border-color:#8C8474;background:#fff}
+input.q{width:34px}
+input.d{width:42px}
+
+/* 效果算式 */
+.fxcell{text-align:left;padding:3px 6px;min-width:230px}
+.fxrow{display:flex;align-items:center;gap:3px;font-size:11.5px;line-height:1.7;
+  color:#57534B;white-space:nowrap}
+.fxrow .k{color:#7A7468;min-width:60px}
+.fxrow .eq{color:#A39C90}
+.fxrow .val{font-weight:600;color:#3E3A33;min-width:34px;text-align:right}
+.fxrow .dis{color:#B09A6C}
+
+.tot{font-weight:600;font-size:12.5px}
+.dl{font-weight:600}
+.vd{display:inline-block;padding:0 7px;border-radius:9px;font-size:10.5px;white-space:nowrap}
+.vd.o{background:#F7DFDA;color:#A23F31}
+.vd.u{background:#DDE7F1;color:#3D6690}
+.vd.g{background:#DDE9DC;color:#3F6B3C}
+tr.rowover{background:#FDF5F3}
+tr.rowunder{background:#F8FAFD}
+tr.hide{display:none}
+
+.bar{display:flex;gap:6px;margin:10px 0 4px;flex-wrap:wrap;align-items:center}
+.fb{border:1px solid var(--line2);background:var(--card);color:var(--t2);
+  padding:4px 11px;border-radius:13px;cursor:pointer;font-size:11.5px;font-family:inherit}
+.fb:hover{border-color:#A79C88;color:var(--t1)}
+.fb.on{background:#3E3A33;color:#F7F4ED;border-color:#3E3A33}
+
+footer{position:fixed;left:0;right:0;bottom:0;background:rgba(255,253,249,.97);
+  border-top:1px solid var(--line2);padding:9px 20px;z-index:40;backdrop-filter:blur(6px)}
+.fin{max-width:1320px;margin:0 auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.fin .msg{font-size:12px;color:var(--t2)}
+.btn{border:1px solid var(--line2);background:none;color:var(--t2);
+  padding:5px 13px;border-radius:13px;cursor:pointer;font-size:12px;font-family:inherit}
+.btn:hover{border-color:#A79C88;color:var(--t1)}
+.btn.pri{background:#3E3A33;color:#F7F4ED;border-color:#3E3A33}
+.btn.pri:hover{background:#26251F;color:#fff}
+.ml{margin-left:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>征途模式 · 数值工作台</h1>
+  <div class="sub">改价目表里的单价 → 所有引用它的卡自动重算。改卡上的数量 / 折扣 → 只影响那张卡。</div>
+
+  <div class="dash" id="dash"></div>
+
+  <div class="pricebox">
+    <div class="ph">
+      <div class="t">效果价目表</div>
+      <div class="note">A 已定稿 · B 由现有卡反推 · C 待定估值</div>
+      <button class="toggle" id="tg">收起</button>
+    </div>
+    <div class="pbody" id="pbody"></div>
+  </div>
+
+  <div class="bar">
+    <button class="fb on" data-f="all">全部</button>
+    <button class="fb" data-f="u">只看欠模</button>
+    <button class="fb" data-f="o">只看超模</button>
+    <button class="fb" data-f="g">只看达标</button>
+  </div>
+
+  <div id="app"></div>
+</div>
+<footer><div class="fin" id="fin"></div></footer>
+
+<script>
+/* ============ 价目表 ============ */
+const PRICE = {
+  hp:      {v:1.0,  n:'1 点身材（攻/血）',      lv:'A'},
+  dmg:     {v:1.7,  n:'1 点单体伤害',          lv:'B'},
+  city:    {v:4.0,  n:'1 点城池伤害',          lv:'A'},
+  draw:    {v:3.0,  n:'抽 1 张牌',             lv:'A'},
+  haste:   {v:2.0,  n:'疾步',                  lv:'A'},
+  trample: {v:4.0,  n:'无双',                  lv:'A'},
+  duel:    {v:2.0,  n:'决斗',                  lv:'B'},
+  chain:   {v:2.1,  n:'锁链 1 个目标',          lv:'B'},
+  shield:  {v:1.5,  n:'护盾 1 层',             lv:'B'},
+  fire:    {v:1.7,  n:'火攻 1 次',             lv:'B'},
+  atkdown: {v:0.7,  n:'降攻 1 点',             lv:'B'},
+  noact:   {v:-2.0, n:'无法进攻',              lv:'A'},
+  reduce:  {v:1.2,  n:'减费 1 点',             lv:'A'},
+  atkup:   {v:4.0,  n:'获得 1 次进攻权',        lv:'A'},
+  growth:  {v:1.0,  n:'1 次 +1/+1 永久成长',    lv:'C'},
+  kill:    {v:8.0,  n:'击杀 1 个单位',          lv:'C'},
+  lock:    {v:3.5,  n:'禁攻禁挡 1 回合',        lv:'C'},
+  counter: {v:4.0,  n:'反制 1 张技能/法术',     lv:'C'},
+  summon:  {v:7.0,  n:'召唤 1 个单位',          lv:'C'},
+  transfer:{v:1.0,  n:'转移 1 点身材',          lv:'C'},
+  ret:     {v:1.0,  n:'搬运/回收 1 项',         lv:'C'},
+  misc:    {v:1.0,  n:'其他（手工估值）',       lv:'C'}
+};
+const DISC = {
+  none:  {v:1.0, n:'无折扣'},
+  turn:  {v:0.6, n:'本回合'},
+  cond:  {v:0.5, n:'条件触发'},
+  tgt:   {v:0.7, n:'目标受限'},
+  aura:  {v:0.5, n:'整局持续'},
+  multi: {v:0.8, n:'多目标'},
+  seg:   {v:0.7, n:'分段伤害'}
+};
+
+/* ============ 数据 ============ */
+const HEROES = [
+{name:'阿喀琉斯', code:'gd', cmdId:'GC-01', cost:3,
+ cmd:[{lv:'Lv1',s:'5/2 · 疾步',sv:7,kv:2,ev:1.8},
+      {lv:'Lv2',s:'+2/+2',sv:4,kv:0,ev:3.2},
+      {lv:'Lv3',s:'+2/+2',sv:4,kv:0,ev:4}],
+ cards:[
+  {id:'GD-11',n:'阿尔戈号的水手',t:'单位',c:4,a:5,h:2,fx:[{k:'duel',q:1,d:'none'},{k:'haste',q:1,d:'turn'}]},
+  {id:'GD-19',n:'阿喀琉斯的盔甲',t:'单位',c:1,a:2,h:2,fx:[{k:'noact',q:1,d:'none'},{k:'transfer',q:2,d:'turn'}]},
+  {id:'GD-X01',n:'亲卫的新兵',t:'单位',c:6,a:8,h:3,fx:[{k:'hp',q:6,d:'turn'}]},
+  {id:'GD-04',n:'阿尔忒弥斯的箭',t:'法术',c:2,fx:[{k:'dmg',q:3,d:'none'}]},
+  {id:'GD-09',n:'宙斯的雷霆',t:'法术',c:4,fx:[{k:'dmg',q:4,d:'multi'}]},
+  {id:'GD-12',n:'雅典娜的埃癸斯',t:'法术',c:4,fx:[{k:'shield',q:1,d:'none'},{k:'hp',q:2,d:'cond'}]},
+  {id:'GD-20',n:'美杜莎的凝视',t:'法术',c:3,fx:[{k:'atkdown',q:4,d:'turn'}]},
+  {id:'GD-21',n:'第十二项试炼',t:'法术',c:7,fx:[{k:'hp',q:6,d:'aura'}]},
+  {id:'GD-X02',n:'战神的注视',t:'法术',c:5,fx:[{k:'atkup',q:1,d:'none'}]},
+  {id:'GD-X03',n:'破阵之矛',t:'法术',c:8,fx:[{k:'dmg',q:9,d:'none'}]}
+ ]},
+{name:'黄盖', code:'cb', cmdId:'CC-02', cost:5,
+ cmd:[{lv:'Lv1',s:'5/5',sv:10,kv:0,ev:5},
+      {lv:'Lv2',s:'+4/+4',sv:8,kv:0,ev:7},
+      {lv:'Lv3',s:'+4/+4',sv:8,kv:0,ev:15}],
+ cards:[
+  {id:'CB-17',n:'江夏守军',t:'单位',c:4,a:3,h:5,fx:[]},
+  {id:'CB-23',n:'蒙冲斗舰',t:'单位',c:7,a:5,h:5,fx:[{k:'summon',q:2,d:'turn'}]},
+  {id:'CB-X01',n:'火船的舵手',t:'单位',c:2,a:1,h:2,fx:[{k:'fire',q:9,d:'aura'}]},
+  {id:'CB-21',n:'同时发火',t:'法术',c:4,fx:[{k:'trample',q:1,d:'none'},{k:'growth',q:5,d:'none'}]},
+  {id:'CB-11',n:'八阵之护',t:'法术',c:2,fx:[{k:'shield',q:1,d:'none'},{k:'hp',q:3,d:'cond'}]},
+  {id:'CB-15',n:'连弩齐射',t:'法术',c:5,fx:[{k:'dmg',q:5,d:'seg'}]},
+  {id:'CB-02',n:'军令连坐',t:'法术',c:5,fx:[{k:'chain',q:5,d:'aura'}]},
+  {id:'CB-X02',n:'连环锁',t:'法术',c:3,fx:[{k:'chain',q:1,d:'none'},{k:'dmg',q:2,d:'cond'}]},
+  {id:'CB-X03',n:'争先',t:'法术',c:1,fx:[{k:'haste',q:1,d:'turn'}]},
+  {id:'CB-X04',n:'火趁风势',t:'法术',c:4,fx:[{k:'city',q:3,d:'cond'}]}
+ ]},
+{name:'镜外无名', code:'mz', cmdId:'MC-03', cost:4,
+ cmd:[{lv:'Lv1',s:'4/4 · 护盾',sv:8,kv:1,ev:2},
+      {lv:'Lv2',s:'+1/+1',sv:4,kv:0,ev:4},
+      {lv:'Lv3',s:'+1/+1',sv:4,kv:0,ev:6}],
+ cards:[
+  {id:'MZ-01',n:'映镜学徒',t:'单位',c:1,a:0,h:1,fx:[{k:'growth',q:2,d:'aura'}]},
+  {id:'MZ-10',n:'承镜重甲',t:'单位',c:5,a:3,h:5,fx:[]},
+  {id:'MZ-X01',n:'承光的镜卫',t:'单位',c:12,a:8,h:5,fx:[{k:'trample',q:1,d:'none'},{k:'reduce',q:7,d:'none'}]},
+  {id:'MZ-14',n:'一重映',t:'法术',c:2,fx:[{k:'hp',q:2,d:'none'}]},
+  {id:'MZ-19',n:'缚于镜中',t:'法术',c:3,fx:[{k:'lock',q:1,d:'none'}]},
+  {id:'MZ-24',n:'千重之限',t:'法术',c:4,fx:[{k:'counter',q:1,d:'none'}]},
+  {id:'MZ-15',n:'破镜之刺',t:'法术',c:5,fx:[{k:'dmg',q:2,d:'none'},{k:'dmg',q:4,d:'cond'}]},
+  {id:'MZ-21',n:'众镜齐明',t:'法术',c:6,fx:[{k:'hp',q:4,d:'none'},{k:'shield',q:1,d:'none'},{k:'draw',q:1,d:'none'}]},
+  {id:'MZ-X02',n:'镜前的祝祷',t:'法术',c:5,fx:[{k:'ret',q:2,d:'none'}]},
+  {id:'MZ-X03',n:'厚镜之影',t:'法术',c:7,fx:[{k:'kill',q:1,d:'none'}]}
+ ]},
+{name:'拉美西斯', code:'sd', cmdId:'CH-01', cost:5,
+ cmd:[{lv:'Lv1',s:'5/5',sv:10,kv:0,ev:3},
+      {lv:'Lv2',s:'+5/+5',sv:10,kv:1,ev:2},
+      {lv:'Lv3',s:'+5/+5',sv:10,kv:0,ev:20}],
+ cards:[
+  {id:'SD-07',n:'纪年者',t:'单位',c:3,a:2,h:2,fx:[{k:'hp',q:2,d:'aura'}]},
+  {id:'SD-18',n:'鳄鱼神索贝克',t:'单位',c:6,a:6,h:5,fx:[{k:'haste',q:1,d:'none'}]},
+  {id:'SD-X01',n:'守碑者',t:'单位',c:1,a:1,h:1,fx:[{k:'hp',q:2,d:'turn'}]},
+  {id:'SD-16',n:'坎新风',t:'法术',c:4,fx:[{k:'dmg',q:4,d:'none'}]},
+  {id:'SD-06',n:'隘道急行',t:'法术',c:2,fx:[{k:'haste',q:1,d:'turn'},{k:'hp',q:2,d:'cond'}]},
+  {id:'SD-21',n:'女王遗命',t:'法术',c:1,fx:[{k:'shield',q:1,d:'cond'}]},
+  {id:'SD-09',n:'尼罗河泛滥',t:'法术',c:3,fx:[{k:'dmg',q:5,d:'tgt'}]},
+  {id:'SD-X02',n:'奠基之礼',t:'法术',c:5,fx:[{k:'hp',q:6,d:'aura'}]},
+  {id:'SD-X03',n:'永生之铭',t:'法术',c:3,fx:[{k:'draw',q:3,d:'none'}]},
+  {id:'SD-X04',n:'法老的金面',t:'法术',c:7,fx:[{k:'summon',q:1,d:'none'},{k:'hp',q:2,d:'none'}]}
+ ]}
+];
+const FA = {gd:'--gd', cb:'--cb', mz:'--mz', sd:'--sd'};
+const SKEY = 'muf_vp_v2';
+
+/* 读档：价格、折扣、每张卡的用量与折扣选择 */
+function loadState(){
+  try{
+    const s = JSON.parse(localStorage.getItem(SKEY) || 'null');
+    if(!s || s.v !== 2) return;
+    Object.keys(s.price||{}).forEach(k=>{ if(PRICE[k]) PRICE[k].v = s.price[k]; });
+    Object.keys(s.disc||{}).forEach(k=>{ if(DISC[k]) DISC[k].v = s.disc[k]; });
+    HEROES.forEach(h=>{
+      (s.cards[h.code]||[]).forEach(rec=>{
+        const c = h.cards.find(x=>x.id===rec.id);
+        if(c){ c.c=rec.c; c.a=rec.a; c.h=rec.h; c.fx=rec.fx; }
+      });
+      (s.cmd[h.code]||[]).forEach(rec=>{
+        const c = h.cmd.find(x=>x.lv===rec.lv);
+        if(c){ c.sv=rec.sv; c.kv=rec.kv; c.ev=rec.ev; }
+      });
+    });
+  }catch(e){}
+}
+function saveState(){
+  try{
+    const s = {v:2, price:{}, disc:{}, cards:{}, cmd:{}};
+    Object.keys(PRICE).forEach(k=>s.price[k]=PRICE[k].v);
+    Object.keys(DISC).forEach(k=>s.disc[k]=DISC[k].v);
+    HEROES.forEach(h=>{
+      s.cards[h.code] = h.cards.map(x=>({id:x.id,c:x.c,a:x.a,h:x.h,fx:x.fx}));
+      s.cmd[h.code] = h.cmd.map(c=>({lv:c.lv,sv:c.sv,kv:c.kv,ev:c.ev}));
+    });
+    localStorage.setItem(SKEY, JSON.stringify(s));
+  }catch(e){}
+}
+
+/* ============ 计算 ============ */
+const R = x => Math.round(x*100)/100;
+function fxVal(f){ return R(PRICE[f.k].v * f.q * DISC[f.d].v); }
+function fxSum(fx){ return R(fx.reduce((s,f)=>s+fxVal(f), 0)); }
+function calcCard(x){
+  const isU = x.t==='单位';
+  const total = R((isU ? x.a + x.h : 0) + fxSum(x.fx));
+  const std = isU ? 2*x.c+1 : 2*x.c-1;
+  const lo = std+1, hi = std+2;
+  const d = R(total-std);
+  const v = total>hi?'o':(total<lo?'u':'g');
+  const gap = R(total<lo ? lo-total : (total>hi ? total-hi : 0));
+  return {total, std, lo, hi, d, v, gap};
+}
+function calcCmd(h,c){
+  const total = R(c.sv + c.kv + c.ev);
+  const std = (2*h.cost+1)*1.5;
+  const lo = std+1, hi = std+2;
+  const d = R(total-std);
+  const v = total>hi?'o':(total<lo?'u':'g');
+  const gap = R(total<lo ? lo-total : (total>hi ? total-hi : 0));
+  return {total, std, lo, hi, d, v, gap};
+}
+const V = {o:'超模', u:'欠模', g:'达标'};
+
+/* ============ 渲染 ============ */
+function priceHTML(){
+  let h = '';
+  Object.keys(PRICE).forEach(k=>{
+    const p = PRICE[k];
+    h += `<div class="pitem"><span class="lv ${p.lv}">${p.lv}</span>
+      <span class="nm" title="${p.n}">${p.n}</span>
+      <input type="number" data-pk="${k}" value="${p.v}" step="0.1"></div>`;
+  });
+  h += `<div class="pdiv"></div>`;
+  Object.keys(DISC).forEach(k=>{
+    h += `<div class="pitem"><span class="lv" style="background:#E7E2D6;color:#6B665E">折</span>
+      <span class="nm">${DISC[k].n}</span>
+      <input type="number" data-dk="${k}" value="${DISC[k].v}" step="0.05"></div>`;
+  });
+  return h;
+}
+
+function fxHTML(x){
+  if(!x.fx.length) return '<span style="color:#C6C0B4">—</span>';
+  return x.fx.map((f,i)=>`<div class="fxrow">
+    <span class="k">${PRICE[f.k].n}</span>
+    ×<input class="num q" type="number" value="${f.q}" data-fq="${i}" step="0.5">
+    <select class="dis" data-fd="${i}" style="border:1px solid #E3DCD0;background:#FBF8F1;
+      border-radius:4px;font-size:10.5px;padding:1px 2px;font-family:inherit;color:#8A7343">
+      ${Object.keys(DISC).map(k=>`<option value="${k}"${f.d===k?' selected':''}>${DISC[k].n}</option>`).join('')}
+    </select>
+    <span class="eq">=</span><span class="val">${fxVal(f)}</span>
+  </div>`).join('');
+}
+
+function cardRow(x){
+  const t = calcCard(x);
+  const isU = x.t==='单位';
+  return `<tr data-id="${x.id}" data-v="${t.v}" class="${t.v==='o'?'rowover':(t.v==='u'?'rowunder':'')}">
+    <td class="id">${x.id}</td>
+    <td class="nm">${x.n}</td>
+    <td>${isU?'<span style="color:#6E8452">单位</span>':'<span style="color:#8B6A9A">法术</span>'}</td>
+    <td><input class="num" type="number" value="${x.c}" data-k="c"></td>
+    <td>${isU?`<input class="num" type="number" value="${x.a}" data-k="a">`:'<span style="color:#C6C0B4">—</span>'}</td>
+    <td>${isU?`<input class="num" type="number" value="${x.h}" data-k="h">`:'<span style="color:#C6C0B4">—</span>'}</td>
+    <td class="fxcell">${fxHTML(x)}</td>
+    <td class="tot">${t.total}</td>
+    <td style="color:#8E8880">${t.std}</td>
+    <td class="dl" style="color:${t.v==='o'?'var(--over)':(t.v==='u'?'var(--under)':'var(--ok)')}">${t.d>0?'+':''}${t.d}</td>
+    <td style="color:#98928A">${t.lo}~${t.hi}</td>
+    <td><span class="vd ${t.v}">${V[t.v]}${t.gap?' '+t.gap:''}</span></td>
+  </tr>`;
+}
+
+function cmdTable(h){
+  const rows = h.cmd.map(c=>{
+    const t = calcCmd(h,c);
+    return `<tr data-hcmd="${h.code}" data-lv="${c.lv}">
+      <td class="id">${c.lv}</td><td class="nm">${c.s}</td>
+      <td style="color:#8E8880">—</td><td>${h.cost}</td>
+      <td><input class="num" type="number" value="${c.sv}" data-k="sv" step="0.5"></td>
+      <td><input class="num" type="number" value="${c.kv}" data-k="kv" step="0.5"></td>
+      <td><input class="num" type="number" value="${c.ev}" data-k="ev" step="0.5"></td>
+      <td class="tot">${t.total}</td>
+      <td style="color:#8E8880">${t.std}</td>
+      <td class="dl" style="color:${t.v==='o'?'var(--over)':(t.v==='u'?'var(--under)':'var(--ok)')}">${t.d>0?'+':''}${t.d}</td>
+      <td style="color:#98928A">${t.lo.toFixed(1)}~${t.hi.toFixed(1)}</td>
+      <td><span class="vd ${t.v}">${V[t.v]}${t.gap?' '+t.gap:''}</span></td>
+    </tr>`;
+  }).join('');
+  return `<div class="hero"><div class="hh">
+      <div class="stripe" style="background:var(${FA[h.code]})"></div>
+      <div class="nm">${h.name}</div><div class="meta">${h.cmdId} · ${h.cost} 费</div>
+      <div class="sum" data-sc="${h.code}"></div></div>
+    <table><thead><tr>
+      <th>级</th><th class="l">身材</th><th>类</th><th>费</th>
+      <th>身材VP</th><th>关键</th><th>附加</th><th>总VP</th><th>预算</th><th>Δ</th><th>目标</th><th>判定</th>
+    </tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
+function heroBlock(h){
+  return `<div class="hero"><div class="hh">
+      <div class="stripe" style="background:var(${FA[h.code]})"></div>
+      <div class="nm">${h.name}</div><div class="meta">3 单位 + 7 法术</div>
+      <div class="sum" data-s="${h.code}"></div></div>
+    <table><thead><tr>
+      <th>ID</th><th class="l">卡名</th><th>类</th><th>费</th><th>攻</th><th>血</th>
+      <th class="l">效果构成（词条 × 数量 × 折扣）</th>
+      <th>总VP</th><th>预算</th><th>Δ</th><th>目标</th><th>判定</th>
+    </tr></thead><tbody>${h.cards.map(cardRow).join('')}</tbody></table></div>`;
+}
+
+function render(){
+  loadState();
+  document.getElementById('pbody').innerHTML = priceHTML();
+  document.getElementById('app').innerHTML =
+    '<div class="gtitle"><span>一 · 统帅三级</span><em>预算 = (2C+1) × 1.5</em></div>' +
+    HEROES.map(cmdTable).join('') +
+    '<div class="gtitle"><span>二 · 配牌 40 张</span><em>总VP = 身材 + Σ(词条 × 数量 × 折扣)</em></div>' +
+    HEROES.map(heroBlock).join('');
+  bindAll(); refresh(); applyFilter();
+}
+
+function bindAll(){
+  document.querySelectorAll('input[data-pk]').forEach(inp=>{
+    inp.oninput = ()=>{ PRICE[inp.dataset.pk].v = parseFloat(inp.value)||0; refreshAll(); };
+  });
+  document.querySelectorAll('input[data-dk]').forEach(inp=>{
+    inp.oninput = ()=>{ DISC[inp.dataset.dk].v = parseFloat(inp.value)||1; refreshAll(); };
+  });
+  document.querySelectorAll('input[data-k]').forEach(inp=>{
+    inp.oninput = ()=>{
+      const tr = inp.closest('tr'), k = inp.dataset.k, val = parseFloat(inp.value)||0;
+      if(tr.dataset.hcmd){
+        const h = HEROES.find(x=>x.code===tr.dataset.hcmd);
+        h.cmd.find(x=>x.lv===tr.dataset.lv)[k] = val;
+      } else {
+        const h = HEROES.find(x=>x.cards.some(y=>y.id===tr.dataset.id));
+        h.cards.find(x=>x.id===tr.dataset.id)[k] = val;
+      }
+      refreshAll();
+    };
+  });
+  document.querySelectorAll('input[data-fq]').forEach(inp=>{
+    inp.oninput = ()=>{
+      const tr = inp.closest('tr'), i = +inp.dataset.fq;
+      const h = HEROES.find(x=>x.cards.some(y=>y.id===tr.dataset.id));
+      h.cards.find(x=>x.id===tr.dataset.id).fx[i].q = parseFloat(inp.value)||0;
+      refreshAll();
+    };
+  });
+  document.querySelectorAll('select[data-fd]').forEach(sel=>{
+    sel.onchange = ()=>{
+      const tr = sel.closest('tr'), i = +sel.dataset.fd;
+      const h = HEROES.find(x=>x.cards.some(y=>y.id===tr.dataset.id));
+      h.cards.find(x=>x.id===tr.dataset.id).fx[i].d = sel.value;
+      refreshAll();
+    };
+  });
+}
+
+function refreshAll(){
+  HEROES.forEach(h=>{
+    h.cards.forEach(x=>{
+      const tr = document.querySelector(`tr[data-id="${x.id}"]`);
+      if(!tr) return;
+      const t = calcCard(x);
+      tr.className = t.v==='o'?'rowover':(t.v==='u'?'rowunder':'');
+      tr.dataset.v = t.v;
+      const td = tr.children;
+      td[6].innerHTML = fxHTML(x);
+      bindFx(tr, x);
+      td[7].textContent = t.total;
+      td[8].textContent = t.std;
+      td[9].textContent = (t.d>0?'+':'')+t.d;
+      td[9].style.color = t.v==='o'?'var(--over)':(t.v==='u'?'var(--under)':'var(--ok)');
+      td[10].textContent = t.lo+'~'+t.hi;
+      td[11].innerHTML = `<span class="vd ${t.v}">${V[t.v]}${t.gap?' '+t.gap:''}</span>`;
+    });
+    h.cmd.forEach(c=>{
+      const tr = document.querySelector(`tr[data-hcmd="${h.code}"][data-lv="${c.lv}"]`);
+      if(!tr) return;
+      const t = calcCmd(h,c);
+      const td = tr.children;
+      td[7].textContent = t.total;
+      td[8].textContent = t.std;
+      td[9].textContent = (t.d>0?'+':'')+t.d;
+      td[9].style.color = t.v==='o'?'var(--over)':(t.v==='u'?'var(--under)':'var(--ok)');
+      td[10].textContent = t.lo.toFixed(1)+'~'+t.hi.toFixed(1);
+      td[11].innerHTML = `<span class="vd ${t.v}">${V[t.v]}${t.gap?' '+t.gap:''}</span>`;
+    });
+  });
+  refresh();
+  applyFilter();
+}
+
+function bindFx(tr,x){
+  tr.querySelectorAll('input[data-fq]').forEach(inp=>{
+    inp.oninput = ()=>{
+      const i = +inp.dataset.fq;
+      x.fx[i].q = parseFloat(inp.value)||0;
+      refreshAll();
+    };
+  });
+  tr.querySelectorAll('select[data-fd]').forEach(sel=>{
+    sel.onchange = ()=>{
+      const i = +sel.dataset.fd;
+      x.fx[i].d = sel.value;
+      refreshAll();
+    };
+  });
+}
+
+function refresh(){
+  let o=0,u=0,g=0, co=0,cu=0,cg=0;
+  HEROES.forEach(h=>{
+    h.cards.forEach(x=>{ const t=calcCard(x); if(t.v==='o')o++; else if(t.v==='u')u++; else g++; });
+    h.cmd.forEach(c=>{ const t=calcCmd(h,c); if(t.v==='o')co++; else if(t.v==='u')cu++; else cg++; });
+  });
+  document.getElementById('dash').innerHTML = `
+    <div class="stat g"><div class="k">卡牌 · 达标</div><div class="v">${g}</div></div>
+    <div class="stat u"><div class="k">卡牌 · 欠模</div><div class="v">${u}</div></div>
+    <div class="stat o"><div class="k">卡牌 · 超模</div><div class="v">${o}</div></div>
+    <div class="stat"><div class="k">统帅 · 达/欠/超</div><div class="v" style="font-size:16px">${cg}/${cu}/${co}</div></div>`;
+  HEROES.forEach(h=>{
+    const e1 = document.querySelector(`[data-s="${h.code}"]`);
+    if(e1){ let a=0,b=0; h.cards.forEach(x=>{const t=calcCard(x); if(t.v==='o')a++; else if(t.v==='u')b++;});
+      e1.textContent = (a||b) ? `超 ${a} · 欠 ${b}` : '全部达标'; }
+    const e2 = document.querySelector(`[data-sc="${h.code}"]`);
+    if(e2){ let a=0,b=0; h.cmd.forEach(c=>{const t=calcCmd(h,c); if(t.v==='o')a++; else if(t.v==='u')b++;});
+      e2.textContent = (a||b) ? `超 ${a} · 欠 ${b}` : '全部达标'; }
+  });
+  document.getElementById('fin').innerHTML =
+    `<span class="msg">40 张卡 + 12 个统帅级 · 改动自动存本机</span>
+     <button class="btn ml" id="rst">恢复初始</button>
+     <button class="btn pri" id="cpy">复制数值</button>`;
+  document.getElementById('cpy').onclick = copyAll;
+  const rb = document.getElementById('rst');
+  if(rb) rb.onclick = ()=>{
+    if(!confirm('清除本机保存的所有改动，恢复到初始值？')) return;
+    try{ localStorage.removeItem(SKEY); }catch(e){}
+    location.reload();
+  };
+  saveState();
+}
+
+function applyFilter(){
+  const f = window.__f || 'all';
+  document.querySelectorAll('tr[data-id]').forEach(tr=>{
+    tr.classList.toggle('hide', f!=='all' && tr.dataset.v!==f);
+  });
+}
+
+function copyAll(){
+  const L = ['MUF 征途 · 当前数值','','【价目表】'];
+  Object.keys(PRICE).forEach(k=>L.push(`  ${PRICE[k].n} = ${PRICE[k].v}`));
+  L.push('【折扣】');
+  Object.keys(DISC).forEach(k=>L.push(`  ${DISC[k].n} = ${DISC[k].v}`));
+  L.push('');
+  HEROES.forEach(h=>{
+    L.push(`【${h.name}】${h.cmdId} ${h.cost}费`);
+    h.cmd.forEach(c=>{ const t=calcCmd(h,c);
+      L.push(`  ${c.lv} ${c.s} → ${t.total}/${t.std} ${t.d>0?'+':''}${t.d} ${V[t.v]}`); });
+    h.cards.forEach(x=>{ const t=calcCard(x);
+      const fx = x.fx.map(f=>`${PRICE[f.k].n}×${f.q}×${DISC[f.d].v}=${fxVal(f)}`).join(' + ') || '—';
+      const body = x.t==='单位' ? `${x.a}/${x.h}` : '法术';
+      L.push(`  ${x.id} ${x.n} ${x.c}费 ${body} | ${fx} | ${t.total}/${t.std} ${t.d>0?'+':''}${t.d} ${V[t.v]}`); });
+    L.push('');
+  });
+  const txt = L.join('\n');
+  navigator.clipboard.writeText(txt).then(()=>{
+    const b=document.getElementById('cpy'); b.textContent='已复制';
+    setTimeout(()=>b.textContent='复制数值',1500);
+  }).catch(()=>alert(txt));
+}
+
+document.querySelectorAll('.fb').forEach(b=>{
+  b.onclick = ()=>{
+    document.querySelectorAll('.fb').forEach(x=>x.classList.remove('on'));
+    b.classList.add('on');
+    window.__f = b.dataset.f;
+    applyFilter();
+  };
+});
+document.getElementById('tg').onclick = function(){
+  const p = document.getElementById('pbody');
+  p.classList.toggle('closed');
+  this.textContent = p.classList.contains('closed') ? '展开' : '收起';
+};
+
+render();
+</script>
+</body>
+</html>

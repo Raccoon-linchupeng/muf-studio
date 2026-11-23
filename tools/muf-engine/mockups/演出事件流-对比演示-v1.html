@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MUF · 演出事件流 对比演示</title>
+<style>
+:root{--ink:#23262c;--muted:#6b7381;--line:#dfe3e9;--serif:Georgia,"Songti SC",SimSun,serif;--gold:#e0b34c}
+*{box-sizing:border-box}
+body{margin:0;background:#eef0f3;color:var(--ink);font:14px/1.7 -apple-system,"Microsoft YaHei",sans-serif;padding:26px 20px 80px}
+.wrap{max-width:1300px;margin:0 auto}
+h1{font:500 23px var(--serif);margin:0 0 6px}
+.lead{color:var(--muted);font-size:13px;margin:0 0 8px;max-width:1010px}
+.lead b{color:#8a6a1f}
+h2{font:500 16px var(--serif);margin:38px 0 12px;padding-left:11px;border-left:3px solid var(--gold)}
+h2 .num{font:600 11px -apple-system,sans-serif;color:#98a0ad;margin-right:7px;letter-spacing:.1em}
+h2 .tag{font:600 10.5px -apple-system,sans-serif;padding:2px 8px;border-radius:99px;background:#f4f9ec;color:#3b6d11;margin-left:9px;vertical-align:middle}
+
+.case{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:14px}
+.case table{width:100%;border-collapse:collapse;font-size:12.5px}
+.case th,.case td{padding:8px 13px;text-align:left;border-bottom:1px solid #eef1f5}
+.case th{background:#fafbfc;font-weight:500;color:#7b8494;font-size:12px}
+.case tr:last-child td{border-bottom:none}
+.case .mine{color:#185FA5}
+.case .foe{color:#A32D2D}
+.case .kw{font:11px -apple-system,sans-serif;padding:1px 6px;border-radius:4px;background:#e6f1fb;color:#185FA5;margin-left:5px}
+
+.lab{display:flex;border:1px solid var(--line);border-radius:12px 12px 0 0;overflow:hidden;background:#fff}
+.lab .lf{flex:1;padding:10px 16px;font:500 13px var(--serif);border-right:1px solid var(--line)}
+.lab .lf:last-child{border-right:none}
+.lab .lf.old{color:#7b8494;background:#fafbfc}
+.lab .lf.new{color:#173404;background:#f4f9ec}
+.lab .lf small{display:block;font:11.5px -apple-system,sans-serif;font-weight:400;color:#9aa2ae;margin-top:2px}
+.lab .lf.new small{color:#5e7a3a}
+
+.demo{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);border-top:none;background:#fff}
+.pane{border-right:1px solid var(--line);min-width:0}
+.pane:last-child{border-right:none}
+
+.field{position:relative;height:300px;background:radial-gradient(560px 260px at 50% 30%,#151d27,#090c12);overflow:hidden}
+.field.slim{height:186px}
+.lane{position:absolute;left:16px;right:16px;height:132px;border-top:1px solid #1d2836;border-bottom:1px solid #1d2836}
+.lane.b{top:158px;border-top:none}
+.lane .ord{position:absolute;left:4px;top:5px;font:10px var(--serif);color:#33414f;letter-spacing:.1em}
+
+.unit{position:absolute;width:104px;height:132px;border-radius:7px;overflow:hidden;border:1px solid #35414f;background:#101722;
+  transition:transform .18s cubic-bezier(.4,0,.2,1),opacity .3s,left .5s,top .5s}
+.unit img{width:100%;height:100%;object-fit:cover;filter:saturate(.86) brightness(.9);display:block}
+.unit .fade{position:absolute;inset:0;background:linear-gradient(180deg,transparent 42%,#080b11ee)}
+.unit .nm{position:absolute;left:0;right:0;bottom:20px;text-align:center;font:600 10.5px var(--serif);color:#f0e9d6;text-shadow:0 1px 4px #000}
+.unit .hp{position:absolute;right:4px;top:4px;font:700 12px/1 Georgia,serif;color:#8fd18f;background:#0c1118d9;border:1px solid #2f4a2f;border-radius:4px;padding:2px 5px}
+.unit .hp.hurt{color:#ff7a6a;border-color:#6a2a22}
+.unit .kwb{position:absolute;left:4px;top:4px;font:600 9.5px -apple-system,sans-serif;padding:1px 5px;border-radius:3px;background:#12324a;color:#9ad1f5;border:1px solid #22506e}
+.unit.dying{transform:rotateY(88deg) scale(.9);opacity:0}
+.unit.fast{transition:transform .13s cubic-bezier(.4,0,.2,1)}
+
+.dmg{position:absolute;z-index:30;font:700 25px/1 Georgia,serif;color:#ff6a58;text-shadow:0 2px 8px #000,0 0 13px #ff4a2e99;
+  transform:translateX(-50%);pointer-events:none;white-space:nowrap}
+@keyframes fUp{0%{opacity:0;transform:translate(-50%,6px) scale(.6)}18%{opacity:1;transform:translate(-50%,-9px) scale(1.16)}
+  100%{opacity:0;transform:translate(-50%,-48px) scale(.95)}}
+.burst{position:absolute;width:88px;height:88px;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;z-index:20;
+  background:radial-gradient(circle,#fffae8 0%,rgba(255,202,120,.62) 34%,transparent 64%);animation:bPop .34s ease-out forwards}
+.burst.cold{background:radial-gradient(circle,#eaf6ff 0%,rgba(120,190,255,.55) 34%,transparent 64%);width:64px;height:64px}
+@keyframes bPop{0%{opacity:0;transform:translate(-50%,-50%) scale(.3)}35%{opacity:1;transform:translate(-50%,-50%) scale(1.1)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.5)}}
+.ring{position:absolute;width:100px;height:100px;border-radius:50%;transform:translate(-50%,-50%) scale(.4);opacity:0;pointer-events:none;z-index:18;
+  border:2px solid rgba(255,222,164,.9);box-shadow:0 0 22px rgba(255,200,120,.8)}
+.ring.go{animation:rPop .55s ease-out forwards}
+@keyframes rPop{0%{opacity:0;transform:translate(-50%,-50%) scale(.3)}30%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(1.55)}}
+.nova{position:absolute;width:210px;height:210px;border-radius:50%;transform:translate(-50%,-50%) scale(.2);opacity:0;pointer-events:none;z-index:19;
+  background:radial-gradient(circle,rgba(255,240,196,.85) 0%,rgba(224,179,76,.42) 38%,transparent 66%)}
+.nova.go{animation:nPop .8s ease-out forwards}
+@keyframes nPop{0%{opacity:0;transform:translate(-50%,-50%) scale(.2)}30%{opacity:1;transform:translate(-50%,-50%) scale(1)}
+  100%{opacity:0;transform:translate(-50%,-50%) scale(1.35)}}
+
+.meter{display:flex;align-items:center;gap:10px;padding:8px 14px;background:#fafbfc;border-top:1px solid var(--line);font:11.5px ui-monospace,Consolas,monospace;color:#7b8494;min-height:34px}
+.meter b{color:#2f3540}
+.cap{padding:11px 14px;background:#fafbfc;border-top:1px solid var(--line);font-size:12.2px;color:#6b7381;min-height:66px}
+.cap b{color:#3c424c}
+.cap.new b{color:#3b6d11}
+.cap .bad{color:#b3261e;font-weight:500}
+
+.playbar{display:flex;gap:9px;align-items:center;padding:13px 16px;background:#fff;border:1px solid var(--line);border-top:none;border-radius:0 0 12px 12px;margin-bottom:6px}
+button.go{font:inherit;font-size:13px;padding:8px 20px;border-radius:8px;cursor:pointer;border:1.5px solid #b9a066;background:#2e281c;color:#ecdfb8}
+button.go:hover{filter:brightness(1.2)}
+button.ghost{border-color:#c3cad4;background:#fff;color:#5a6270}
+.playbar .hint{margin-left:auto;font-size:12px;color:#98a0ad}
+
+.tl{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 18px 8px;overflow-x:auto}
+.tl svg{display:block}
+pre{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;font:12px/1.75 ui-monospace,Consolas,monospace;color:#4a5058;overflow-x:auto;margin:0}
+.stages{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.st{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.st .p{font:700 11px -apple-system,sans-serif;padding:2px 8px;border-radius:5px;background:#e6f1fb;color:#185FA5;display:inline-block;margin-bottom:7px}
+.st .t{font:600 13.5px var(--serif);margin:0 0 6px}
+.st .d{font-size:12px;color:var(--muted);line-height:1.65}
+.st .g{margin-top:8px;font:11.5px ui-monospace,Consolas,monospace;color:#3b6d11;background:#f4f9ec;border-radius:6px;padding:6px 8px}
+@media(max-width:960px){.demo{grid-template-columns:1fr}.pane{border-right:none;border-bottom:1px solid var(--line)}.stages{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>演出事件流 · 对比演示</h1>
+  <p class="lead">两个演示，都是左「现状」右「新结构」，按播放键同步跑。<b>演示 A 看「致死一击丢没丢」，演示 B 看「疾步有没有先手感」。</b></p>
+
+  <h2><span class="num">A</span>常规互撞 + 亡语连锁</h2>
+  <div class="case">
+    <table>
+      <tr><th style="width:110px">位置</th><th>我方（防守）</th><th>敌方（进攻）</th></tr>
+      <tr>
+        <td>战场 · 1</td>
+        <td class="mine"><b>影卫</b> 3 攻 / 1 血 · 亡语「对敌方 ≤3 血各 3 点」</td>
+        <td class="foe"><b>苍穹斥候</b> 4 攻 / 4 血</td>
+      </tr>
+      <tr>
+        <td>战场 · 2</td>
+        <td class="mine"><b>负石者</b> 2 攻 / 5 血</td>
+        <td class="foe"><b>云隙游侠</b> 2 攻 / 2 血</td>
+      </tr>
+    </table>
+  </div>
+
+  <div class="lab">
+    <div class="lf old">现状 · 快照差分<small>diff 两张快照 → 顺序与因果已丢失</small></div>
+    <div class="lf new">新结构 · 引擎事件流<small>结算时逐条说出「谁打了谁多少」</small></div>
+  </div>
+  <div class="demo">
+    <div class="pane">
+      <div class="field" id="fA1">
+        <div class="lane a"><span class="ord">1</span></div>
+        <div class="lane b"><span class="ord">2</span></div>
+        <div class="unit" data-k="jia" data-l="44" data-t="22"><img src="art/SD-01.jpg"><div class="fade"></div><span class="nm">影卫</span><span class="hp">1</span></div>
+        <div class="unit" data-k="yi" data-l="44" data-t="160"><img src="art/CB-01.jpg"><div class="fade"></div><span class="nm">负石者</span><span class="hp">5</span></div>
+        <div class="unit" data-k="A" data-l="440" data-t="22"><img src="art/GD-01.jpg"><div class="fade"></div><span class="nm">苍穹斥候</span><span class="hp">4</span></div>
+        <div class="unit" data-k="B" data-l="440" data-t="160"><img src="art/GD-02.jpg"><div class="fade"></div><span class="nm">云隙游侠</span><span class="hp">2</span></div>
+      </div>
+      <div class="meter" id="mA1">状态：<b>待播放</b></div>
+      <div class="cap" id="cA1">现况：双方向中间对撞、退回原位，<span class="bad">然后三张卡同时翻转</span>——零伤害数字、零碰撞，看不出谁先倒下。</div>
+    </div>
+    <div class="pane">
+      <div class="field" id="fA2">
+        <div class="lane a"><span class="ord">1</span></div>
+        <div class="lane b"><span class="ord">2</span></div>
+        <div class="unit" data-k="jia" data-l="44" data-t="22"><img src="art/SD-01.jpg"><div class="fade"></div><span class="nm">影卫</span><span class="hp">1</span></div>
+        <div class="unit" data-k="yi" data-l="44" data-t="160"><img src="art/CB-01.jpg"><div class="fade"></div><span class="nm">负石者</span><span class="hp">5</span></div>
+        <div class="unit" data-k="A" data-l="440" data-t="22"><img src="art/GD-01.jpg"><div class="fade"></div><span class="nm">苍穹斥候</span><span class="hp">4</span></div>
+        <div class="unit" data-k="B" data-l="440" data-t="160"><img src="art/GD-02.jpg"><div class="fade"></div><span class="nm">云隙游侠</span><span class="hp">2</span></div>
+      </div>
+      <div class="meter" id="mA2">状态：<b>待播放</b></div>
+      <div class="cap new" id="cA2">新结构：对撞 → 退回原位 → <b>再开始结算</b>（伤害 → 阵亡 → 亡语 → 连锁死亡），每一步都看得见因果。</div>
+    </div>
+  </div>
+  <div class="playbar">
+    <button class="go" onclick="playA()">播放 A · 常规互撞</button>
+    <button class="ghost" onclick="resetAll()">重置</button>
+    <span class="hint">两侧同步 · 约 2.6 秒</span>
+  </div>
+
+  <h2><span class="num">B</span>疾步 vs 常规 —— 先手到底体现在哪<span class="tag">新增</span></h2>
+  <div class="case">
+    <table>
+      <tr><th style="width:110px">位置</th><th>我方（进攻 · 疾步）</th><th>敌方（防守 · 常规）</th></tr>
+      <tr>
+        <td>战场 · 1</td>
+        <td class="mine"><b>疾风骑</b> 4 攻 / 5 血<span class="kw">疾步</span></td>
+        <td class="foe"><b>铁壁卫</b> 3 攻 / 6 血</td>
+      </tr>
+    </table>
+    <table>
+      <tr><th style="width:110px">真实结算</th><th colspan="2">先制段：我单向打 4（敌 6→2，<b>敌不还手</b>）　→　普通段：敌反击 3（我 5→2）</th></tr>
+    </table>
+  </div>
+
+  <div class="lab">
+    <div class="lf old">现状 · 快照差分<small>只看到「双方各掉血」→ 演成同时互撞</small></div>
+    <div class="lf new">新结构 · 引擎事件流<small>两条 strike 分属不同 phase → 两段分离</small></div>
+  </div>
+  <div class="demo">
+    <div class="pane">
+      <div class="field slim" id="fB1">
+        <div class="lane a" style="top:8px"><span class="ord">1</span></div>
+        <div class="unit" data-k="me" data-l="44" data-t="26"><img src="art/CB-05.jpg"><div class="fade"></div><span class="kwb">疾步</span><span class="nm">疾风骑</span><span class="hp">5</span></div>
+        <div class="unit" data-k="foe" data-l="440" data-t="26"><img src="art/GD-01.jpg"><div class="fade"></div><span class="nm">铁壁卫</span><span class="hp">6</span></div>
+      </div>
+      <div class="meter" id="mB1">状态：<b>待播放</b></div>
+      <div class="cap" id="cB1">现状：双向对撞、回位后<b>两个数字同帧</b>。<span class="bad">看不出疾步先动手</span>——和两个普通单位互撞一模一样。</div>
+    </div>
+    <div class="pane">
+      <div class="field slim" id="fB2">
+        <div class="lane a" style="top:8px"><span class="ord">1</span></div>
+        <div class="unit" data-k="me" data-l="44" data-t="26"><img src="art/CB-05.jpg"><div class="fade"></div><span class="kwb">疾步</span><span class="nm">疾风骑</span><span class="hp">5</span></div>
+        <div class="unit" data-k="foe" data-l="440" data-t="26"><img src="art/GD-01.jpg"><div class="fade"></div><span class="nm">铁壁卫</span><span class="hp">6</span></div>
+      </div>
+      <div class="meter" id="mB2">状态：<b>待播放</b></div>
+      <div class="cap new" id="cB2">新结构：<b>我方先单向突刺</b>（冷光）→ 回位 → 停一拍 → <b>敌方这才反击</b>。两段分离，先手感就出来了。</div>
+    </div>
+  </div>
+  <div class="playbar">
+    <button class="go" onclick="playB()">播放 B · 疾步先手</button>
+    <button class="ghost" onclick="resetAll()">重置</button>
+    <span class="hint">左侧同时冲 · 右侧先打后还手</span>
+  </div>
+
+  <h2>时序图：疾步那一场，两条链各自看到了什么</h2>
+  <div class="tl">
+    <svg width="1180" height="200" viewBox="0 0 1180 200" font-family="-apple-system,Microsoft YaHei,sans-serif">
+      <g stroke="#e6e9ee" stroke-width="1">
+        <line x1="170" y1="30" x2="170" y2="176"/><line x1="420" y1="30" x2="420" y2="176"/>
+        <line x1="670" y1="30" x2="670" y2="176"/><line x1="920" y1="30" x2="920" y2="176"/><line x1="1120" y1="30" x2="1120" y2="176"/>
+      </g>
+      <g fill="#98a0ad" font-size="11" text-anchor="middle">
+        <text x="170" y="194">0</text><text x="420" y="194">200</text><text x="670" y="194">400</text><text x="920" y="194">600</text><text x="1120" y="194">800ms</text>
+      </g>
+
+      <text x="160" y="52" text-anchor="end" font-size="12" fill="#173404" font-weight="500">引擎事件流</text>
+      <circle cx="180" cy="48" r="5" fill="#3B6D11"/>
+      <text x="180" y="34" text-anchor="middle" font-size="10.5" fill="#173404">strike·quick 我→敌 4</text>
+      <circle cx="700" cy="48" r="5" fill="#3B6D11"/>
+      <text x="700" y="34" text-anchor="middle" font-size="10.5" fill="#173404">strike·normal 敌→我 3</text>
+      <rect x="180" y="58" width="520" height="4" rx="2" fill="#eaf3de"/>
+      <text x="440" y="76" text-anchor="middle" font-size="10.5" fill="#3B6D11">两段之间是空的 —— 敌方这一段「不还手」</text>
+
+      <text x="160" y="118" text-anchor="end" font-size="12" fill="#A32D2D" font-weight="500">现状拿到</text>
+      <circle cx="300" cy="114" r="5" fill="#A32D2D"/><circle cx="308" cy="114" r="5" fill="#A32D2D"/>
+      <text x="304" y="100" text-anchor="middle" font-size="10.5" fill="#501313">hurt×2 同帧</text>
+      <rect x="300" y="124" width="10" height="4" rx="2" fill="#f7c1c1"/>
+      <text x="420" y="142" font-size="11" fill="#A32D2D">两条 hurt 挤在同一刻 ⇒ 只能演成「同时互撞」，先制段整个消失</text>
+
+      <text x="170" y="168" font-size="11.5" fill="#5F5E5A">新结构还多知道一件事：哪一条属于先制段、哪一条属于普通段 —— 这是当前完全丢失的信息</text>
+    </svg>
+  </div>
+
+  <h2>事件协议（v1 六种）</h2>
+<pre>{ t:'strike',  atk:uid, def:uid, n:4, phase:'quick'|'normal', pairSeq:1, seq:1 }
+{ t:'die',     uid, by:uid|null, lastHit:4, zone:'field'|'bench', slot:2, seq:3 }
+{ t:'rattle',  uid, cardId:'SD-15', fx:'nova', seq:4 }
+{ t:'city',    idx:0|1, n:5, from:[uid,uid], seq:9 }
+{ t:'retreat', uid, seq:10 }
+
+演出约定（规则 S1）：同一对位在同一 phase 里
+  · 1 条 strike → 单方面出手：只让出手方冲，另一方不动，冷色小爆光
+  · 2 条 strike → 同时出手：双方同时冲，中点暖色爆光，两个数字同帧</pre>
+
+  <h2>迁移三阶段</h2>
+  <div class="stages">
+    <div class="st"><span class="p">P1 · 引擎</span><div class="t">只加输出，不改判定</div>
+      <div class="d">对撞 / 死亡 / 亡语 / 攻城 / 回营 五处 push；伤害值与凶手记到单位上。</div>
+      <div class="g">闸门：card_test 165/165</div></div>
+    <div class="st"><span class="p">P2 · UI</span><div class="t">战斗结算改吃事件流</div>
+      <div class="d">新增 playFxStream；位置由 zone/slot 换算，不查 DOM。旧路径保留为兜底。</div>
+      <div class="g">闸门：新旧链路对账</div></div>
+    <div class="st"><span class="p">P3 · 回收</span><div class="t">删掉反推补丁</div>
+      <div class="d">移除 orderHurts 与四个 capture*Now；pairOf / preRect 降级为纯兜底。</div>
+      <div class="g">闸门：probe_ux + ui_test 三绿</div></div>
+  </div>
+</div>
+
+<script>
+var timers = [];
+
+function q(field,k){ return document.querySelector('#'+field+' .unit[data-k="'+k+'"]'); }
+function baseOf(field,k){ var u=q(field,k); return u ? { l:parseFloat(u.dataset.l), t:parseFloat(u.dataset.t) } : null; }
+function fieldEl(f){ return document.getElementById(f); }
+function center(field,k){
+  var u = q(field,k); if(!u) return null;
+  var ur = u.getBoundingClientRect(), fr = fieldEl(field).getBoundingClientRect();
+  return { x: ur.left - fr.left + ur.width/2, y: ur.top - fr.top + ur.height/2 };
+}
+function addFx(field, cls, x, y, dur){
+  var d = document.createElement('div'); d.className = cls;
+  d.style.left = x+'px'; d.style.top = y+'px';
+  fieldEl(field).appendChild(d);
+  setTimeout(function(){ if(d.parentNode) d.parentNode.removeChild(d); }, dur || 900);
+}
+function popDmg(field,k,n){
+  var c = center(field,k); if(!c) return;
+  var d = document.createElement('div'); d.className='dmg'; d.textContent='−'+n;
+  d.style.left=c.x+'px'; d.style.top=(c.y-26)+'px';
+  d.style.animation='fUp 1s cubic-bezier(.2,.7,.3,1) forwards';
+  fieldEl(field).appendChild(d);
+  setTimeout(function(){ if(d.parentNode) d.parentNode.removeChild(d); },1050);
+}
+function burstAt(field,x,y,cold){ addFx(field,'burst'+(cold?' cold':''),x,y,520); }
+function ringAt(field,k){ var c=center(field,k); if(c) addFx(field,'ring go',c.x,c.y,650); }
+function novaAt(field,k){ var c=center(field,k); if(c) addFx(field,'nova go',c.x,c.y,900); }
+function setHp(field,k,v){
+  var u=q(field,k); if(!u) return;
+  var h=u.querySelector('.hp'); if(!h) return;
+  h.textContent=v;
+  if(v<=0 || (k!=='me' && v<6)) h.classList.add('hurt');
+}
+function charge(field,from,to,fast){
+  var u=q(field,from), a=baseOf(field,from), b=baseOf(field,to);
+  if(!u||!a||!b) return;
+  if(fast) u.classList.add('fast');
+  var dx = b.l - a.l;
+  u.style.transform = 'translateX(' + (dx>0 ? dx-96 : dx+96) + 'px)';
+}
+function uncharge(field,k){
+  var u=q(field,k); if(!u) return;
+  u.style.transform='';
+  setTimeout(function(){ if(u) u.classList.remove('fast'); },200);
+}
+/* ⭐ 标准对撞：双方各走一半，在中间相遇；随后各自回原位，**回位之后**才开始结算 */
+function clashMove(field,kL,kR,fast){
+  var a=baseOf(field,kL), b=baseOf(field,kR); if(!a||!b) return;
+  var gap = b.l - (a.l + 104);
+  var step = Math.max(18, gap/2 - 4);
+  var l=q(field,kL), r=q(field,kR);
+  if(fast){ l&&l.classList.add('fast'); r&&r.classList.add('fast'); }
+  if(l) l.style.transform='translateX('+step+'px)';
+  if(r) r.style.transform='translateX(-'+step+'px)';
+}
+/* ⭐ 单向突刺（疾步）：只有出手方冲到贴近对方的位置，另一方不动 */
+function lungeMove(field,kFrom,kTo){
+  var a=baseOf(field,kFrom), b=baseOf(field,kTo); if(!a||!b) return;
+  var gap = Math.abs(b.l - a.l) - 104;
+  var step = Math.max(18, gap - 4);
+  var u=q(field,kFrom), dir = b.l > a.l ? 1 : -1;
+  if(u){ u.classList.add('fast'); u.style.transform='translateX('+(dir*step)+'px)'; }
+}
+function backAll(field,ks){
+  ks.forEach(function(k){ var u=q(field,k); if(u) u.style.transform=''; });
+  setTimeout(function(){ ks.forEach(function(k){ var u=q(field,k); if(u) u.classList.remove('fast'); }); },220);
+}
+function midOf(field,kL,kR){
+  var a=baseOf(field,kL), b=baseOf(field,kR);
+  if(!a||!b) return null;
+  return { x:(a.l+52 + b.l+52)/2, y:(a.t+66 + b.t+66)/2 };
+}
+/* ⭐ 单向突刺的撞击点：对方卡**朝向出手方的那条边**（不是初始中点） */
+function contactOf(field,kFrom,kTo){
+  var a=baseOf(field,kFrom), b=baseOf(field,kTo);
+  if(!a||!b) return null;
+  var dir = b.l > a.l ? 1 : -1;
+  return { x: (dir > 0 ? b.l - 8 : b.l + 112), y: b.t + 66 };
+}
+function die(field,k){
+  var u=q(field,k); if(!u) return;
+  ringAt(field,k); u.classList.add('dying');
+  setTimeout(function(){ if(u) u.style.opacity='0'; },320);
+}
+function retreat(field,k){
+  var u=q(field,k); if(!u) return;
+  u.style.transition='transform .5s ease,opacity .5s';
+  u.style.transform='translate(6px,-120px) scale(.86)';
+  u.style.opacity='.5';
+}
+function meter(id,txt){ var m=document.getElementById(id); if(m) m.innerHTML='状态：<b>'+txt+'</b>'; }
+function at(ms,fn){ timers.push(setTimeout(fn,ms)); }
+
+function resetField(f){
+  fieldEl(f).querySelectorAll('.unit').forEach(function(u){
+    u.classList.remove('dying','fast');
+    u.style.transition='none';
+    u.style.transform=''; u.style.opacity='1';
+    u.style.left=u.dataset.l+'px'; u.style.top=u.dataset.t+'px';
+    var h=u.querySelector('.hp');
+    if(h){ h.classList.remove('hurt'); }
+    setTimeout(function(){ u.style.transition=''; },30);
+  });
+  fieldEl(f).querySelectorAll('.dmg,.burst,.ring,.nova').forEach(function(d){ d.remove(); });
+}
+function resetAll(){
+  timers.forEach(clearTimeout); timers=[];
+  ['fA1','fA2','fB1','fB2'].forEach(resetField);
+  var HPA={jia:1,yi:5,A:4,B:2,me:5,foe:6};
+  ['fA1','fA2','fB1','fB2'].forEach(function(f){
+    fieldEl(f).querySelectorAll('.unit').forEach(function(u){
+      var k=u.getAttribute('data-k'); var h=u.querySelector('.hp');
+      if(h) h.textContent=HPA[k];
+    });
+  });
+  meter('mA1','待播放'); meter('mA2','待播放'); meter('mB1','待播放'); meter('mB2','待播放');
+  document.getElementById('cA1').innerHTML='现况：双方向中间对撞、退回原位，<span class="bad">然后三张卡同时翻转</span>——零伤害数字、零碰撞，看不出谁先倒下。';
+  document.getElementById('cA2').innerHTML='新结构：对撞 → 退回原位 → <b>再开始结算</b>（伤害 → 阵亡 → 亡语 → 连锁死亡），每一步都看得见因果。';
+  document.getElementById('cB1').innerHTML='现状：双向对撞、回位后<b>两个数字同帧</b>。<span class="bad">看不出疾步先动手</span>——和两个普通单位互撞一模一样。';
+  document.getElementById('cB2').innerHTML='新结构：<b>我方先单向突刺</b>（冷光）→ 回位 → 停一拍 → <b>敌方这才反击</b>。两段分离，先手感就出来了。';
+}
+
+function playA(){
+  resetAll();
+  var S='fA2', mid = midOf(S,'jia','A');
+  at(60, function(){ meter('mA2','双方向中间对撞'); clashMove(S,'jia','A'); });
+  at(250,function(){ if(mid) burstAt(S,mid.x,mid.y); meter('mA2','撞击'); });
+  at(330,function(){ backAll(S,['jia','A']); meter('mA2','各自退回原位'); });
+  at(560,function(){ meter('mA2','开始结算：斥候 打 影卫 4'); popDmg(S,'jia',4); setHp(S,'jia',0); });
+  at(700,function(){ popDmg(S,'A',3); setHp(S,'A',1); meter('mA2','影卫 反击 3 点'); });
+  at(960,function(){ meter('mA2','影卫 阵亡'); die(S,'jia'); });
+  at(1200,function(){ meter('mA2','亡语：敌方 ≤3 血 各 3 点'); novaAt(S,'jia'); });
+  at(1380,function(){ popDmg(S,'A',3); setHp(S,'A',0); });
+  at(1540,function(){ popDmg(S,'B',3); setHp(S,'B',0); });
+  at(1720,function(){ meter('mA2','斥候 阵亡'); die(S,'A'); });
+  at(1860,function(){ meter('mA2','游侠 阵亡'); die(S,'B'); });
+  at(2180,function(){ meter('mA2','第 2 对跳过（游侠已死）→ 负石者未受伤'); });
+  at(2420,function(){ meter('mA2','负石者 回营'); retreat(S,'yi'); });
+  at(2600,function(){ meter('mA2','结束：8 条事件，5 次伤害全部可见'); });
+
+  var O='fA1', midO = midOf(O,'jia','A');
+  at(60, function(){ meter('mA1','双方向中间对撞'); clashMove(O,'jia','A'); });
+  at(250,function(){ if(midO) burstAt(O,midO.x,midO.y); });
+  at(330,function(){ backAll(O,['jia','A']); meter('mA1','退回原位'); });
+  at(760,function(){ meter('mA1','三张卡同时翻转（无伤害数字）'); die(O,'jia'); die(O,'A'); die(O,'B'); });
+  at(2420,function(){ meter('mA1','负石者 回营'); retreat(O,'yi'); });
+  at(2600,function(){ meter('mA1','结束：只有 4 条事件，零伤害数字'); });
+}
+
+function playB(){
+  resetAll();
+  var S='fB2', mid = midOf(S,'me','foe');
+  var c1 = contactOf(S,'me','foe'), c2 = contactOf(S,'foe','me');
+  at(60, function(){ meter('mB2','先制段：疾风骑 单向突刺（敌方本段不还手）'); lungeMove(S,'me','foe'); });
+  at(210,function(){ if(c1) burstAt(S,c1.x,c1.y,true); });
+  at(250,function(){ popDmg(S,'foe',4); setHp(S,'foe',2); });
+  at(330,function(){ backAll(S,['me']); meter('mB2','退回原位'); });
+  at(660,function(){ meter('mB2','普通段：铁壁卫 反击（疾风骑已打完）'); lungeMove(S,'foe','me'); });
+  at(830,function(){ if(c2) burstAt(S,c2.x,c2.y); });
+  at(870,function(){ popDmg(S,'me',3); setHp(S,'me',2); });
+  at(950,function(){ backAll(S,['foe']); meter('mB2','退回原位'); });
+  at(1250,function(){ meter('mB2','结束：先制段单向 4 → 普通段单向 3'); });
+
+  var O='fB1', midO = midOf(O,'me','foe');
+  at(60, function(){ meter('mB1','两卡同时向中间对撞'); clashMove(O,'me','foe',true); });
+  at(230,function(){ if(midO) burstAt(O,midO.x,midO.y); });
+  at(300,function(){ backAll(O,['me','foe']); });
+  at(430,function(){ meter('mB1','两个数字同帧'); popDmg(O,'foe',4); popDmg(O,'me',3); setHp(O,'foe',2); setHp(O,'me',2); });
+  at(760,function(){ meter('mB1','结束：两条 hurt 同帧，先制段消失'); });
+}
+
+window.addEventListener('load', function(){ resetAll(); });
+</script>
+</body>
+</html>

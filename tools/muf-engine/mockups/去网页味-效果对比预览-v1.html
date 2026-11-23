@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MUF · 去网页味 效果对比预览 v1</title>
+<style>
+  :root{
+    --ink:#eef1f6; --ink2:#aeb8c8; --ink3:#76829a;
+    --gold:#e0b34c; --gold-dim:#8a7338;
+    --bg:#0a0d13; --panel:#121821; --line:#3a4557;
+    --serif:"Songti SC","SimSun",Georgia,serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:#eef0f3;color:#23262c;font:14px/1.65 -apple-system,"Microsoft YaHei",sans-serif;padding:26px 22px 60px}
+  .wrap{max-width:1500px;margin:0 auto}
+  h1{font:500 21px var(--serif);letter-spacing:.04em;margin:0 0 4px}
+  .lede{color:#5a6270;font-size:13px;margin:0 0 18px;max-width:960px}
+  .lede b{color:#8a6a1f;font-weight:600}
+
+  .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:#fff;border:1px solid #d9dde4;border-radius:12px;padding:12px 14px;margin-bottom:16px;box-shadow:0 2px 10px #00000008}
+  .toolbar .lbl{font-size:12px;color:#8a909b;letter-spacing:.12em;margin-right:4px}
+  button.tb{font:inherit;font-size:13px;padding:7px 14px;border-radius:8px;cursor:pointer;border:1.5px solid #b9a066;background:#2e281c;color:#ecdfb8;transition:transform .12s,filter .12s}
+  button.tb:hover{filter:brightness(1.25);transform:translateY(-1px)}
+  button.tb.alt{border-color:#9aa7bd;background:#1f2a3a;color:#d6e0ef}
+  .toolbar .sep{width:1px;height:24px;background:#dfe3e9;margin:0 6px}
+  .toggle{display:flex;align-items:center;gap:8px;font-size:13px;color:#4b5260;cursor:pointer;user-select:none}
+  .toggle input{width:16px;height:16px;accent-color:#8a6a1f}
+  .note{margin-left:auto;font-size:12px;color:#98a0ad}
+
+  .compare{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .pane{background:#fff;border:1px solid #d9dde4;border-radius:12px;overflow:hidden;box-shadow:0 3px 14px #0000000a}
+  .pane header{display:flex;align-items:baseline;gap:10px;padding:11px 15px;border-bottom:1px solid #e6e9ee;background:#fafbfc}
+  .pane header .tag{font:500 14px var(--serif);letter-spacing:.05em}
+  .pane.before header .tag{color:#7b8494}
+  .pane.after header .tag{color:#8a6a1f}
+  .pane header .sub{font-size:11.5px;color:#9aa1ad}
+  .pane header .badge{margin-left:auto;font-size:11px;padding:2px 9px;border-radius:99px;background:#eef1f5;color:#7b8494}
+  .pane.after header .badge{background:#f6efdc;color:#8a6a1f}
+
+  /* ---- 游戏宿主：忠实 MUF 暗色 ---- */
+  .stage{position:relative;height:430px;background:radial-gradient(ellipse at 50% 18%,#16202d 0%,var(--bg) 68%);overflow:hidden;
+    font-family:-apple-system,"Microsoft YaHei",sans-serif;color:var(--ink)}
+  .stage::before{content:"";position:absolute;inset:0;background:
+    linear-gradient(90deg,transparent 33.3%,#ffffff06 33.4%,#ffffff06 33.6%,transparent 33.7%),
+    linear-gradient(90deg,transparent 66.6%,#ffffff06 66.7%,#ffffff06 66.9%,transparent 67%);pointer-events:none}
+  .cam{position:absolute;inset:0;transform-origin:50% 42%;will-change:transform}
+  .shake{position:absolute;inset:0;will-change:transform}
+  .vig{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 90px 18px #000a;opacity:.55;transition:opacity .25s}
+  .vig.on{opacity:1;box-shadow:inset 0 0 120px 34px #8e1a1299}
+
+  .hud{position:absolute;top:9px;left:0;right:0;display:flex;justify-content:space-between;padding:0 12px;z-index:5}
+  .city{border:1px solid #4a3a22;background:linear-gradient(180deg,#2a2116,#181410);border-radius:8px;padding:5px 10px;min-width:118px}
+  .city .nm{font:12px var(--serif);color:#e6ddc8;letter-spacing:.08em}
+  .city .hp{height:5px;border-radius:3px;background:#3a201c;margin-top:4px;overflow:hidden}
+  .city .hp i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#c0392b,#e05a3a);transition:width .35s}
+  .turn{font:12px var(--serif);letter-spacing:.14em;color:#d9c999;background:#1b1a14;border:1px solid #4a3a22;border-radius:99px;padding:4px 13px;height:fit-content}
+
+  .row{position:absolute;left:12px;right:12px;display:flex;gap:8px;justify-content:center}
+  .row.enemy{top:60px}
+  .row.ally{top:212px}
+  .slot{position:relative;width:112px;height:128px;border:1px solid #2f3a4b;border-radius:7px;background:#101722;overflow:hidden;flex:0 0 auto}
+  .slot.enemy{border-color:#4a3340}
+  .slot img{width:100%;height:100%;object-fit:cover;display:block;filter:saturate(.86) brightness(.92)}
+  .slot .fade{position:absolute;inset:0;background:linear-gradient(180deg,transparent 45%,#080b11e8 100%)}
+  .slot .nm{position:absolute;left:0;right:0;bottom:17px;text-align:center;font:600 11px/1.2 var(--serif);color:#f0e9d6;text-shadow:0 1px 4px #000}
+  .slot .bar{position:absolute;left:8px;right:8px;bottom:6px;height:5px;border-radius:3px;background:#0009;display:flex;gap:2px}
+  .slot .bar i{flex:1;border-radius:2px;background:#5aa86a}
+  .slot .bar i.dmg{background:#c0392b}
+  .slot.empty{background:#0d131c;border-style:dashed;border-color:#222c3a}
+  .slot .hint{position:absolute;inset:0;display:grid;place-items:center;color:#2d3a4c;font:11px var(--serif)}
+
+  /* 手牌 */
+  .hand{position:absolute;left:12px;right:12px;bottom:10px;height:96px;display:flex;gap:7px;align-items:flex-end;padding-top:8px;border-top:1px solid #232d3b}
+  .hc{position:relative;width:92px;height:82px;border:1px solid #4a3a22;border-radius:6px;overflow:hidden;background:#1a160f;flex:0 0 auto;transform-origin:50% 100%}
+  .hc img{width:100%;height:100%;object-fit:cover;display:block;filter:saturate(.8) brightness(.78)}
+  .hc .ov{position:absolute;inset:0;background:linear-gradient(180deg,transparent 40%,#0b0a07e0)}
+  .hc .t{position:absolute;bottom:4px;left:0;right:0;text-align:center;font:11px var(--serif);color:#e8dcc0}
+
+  /* 数字 */
+  .dmgnum{position:absolute;z-index:30;pointer-events:none;font:700 26px/1 Georgia,serif;color:#ff6a58;text-shadow:0 2px 7px #000,0 0 12px #ff4a2e88;
+    left:0;top:0;transform:translateX(-50%)}
+  .dmgnum.small{font-size:17px;color:#ffb3a6}
+  .before .dmgnum{animation:numStraight 1s ease-out forwards}
+  .after .dmgnum{animation:numDrift 1s cubic-bezier(.2,.7,.3,1) forwards}
+  @keyframes numStraight{0%{opacity:0;transform:translate(-50%,6px) scale(.7)}18%{opacity:1;transform:translate(-50%,-6px) scale(1)}100%{opacity:0;transform:translate(-50%,-46px) scale(1)}}
+  @keyframes numDrift{0%{opacity:0;transform:translate(-50%,6px) scale(.55)}16%{opacity:1;transform:translate(calc(-50% + var(--dx) * .25),-9px) scale(1.25)}
+    30%{transform:translate(calc(-50% + var(--dx) * .6),-16px) scale(1)}100%{opacity:0;transform:translate(calc(-50% + var(--dx)),-50px) scale(.95)}}
+
+  /* 白闪：改后 */
+  .hitflash{animation:flash .12s steps(2) 1}
+  @keyframes flash{0%,100%{filter:none}35%{filter:brightness(2.5) saturate(.3)}}
+
+  /* 抽牌 */
+  .drawin{animation:drawIn .28s cubic-bezier(.34,1.56,.64,1) both}
+  @keyframes drawIn{0%{opacity:0;transform:translateY(42px) scale(.88)}70%{opacity:1;transform:translateY(-3px) scale(1.04)}100%{opacity:1;transform:none}}
+
+  /* 现状的线性震屏（轻击也抖） */
+  .before .shake.kick{animation:oldShake var(--dur,220ms) cubic-bezier(.36,.07,.19,.97)}
+  @keyframes oldShake{
+    12%{transform:translate(calc(var(--amp) * -1),calc(var(--amp) * .5))}
+    28%{transform:translate(var(--amp),calc(var(--amp) * -.6))}
+    46%{transform:translate(calc(var(--amp) * -.7),calc(var(--amp) * -.3))}
+    64%{transform:translate(calc(var(--amp) * .5),calc(var(--amp) * .4))}
+    82%{transform:translate(calc(var(--amp) * -.3),0)}100%{transform:none}}
+
+  .caption{padding:9px 14px;background:#fafbfc;border-top:1px solid #e6e9ee;font-size:12px;color:#6b7381;min-height:58px}
+  .caption b{color:#3c424c;font-weight:600}
+  .after .caption b{color:#7a5c14}
+
+  .readout{display:flex;gap:16px;flex-wrap:wrap;margin:16px 0 0;font-size:12px;color:#6b7381}
+  .readout span{background:#fff;border:1px solid #dfe3e9;border-radius:8px;padding:6px 11px}
+  .readout b{color:#2f3540;font-weight:600}
+  .foot{margin-top:18px;font-size:12px;color:#8a909b;border-top:1px solid #dfe3e9;padding-top:12px;line-height:1.8}
+  code{font:12px ui-monospace,"Consolas",monospace;background:#eceff3;padding:1px 5px;border-radius:4px;color:#555}
+
+  @media(max-width:1080px){.compare{grid-template-columns:1fr}}
+  @media(prefers-reduced-motion:reduce){
+    .before .dmgnum,.after .dmgnum{animation-duration:.01ms}
+    .before .shake.kick,.hitflash,.drawin{animation:none}
+    .after .cam{transition:none!important}
+  }
+  /* 手动 reduced-motion 开关（预览右侧用）；只关运动，保留颜色与数字 */
+  .stage.rm .dmgnum{animation-duration:.01ms!important;animation-delay:.35s!important}
+  .stage.rm .hitflash{animation:none;filter:brightness(1.35) saturate(.6)}
+  .stage.rm .drawin{animation:none}
+  .stage.rm .cam{transition:none!important}
+  .stage.rm .shake{transform:none!important}
+  .stage.rm .vig.on{box-shadow:inset 0 0 120px 34px #8e1a1255}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>MUF · 去网页味 — 效果对比预览</h1>
+  <p class="lede">左 = <b>现在</b>，右 = <b>按清单改后</b>。点同一个按钮，两边同时演同一个事件。所有效果只作用在演出层，不碰判定。<b>建议按 ①② 顺序点</b>，先看轻击的差别。</p>
+
+  <div class="toolbar">
+    <span class="lbl">触发事件</span>
+    <button class="tb" onclick="evLight()">① 轻击 −3</button>
+    <button class="tb" onclick="evHeavy()">② 城池重击 −9</button>
+    <button class="tb alt" onclick="evDraw()">③ 抽 1 张牌</button>
+    <button class="tb alt" onclick="evCombo()">④ 三连击</button>
+    <div class="sep"></div>
+    <label class="toggle"><input type="checkbox" id="rmChk" onchange="toggleRM(this.checked)"> reduced-motion 降级（仅右侧）</label>
+    <span class="note">关掉运动，但保留颜色与数字</span>
+  </div>
+
+  <div class="compare">
+    <!-- 现状 -->
+    <section class="pane before">
+      <header><span class="tag">现状 · MUF 今天</span><span class="sub">线性震屏 · 数字直上 · 抽牌凭空出现 · 固定视口</span><span class="badge">BEFORE</span></header>
+      <div class="stage" id="stageB">
+        <div class="cam"><div class="shake" id="shakeB">
+          <div class="vig" id="vigB"></div>
+          <div class="hud">
+            <div class="city"><div class="nm">沙河王庭</div><div class="hp"><i id="hpB" style="width:100%"></i></div></div>
+            <div class="turn">第 3 回合 · 我方</div>
+            <div class="city" style="text-align:right"><div class="nm">苍穹神域</div><div class="hp"><i style="width:88%"></i></div></div>
+          </div>
+          <div class="row enemy">
+            <div class="slot enemy"><img src="art/GD-01.jpg"><div class="fade"></div><div class="nm">苍穹斥候</div><div class="bar"><i></i><i class="dmg"></i></div></div>
+            <div class="slot enemy"><img src="art/GD-02.jpg"><div class="fade"></div><div class="nm">云隙游侠</div><div class="bar"><i></i><i></i></div></div>
+            <div class="slot empty"><div class="hint">空</div></div>
+          </div>
+          <div class="row ally" id="rowB">
+            <div class="slot" id="tgtB"><img src="art/CB-01.jpg"><div class="fade"></div><div class="nm">江东锐士</div><div class="bar"><i></i><i></i></div></div>
+            <div class="slot"><img src="art/CB-05.jpg"><div class="fade"></div><div class="nm">楼船校尉</div><div class="bar"><i></i><i></i></div></div>
+            <div class="slot empty"><div class="hint">空</div></div>
+          </div>
+          <div class="hand" id="handB">
+            <div class="hc"><img src="art/CB-02.jpg"><div class="ov"></div><div class="t">焚舟</div></div>
+            <div class="hc"><img src="art/CB-03.jpg"><div class="ov"></div><div class="t">火攻</div></div>
+            <div class="hc"><img src="art/CB-06.jpg"><div class="ov"></div><div class="t">铁索</div></div>
+          </div>
+        </div></div>
+      </div>
+      <div class="caption" id="capB"><b>轻击 −3：</b>震屏幅度 3 + 9×0.16 ≈ <b>4.4px</b> —— 再轻的攻击也整屏抖，数字笔直上浮。</div>
+    </section>
+
+    <!-- 改后 -->
+    <section class="pane after">
+      <header><span class="tag">改后 · 按清单</span><span class="sub">trauma² 分级 · 数字漂移 + 白闪 · 牌背飞入 · 相机推镜</span><span class="badge">AFTER</span></header>
+      <div class="stage" id="stageA">
+        <div class="cam" id="camA"><div class="shake" id="shakeA">
+          <div class="vig" id="vigA"></div>
+          <div class="hud">
+            <div class="city"><div class="nm">沙河王庭</div><div class="hp"><i id="hpA" style="width:100%"></i></div></div>
+            <div class="turn">第 3 回合 · 我方</div>
+            <div class="city" style="text-align:right"><div class="nm">苍穹神域</div><div class="hp"><i style="width:88%"></i></div></div>
+          </div>
+          <div class="row enemy">
+            <div class="slot enemy"><img src="art/GD-01.jpg"><div class="fade"></div><div class="nm">苍穹斥候</div><div class="bar"><i></i><i class="dmg"></i></div></div>
+            <div class="slot enemy"><img src="art/GD-02.jpg"><div class="fade"></div><div class="nm">云隙游侠</div><div class="bar"><i></i><i></i></div></div>
+            <div class="slot empty"><div class="hint">空</div></div>
+          </div>
+          <div class="row ally" id="rowA">
+            <div class="slot" id="tgtA"><img src="art/CB-01.jpg"><div class="fade"></div><div class="nm">江东锐士</div><div class="bar"><i></i><i></i></div></div>
+            <div class="slot"><img src="art/CB-05.jpg"><div class="fade"></div><div class="nm">楼船校尉</div><div class="bar"><i></i><i></i></div></div>
+            <div class="slot empty"><div class="hint">空</div></div>
+          </div>
+          <div class="hand" id="handA">
+            <div class="hc"><img src="art/CB-02.jpg"><div class="ov"></div><div class="t">焚舟</div></div>
+            <div class="hc"><img src="art/CB-03.jpg"><div class="ov"></div><div class="t">火攻</div></div>
+            <div class="hc"><img src="art/CB-06.jpg"><div class="ov"></div><div class="t">铁索</div></div>
+          </div>
+        </div></div>
+      </div>
+      <div class="caption" id="capA"><b>轻击 −3：</b>trauma 0.2 → shake = 0.2² = <b>0.04</b>，几乎不抖；改用 <b>1–3 帧白闪 + 数字带随机横向漂移</b>表达命中。</div>
+    </section>
+  </div>
+
+  <div class="readout">
+    <span id="roTrauma">trauma（改后）: <b>0.00</b></span>
+    <span id="roShake">shake = trauma²: <b>0.000</b></span>
+    <span id="roOld">现状轻击振幅: <b>4.4px</b></span>
+    <span>对照依据：<code>game-feel</code> Tiers 表 + <code>feedback-recipes</code> §1–3</span>
+  </div>
+
+  <div class="foot">
+    <b>这张预览演示的 5 件事</b>：① trauma² 让轻击不再乱抖、重击才 punch（P1-6）；② 命中白闪是 1–3 帧的廉价高辨识反馈（P1-4）；③ 数字横向漂移让多段伤害不叠成一坨（P1-4）；④ 抽牌从下方 overshoot 落位，消除"凭空出现"的 DOM 感（P0-2）；⑤ 城池重击时相机推近 + 红晕，是清单里杠杆最大的"相机语义"（P0-1）。<br>
+    <b>reduced-motion 开关</b>：勾选后右侧所有运动关掉，但血条变化、数字、红晕颜色仍在 —— 对应 WCAG 2.3.1「不以闪光作为唯一信息」与清单 P0-3。<br>
+    <b>说明</b>：这是独立演示页，用真实卡图但简化了战场。句子里的行号/闸门指向清单文档 <code>MUF-去网页味可执行清单-v1.md</code>。关闭此页不会对 MUF 产生任何改动。
+  </div>
+</div>
+
+<script>
+/* ---------- 现状（线性震屏） ---------- */
+function oldShake(sev){
+  var s=document.getElementById('shakeB');
+  var amp=3+9*sev, dur=Math.round(140+220*sev);
+  s.style.setProperty('--amp',amp.toFixed(1)+'px');
+  s.style.setProperty('--dur',dur+'ms');
+  s.classList.remove('kick'); void s.offsetWidth; s.classList.add('kick');
+  document.getElementById('roOld').innerHTML='现状振幅: <b>'+amp.toFixed(1)+'px</b>';
+}
+
+/* ---------- 改后（trauma² + 真实时间衰减 + 分层正弦噪声） ---------- */
+var trauma=0, decay=1.25, last=performance.now(), rm=false;
+function addTrauma(a){ if(rm)return; trauma=Math.min(1,trauma+a); }
+function tick(now){
+  var dt=(now-last)/1000; last=now;
+  if(dt>0.1)dt=0.1;
+  trauma=Math.max(0,trauma-decay*dt);
+  var shake=trauma*trauma;
+  var t=now/1000;
+  var x=13*shake*(0.6*Math.sin(t*11)+0.4*Math.sin(t*23));
+  var y=9*shake*(0.6*Math.sin(t*13+1)+0.4*Math.sin(t*27+2));
+  var el=document.getElementById('shakeA');
+  if(el)el.style.transform='translate('+x.toFixed(2)+'px,'+y.toFixed(2)+'px)';
+  document.getElementById('roTrauma').innerHTML='trauma（改后）: <b>'+trauma.toFixed(2)+'</b>';
+  document.getElementById('roShake').innerHTML='shake = trauma²: <b>'+shake.toFixed(3)+'</b>';
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+function focusPush(){
+  if(rm)return;
+  var cam=document.getElementById('camA');
+  cam.style.transition='transform .34s cubic-bezier(.4,0,.2,1)';
+  cam.style.transform='scale(1.055)';
+  setTimeout(function(){cam.style.transform='scale(1)';},760);
+}
+
+function flashTarget(){
+  var el=document.getElementById('tgtA');
+  el.classList.remove('hitflash'); void el.offsetWidth; el.classList.add('hitflash');
+}
+
+function num(layer,val,small,nth){
+  /* ⚠️ 挂舞台层、不挂卡片槽：.slot 有 overflow:hidden，飘字会被裁 —— 复刻 MUF U36 的真实坑 */
+  var stage=document.getElementById(layer==='A'?'stageA':'stageB');
+  var tgt=document.getElementById(layer==='A'?'tgtA':'tgtB');
+  var tr=tgt.getBoundingClientRect(), sr=stage.getBoundingClientRect();
+  var d=document.createElement('div');
+  d.className='dmgnum'+(small?' small':'');
+  d.textContent='-'+val;
+  d.style.setProperty('--dx',((Math.random()*2-1)*15).toFixed(1)+'px');
+  var idx=nth||0;
+  d.style.left=(tr.left-sr.left+tr.width/2)+'px';
+  d.style.top=(tr.top-sr.top+22+idx*13)+'px';
+  stage.appendChild(d);
+  setTimeout(function(){if(d.parentNode)d.parentNode.removeChild(d);},1050);
+}
+
+function vig(on){
+  var v=document.getElementById('vigA');
+  v.classList.toggle('on',on);
+  if(on)setTimeout(function(){v.classList.remove('on');},620);
+}
+
+function hpDrop(pct){
+  document.getElementById('hpB').style.width=(100-pct)+'%';
+  document.getElementById('hpA').style.width=(100-pct)+'%';
+  setTimeout(function(){
+    document.getElementById('hpB').style.width='100%';
+    document.getElementById('hpA').style.width='100%';
+  },1600);
+}
+
+/* ---------- 四个事件 ---------- */
+function evLight(){
+  oldShake(0.16);
+  flashTarget(); addTrauma(0.20); num('B',3,true); num('A',3,true);
+  cap('轻击 −3','现状整屏抖 4.4px；改后 trauma²≈0.04 几乎不动，靠白闪 + 数字漂移表达。');
+}
+function evHeavy(){
+  oldShake(0.95);
+  addTrauma(0.85); focusPush(); vig(true); hpDrop(38);
+  num('B',9,false); num('A',9,false);
+  cap('城池重击 −9','现状只有线性震屏 + 静态红晕；改后 trauma 累积到近满、相机推近 1.055×、红晕随伤害压进来。');
+}
+function evDraw(){
+  addCard('handB',false); addCard('handA',true);
+  cap('抽 1 张牌','现状：新卡凭空出现（innerHTML 重建的 DOM 感）；改后：牌背从下方 42px overshoot 落位。');
+}
+function evCombo(){
+  var vals=[2,4,7];
+  oldShake(0.42);
+  vals.forEach(function(v,i){
+    setTimeout(function(){
+      addTrauma(0.22); num('B',v,true,i); num('A',v,true,i);
+      if(i===2){flashTarget();addTrauma(0.3);}
+    },i*150);
+  });
+  cap('三连击','现状：三个数字笔直上浮、叠成一坨；改后：各自带 ±15px 随机横向漂移，trauma 逐次累加到明显抖动。');
+}
+function addCard(id,animate){
+  var h=document.getElementById(id);
+  var imgs=['CB-07.jpg','CB-09.jpg','CB-11.jpg'];
+  var d=document.createElement('div');
+  d.className='hc'+(animate?' drawin':'');
+  var src=imgs[Math.floor(Math.random()*imgs.length)];
+  d.innerHTML='<img src="art/'+src+'"><div class="ov"></div><div class="t">新牌</div>';
+  h.appendChild(d);
+  setTimeout(function(){if(d.parentNode)d.parentNode.removeChild(d);},2600);
+}
+function cap(title,text){
+  document.getElementById('capB').innerHTML='<b>'+title+'：</b>'+text;
+  document.getElementById('capA').innerHTML='<b>'+title+'：</b>'+text;
+}
+function toggleRM(on){
+  rm=on;
+  document.getElementById('stageA').classList.toggle('rm',on);
+  if(on)trauma=0;
+  cap('reduced-motion '+(on?'开':'关'),on
+    ? '右侧运动全部关闭（震屏/推镜/白闪/飞入），但血条变化、伤害数字、红晕颜色仍在 —— 信息不丢。'
+    : '运动已恢复。再点一次上面的事件看差别。');
+}
+</script>
+</body>
+</html>
