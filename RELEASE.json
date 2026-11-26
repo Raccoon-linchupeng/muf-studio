@@ -1,11 +1,11 @@
 {
-  "version": "0.6.2",
-  "build": "3b1c3be",
-  "date": "2026-11-23",
+  "version": "0.6.3",
+  "build": "d710d2e",
+  "date": "2026-11-26",
   "dirty": false,
-  "dist_bytes": 989727,
-  "dist_sha256": "72b6db80adf3a38ca9c9dba71df9e0382fd4b9992fcee9e8a484bd78f934381d",
+  "dist_bytes": 1030702,
+  "dist_sha256": "b50ca020e9598ccb69cc8c7f5471523aa794d55e73f0cb4bbab2ef5210ab3767",
   "url": "https://muf-demo.pages.dev",
-  "verified_online": true,
-  "note": "dist 是已发布构建：HEAD 前进（如仅文档改动）不算 dist 过期；rebuild 才会产生新 SHA，需重新上传。"
+  "verified_online": false,
+  "note": "v0.6.3 已本地构建并通过 smoke + U79/U80 真机回归，待用户手动上传 Cloudflare 后把 verified_online 改 true 并跑 verify_online.js。线上当前仍是 v0.6.2（build 3b1c3be / SHA 72b6db80）。dist 是已发布构建：HEAD 前进（如仅 RELEASE/文档改动）不算 dist 过期；rebuild 才产生新 SHA，需重新上传。"
 }
