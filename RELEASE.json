@@ -1,11 +1,11 @@
 {
   "version": "0.6.3",
-  "build": "30d6cf1",
+  "build": "72f5ef3",
   "date": "2026-11-26",
   "dirty": false,
-  "dist_bytes": 1038598,
-  "dist_sha256": "cff6d9590643321b22704af920bbd91df697af6f62947f39a4ee6f5335127d18",
+  "dist_bytes": 1042162,
+  "dist_sha256": "6848d49842f33337a84f155545ff5cb50bedad239a0f7c54597679b3b58dcd05",
   "url": "https://muf-demo.pages.dev",
   "verified_online": false,
-  "note": "v0.6.3（expire 文案去重 + 选择弹窗卡牌化 + 选目标两 bug 修复）已本地构建，probe_ux 73/73（含 U81/U82）、smoke 13/13，待用户手动上传 Cloudflare 后把 verified_online 改 true 并跑 verify_online.js。线上当前仍是 v0.6.2（build 3b1c3be / SHA 72b6db80）。dist 是已发布构建：HEAD 前进（如仅 RELEASE/文档改动）不算 dist 过期；rebuild 才产生新 SHA，需重新上传。"
+  "note": "v0.6.3（expire 文案去重 + 选择弹窗卡牌化 + 选目标两 bug + MZ-06 玩家选目标/非统帅/精确快照）已本地构建，probe_ux 73/73、smoke 13/13，待用户手动上传 Cloudflare 后把 verified_online 改 true 并跑 verify_online.js。线上当前仍是 v0.6.2（build 3b1c3be / SHA 72b6db80）。dist 是已发布构建：HEAD 前进（如仅 RELEASE/文档改动）不算 dist 过期；rebuild 才产生新 SHA，需重新上传。⚠️ 主表 xlsx 的 MZ-06 文案尚未回填（WPS 占用），关闭 WPS 后须跑 tools/xlsx构建工具/rebuild.py。"
 }
