@@ -4708,10 +4708,76 @@ async function U81(browser) {
       : JSON.stringify(r) + ' errs=' + errs.length);
 }
 
+/* ⭐ 2026-11-26【U82】：选择目标的**顺序**与**数量**两个真 bug。
+ *   ① SD-04 往生之渡 = 跨侧两段目标（敌 1 + 我 1）。旧实现按 t[0]/t[1] 位置取，而 UI 把两段池
+ *      合并高亮、点击顺序即数组顺序 ⇒ 先点我方时「damage 打自己人、buff 给敌人」（实测 3/3→3/1、5/5→5/7）。
+ *   ② CB-27 天降陨星 + 诸葛亮 Lv3 = 两段同池（都是敌方 n=1），场上仅 1 敌时 need 累加成 2，
+ *      而同一 uid 重复点会被忽略 ⇒ 永远凑不够 ⇒ 无法提交、卡死。
+ *   判据（玩家可见/可操作层）：① 两种点击顺序结果**必须一致**（我方加血、敌方掉血）；② need 不得超过唯一候选数。
+ *   反证：SD-04 改回 t[0]/t[1] → ① 红（先我后敌变成 3/1、5/7）；去掉 need 钳制 → ② 红（need 2 > uniq 1）。 */
+async function U82(browser) {
+  const { ctx, page, errs } = await newPage(browser);
+  const r = await page.evaluate(async () => {
+    const M = window.MUF;
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    function mk(uid, cid, owner, atk, hp, extra) {
+      const u = { uid: uid, def: M.CARD[cid], cardId: cid, name: cid, owner: owner, zone: 'field', slot: 0,
+        hp: hp, maxHp: hp, baseMaxHp: hp, atk: atk, baseAtk: atk, keywords: new Set(), tempKw: new Set(),
+        buffs: [], level: 0, isCommander: false, temp: [], perm: [], aura: [], protocols: {}, amp: 0, shield: 0 };
+      if (extra) for (const k in extra) u[k] = extra[k];
+      return u;
+    }
+    function boot() {
+      startMatch();
+      const g = window.G;
+      g.opening = null; g.human = 0;
+      g.pending = { type: 'action' }; g.active = 0; g.token = 0; g.phase = 'action';
+      const P = g.players[0], O = g.players[1];
+      P.energy = 99;
+      P.field = new Array(5).fill(null); O.field = new Array(5).fill(null);
+      P.hand = []; P.deck = []; O.deck = [];
+      return { g: g, P: P, O: O };
+    }
+    function sd04(allyFirst) {
+      const s = boot(), P = s.P, O = s.O, g = s.g;
+      const mine = mk(81001, 'CB-07', 0, 3, 3), foe = mk(82001, 'CB-14', 1, 5, 5);
+      P.field[0] = mine; O.field[0] = foe; P.diedThisTurn = 1;
+      const sd = { uid: 83001, def: M.CARD['SD-04'], cardId: 'SD-04', owner: 0, kind: 'regular' };
+      P.hand.push(sd);
+      M.humanPlay(g, sd.uid, allyFirst ? [mine, foe] : [foe, mine]);
+      for (let i = 0; i < 6 && M.liveStack(g); i++) { M.pass(g, g.players[g.active]); M.step(g, null); }
+      return { mineHp: mine.hp, foeHp: foe.hp };
+    }
+    const a1 = sd04(true), a2 = sd04(false);
+
+    const s2 = boot();
+    s2.P.field[2] = mk(8001, 'CC-03', 0, 3, 8, { level: 3, isCommander: true, def: M.CMDR['CC-03'] });
+    s2.O.field[0] = mk(8201, 'CB-14', 1, 3, 5);
+    const c27 = { uid: 84001, def: M.CARD['CB-27'], cardId: 'CB-27', owner: 0, kind: 'regular' };
+    s2.P.hand.push(c27);
+    render();
+    onHandClick(c27);
+    await sleep(90);
+    return {
+      sd04: { allyFirst: a1, foeFirst: a2 },
+      cb27: { need: (window.ui && ui.need) || 0, uniq: Object.keys((window.ui && ui.tmap) || {}).length }
+    };
+  });
+  await ctx.close();
+  const same = r.sd04.allyFirst.mineHp === 5 && r.sd04.allyFirst.foeHp === 3
+    && r.sd04.foeFirst.mineHp === 5 && r.sd04.foeFirst.foeHp === 3;
+  const noLock = r.cb27.need <= r.cb27.uniq && r.cb27.uniq === 1;
+  const ok = same && noLock && !errs.length;
+  record('U82', '选目标顺序/数量两个真 bug（SD-04 跨侧乱序不该反伤；CB-27 同池两段不该卡死）', ok,
+    ok ? 'SD-04 先我后敌=' + JSON.stringify(r.sd04.allyFirst) + ' 先敌后我=' + JSON.stringify(r.sd04.foeFirst)
+        + ' · CB-27 need=' + r.cb27.need + ' uniq=' + r.cb27.uniq
+      : JSON.stringify(r) + ' errs=' + errs.length);
+}
+
 (async () => {
   const t0 = Date.now();
   const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--allow-file-access-from-files'] });
-  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46, U47, U48, U49, U50, U51, U52, U53, U54, U55, U56, U57, U58, U59, U60, U61, U62, U63, U64, U65, U66, U67, U68, U69, U70, U71, U72, U73, U74, U75, U76, U77, U78, U79, U80, U81 };
+  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46, U47, U48, U49, U50, U51, U52, U53, U54, U55, U56, U57, U58, U59, U60, U61, U62, U63, U64, U65, U66, U67, U68, U69, U70, U71, U72, U73, U74, U75, U76, U77, U78, U79, U80, U81, U82 };
   console.log('\n=== probe_ux · 可感知性闸门 ===');
   console.log('目标：' + URL_BASE + '\n');
   for (const [id, fn] of Object.entries(ALL)) {

@@ -3846,6 +3846,14 @@ function markTargets() {
       if (el) { el.classList.add('targetable'); el.dataset.tu = u.uid; }
     });
   });
+  /* ⭐ 2026-11-26 修（真 bug）：**需求数不能超过唯一可选目标数**，否则卡死。
+   *   病根：CB-27 天降陨星在「诸葛亮 Lv3」时 TARGET 是两段 `[enemy n=1, enemy n=1(cond)]`，
+   *   need 累加成 2；但两段共用同一个敌方池 ⇒ 场上只有 1 个敌人时唯一候选只有 1 个。
+   *   点击逻辑对同一 uid 是"重复点 = 忽略"，于是**永远凑不够 2 个 ⇒ 无法提交、对局卡死**。
+   *   语义上也对：卡面是"额外可指定 1 个敌方单位"，没有第二个敌人就不该打第二段
+   *   （引擎 `t[1] && alive(t[1])` 本来就会跳过）。闸门 U82。 */
+  var uniqN = Object.keys(ui.tmap).length;
+  if (uniqN > 0 && ui.need > uniqN) ui.need = uniqN;
   if ((ui.need || 1) > 1) toast('<span class="tag">选择目标</span>需要 ' + ui.need + ' 个目标（已选 ' + (ui.tgt || []).length + '）', 2200);
 }
 function elForUnit(u) {

@@ -1198,7 +1198,19 @@
     'SD-03': function (g, p, t) { var u = t[0]; if (!u) return; buff(g, u, u.isCommander ? 2 : 0, 3, 'perm'); },
     'SD-04': function (g, p, t) {
       if (!p.diedThisTurn) { log(g, '  → 本回合我方无单位阵亡，效果不生效'); return; }
-      if (t[0]) damage(g, t[0], 2, 'spell'); if (t[1]) buff(g, t[1], 0, 2, 'perm');
+      /* ⭐ 2026-11-26 修（真 bug）：**按归属取目标，不靠数组位置**。
+       *   病根：UI 的 markTargets 把两段目标池（敌方 n=1 + 我方 n=1）**合并高亮**、need=2，
+       *   点击顺序直接成为 t 数组顺序 ⇒ 玩家先点我方时 `t[0]` 是我方 ⇒ damage 打自己人、
+       *   buff 加到敌人身上（实测：我方 3/3 → 3/1、敌方 5/5 → 5/7，完全反了）。
+       *   现在按 owner 挑，怎么点都不会错。闸门 U82。 */
+      var foe = null, my = null;
+      (t || []).forEach(function (u) {
+        if (!u) return;
+        if (u.owner !== p.idx) { if (!foe) foe = u; }
+        else if (!my) my = u;
+      });
+      if (foe) damage(g, foe, 2, 'spell');
+      if (my) buff(g, my, 0, 2, 'perm');
     },
     'SD-06': function (g, p) { var s = strongest(p); if (s) { grantKw(g, s, '疾步', 'temp'); log(g, '  → ' + s.name + ' 本回合获得疾步'); } },
     'SD-09': function (g, p, t) { if (!t[0]) return; damage(g, t[0], 5, 'spell'); log(g, '  → 对 ' + t[0].name + ' 造成 5 点法术伤害'); },
