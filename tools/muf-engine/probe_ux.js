@@ -4685,7 +4685,10 @@ async function U81(browser) {
       btnCount: btns.length,
       imgCount: imgs.length,
       imgDecoded: imgs.filter(i => i.naturalWidth > 0).length,
-      imgSrcOk: imgs.filter(i => (i.getAttribute('src') || '').length > 32).length,
+      /* ⚠️ 不要用 src 长度判断"有没有图"：demo 是**内联 base64**（很长），dist 是**外置**
+       *   `assets/art/xx.jpg`（21 字符）——按长度判会让 dist 假红（2026-11-26 实测）。
+       *   真判据只看 `naturalWidth>0`（图片真的解码了）。这里只保留"非空"。 */
+      imgSrcOk: imgs.filter(i => (i.getAttribute('src') || '').trim().length > 0).length,
       panelW: Math.round(panel.getBoundingClientRect().width),
       btnH: btns.length ? Math.round(btns[0].getBoundingClientRect().height) : 0,
       maskA: +maskA.toFixed(2),
