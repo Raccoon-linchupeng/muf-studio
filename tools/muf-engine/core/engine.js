@@ -181,7 +181,9 @@
     if (!silent && (a || h)) log(g, '  └ ' + u.name + ' ' + (a ? (a > 0 ? '+' : '') + a : '') + '/' + (h ? (h > 0 ? '+' : '') + h : '') + (dur === 'temp' ? '（本回合）' : '') + (u.amp > 0 ? '（增幅 ×' + (1 + u.amp) + '）' : ''));
     // ⭐ 「此牌**首次**受到增益时，……」（MZ-01 映镜学徒 / MZ-07 镜廊行者）
     //    只认**正增益**（a>0 或 h>0）且**只触发一次**；先置位再回调 → 回调里再 buff 不会递归。
-    if (!u.buffFirst && ((a || 0) > 0 || (h || 0) > 0)) {
+    //    ⭐ 2026-11-26：`opts.noFirst` = **"复制"不是"受到增益"**（MZ-25 复制体 / MZ-06 复制），
+    //    不传这个的话，复制一个已经吃过增益的 MZ-01 时复制体会自己再触发一次「首次」⇒ 比原体大。
+    if (!u.buffFirst && !(opts && opts.noFirst) && ((a || 0) > 0 || (h || 0) > 0)) {
       u.buffFirst = true;
       var t = TRIG[u.cardId];
       if (t && t.firstBuff) t.firstBuff(g, u);
@@ -941,15 +943,29 @@
   }
   // MZ-06 镜庭之主：为此牌复制 1 个**任意单位**的全部增益与特性。
   //   「任意单位」= 不限定归属 → 引擎自动取**双方场上身材最大者**（不需要选目标）。
-  function copyAll(g, u) {
-    var cands = [];
-    g.players.forEach(function (p) { allUnits(p).forEach(function (x) { if (alive(x) && x.uid !== u.uid) cands.push(x); }); });
-    if (!cands.length) { log(g, '  └ 场上没有其他单位，无从复制'); return; }
-    cands.sort(function (a, b) { return (b.atk + b.hp) - (a.atk + a.hp); });
-    var src = cands[0];
-    // ⚠️ 「全部增益与特性」——**含「本回合」增益**（temp），别只复制 perm（术语表 §一「复制体」/ §七）。
-    ['perm', 'temp'].forEach(function (k) { (src[k] || []).forEach(function (b) { if (b.atk > 0 || b.hp > 0) buff(g, u, b.atk, b.hp, k, true); }); });
-    (src.keywords || new Set()).forEach(function (k) { if (k === '法术护盾') return; if (!hasKw(u, k)) grantKw(g, u, k, 'perm'); });
+  /* ⭐ 2026-11-26 重写：MZ-06 镜庭之主「复制 1 个任意非统帅单位的全部增益与特性」。
+   *   ① **目标由玩家选**（旧实现自动取最强，与卡面"任意"不符）—— 调用方传 `src`；
+   *   ② **跨侧**：src 可以是我方，也可以是敌方；
+   *   ③ **本回合的增益与特性一律落成永久**（用户裁决：到期不掉）；
+   *   ④ 复制是"快照"不是"受到增益" ⇒ 传 `noFirst`，不让复制体触发自己的「首次受到增益」。 */
+  function copyAll(g, u, src) {
+    if (!src || !alive(src)) { log(g, '  └ 【镜庭之主】目标已不在场 → 无从复制'); return; }
+    // 数值增益：perm + temp 全部落成 perm（本回合的也变永久）
+    ['perm', 'temp'].forEach(function (k) {
+      (src[k] || []).forEach(function (b) {
+        if (b.atk > 0 || b.hp > 0) buff(g, u, b.atk, b.hp, 'perm', true, { noFirst: true });
+      });
+    });
+    // 永久特性（法术护盾单独按层数处理，避免重复计数）
+    (src.keywords || new Set()).forEach(function (k) {
+      if (k === '法术护盾') return;
+      if (!hasKw(u, k)) grantKw(g, u, k, 'perm');
+    });
+    // ⭐ 本回合特性（tempKw）也转永久 —— 旧实现整块漏了，等于"本回合疾步/无法行动"复制不过来
+    (src.tempKw || new Set()).forEach(function (k) {
+      if (k === '法术护盾') return;
+      if (!hasKw(u, k)) grantKw(g, u, k, 'perm');
+    });
     for (var i = 0; i < (src.shield || 0); i++) grantKw(g, u, '法术护盾', 'perm');
     log(g, '  └ 【镜庭之主】复制了 ' + src.name + ' 的全部增益与特性（现 ' + u.atk + '/' + u.hp + '）');
   }
@@ -1062,7 +1078,8 @@
     // ⚠️ MZ-04 双镜相照「打出此牌时，赋予 1 个**我方单位** 1 层法术护盾」**必须选目标** →
     //    TRIG.play 拿不到目标列表，改在 play() 的单位分支里按 TARGET['MZ-04'] 解析（别在这里自我赋予）。
     'MZ-05': { spellPlayed: function (g, u) { buff(g, u, 1, 0, 'perm', true); log(g, '  └ 【数重之眼】我方打出法术 → +1/+0'); } },
-    'MZ-06': { play: function (g, u) { copyAll(g, u); } },
+    /* MZ-06 镜庭之主：**不在这里**——它要玩家选目标（可跨侧），走 play() 的 tgtList 分支。
+     *   ⛔ 别再往这里加 play: copyAll —— 会和 play() 里的复制**重复触发两次**。 */
     'MZ-07': { firstBuff: function (g, u) { grantKw(g, u, '疾步', 'perm'); log(g, '  └ 【镜廊行者】首次受到增益 → 获得疾步'); } },
     'MZ-08': { turnEnd: function (g, u) { if (g.players[u.owner].spellPlayedTurn > 0) { buff(g, u, 1, 1, 'perm', true); log(g, '  └ 【叠影术士】本回合打出过法术 → +1/+1'); } } },
     // MZ-11 千面映者：打出此牌时，我方每有 1 个「拥有增益的单位」→ 此牌 +1/+0
@@ -1359,8 +1376,11 @@
     'MZ-20': function (g, p) { var n = 0; allUnits(p).forEach(function (u) { buff(g, u, 1, 1, 'perm', true); n++; }); log(g, '  → 我方 ' + n + ' 个单位各 +1/+1'); },
     'MZ-21': function (g, p, t) { var u = t[0]; if (!u) return; buff(g, u, 2, 2, 'perm'); grantKw(g, u, '法术护盾', 'perm'); draw(p, g); log(g, '  → ' + u.name + ' +2/+2、1 层法术护盾，并抽 1 张牌'); },
     'MZ-22': function (g, p) {                                      // 往返之映：随机生成 1 张本回合已打出过的法术
-      var list = p.spellIdsThisTurn || [];
-      if (!list.length) { log(g, '  → 本回合还没打出过法术 → 无事发生'); return; }
+      /* ⛔ 2026-11-26 修：**必须排除自己**。`play()` 在结算前就把本牌的 cardId 记进
+       *   `spellIdsThisTurn`（:1896），不过滤的话随机池里含 MZ-22 自己 ⇒ 实测"复制自己"
+       *   （闸门 card_test MZ-22 报「手牌新增：MZ-22」）。与 GD-13「先离手再结算」同一类问题。 */
+      var list = (p.spellIdsThisTurn || []).filter(function (id) { return id !== 'MZ-22'; });
+      if (!list.length) { log(g, '  → 本回合还没打出过其它法术 → 无事发生'); return; }
       var def = CARD[list[Math.floor(g.rng() * list.length)]];
       if (!def) return;
       pushHand(g, p, inst(def, p.idx, 'regular'));
@@ -1395,9 +1415,15 @@
     if (!def) { log(g, '  └ ⚠️ 复制失败：卡表里没有 ' + u.cardId); return null; }
     var c = mkUnit(def, p.idx, { token: true });
     // ⚠️ 「当前状态（含其**全部**增益与特性）」—— temp（本回合）也要一起复制，且维持同样的时长档
-    ['perm', 'temp'].forEach(function (k) { (u[k] || []).forEach(function (b) { buff(g, c, b.atk, b.hp, k, true); }); });
+    //    ⭐ 2026-11-26 用户裁决：**复制体 = 原体的精确快照**。所以：
+    //    ① 复制走 `noFirst`（复制不是"受到增益"，不该触发复制体自己的「首次」）；
+    //    ② 复制完把 `buffFirst` 也照抄原体 —— 否则原体已用过「首次」、复制体却能再用一次。
+    ['perm', 'temp'].forEach(function (k) { (u[k] || []).forEach(function (b) { buff(g, c, b.atk, b.hp, k, true, { noFirst: true }); }); });
     (u.keywords || new Set()).forEach(function (k) { if (k === '法术护盾') return; if (!hasKw(c, k)) grantKw(g, c, k, 'perm'); });
+    /* 本回合特性也照抄（保持时长档：tempKw 仍是 tempKw，因为它本身就是"快照"） */
+    (u.tempKw || new Set()).forEach(function (k) { if (k === '法术护盾') return; if (!hasKw(c, k)) grantKw(g, c, k, 'temp'); });
     for (var i = 0; i < (u.shield || 0); i++) grantKw(g, c, '法术护盾', 'perm');
+    if (u.buffFirst) c.buffFirst = true;              // ②「首次」状态是快照的一部分
     if (u.hp < c.hp) c.hp = u.hp;                     // 受伤状态一并复制（"当前状态"）
     pushBench(g, p, c);
     log(g, '  └ 召唤【' + def.name + '】的复制体（' + c.atk + '/' + c.hp + '）');
@@ -1594,6 +1620,11 @@
     'CB-27': [{ side: 'enemy', n: 1 }, { side: 'enemy', n: 1, cond: function (g, p) { return hasCmdLv(p, 'CC-03', 3); } }],
     // ⚠️ MZ-04 是**单位牌但要选目标**（赋予 1 个我方单位 1 层法术护盾）—— 表里必须有它，否则界面不会进"选目标"
     'MZ-04': [{ side: 'ally', n: 1 }],
+    /* ⭐ 2026-11-26：MZ-06 镜庭之主「复制 1 个任意单位的全部增益与特性」——
+     *   ① 玩家选（旧实现自动取最强，与卡面"任意"不符）；
+     *   ② **跨侧**：我方或敌方都能选（`side:'any'`）；
+     *   ③ **排除统帅**（用户裁决：怕强度崩坏与连带 BUG）。 */
+    'MZ-06': [{ side: 'any', n: 1, nonCmd: true }],
     'MZ-13': [{ side: 'ally', n: 1 }],
     'MZ-14': [{ side: 'ally', n: 1 }],
     'MZ-15': [{ side: 'enemy', n: 1 }],
@@ -1615,7 +1646,11 @@
     sp.forEach(function (grp) {
       if (grp.cond && !grp.cond(g, p)) return;               // ⭐ 条件目标组（如 CB-27 的第二个目标只在 CC-03 Lv3 时出现）
       if (grp.side === 'enemyCity') { out.push({ grp: grp, pool: [], city: true }); return; }
-      var pool = grp.side === 'ally' ? aliveUnits(p) : foeUnits(g, p);
+      /* ⭐ 2026-11-26：新增 `side:'any'` = **跨侧单段，任选 1 个**（MZ-06 镜庭之主）。
+       *   与 SD-04 的"跨侧两段各 1 个"不同：这里只有**一段**、need=1，候选池是双方合并。
+       *   ⇒ markTargets 天然支持（合并池 + 全部可点 + need=1），UI 不用改。 */
+      var pool = grp.side === 'ally' ? aliveUnits(p)
+        : (grp.side === 'any' ? aliveUnits(p).concat(foeUnits(g, p)) : foeUnits(g, p));
       if (grp.onlyCmd) pool = pool.filter(function (u) { return u.isCommander; });
       if (grp.nonCmd) pool = pool.filter(function (u) { return !u.isCommander; });
       if (grp.filter) pool = pool.filter(grp.filter);
@@ -1864,6 +1899,14 @@
         var tg = (tgtList || [])[0];
         if (tg && alive(tg)) grantKw(g, tg, '法术护盾', 'perm');
         else log(g, '  └ 【双镜相照】没有合法目标 → 未赋予护盾');
+      }
+      /* ⭐ 2026-11-26：MZ-06 镜庭之主「复制 1 个任意单位的全部增益与特性」。
+       *   目标由玩家选（TARGET `side:'any', nonCmd`）⇒ 必须在这里拿 `tgtList`，
+       *   因为 `fireUnit(g,u,evt)` 只传 (g,u) 拿不到目标。 */
+      if (c.cardId === 'MZ-06') {
+        var tg6 = (tgtList || [])[0];
+        if (tg6 && alive(tg6)) copyAll(g, nu, tg6);
+        else log(g, '  └ 【镜庭之主】没有合法目标 → 无从复制');
       }
       if (p.grantedTriggers) { buff(g, nu, 1, 0, 'perm', true); }
       /* ⭐ 基石（阵营关键词）：**任何**带「基石」的单位（军备选项 / 常规牌 / 将来新增）都在这里合并。

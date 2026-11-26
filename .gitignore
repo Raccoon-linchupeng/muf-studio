@@ -60,3 +60,6 @@ tools/muf-engine/mockups/_seq_*.png
 
 # ---- 音频素材试听页 + 免费可商用素材（22MB/225 文件，本地保有，不入仓） ----
 MUF音频试听/
+
+# ---- Office 打开文件时生成的锁文件（WPS/Excel）----
+~$*

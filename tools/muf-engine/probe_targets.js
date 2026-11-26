@@ -82,6 +82,31 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   chk(!!foes[2].chain && !!foes[0].chain, '选满 2 个后两敌都上锁链');
   chk(P.hand.length >= 2, '抽 2 张牌到手（手牌 ' + P.hand.length + '）');
 
+  /* ④ ⭐ 2026-11-26：MZ-06 镜庭之主 = **跨侧单段、任选 1 个**（side:'any'）——
+   *   我方非统帅 + 敌方非统帅都应可点，**双方统帅都不行**（用户裁决：怕强度崩坏）。
+   *   这是穷举矩阵里"新的一格"，UI 依赖 markTargets 的"合并池 + 全部可点"天然支持。
+   *   ⚠️ 夹具直接往 field 塞单位对象（不走 placeUnitAt —— 那条路径要求先进"选格位"态）。 */
+  const mkU = (uid2, cid, owner, atk, hp, isCmd) => ({
+    uid: uid2, def: isCmd ? M.CMDR[cid] : M.CARD[cid], cardId: cid, name: cid, owner: owner,
+    zone: 'field', slot: 0, hp: hp, maxHp: hp, baseMaxHp: hp, atk: atk, baseAtk: atk,
+    keywords: new Set(), tempKw: new Set(), buffs: [], level: isCmd ? 1 : 0, isCommander: !!isCmd,
+    temp: [], perm: [], aura: [], protocols: {}, amp: 0, shield: 0
+  });
+  P.field = new Array(5).fill(null);
+  const myUnit = mkU(uid++, 'SD-01', 0, 1, 2, false);   P.field[1] = myUnit;
+  const myCmd = mkU(uid++, 'CC-03', 0, 3, 8, true);      P.field[3] = myCmd;
+  P.energy = 99;
+  const mz6 = { uid: uid++, def: M.CARD['MZ-06'], cardId: 'MZ-06', owner: 0, kind: 'regular' };
+  P.hand.push(mz6); w.render();
+  w.onHandClick(mz6);
+  await wait(90);
+  const t6 = [...d.querySelectorAll('.cc.targetable')].map(el => el.getAttribute('data-uid'));
+  const idsIn = u => t6.indexOf(String(u.uid)) >= 0;
+  chk(idsIn(myUnit), 'MZ-06：**我方**非统帅可点（跨侧任选）');
+  chk(foes.some(f => idsIn(f)), 'MZ-06：**敌方**非统帅可点');
+  chk(!idsIn(myCmd), 'MZ-06：**我方统帅不可点**（用户裁决排除）');
+  chk(t6.length === 1 + foes.length, 'MZ-06：可点目标数 = 我方 1 + 敌方 ' + foes.length + '（实际 ' + t6.length + '）');
+
   chk(errs.length === 0, '页面错误 ' + errs.length + ' 条' + (errs.length ? '：' + errs.join(' | ') : ''));
   console.log('\n' + (fails.length ? '❌ 硬失败 ' + fails.length + ' 条' : '✅ 全部通过'));
   process.exit(fails.length ? 1 : 0);

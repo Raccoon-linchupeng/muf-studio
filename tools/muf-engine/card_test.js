@@ -1384,12 +1384,16 @@ C('切片3·复制体含本回合增益', 'MZ-25 复制体 / MZ-06 镜庭之主�
   M.humanPlayAI(s.g, s.P, c, [src]); flushD(s);
   var cp = M.allUnits(s.P).filter(function (u) { return u.cardId === 'SD-01' && u !== src; })[0];
   var ok25 = !!cp && (cp.atk === src.atk) && (cp.hp === src.hp);
-  // MZ-06 镜庭之主：打出此牌时，为此牌复制 1 个任意单位的全部增益与特性
+  // MZ-06 镜庭之主：打出此牌时，复制 1 个**任意非统帅**单位的全部增益与特性（本回合的转永久）
   var s2 = scene('MZ', 'SD');
   var big = spawn(s2, s2.P, 'SD-05');                       // 2/5
-  M.buff(s2.g, big, 0, 4, 'temp');                          // 本回合 +0/+4 → 全场上身材最大
-  var mz6 = spawn(s2, s2.P, 'MZ-06');
-  var ok6 = !!mz6 && (mz6.maxHp === mz6.baseMaxHp + 4);
+  M.buff(s2.g, big, 0, 4, 'temp');                          // 本回合 +0/+4
+  /* ⭐ 2026-11-26：MZ-06 改为玩家选目标 ⇒ 必须传 targets（旧 `spawn` 无目标会不复制）。 */
+  var mz6c = give(s2, s2.P, 'MZ-06');
+  M.humanPlayAI(s2.g, s2.P, mz6c, [big]);
+  var mz6 = find(s2.P, 'MZ-06');
+  /* 转永久后**上限**仍 +4（perm 加血同样加上限），但 temp 条数应为 0 —— 两者一起验。 */
+  var ok6 = !!mz6 && (mz6.maxHp === mz6.baseMaxHp + 4) && (mz6.temp.length === 0);
   return [sp && ok25 && ok6,
     '源 本回合 +3/+0：' + src.baseAtk + '→' + src.atk + '｜MZ-25 复制体 ' + (cp ? cp.atk + '/' + cp.hp : '未生成') + '（应 ' + src.atk + '/' + src.hp + '）'
     + '｜MZ-06 上限 ' + (mz6 ? mz6.baseMaxHp + '→' + mz6.maxHp : '?') + '（应 +0/+4 也复制过来）'];
@@ -1828,12 +1832,15 @@ C('MZ-05', '数重之眼 2费：我方打出法术时 +1/+0', function () {
   cast(s, s.P, 'MZ-13', [ally]); flush(s);
   return [u.atk === a0 + 1, '打出法术后数重之眼 ' + stat(u) + '（应攻 +1）'];
 });
-C('MZ-06', '镜庭之主 9费：复制场上最强单位的全部增益与特性', function () {
+C('MZ-06', '镜庭之主 9费：复制**指定**单位的全部增益与特性', function () {
   var s = scene('MZ'); var big = spawn(s, s.P, 'SD-15'); M.buff(s.g, big, 3, 3, 'perm'); M.grantKw(s.g, big, '疾步', 'perm');
-  var u = spawn(s, s.P, 'MZ-06');
+  /* ⭐ 2026-11-26：MZ-06 改为**玩家选目标**（旧实现自动选最强）⇒ 这里必须传 targets，
+   *   否则 tgtList[0] 为空、不复制（这就是本用例此前会红的原因）。 */
+  cast(s, s.P, 'MZ-06', [big]);
+  var u = find(s.P, 'MZ-06');
   var d = M.CARD['MZ-06'];
-  return [u.atk === d.atk + 3 && u.maxHp === d.hp + 3 && M.hasKw(u, '疾步'),
-    '复制后 ' + stat(u) + '（应 ' + (d.atk + 3) + '/' + (d.hp + 3) + ' 且有疾步）'];
+  return [!!u && u.atk === d.atk + 3 && u.maxHp === d.hp + 3 && M.hasKw(u, '疾步'),
+    u ? '复制后 ' + stat(u) + '（应 ' + (d.atk + 3) + '/' + (d.hp + 3) + ' 且有疾步）' : '未上场'];
 });
 C('MZ-07', '镜廊行者 3费：首次受到增益时获得疾步', function () {
   var s = scene('MZ'); var u = spawn(s, s.P, 'MZ-07');
@@ -1929,6 +1936,62 @@ C('MZ-21', '众镜齐明 6费：+2/+2、1 层护盾并抽 1', function () {
   cast(s, s.P, 'MZ-21', [u]); flush(s);
   return [u.atk === a0 + 2 && u.maxHp === m0 + 2 && M.hasKw(u, '法术护盾') && s.P.hand.length === h0 + 1,
     stat(u) + '；护盾=' + M.hasKw(u, '法术护盾') + '；抽 ' + (s.P.hand.length - h0)];
+});
+
+/* ⭐ 2026-11-26 补三条裸奔用例（MZ-22 / MZ-23 此前**零闸门**）+ MZ-06/MZ-25 改造后的核心语义。
+ *   MZ-06 改造要点：玩家选目标（可跨侧）、只限**非统帅**、本回合增益与特性**转永久**。
+ *   MZ-25 改造要点：**复制体 = 原体精确快照**（复制不触发「首次受到增益」，且 buffFirst 照抄）。 */
+C('MZ-22', '往返之映 2费：本回合打过的法术 → 手牌生成 1 张', function () {
+  var s = scene('MZ');
+  s.P.spellIdsThisTurn = ['MZ-15'];                 // 模拟本回合已打出「破镜之刺」
+  var h0 = s.P.hand.length;
+  cast(s, s.P, 'MZ-22', []); flush(s);
+  var got = s.P.hand.slice(h0).map(function (c) { return c.cardId; });
+  var ok1 = got.indexOf('MZ-15') >= 0;
+  /* ⭐ 对照组：本回合**只打过 MZ-22 自己** → 必须不生成。
+   *   病根：`play()` 在结算前就把本牌 cardId 记进 spellIdsThisTurn，不过滤就会"复制自己"
+   *   （2026-11-26 实测：手牌新增的是 MZ-22）。 */
+  var s2 = scene('MZ');
+  s2.P.spellIdsThisTurn = ['MZ-22'];
+  var h2 = s2.P.hand.length;
+  cast(s2, s2.P, 'MZ-22', []); flush(s2);
+  var got2 = s2.P.hand.slice(h2).map(function (c) { return c.cardId; });
+  var ok2 = got2.length === 0;
+  return [ok1 && ok2, '打过破镜之刺 → 生成 ' + (got.join(',') || '无') + '｜只打过自己 → 生成 ' + (got2.join(',') || '无')];
+});
+
+C('MZ-23', '照留其形 5费：指定我方统帅 → 手牌生成该统帅牌', function () {
+  var s = scene('MZ');
+  var cmd = spawnCmd(s, s.P, 'MC-01') || find(s.P, 'MC-01');
+  var h0 = s.P.hand.length;
+  cast(s, s.P, 'MZ-23', [cmd]); flush(s);
+  var made = s.P.hand.slice(h0);
+  return [made.some(function (c) { return c.cardId === 'MC-01' && c.kind === 'commander'; }),
+    '生成：' + (made.map(function (c) { return c.cardId + '/' + c.kind; }).join(',') || '无')];
+});
+
+C('MZ-06', '镜庭之主 9费：复制任意非统帅单位的增益（本回合的转永久）', function () {
+  var s = scene('MZ');
+  var src = spawn(s, s.O, 'SD-15');                 // 敌方单位（跨侧选择）
+  M.buff(s.g, src, 1, 1, 'temp', false);            // 本回合 +1/+1
+  cast(s, s.P, 'MZ-06', [src]);
+  var nu = find(s.P, 'MZ-06');
+  var permA = nu ? nu.perm.reduce(function (a, b) { return a + (b.atk || 0); }, 0) : 0;
+  /* 基础 1/1 + 复制来的 1/1 = 2/2；且**必须是 perm**（temp 长度 0），否则回合末会掉。 */
+  return [!!nu && nu.atk === 2 && nu.temp.length === 0 && permA === 1,
+    nu ? stat(nu) + '；perm攻+' + permA + '；temp条数=' + nu.temp.length : '未上场'];
+});
+
+C('MZ-25', '镜花水月 4费：复制体 = 原体精确快照（不额外触发「首次」）', function () {
+  var s = scene('MZ');
+  var src = spawn(s, s.P, 'MZ-01');                 // 1/1 映镜学徒
+  src.buffFirst = true;                             // 原体**已用过**「首次受到增益」
+  M.buff(s.g, src, 1, 1, 'perm', false);            // → 2/2
+  cast(s, s.P, 'MZ-25', [src]); flush(s);
+  var cp = M.allUnits(s.P).filter(function (u) { return u.cardId === 'MZ-01' && u.uid !== src.uid; })[0];
+  /* 精确快照：复制体必须和原体一样 2/2；旧实现会因复制触发「首次」变成 3/3。 */
+  return [!!cp && cp.atk === src.atk && cp.hp === src.hp && !!cp.buffFirst,
+    cp ? '原体 ' + stat(src) + ' / 复制体 ' + stat(cp) + '；复制体buffFirst=' + !!cp.buffFirst : '未生成复制体'];
 });
 
 // ---------------- 运行 ----------------
