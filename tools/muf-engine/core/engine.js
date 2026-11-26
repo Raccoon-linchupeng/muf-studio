@@ -1050,6 +1050,16 @@
     })[0];
   }
   function foeUnits(g, p, f) { return aliveUnits(g.players[1 - p.idx]).filter(f || function () { return true; }); }
+  /* 「我方最弱的 1 个单位」（SD-X02 奠基之礼）—— 与 `strongest` 对称。
+   *   ⚠️ 判据是 **攻+血总量**（不是只看攻）：只看攻的话 0/9 的墙和 0/1 的兵会同权，
+   *   而卡面的「最弱」在玩家读感里明显是"又小又脆"那个。并列时按 uid 取先上场的。 */
+  function weakest(p) {
+    var us = aliveUnits(p);
+    if (!us.length) return null;
+    return us.slice().sort(function (a, b) {
+      return ((a.atk + a.hp) - (b.atk + b.hp)) || (a.uid - b.uid);
+    })[0];
+  }
 
   // ⭐⭐ 多目标法术的**逐次结算顺序**（2026-10-13 用户裁决显式固化，= 附 10b 那条「第 1 次」的"第 1 个是谁"）
   //   口径 = **目标阵营的排列顺序**：军营行（从左→右）→ 战场行（从左→右）。
@@ -1749,7 +1759,12 @@
     COST_HOOKS.forEach(function (fn) { dyn += (fn(c, p) || 0); });
     if (HOOKS.costOf) dyn += (HOOKS.costOf(c, p) || 0);      // 兼容旧槽位
     base -= dyn;
-    if (id === 'MZ-X01') base = Math.max(5, base);          // 受光之镜：费用最低 5
+    /* ⭐ 征途 MZ-X01 受光之镜（2026-11-27 修）：本牌局我方每打出 1 张增益法术 → 此牌费用 −1，最低 5。
+     *   旧实现把减费绑在「**场上已有**受光之镜」上（还会逐张实例改 `costMod`）⇒ 12 费的镜子
+     *   必须先花满 12 费打出第一张，之后才有减费，实测连打三张增益法术是 12→12→12，等于永不生效。
+     *   ⇒ 改为**牌局级计数**（记在玩家身上）：后抽到的、洗回牌库再抽到的都自动吃到，也不会重复减。
+     *   ⚠️ `p` 在 UI 的费用预览里可能是 undefined（`ui_v2` 用 try 兜），所以这里必须容错。 */
+    if (id === 'MZ-X01') base = Math.max(5, base - ((p && p.buffSpellsPlayed) || 0));
     var red = 0;
     // CC-01 周瑜 Lv3（此牌存活时）：我方所有**锁链类**法术牌费用 −1
     if (cmdIs(p, 'CC-01', 3) && CHAIN_SPELLS[id]) red += 1;
@@ -2006,13 +2021,9 @@
     p.spellsPlayedGame = (p.spellsPlayedGame || 0) + 1;
     // 征途：协议牌计数（机械造物主的升级条件用）
     if (c.cardId === 'DM-04' || c.cardId === 'DM-05' || c.cardId === 'DM-06') p.protocolCount = (p.protocolCount || 0) + 1;
-    // ⭐ 征途 MZ-X01 受光之镜：每打出 1 张增益法术，牌库/手牌里的它费用 −1（下限 5 由 costOf 兜）
-    if (BUFF_SPELLS[c.cardId] && allUnits(p).some(function (u) { return alive(u) && u.cardId === 'MZ-X01'; })) {
-      p.deck.concat(p.hand).forEach(function (cc2) {
-        if (cc2.cardId === 'MZ-X01' && cc2 !== c) cc2.costMod = (cc2.costMod || 0) - 1;
-      });
-      log(g, '  └ 【受光之镜】增益法术已打出 → 此牌费用 −1');
-    }
+    // ⭐ 征途 MZ-X01 受光之镜：本牌局我方每打出 1 张增益法术 → 此牌费用 −1（下限 5 在 costOf 里夹）
+    //   ⛔ 别改回「逐张实例扣 costMod」：那样新抽到的、复制出来的实例拿不到，且离场再回库会重复扣。
+    if (BUFF_SPELLS[c.cardId]) p.buffSpellsPlayed = (p.buffSpellsPlayed || 0) + 1;
     (p.spellIdsThisTurn = p.spellIdsThisTurn || []).push(c.cardId);
     if (hasCmdLv(p, 'MC-02', 3)) {
       var s2 = strongest(p);
@@ -2592,6 +2603,10 @@
       if (p.delayedFx && p.delayedFx.length) {
         var fx = p.delayedFx; p.delayedFx = [];
         fx.forEach(function (e) {
+          /* ⭐ 2026-11-27 MZ-X03 照影成杀：`when` = 还要经过几个「回合开始」才求值。
+           *   普通目标 when=1（下个回合开始）；敌方**统帅** when=2（下下个回合开始）——卡面本就如此，
+           *   旧实现一视同仁 ⇒ 敌帅下一个回合就被抹除。 */
+          if (e.when > 1) { e.when--; p.delayedFx.push(e); log(g, '  └ 【' + e.label + '】延迟效果再等 1 个回合开始'); return; }
           if (e.kind === 'damage') {
             var t = null;
             g.players.forEach(function (q) { allUnits(q).forEach(function (x) { if (x.uid === e.uid) t = x; }); });
@@ -2605,6 +2620,16 @@
             draw(p, g); log(g, '  └ 【' + e.label + '】延迟效果：抽 ' + e.n + ' 张');
           }
         });
+      }
+      /* ⭐ 征途 SD-X02 奠基之礼（2026-11-27 用户裁决：**无限持续，每回合重新找最弱单位**）：
+       *   旧实现把 `recur` 挂在**打出时那个单位**身上、只走 3 回合 ⇒ 那个单位一死效果就断，
+       *   也永远不会改投给新的最弱单位。现在改成**玩家级**，每回合开始重新扫一次。 */
+      if (p.recurWeak) {
+        var _wk = weakest(p);
+        if (_wk) {
+          buff(g, _wk, p.recurWeak.atk || 0, p.recurWeak.hp || 0, 'perm', true);
+          log(g, '  └ 【奠基之礼】我方最弱单位 ' + _wk.name + ' +' + (p.recurWeak.atk || 0) + '/+' + (p.recurWeak.hp || 0));
+        } else log(g, '  └ 【奠基之礼】我方场上没有单位 → 本回合不结算');
       }
       allUnits(p).forEach(function (u) {
         if (u.isCommander && u.cardId === 'CH-01' && (u.level || 1) >= 2 && !(hasKw(u, '法术护盾') && u.shield > 0)) { grantKw(g, u, '法术护盾', 'perm'); }
@@ -3114,7 +3139,7 @@
       checkWin(g); return true;
     },
     specOf: specOf, groups: groups, needTargets: needTargets, armInst: armInst, liveStack: liveStack,
-    allUnits: allUnits, aliveUnits: aliveUnits, foeUnits: foeUnits, strongest: strongest,
+    allUnits: allUnits, aliveUnits: aliveUnits, foeUnits: foeUnits, strongest: strongest, weakest: weakest,
     hasKw: hasKw, hasAttackTrigger: function (u) { return !!(TRIG[u.cardId] && TRIG[u.cardId].attack); },
     // ⭐ 军营定长 7 槽（2026-10-15）：界面/测试请用这几个，别直接读 p.bench.length
     benchCount: benchCount, benchUnits: benchUnits, benchSlotOf: benchSlotOf,
@@ -3151,7 +3176,7 @@
     grantKw: grantKw, hasKw: hasKw, alive: alive,
     summon: summon, summonN: summonN,
     pushHand: pushHand, draw: draw, applyChain: applyChain, removeChain: removeChain,
-    strongest: strongest, cmdUnit: cmdUnit, cmdUnits: cmdUnits,
+    strongest: strongest, weakest: weakest, cmdUnit: cmdUnit, cmdUnits: cmdUnits,
     allUnits: allUnits, aliveUnits: aliveUnits, foeUnits: foeUnits,
     gainToken: gainToken, costOf: costOf, log: log, sync: sync,
     pendBuff: pendBuff, applyAuras: applyAuras

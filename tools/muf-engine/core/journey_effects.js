@@ -5,23 +5,25 @@
  * 加载顺序：data/slice_v1.js → data/journey_cards.js → core/engine.js
  *          → core/journey_effects.js → core/journey.js → core/ai.js
  *
- * 14 张全部实现。
+ * 14 张征途专属 + 4 张 Lv3 专属牌 + 6 张暗黑万械宫（DM）全部实现 —— 共注册 24 处。
+ * ⚠️ 逐卡行为闸门在 `journey_card_test.js`；`card_test.js` **不加载本文件**（只加载 slice + engine），
+ *    所以别去那里找征途卡的用例，找不到不是漏写。
  * ============================================================================ */
 (function (g) {
   var M = g.MUF;
   if (!M || !M.registerSpell) { console.warn('[journey_effects] 引擎未就绪'); return; }
   var F = M.fx;
 
-  function cmdOf(p) { var cs = F.cmdUnits(p); return cs.length ? cs[0] : null; }
-  function weakest(p) {
-    var us = F.aliveUnits(p);
-    if (!us.length) return null;
-    return us.slice().sort(function (a, b) { return (a.atk + a.hp) - (b.atk + b.hp) || (a.uid - b.uid); })[0];
-  }
+  /* 「我方最强统帅」：GD-X01 的攻击/格挡加成、GD-X03 的伤害基数都读它。
+   *   ⚠️ 旧实现是 `cmdUnits(p)[0]`（第一个统帅）—— 场上有两个统帅时会给**最弱**那只加，
+   *   与卡面「最强统帅」不符（实测：弱统帅 5/2 吃到 +0/+3，最强的 12/12 一点没加）。 */
+  function cmdOf(p) { return F.strongest(p, { onlyCmd: true }); }
 
   /* ---------------- 目标规格（AI/界面选目标用） ---------------- */
-  [['GD-X02', [{ side: 'ally', n: 1 }]],
-   ['GD-X03', [{ side: 'enemy', n: 1 }]],
+  /* ⚠️ GD-X02 阿瑞斯的战吼**没有目标**（卡面只写"立即获得 1 次进攻权"）。
+   *   旧实现给它登记了 `[{side:'ally',n:1}]` ⇒ 空场时被判 `target`、卡灰着打不出（实测复现）。
+   *   ⛔ 加新卡前先读一遍卡面：这里多登记一条，就等于给这张牌凭空加了一个"必须选目标"的门槛。 */
+  [['GD-X03', [{ side: 'enemy', n: 1 }]],
    ['CB-X02', [{ side: 'enemy', n: 1 }]],
    ['CB-X03', [{ side: 'ally', n: 1 }]],
    ['MZ-X02', [{ side: 'ally', n: 1 }]],
@@ -109,17 +111,24 @@
   M.registerSpell('MZ-X02', function (game, p, t, c) {
     var tgt = t && t[0];
     if (!tgt) { F.log(game, '  └ 【镜前的祝祷】无目标'); return; }
-    // 统计"来自增益的总加成"（perm + temp + aura 的 atk/hp）
-    var atk = 0, hp = 0;
-    [tgt.perm, tgt.temp, tgt.aura].forEach(function (arr) {
-      (arr || []).forEach(function (b) { atk += (b.atk || 0); hp += (b.hp || 0); });
+    /* ⭐ 2026-11-27 修：**真删条目**，不是加一条负 perm 抵消。
+     *   旧实现用 `buff(-atk,-hp,'perm')` 抵消 ⇒ 原来的正向条目还留在数组里，`hasGain()`
+     *   （MZ-09 镜痕之盾「格挡者有增益」/ MZ-11 千面映者「拥有增益的单位」）继续判真 ——
+     *   一个"已被剥光"的单位仍然算有增益。数字看着对，账是错的。
+     * ⚠️ **不动 `aura`**：光环是场上给的，删了下一帧 `applyAuras` 又加回来；旧实现把 aura
+     *   也算进转移量 ⇒ 等于凭空多送一份。这里只结算 perm / temp。 */
+    var atk = 0, hp = 0, n = 0;
+    ['perm', 'temp'].forEach(function (k) {
+      tgt[k] = (tgt[k] || []).filter(function (b) {
+        var a = b.atk || 0, h = b.hp || 0;
+        if (a > 0 || h > 0) { atk += a; hp += h; n++; return false; }   // 只搬正向增益；减益条目原样留着
+        return true;
+      });
     });
     if (!atk && !hp) { F.log(game, '  └ 【镜前的祝祷】目标没有增益可转移'); return; }
-    // 移除（用反向 buff 抵消，perm 用 -atk/-hp）
-    F.buff(game, tgt, -atk, -hp, 'perm', true);
-    // 转给下一个打出的我方单位
+    F.sync(tgt);                    // 真删后必须重算：maxHp 回落、当前 hp 被夹到新上限
     F.pendBuff(game, p.idx, { atk: atk, hp: hp }, 'unit');
-    F.log(game, '  └ 【镜前的祝祷】移除 ' + tgt.name + ' 的 +' + atk + '/+' + hp + '，转给下一个打出的单位');
+    F.log(game, '  └ 【镜前的祝祷】移除 ' + tgt.name + ' 的 +' + atk + '/+' + hp + '（' + n + ' 条增益），转给下一个打出的单位');
   });
 
   // MZ-X03 照影成杀（7费 快速）：指定敌方单位，下回合开始击杀
@@ -127,8 +136,12 @@
     var tgt = t && t[0];
     if (!tgt) { F.log(game, '  └ 【照影成杀】无目标'); return; }
     p.delayedFx = p.delayedFx || [];
-    p.delayedFx.push({ kind: 'damage', uid: tgt.uid, n: 99, label: '照影成杀' });
-    F.log(game, '  └ 【照影成杀】' + tgt.name + ' 将在下回合开始时被抹除（以 99 点伤害实现）');
+    /* ⭐ when = 还要经过几个「回合开始」（引擎 `doTurnStart` 里递减）：
+     *   普通单位 1（下个回合开始）／**敌方统帅 2**（下下个回合开始）。
+     *   卡面本来就写了这一条，旧实现没区分 ⇒ 敌帅下个回合就被抹除，"慢一拍的处决"变成了即时处决。 */
+    var when = tgt.isCommander ? 2 : 1;
+    p.delayedFx.push({ kind: 'damage', uid: tgt.uid, n: 99, label: '照影成杀', when: when });
+    F.log(game, '  └ 【照影成杀】' + tgt.name + ' 将在' + (when === 2 ? '下下个' : '下个') + '回合开始时被抹除（以 99 点伤害实现）');
   });
 
   /* ---------------- 沙河 ---------------- */
@@ -143,11 +156,14 @@
 
   // SD-X02 奠基之礼（5费 瞬发）：立即以及接下来每个回合开始，赋予我方最弱单位 +0/+2
   M.registerSpell('SD-X02', function (game, p) {
-    var w = weakest(p);
+    var w = F.weakest(p);
     if (!w) { F.log(game, '  └ 【奠基之礼】没有我方单位'); return; }
     F.buff(game, w, 0, 2, 'perm');
-    w.recur = { atk: 0, hp: 2, turns: 3 };
-    F.log(game, '  └ 【奠基之礼】' + w.name + ' +0/+2，并在接下来 3 个回合开始各 +0/+2');
+    /* ⭐ 2026-11-27 用户裁决：**无限持续**，并且每回合开始**重新找当时的最弱单位**。
+     *   旧实现 `w.recur = {turns:3}` 是"单位级"的 ⇒ 那个单位一死效果就断，也永远不换人。
+     *   现在只挂玩家级标记，结算在引擎 `doTurnStart`（与 `u.recur` 同一批）。 */
+    p.recurWeak = { atk: 0, hp: 2 };
+    F.log(game, '  └ 【奠基之礼】' + w.name + ' +0/+2；此后每个回合开始都对当时的最弱单位 +0/+2');
   });
 
   // SD-X03 倾卷之仪（3费 同步）：抽出剩余的牌
@@ -264,13 +280,8 @@
     F.log(game, '  └ 【丰碑】' + c.name + ' 生命 ' + before + ' → ' + c.hp + '（上限 ' + c.maxHp + '）');
   });
 
-  /* ---------------- TODO：需要新机制的 3 张 ----------------
-   * CB-X01 乌林纵火者（2费 1/2）：此牌在场时「火攻」伤害 +1
-   *   → 需要 fireAttack 读光环，属战斗内核；用钩子补要改引擎结算
-   * CB-X04 火趁风威（4费 慢速）：本回合每有敌方单位阵亡 → 对城 1 伤
-   *   → 需要"本回合敌方阵亡计数"，引擎只有 p.killUnits（整局）
-   * MZ-X01 受光之镜（12费 8/5 无双）：每打出 1 张增益法术费用 −1（最低 5）
-   *   → 需要"打出法术时改另一张牌的费用"，无对应触发点
-   * ------------------------------------------------------------ */
+  /* ⚠️ 2026-11-27 清掉一段过期 TODO：这里曾写「CB-X01 乌林纵火者 / CB-X04 火趁风威 / MZ-X01 受光之镜
+   *  需要新机制、未实现」，但那三张**都已经做了**（CB-X01 走 fireAttack、CB-X04 走 foeDiedThisTurn、
+   *  MZ-X01 走 p.buffSpellsPlayed）。留着会误导后来人以为它们是坑，别再往这里补 TODO。 */
   console.log('[journey_effects] 已注册 24 张征途卡效果（含 4 张 Lv3 专属牌）');
 })(globalThis);
