@@ -8978,30 +8978,35 @@ function choiceCssEnsure() {
   var st = document.getElementById('mufChoiceCss');
   if (!st) { st = document.createElement('style'); st.id = 'mufChoiceCss'; document.head.appendChild(st); }
   st.textContent =
-    /* 遮罩从 .82 降到 .52、面板靠底：选择时场面仍可读（对手牌让位，反正选择期间不看手牌） */
-    '#choiceBox{display:none;position:fixed;inset:0;z-index:270;background:rgba(4,6,9,.52);' +
-    'align-items:flex-end;justify-content:center;padding:24px 24px 46px}' +
+    /* 居中 + 放大：二选一这类"看文案/数值就能决定"的选择，居中更有决策分量（炉石 Choose One 同理）。
+     *   ⚠️ 但**选目标（gd04Target）必须看得见场上单位**，居正中会挡住战场 ⇒ 该类型用 `.pos-bottom` 靠底。
+     *   面板宽度随选项数收缩（fit-content + min-width 560），否则 2 张卡摊在 780 宽里太空。
+     *   遮罩统一 .42：即使居中，战场边缘与城池血量仍可读。 */
+    '#choiceBox{display:none;position:fixed;inset:0;z-index:270;background:rgba(4,6,9,.42);' +
+    'align-items:center;justify-content:center;padding:24px}' +
     '#choiceBox.open{display:flex}' +
-    '.cp-panel{width:100%;max-width:660px;background:linear-gradient(180deg,#10141a,#0b0e13);' +
-    'border:1px solid rgba(224,179,76,.28);border-radius:12px;padding:14px 18px 16px;color:#e9e4d8;' +
-    'text-align:center;box-shadow:0 18px 48px rgba(0,0,0,.6)}' +
-    '.cp-panel h3{font-family:var(--serif,Georgia,serif);font-size:18px;font-weight:400;letter-spacing:.14em;' +
-    'color:#f0d69a;margin:0 0 3px}' +
-    '.cp-panel .lead{font-size:12px;color:#8d8b84;margin:0 0 12px}' +
-    '.cp-opts{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}' +
-    '.cp-opts button{display:flex;flex-direction:column;width:104px;padding:6px;border-radius:8px;' +
-    'cursor:pointer;background:#12171e;border:1px solid #333a46;color:#e9e4d8;font:inherit;text-align:center;' +
-    'transition:transform .16s,border-color .16s,background .16s}' +
-    '.cp-opts button:hover{transform:translateY(-6px);border-color:rgba(224,179,76,.75);background:#1a222c}' +
-    '.cp-opts button:active{transform:translateY(-2px)}' +
+    '#choiceBox.pos-bottom{align-items:flex-end;padding-bottom:46px}' +
+    '.cp-panel{width:fit-content;min-width:560px;max-width:820px;background:linear-gradient(180deg,#131820,#0b0e13);' +
+    'border:1px solid rgba(224,179,76,.34);border-radius:14px;padding:20px 24px 22px;color:#e9e4d8;' +
+    'text-align:center;box-shadow:0 24px 64px rgba(0,0,0,.68)}' +
+    '.cp-panel h3{font-family:var(--serif,Georgia,serif);font-size:21px;font-weight:400;letter-spacing:.16em;' +
+    'color:#f0d69a;margin:0 0 5px}' +
+    '.cp-panel .lead{font-size:13px;color:#94918a;margin:0 0 16px}' +
+    '.cp-opts{display:flex;gap:14px;justify-content:center;flex-wrap:wrap}' +
+    '.cp-opts button{display:flex;flex-direction:column;width:136px;padding:8px;border-radius:10px;' +
+    'cursor:pointer;background:#12171e;border:1px solid #3a4250;color:#e9e4d8;font:inherit;text-align:center;' +
+    'transition:transform .16s,border-color .16s,background .16s,box-shadow .16s}' +
+    '.cp-opts button:hover{transform:translateY(-8px);border-color:rgba(224,179,76,.85);background:#1c2530;' +
+    'box-shadow:0 10px 26px rgba(0,0,0,.5)}' +
+    '.cp-opts button:active{transform:translateY(-3px)}' +
     '.cp-opts button.off{opacity:.35;filter:grayscale(.85);cursor:not-allowed}' +
-    '.cp-opts button.off:hover{transform:none;border-color:#333a46}' +
-    '.cp-pic{height:72px;border-radius:5px;overflow:hidden;background:#1e2731;position:relative;display:block}' +
+    '.cp-opts button.off:hover{transform:none;border-color:#3a4250;box-shadow:none}' +
+    '.cp-pic{height:100px;border-radius:6px;overflow:hidden;background:#1e2731;position:relative;display:block}' +
     '.cp-pic img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}' +
-    '.cp-badge{position:absolute;left:3px;top:3px;background:rgba(10,12,16,.86);border-radius:3px;' +
-    'font-size:10px;color:#f0d69a;padding:1px 4px;line-height:1.5}' +
-    '.cp-nm{font-size:12px;margin-top:5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
-    '.cp-sub{font-size:11px;color:#9fb8cf;margin-top:2px;display:block;font-family:ui-monospace,Menlo,monospace}' +
+    '.cp-badge{position:absolute;left:4px;top:4px;background:rgba(10,12,16,.88);border-radius:4px;' +
+    'font-size:11px;color:#f0d69a;padding:2px 5px;line-height:1.5}' +
+    '.cp-nm{font-size:13px;margin-top:7px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+    '.cp-sub{font-size:12px;color:#9fb8cf;margin-top:3px;display:block;font-family:ui-monospace,Menlo,monospace}' +
     '.cp-sub.warm{color:#d8a78f}';
 }
 /* 每个选项的"卡牌化"信息：卡图 / 角标 / 身材或结果。取不到就退回纯文字（绝不因此不渲染按钮）。 */
@@ -9087,6 +9092,10 @@ function renderChoiceBox() {
     };
   });
   box.classList.add('open');
+  /* ⭐ 2026-11-26：位置按"要不要看场面"分。
+   *   选目标（gd04Target）必须能看见场上单位 ⇒ 靠底，让出战场所在地带；
+   *   二选一（mz14 / csPick / gd04 选模式）只看文案与数值 ⇒ 居中放大，更有决策分量。 */
+  box.classList.toggle('pos-bottom', pc.type === 'gd04Target');
 }
 /* ============================================================================
  * 开局检索 · 选 1 位统帅（2026-10-24 用户拍板：从「系统取牌库第一张」改为玩家可选）
