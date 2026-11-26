@@ -4645,10 +4645,70 @@ async function U80(browser) {
         + ' ctrl=' + JSON.stringify({ cb: s.cb.ev, ch: s.ch.ev, chNums: s.ch.nums }) + ' errs=' + errs.length);
 }
 
+/* ⭐ 2026-11-26【U81】：选择弹窗 = 卡牌作选项（P0/P1 界面改版）。
+ *   起因：用户指出 13px 纯文字按钮「对游戏而言就是丑」。竞品（炉石 Choose One / LOR / Snap）都用
+ *   带卡图的选项卡、场面保持可见、选择前有预览。改版后必须钉住，否则以后有人改回纯文字没人发现。
+ *
+ * 判据（全部落在**玩家可见层**，读 getComputedStyle / 元素几何 / 图片真实解码）：
+ *   ① 每个选项按钮里**真的有卡图**且已解码（img.naturalWidth>0，不是空 src / 占位）；
+ *   ② 面板明显比旧版宽（>500px，旧版 420）且按钮是**卡牌形状**（高>100px，旧版约 39px 文字条）；
+ *   ③ 遮罩透明度 <0.70（旧版 .82 把场面糊死，新版让位保留场面）；
+ *   ④ 按钮 textContent **仍含 label 原文**（闸门契约：`+2/+0` 可被 indexOf 找到）；
+ *   ⑤ 身材结果（x/y）真的渲染出来，不是只有一行字。
+ *   反证：把 choiceOptView 的 img 置空 → ① 立刻红；把 max-width 改回 420 → ② 红。 */
+async function U81(browser) {
+  const { ctx, page, errs } = await newPage(browser);
+  const r = await page.evaluate(async () => {
+    startMatch();
+    document.getElementById('titleScreen').classList.remove('open');
+    const mull = document.getElementById('mullPick'); if (mull) mull.classList.remove('open');
+    const M = window.MUF, g = window.G, P = g.players[0], O = g.players[1];
+    [P, O].forEach(q => { q.hand = []; q.bench = new Array(7).fill(null); q.field = new Array(5).fill(null); q.deck = []; q.discard = []; q.cityHp = q.maxCityHp; });
+    g.opening = null; g.pending = null; g.active = 0; g.token = 0; g.phase = 'action'; g.turn = 3;
+    const U = { uid: 63001, def: M.CMDR['GC-01'], cardId: 'GC-01', name: '阿喀琉斯', owner: 0, zone: 'field', slot: 2,
+      hp: 6, maxHp: 6, baseMaxHp: 6, atk: 2, baseAtk: 2, keywords: new Set(), tempKw: new Set(), buffs: [],
+      level: 1, isCommander: true, temp: [], perm: [], aura: [], protocols: {}, amp: 0, shield: 0 };
+    P.field[2] = U;
+    g.pendingChoice = { type: 'mz14', owner: 0, name: '阿喀琉斯', uid: U.uid, targets: [U],
+      opts: [{ label: '获得 +0/+2', idx: 0 }, { label: '获得 +2/+0', idx: 1 }] };
+    renderChoiceBox();
+    const box = document.getElementById('choiceBox');
+    const panel = box.querySelector('.cp-panel');
+    const btns = [...box.querySelectorAll('#cpOpts button')];
+    await new Promise(res => setTimeout(res, 120));     // 给图片解码一帧
+    const imgs = [...box.querySelectorAll('#cpOpts button img')];
+    const bg = getComputedStyle(box).backgroundColor || '';
+    const mm = /rgba?\(([^)]+)\)/.exec(bg);
+    let maskA = 1;
+    if (mm) { const p = mm[1].split(',').map(x => parseFloat(x)); maskA = p.length >= 4 ? p[3] : 1; }
+    return {
+      btnCount: btns.length,
+      imgCount: imgs.length,
+      imgDecoded: imgs.filter(i => i.naturalWidth > 0).length,
+      imgSrcOk: imgs.filter(i => (i.getAttribute('src') || '').length > 32).length,
+      panelW: Math.round(panel.getBoundingClientRect().width),
+      btnH: btns.length ? Math.round(btns[0].getBoundingClientRect().height) : 0,
+      maskA: +maskA.toFixed(2),
+      texts: btns.map(b => b.textContent),
+      subTexts: btns.map(b => (b.querySelector('.cp-sub') || {}).textContent || '')
+    };
+  });
+  await ctx.close();
+  const ok = r.btnCount === 2
+    && r.imgCount === 2 && r.imgDecoded === 2 && r.imgSrcOk === 2
+    && r.panelW > 500 && r.btnH > 100 && r.maskA < 0.70
+    && r.texts.some(t => t.indexOf('+2/+0') >= 0) && r.texts.some(t => t.indexOf('+0/+2') >= 0)
+    && /\d+\/\d+/.test(r.subTexts.join(' '))
+    && !errs.length;
+  record('U81', '选择弹窗 = 卡牌作选项（卡图解码 / 卡牌形状 / 场面可见 / label 契约）', ok,
+    ok ? '按钮 ' + r.btnCount + ' · 卡图解码 ' + r.imgDecoded + '/' + r.imgCount + ' · 面板 ' + r.panelW + 'px · 按钮高 ' + r.btnH + 'px · 遮罩 α' + r.maskA + ' · 身材 ' + JSON.stringify(r.subTexts)
+      : JSON.stringify(r) + ' errs=' + errs.length);
+}
+
 (async () => {
   const t0 = Date.now();
   const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--allow-file-access-from-files'] });
-  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46, U47, U48, U49, U50, U51, U52, U53, U54, U55, U56, U57, U58, U59, U60, U61, U62, U63, U64, U65, U66, U67, U68, U69, U70, U71, U72, U73, U74, U75, U76, U77, U78, U79, U80 };
+  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46, U47, U48, U49, U50, U51, U52, U53, U54, U55, U56, U57, U58, U59, U60, U61, U62, U63, U64, U65, U66, U67, U68, U69, U70, U71, U72, U73, U74, U75, U76, U77, U78, U79, U80, U81 };
   console.log('\n=== probe_ux · 可感知性闸门 ===');
   console.log('目标：' + URL_BASE + '\n');
   for (const [id, fn] of Object.entries(ALL)) {

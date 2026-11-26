@@ -2269,27 +2269,93 @@ var CHOICE_META = {
   gd04:       { title: '阿尔忒弥斯的箭 · 选模式', lead: '这一箭打向哪里？', opts: [] },
   gd04Target: { title: '阿尔忒弥斯的箭 · 选目标', lead: '选择受到 3 点伤害的单位：', opts: [] }
 };
+/* ⭐ 2026-11-26 P0/P1：选择弹窗改成「卡牌作选项」。
+ *   依据竞品：炉石 Choose One 用的是带卡名与卡图的**选项卡**（不是文字按钮）、不可用项不高亮；
+ *   LOR 拟物 + 目标高亮；Marvel Snap「选中的牌抬起」、动画解释变化而不盖住决策信息。
+ *   共同点：**选项在游戏世界里是卡牌、场面保持可见、选择前有预览**。
+ *   ⛔ 闸门契约不能破（probe_choice / probe_choice_ui / ui_test 依赖）：
+ *      `#choiceBox` + `.open`、`#cpOpts button`、`data-idx`、**按钮 textContent 含 label 原文**
+ *      （`+2/+0`、`天降陨星` 都要能被 indexOf 找到）、`#cpOpts` 第一项 = 打单位。 */
+function choiceCssEnsure() {
+  var st = document.getElementById('mufChoiceCss');
+  if (!st) { st = document.createElement('style'); st.id = 'mufChoiceCss'; document.head.appendChild(st); }
+  st.textContent =
+    /* 遮罩从 .82 降到 .52、面板靠底：选择时场面仍可读（对手牌让位，反正选择期间不看手牌） */
+    '#choiceBox{display:none;position:fixed;inset:0;z-index:270;background:rgba(4,6,9,.52);' +
+    'align-items:flex-end;justify-content:center;padding:24px 24px 46px}' +
+    '#choiceBox.open{display:flex}' +
+    '.cp-panel{width:100%;max-width:660px;background:linear-gradient(180deg,#10141a,#0b0e13);' +
+    'border:1px solid rgba(224,179,76,.28);border-radius:12px;padding:14px 18px 16px;color:#e9e4d8;' +
+    'text-align:center;box-shadow:0 18px 48px rgba(0,0,0,.6)}' +
+    '.cp-panel h3{font-family:var(--serif,Georgia,serif);font-size:18px;font-weight:400;letter-spacing:.14em;' +
+    'color:#f0d69a;margin:0 0 3px}' +
+    '.cp-panel .lead{font-size:12px;color:#8d8b84;margin:0 0 12px}' +
+    '.cp-opts{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}' +
+    '.cp-opts button{display:flex;flex-direction:column;width:104px;padding:6px;border-radius:8px;' +
+    'cursor:pointer;background:#12171e;border:1px solid #333a46;color:#e9e4d8;font:inherit;text-align:center;' +
+    'transition:transform .16s,border-color .16s,background .16s}' +
+    '.cp-opts button:hover{transform:translateY(-6px);border-color:rgba(224,179,76,.75);background:#1a222c}' +
+    '.cp-opts button:active{transform:translateY(-2px)}' +
+    '.cp-opts button.off{opacity:.35;filter:grayscale(.85);cursor:not-allowed}' +
+    '.cp-opts button.off:hover{transform:none;border-color:#333a46}' +
+    '.cp-pic{height:72px;border-radius:5px;overflow:hidden;background:#1e2731;position:relative;display:block}' +
+    '.cp-pic img{width:100%;height:100%;object-fit:cover;object-position:top;display:block}' +
+    '.cp-badge{position:absolute;left:3px;top:3px;background:rgba(10,12,16,.86);border-radius:3px;' +
+    'font-size:10px;color:#f0d69a;padding:1px 4px;line-height:1.5}' +
+    '.cp-nm{font-size:12px;margin-top:5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+    '.cp-sub{font-size:11px;color:#9fb8cf;margin-top:2px;display:block;font-family:ui-monospace,Menlo,monospace}' +
+    '.cp-sub.warm{color:#d8a78f}';
+}
+/* 每个选项的"卡牌化"信息：卡图 / 角标 / 身材或结果。取不到就退回纯文字（绝不因此不渲染按钮）。 */
+function choiceOptView(pc, o, i) {
+  var v = { img: '', badge: '', sub: '', warm: false, off: false };
+  try {
+    if (pc.type === 'csPick') {                       // 两张真卡：夜观天象 / 天降陨星
+      var cid = (o.idx === 1 ? 'CB-27' : 'CB-26');
+      var def = (M.CARD && M.CARD[cid]) || {};
+      v.img = artOfCardId(cid) || '';
+      v.badge = (def.cost != null ? def.cost + ' 费' : '法术');
+      v.sub = def.type || '法术';
+      return v;
+    }
+    if (pc.type === 'mz14') {                         // 无独立卡图 → 目标卡 + 变化后身材（结果预览）
+      var u0 = (pc.targets || [])[0] || null;
+      v.img = u0 ? (cmdArt(u0.cardId, u0.level) || armUnitImg(u0.cardId) || artOfCardId(u0.cardId) || '')
+                 : (artOfCardId('MZ-14') || '');
+      v.badge = '';                                   // ⛔ 不要"结果"角标：label 已说明，拼进 textContent 会成乱码
+      if (u0) {
+        var da = (o.idx === 1 ? 2 : 0), dh = (o.idx === 1 ? 0 : 2);
+        v.sub = '→ ' + (u0.atk + da) + '/' + (u0.hp + dh);
+        v.warm = (o.idx === 1);
+      }
+      return v;
+    }
+    if (pc.type === 'gd04Target') {                   // 目标缩略卡 + 攻血
+      var tu = (pc.units || [])[i];
+      if (tu) {
+        v.img = cmdArt(tu.cardId, tu.level) || armUnitImg(tu.cardId) || artOfCardId(tu.cardId) || '';
+        v.badge = tu.isCommander ? '统帅' : '单位';
+        v.sub = tu.atk + '/' + tu.hp;
+      }
+      return v;
+    }
+    if (pc.type === 'gd04') {                         // 选模式：同一张 GD-04 卡图 + 后果
+      v.img = artOfCardId('GD-04') || '';
+      v.badge = (o.idx === 1 ? '城池' : '单位');
+      v.sub = (o.idx === 1 ? '城 −1' : '−3 血');
+      v.warm = (o.idx !== 1);
+      return v;
+    }
+  } catch (e) { }
+  return v;
+}
 function renderChoiceBox() {
   var pc = G && G.pendingChoice;
   var box = document.getElementById('choiceBox');
   if (!pc) { if (box) box.classList.remove('open'); return; }
   if (pc.owner !== G.human) return;                    // AI 自己会选
+  choiceCssEnsure();
   if (!box) {
-    var st = document.createElement('style'); st.id = 'mufChoiceCss';
-    st.textContent =
-      '#choiceBox{display:none;position:fixed;inset:0;z-index:270;background:rgba(4,6,9,.82);' +
-      'align-items:center;justify-content:center;padding:24px}' +
-      '#choiceBox.open{display:flex}' +
-      '.cp-panel{width:100%;max-width:420px;background:linear-gradient(180deg,#10141a,#0b0e13);' +
-      'border:1px solid #262d38;border-radius:10px;padding:18px 20px;color:#e9e4d8;text-align:center}' +
-      '.cp-panel h3{font-family:var(--serif,Georgia,serif);font-size:16px;font-weight:400;letter-spacing:.14em;' +
-      'color:#f0d69a;margin:0 0 4px}' +
-      '.cp-panel .lead{font-size:11.5px;color:#8d8b84;margin:0 0 14px}' +
-      '.cp-opts{display:flex;flex-direction:column;gap:8px}' +
-      '.cp-opts button{font:inherit;font-size:13px;padding:11px 14px;border-radius:6px;cursor:pointer;' +
-      'background:#12171e;border:1px solid #333a46;color:#e9e4d8;transition:border-color .12s,color .12s}' +
-      '.cp-opts button:hover{border-color:rgba(217,180,107,.5);color:#f0d69a}';
-    document.head.appendChild(st);
     box = document.createElement('div'); box.id = 'choiceBox';
     box.innerHTML = '<div class="cp-panel"><h3 id="cpTitle"></h3><p class="lead" id="cpLead"></p>' +
       '<div class="cp-opts" id="cpOpts"></div></div>';
@@ -2299,8 +2365,17 @@ function renderChoiceBox() {
   document.getElementById('cpTitle').textContent = meta.title;
   document.getElementById('cpLead').textContent = meta.lead + (pc.name ? '　目标：' + pc.name : '');
   var list = pc.opts || meta.opts || [];      // 引擎可按局面下发动态选项（GD-04 的目标列表）
-  document.getElementById('cpOpts').innerHTML = list.map(function (o) {
-    return '<button data-idx="' + o.idx + '">' + o.label + '</button>';
+  document.getElementById('cpOpts').innerHTML = list.map(function (o, i) {
+    var v = choiceOptView(pc, o, i);
+    /* ⛔ label 原样留在按钮文本里（闸门靠 textContent.indexOf 找 `+2/+0` / 天降陨星）。
+     *   装饰部分（卡图角标 / 身材）加 aria-hidden，并在各段之间留空格 ——
+     *   否则 textContent 会拼成「结果获得 +0/+22/8」这种读屏乱码。 */
+    return '<button data-idx="' + o.idx + '"' + (v.off ? ' class="off" disabled' : '') + '>' +
+      (v.img ? '<span class="cp-pic" aria-hidden="true"><img src="' + v.img + '" alt="">' +
+        (v.badge ? '<span class="cp-badge">' + escAttr(v.badge) + '</span>' : '') + '</span> ' : '') +
+      '<span class="cp-nm" title="' + escAttr(o.label) + '">' + o.label + '</span>' +
+      (v.sub ? ' <span class="cp-sub' + (v.warm ? ' warm' : '') + '">' + escAttr(v.sub) + '</span>' : '') +
+      '</button>';
   }).join('');
   Array.prototype.forEach.call(document.querySelectorAll('#cpOpts button'), function (b) {
     b.onclick = function () {
