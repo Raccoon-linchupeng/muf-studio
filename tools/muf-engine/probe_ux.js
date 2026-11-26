@@ -4625,12 +4625,15 @@ async function U80(browser) {
   const kwOK = s.kw.ev.some(e => e.startsWith('expire') && e.includes('[kw]'))
     && s.kw.kwBadge && s.kw.kwBadge.op > 0.5 && s.kw.kwBadge.style === 'dashed' && /疾步/.test(s.kw.kwBadge.title)
     && s.kw.fade === true && /关键词.*失效/.test(f(s.kw)) && !errs.length;
+  /* ⭐ 2026-11-26 文案修：每类战报自带完整类别前缀，禁止旧写法的双重「本回合」与自相矛盾。
+   *   反证：把 feedAdd 换回「总前缀 + bits」后，攻击句出现 2 次「本回合」、减益句同时含「消退」和「恢复」⇒ 两条立刻红。 */
+  const noDup = s => (String(s).match(/本回合/g) || []).length <= 1 && !/消退.+攻击恢复|攻击恢复.+消退/.test(String(s));
   const atkOK = s.atk.ev.some(e => e.startsWith('expire') && e.includes('[atk]'))
     && /dmgnum expire/.test(s.atk.nums) && !/dmgnum atk/.test(s.atk.nums)
-    && /攻击增益消退/.test(f(s.atk)) && !/受到\s*\d+\s*点伤害/.test(f(s.atk)) && !errs.length;
+    && /攻击增益消退/.test(f(s.atk)) && !/受到\s*\d+\s*点伤害/.test(f(s.atk)) && noDup(f(s.atk)) && !errs.length;
   const debOK = s.deb.ev.some(e => e.startsWith('expire') && e.includes('[atk]'))
     && /dmgnum expire/.test(s.deb.nums) && !/dmgnum atk/.test(s.deb.nums)
-    && /减益结束/.test(f(s.deb)) && /\+2/.test(f(s.deb)) && !errs.length;
+    && /减益结束/.test(f(s.deb)) && /\+2/.test(f(s.deb)) && noDup(f(s.deb)) && !errs.length;
   const ctrlOK = s.cb.ev.some(e => e === 'buff:2') && !s.cb.ev.some(e => e.startsWith('expire'))
     && s.ch.ev.some(e => e === 'hurt:3') && /sev[1-4]/.test(s.ch.nums) && s.ch.hurtHit === true;
   const ok = kwOK && atkOK && debOK && ctrlOK;

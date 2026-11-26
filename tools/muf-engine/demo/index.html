@@ -11802,14 +11802,19 @@ function oneEvent(e, ctx) {
         } catch (e) { }
       }
     }
-    /* 战报合并一行：U79 依赖「增益消退」字样；P1/P2 追加攻击/关键词描述，方向写清楚。 */
+    /* 战报合并一行：每个分量**自带完整类别前缀**，不再套总前缀。
+     *   ⛔ 2026-11-26 修：旧写法先拼「的本回合增益消退」再拼 bits，攻击分量又带一整句前缀
+     *      ⇒ 真机出现「本回合增益消退 本回合攻击增益消退 −3」双重重复；减益结束还会拼成
+     *        「增益消退 减益结束、攻击恢复 +2」自相矛盾。现在四类各自成句，合并时用 · 相连。
+     *   U79 依赖「增益消退」字样（生命/攻击两句都含）；U80 依赖「攻击增益消退 / 减益结束 / 关键词…失效」。 */
+    var stat = e.cause === 'stat';
     var bits = [];
-    if (p.hp > 0) bits.push('−' + p.hp);
-    if (p.atk) bits.push((p.atk > 0 ? '减益结束、攻击恢复 +' : '本回合攻击增益消退 −') + Math.abs(p.atk));
-    if (p.kw && p.kw.length) bits.push('关键词「' + p.kw.join('、') + '」失效');
-    if (!bits.length) bits.push('−' + e.n);
-    feedAdd(tagOf(e.owner) + ' <b>' + escAttr(e.name) + '</b> ' +
-      (e.cause === 'stat' ? '状态消退' : '的本回合增益消退') + ' ' + bits.join(' · '));
+    if (p.hp > 0) bits.push(stat ? '状态消退 −' + p.hp : '本回合生命增益消退 −' + p.hp);
+    if (p.atk > 0) bits.push((stat ? '状态消退、攻击恢复 +' : '本回合减益结束、攻击恢复 +') + p.atk);
+    else if (p.atk < 0) bits.push((stat ? '状态消退、攻击 −' : '本回合攻击增益消退 −') + (-p.atk));
+    if (p.kw && p.kw.length) bits.push((stat ? '状态消退：关键词' : '本回合关键词') + '「' + p.kw.join('、') + '」失效');
+    if (!bits.length) bits.push((stat ? '状态消退' : '本回合效果消退') + ' −' + e.n);
+    feedAdd(tagOf(e.owner) + ' <b>' + escAttr(e.name) + '</b> ' + bits.join(' · '));
     return;
   }
   if (e.t === 'hurt') {
