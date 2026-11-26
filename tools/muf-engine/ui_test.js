@@ -121,7 +121,8 @@ if (d) {
 // 闸门 B · 骨架 id 齐（清单来自 MUF-横版界面规格-v1.md §1；缺一个就是"界面会崩")
 const REQ_IDS = [
   // 顶栏 / 菜单
-  'menuBtn', 'menuPop', 'restartBtn', 'coachMenuBtn', 'resetViewBtn', 'turnPill',
+  /* ⭐ 2026-11-24 菜单精简：coachMenuBtn / resetViewBtn 已按用户裁决删除，从 REQ_IDS 移除 */
+  'menuBtn', 'menuPop', 'restartBtn', 'turnPill',
   // 城邦 / 军营 / 战场
   'myGate', 'myHp', 'myTally', 'foeTally', 'myBench', 'foeBench', 'battle', 'stackZone', 'seal',
   // 底部
@@ -508,6 +509,63 @@ try {
     }
   }
 } catch (e) { fail('【草稿清理】检查时抛错：' + e.message); }
+
+// ---------- 2.5 演出事件分组契约（fxBuildGroups）----------
+try {
+  const fxg = w.fxBuildGroups;
+  if (typeof fxg !== 'function') fail('【分组】fxBuildGroups 未暴露到 window，无法验证');
+  else {
+    const fxFail0 = fails.length;
+    /* ① 同一 pairSeq 的 strike + hurt 必须聚成**一个** clash 组（组内同时播）。 */
+    const a = fxg([
+      { t: 'strike', atk: 1, def: 2, n: 3, phase: 'normal', pairSeq: 7 },
+      { t: 'strike', atk: 2, def: 1, n: 3, phase: 'normal', pairSeq: 7 },
+      { t: 'hurt', uid: 2, by: 1, n: 3, pairSeq: 7 },
+      { t: 'hurt', uid: 1, by: 2, n: 3, pairSeq: 7 }
+    ]);
+    if (!(a.length === 1 && a[0].kind === 'clash' && a[0].hurts.length === 2)) {
+      fail('【分组】同编号对撞未聚合：' + JSON.stringify(a.map(g => g.kind + ':' + (g.hurts || []).length)));
+    }
+    /* ② 无编号伤害（法术/亡语/buff 扣血，pairSeq=0 或 undefined）**不得**并入对撞组。
+     *    ⛔ 2026-11-25 P1：旧条件 `pairSeq === seq || !pairSeq` 会把它们收进当前对撞组，
+     *    导致法术伤害与不相干的对撞同时播、冲撞指向错的人。 */
+    const b = fxg([
+      { t: 'strike', atk: 1, def: 2, n: 3, phase: 'normal', pairSeq: 7 },
+      { t: 'hurt', uid: 2, by: 1, n: 3, pairSeq: 7 },
+      { t: 'hurt', uid: 9, by: 99, n: 2, pairSeq: 0 }
+    ]);
+    if (!(b.length === 2 && b[0].kind === 'clash' && b[0].hurts.length === 1
+      && b[1].kind === 'hits' && b[1].hurts[0].uid === 9)) {
+      fail('【分组】无编号伤害被并进对撞组（P1 回归）：'
+        + JSON.stringify(b.map(g => g.kind + ':' + (g.hurts || []).map(h => h.uid).join('/'))));
+    }
+    /* ③ 无 pairSeq 字段的 hurt（buff 扣血走的是 engine.js:175，不带 pairSeq）同样不得并入。 */
+    const c = fxg([
+      { t: 'strike', atk: 1, def: 2, n: 3, phase: 'normal', pairSeq: 3 },
+      { t: 'hurt', uid: 2, by: 1, n: 3, pairSeq: 3 },
+      { t: 'hurt', uid: 5, n: 1 }                       // 无 pairSeq、无 by
+    ]);
+    if (!(c.length === 2 && c[0].kind === 'clash' && c[0].hurts.length === 1 && c[1].kind === 'hits')) {
+      fail('【分组】无 pairSeq 字段的伤害被并进对撞组：' + JSON.stringify(c.map(g => g.kind + ':' + (g.hurts || []).length)));
+    }
+    /* ④ 2026-11-25 不屈回归：引擎事件序 strike → indomitable → hurt。
+     *    indomitable 夹在中间不得中断 hurt 收集 —— 否则 clash 组 hurts=0 空转 260ms、
+     *    双向对撞被拆成"先后撞"。同时 indomitable 必须挂在本组（同拍播、血条先钳）。 */
+    const d = fxg([
+      { t: 'strike', atk: 1, def: 2, n: 8, phase: 'normal', pairSeq: 12 },
+      { t: 'strike', atk: 2, def: 1, n: 2, phase: 'normal', pairSeq: 12 },
+      { t: 'indomitable', uid: 2, real: 1, over: 7, pairSeq: 12 },
+      { t: 'hurt', uid: 2, by: 1, n: 8, real: 1, pairSeq: 12 },
+      { t: 'hurt', uid: 1, by: 2, n: 2, real: 2, pairSeq: 12 }
+    ]);
+    if (!(d.length === 1 && d[0].kind === 'clash' && d[0].hurts.length === 2
+      && (d[0].indom || []).length === 1)) {
+      fail('【分组】indomitable 夹在 strike/hurt 之间打断了收集（11-25 回归）：'
+        + JSON.stringify(d.map(g => g.kind + ':h' + (g.hurts || []).length + ':i' + (g.indom || []).length)));
+    }
+    if (fails.length === fxFail0) console.log('  分组契约     : ✅ 同编号聚合 / 无编号独立 / 不屈不打断（P1+P4）');
+  }
+} catch (e) { fail('【分组】检查抛错：' + e.message); }
 
 // ---------- 3. 报告 ----------
 console.log('=== ui_test v2（jsdom） ===');

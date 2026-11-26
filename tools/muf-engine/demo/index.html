@@ -673,23 +673,16 @@ body:has(:is(#titleScreen,.vs-screen,#coachScreen,#endScreen,#deckScreen,#dexScr
     <button class="menu-btn" id="menuBtn">☰</button>
     <div class="menu-pop" id="menuPop">
       <button id="restartBtn">↻ 返回标题 / 重新开局</button>
-      <button id="coachMenuBtn">新手引导（3 步）</button>
-      <button id="resetViewBtn">复位本阶段演示</button>
       <div id="volRow" style="display:flex;align-items:center;gap:8px;padding:4px 2px">
         <span style="font-size:12px;color:#c9c2b2;white-space:nowrap">声音</span>
         <input id="volSlider" type="range" min="0" max="100" value="33" style="flex:1;accent-color:#e0b34c">
         <span id="volVal" style="font-size:12px;color:#c9c2b2;width:30px;text-align:right">33</span>
       </div>
-      <!-- ⭐ 2026-10-24 S1-1：开发入口默认隐藏；仅 ?dev=1 时由 ui_v2.js 的 applyDevGate() 放出。
-           ⚠️ <hr> 必须留在 .menu-pop 直系子节点：ui_v2.js 用 insertBefore(btn, mp.querySelector('hr')) 插按钮，
-              把 hr 挪进 wrapper 会让 insertBefore 抛 NotFoundError（整条 init 会中断）。 -->
-      <hr id="devSep">
-      <div id="devGroup" hidden>
-        <div class="dev">开发工具（玩家不可见）</div>
-        <button id="devBeatBtn">显示槽位编号</button>
-        <button id="devEndWinBtn">预览：胜利结算屏</button>
-        <button id="devEndLoseBtn">预览：失败结算屏</button>
-      </div>
+      <!-- ⭐ 2026-11-24 菜单精简（用户裁决）：从 13 项减到 4 项——返回标题 / 声音 / 战报 / 版本戳。
+           删掉：新手引导、复位演示、开发组四项、分隔线、退出教学、重看教学。
+           战报由 ensureDrawer() 动态 append；版本戳由 renderVersionStamp() 动态 append。
+           ⚠️ devBeatBtn（唯一设置 body.devmode 的入口）已删 ⇒ 拍位条调试视图一并退役；
+              body.devmode-on 是另一回事（?dev=1 的版本戳等），别混。 -->
     </div>
     <span class="title-mini">归墟 · 赤壁来攻</span><span id="foeTalk"></span>
     <div class="turnpill" id="turnPill"></div>
@@ -1028,6 +1021,10 @@ body.is-narrow #narrowGate{display:grid}
     var noAmp = opts && opts.noAmp;
     if (u.amp > 0 && !noAmp) { if (a > 0) a = ampVal(a, u.amp); if (h > 0) h = ampVal(h, u.amp); }   // 只放大正分量；noAmp = 构筑期加成
     var b = { atk: a || 0, hp: h || 0 };
+    /* ⭐ 2026-11-25：临时加血 = **护甲**，要单独记"还剩多少没被用掉"。
+     *   到期扣的是**余量**（加血总量 − 本回合实际吸收的伤害），不是加血总量 ——
+     *   否则护甲挡下的那些伤害会在到期时再扣一遍（实测 5/4 挨 2 点 → 回合末变 5/2）。 */
+    if (dur === 'temp' && b.hp > 0) b.hpLeft = b.hp;
     if (dur === 'temp') u.temp.push(b); else u.perm.push(b);
     // 加血同时加上限与当前
     var d = (h || 0);
@@ -1072,6 +1069,11 @@ body.is-narrow #narrowGate{display:grid}
   function grantKw(g, u, k, dur) {
     if (!u) return;
     if (k === '法术护盾') { u.shield = (u.shield || 0) + 1; u.keywords.add(k); log(g, '  └ ' + u.name + ' 获得法术护盾（' + u.shield + ' 层）'); return; }
+    /* ⭐ 2026-11-25：「不屈」**重新获得 = 重新可用**。
+     *   ⛔ 旧实现只把词条塞回 keywords，`usedIndomitable` 仍是 true ⇒ 卡面挂着不屈、却永远不再触发。
+     *      征途 DM-05「协议·坚守：格挡时赋予不屈」每回合都在发这种假词条（实测：第 1 次救，第 2 次直接死）。
+     *   ⚠️ 只在**外部赋予**时复位；`applyHit` 内部不回写这个标志。 */
+    if (k === '不屈') u.usedIndomitable = false;
     if (dur === 'temp') { u.tempKw = u.tempKw || new Set(); u.tempKw.add(k); }
     else u.keywords.add(k);
   }
@@ -1172,18 +1174,42 @@ body.is-narrow #narrowGate{display:grid}
      *   ⇒ strike 通过 opts.by 显式传下攻击者 uid；没有就回落到 CAST_BY。 */
     var hitBy = (opts && opts.by != null) ? opts.by : ((CAST_BY == null || CAST_BY < 0) ? null : CAST_BY);
     u._lastHurtBy = hitBy;                            // 供"击杀时"钩子识别击杀者
+    /* ⭐ 2026-11-25：本回合护甲（`temp` 的血量分量）先**记账**，再扣血。
+     *   只记"还剩多少能吃"，**不减少 n** —— 血照常扣，护甲到期时按剩余量退回（见 doTurnEnd）。
+     *   ⛔ 别在这里减少 n：那会变成"护甲挡一次 + 到期再退一次"，同一笔伤害退两遍。 */
+    if (u.temp && u.temp.length) {
+      var _left = n;
+      for (var _i = 0; _i < u.temp.length && _left > 0; _i++) {
+        var _tb = u.temp[_i];
+        if (_tb.hpLeft > 0) { var _use = Math.min(_tb.hpLeft, _left); _tb.hpLeft -= _use; _left -= _use; }
+      }
+    }
+    /* ⭐⭐ 2026-11-25 不屈：**判在扣血之前**。
+     *   ⛔ 旧实现先 `u.hp -= n`、先推 `hurt(全额)`，再回填 1 血 ⇒ 事件流里根本没有"不屈"这件事，
+     *      界面只好先画 0 再跳回 1（疾步场景里甚至出现"0 血还在还手"）。
+     *   ⇒ 现在先判：先推 `indomitable`（UI 据此把血条钳在 1、同拍弹碎光），再推 `hurt`。 */
+    var hp0 = u.hp;
+    if (hp0 - n <= 0 && hasKw(u, '不屈') && !u.usedIndomitable) {
+      var real = Math.max(0, hp0 - 1);                 // 这一刀真正吃掉多少血
+      u.usedIndomitable = true;
+      u.hp = 1;
+      u._lastHitN = real;
+      u.keywords.delete('不屈'); if (u.tempKw) u.tempKw.delete('不屈');
+      pushFx(g, { t: 'indomitable', uid: u.uid, name: u.name, owner: u.owner,
+                  real: real, over: n - real, pairSeq: (opts && opts.pairSeq) || 0 });
+      pushFx(g, { t: 'hurt', uid: u.uid, n: n, real: real, by: hitBy, name: u.name, owner: u.owner,
+                  pairSeq: (opts && opts.pairSeq) || 0 });
+      log(g, '  └ ' + u.name + ' 触发【不屈】，留 1 血（实际 −' + real + '）');
+      var t = TRIG[u.cardId];
+      if (t && t.indomitable) t.indomitable(g, u);     // ⭐ MZ-03 执镜卒：触发不屈时 +2/+2
+      return;
+    }
     u.hp -= n;
     u._lastHitN = n;                                  // ⭐ FX：记"这一下多少点"，供 die.lastHit 用
-    pushFx(g, { t: 'hurt', uid: u.uid, n: n, by: hitBy, name: u.name, owner: u.owner, pairSeq: (opts && opts.pairSeq) || 0 });
+    /* ⚠️ `real` 一律带上（普通伤害 = n）—— UI 的血条按 real 累加、飘字按 n 显示，两条线分开。 */
+    pushFx(g, { t: 'hurt', uid: u.uid, n: n, real: n, by: hitBy, name: u.name, owner: u.owner,
+                pairSeq: (opts && opts.pairSeq) || 0 });
     if (u.hp <= 0) {
-      if (hasKw(u, '不屈') && !u.usedIndomitable) {
-        u.hp = 1; u.usedIndomitable = true;
-        u.keywords.delete('不屈'); if (u.tempKw) u.tempKw.delete('不屈');
-        log(g, '  └ ' + u.name + ' 触发【不屈】，留 1 血');
-        var t = TRIG[u.cardId];
-        if (t && t.indomitable) t.indomitable(g, u);     // ⭐ MZ-03 执镜卒：触发不屈时 +2/+2
-        return;
-      }
       // ⭐ 2026-10-31：锁链一次事件的「伤害 + 扩散」要连贯 —— 需要时把死亡（含亡语）押后
       if (opts && opts.deferDeath) { (g._deathQ || (g._deathQ = [])).push(u); return; }
       killUnit(g, u);
@@ -1370,7 +1396,7 @@ body.is-narrow #narrowGate{display:grid}
   //   理由：拉美西斯二世 Lv3「存活时，我方城池所受伤害转移给此牌」需要拦截**每一处**城池伤害。
   //   （旧版城池伤害散在 2 处：GD-04 与战斗结算——第 2 处漏掉就会静默产生"转移不生效"的假象。）
   // kind 照传：战斗伤害传 'combat'（不吃法术护盾）；法术来源传 'spell'（先吃护盾）。
-  function damageCity(g, d, n, kind) {
+  function damageCity(g, d, n, kind, atkUid) {
     if (!d || n <= 0) return 0;
     kind = kind || 'spell';
     /* ⭐ 2026-11-19 用户裁决：「技能 = 专属于这个单位的法术」⇒ **技能伤害属于法术伤害**。
@@ -1396,7 +1422,10 @@ body.is-narrow #narrowGate{display:grid}
     /* ⭐ 2026-11-23 用户裁决：两边城可能在同一次进攻/格挡回合都破；按**先破的那一边**判负。
      *   旧实现只在战斗结束按 players[0]/[1] 顺序查，先破的顺序会丢。 */
     if (d.cityHp <= 0 && g.cityBreakFirst == null) g.cityBreakFirst = d.idx;
-    pushFx(g, { t: 'city', idx: d.idx, n: n });
+    /* ⭐ 2026-11-25 演出：带上"是谁打进来的" uid —— 多轨都不格挡时会有多条 city 事件，
+     *   UI 靠 by 才知道这条对应哪个冲城者（旧实现没有 by ⇒ 每条 city 都让**所有**未格挡者冲，
+     *   实测两轨 = 每人冲 2 次、共 4 次）。`by` 只被演出层消费，不参与任何判定。 */
+    pushFx(g, { t: 'city', idx: d.idx, n: n, by: (atkUid == null ? null : atkUid) });
     log(g, '  └ 城池共掉 ' + n + ' 点（剩 ' + Math.max(0, d.cityHp) + '）');
     return n;
   }
@@ -3212,10 +3241,16 @@ body.is-narrow #narrowGate{display:grid}
       /* ⭐ FX（规则 E4）：同一对位的两条 strike **必须相邻** push —— 演出层靠"同 pairSeq 出现两条"
        *   判定这是"同时互撞"（双向）而不是"单方面出手"（单向）。 */
       var phase = quick ? 'quick' : 'normal';
-      if (toB) pushFx(g, { t: 'strike', atk: a.uid, def: b.uid, n: toB, phase: phase, pairSeq: pseq });
-      if (toA) pushFx(g, { t: 'strike', atk: b.uid, def: a.uid, n: toA, phase: phase, pairSeq: pseq });
-      if (toB && alive(b)) { log(g, '  ├ ' + a.name + ' 打 ' + b.name + ' ' + toB); damage(g, b, toB, 'combat', { by: a.uid, pairSeq: pseq }); }
-      if (toA && alive(a)) { log(g, '  ├ ' + b.name + ' 反击 ' + a.name + ' ' + toA); damage(g, a, toA, 'combat', { by: b.uid, pairSeq: pseq }); }
+      /* ⭐ 2026-11-25（v3 演出）：先制段 / 普通段**各给一个编号**（pseq*10+1 / pseq*10+2）。
+       *   ⛔ 旧实现两段共用一个 pairSeq ⇒ 演出层只能把它们聚成一组"同时播"，
+       *      疾步就看起来只撞了一次（用户实测报"看起来像两次伤害同时发生"）。
+       *   现在同轨的两次攻击是两个组，UI 才能演成"我撞过去 → 对方撞回来"。
+       *   ⚠️ pairSeq 只被演出层消费（fxBuildGroups），不参与任何判定。 */
+      var fxSeq = pseq * 10 + (quick ? 1 : 2);
+      if (toB) pushFx(g, { t: 'strike', atk: a.uid, def: b.uid, n: toB, phase: phase, pairSeq: fxSeq });
+      if (toA) pushFx(g, { t: 'strike', atk: b.uid, def: a.uid, n: toA, phase: phase, pairSeq: fxSeq });
+      if (toB && alive(b)) { log(g, '  ├ ' + a.name + ' 打 ' + b.name + ' ' + toB); damage(g, b, toB, 'combat', { by: a.uid, pairSeq: fxSeq }); }
+      if (toA && alive(a)) { log(g, '  ├ ' + b.name + ' 反击 ' + a.name + ' ' + toA); damage(g, a, toA, 'combat', { by: b.uid, pairSeq: fxSeq }); }
     };
     ordered.forEach(function (pr) {
       var pseq = ++pairCounter;
@@ -3230,7 +3265,7 @@ body.is-narrow #narrowGate{display:grid}
         if (a.atk > 0) {
           cityAttempt += a.atk;
           log(g, '  ├ ' + a.name + ' 未被格挡 → 对城池造成 ' + a.atk + ' 点');
-          cityTotal += damageCity(g, d, a.atk, 'combat');
+          cityTotal += damageCity(g, d, a.atk, 'combat', a.uid);
         } else {
           log(g, '  ├ ' + a.name + ' 未被格挡，但攻击力为 0 → 城池不掉血');
         }
@@ -3357,18 +3392,49 @@ body.is-narrow #narrowGate{display:grid}
     log(g, '【E2/E3】结算其他回合末效果 → 最后让「本回合」增益过期（只封顶、不扣减）');
     g.players.forEach(function (p) {
       allUnits(p).forEach(function (u) {
-        if (!u.temp.length) { if (u.tempKw) u.tempKw.clear(); return; }
-        // ⭐ 2026-10-15 用户裁决（方案 B）：「本回合」过期 → **扣回未花掉的那部分血**（下限 1）
-        //    与《术语表》§三「本回合 +0/+N = N 点临时护甲」自洽 —— 护甲用完就该消失。
-        //    修前（只封顶不扣减）：受伤的 1/2 吃 +0/+2 → 3/4 → 过期 → **2/2（白赚 1 点）**。
+        // ⭐ 2026-10-15 用户裁决（方案 B）：「本回合」过期 → **扣回没用掉的那部分**（下限 1）
+        //    与《术语表》§三「本回合 +0/+N = N 点临时护甲」自洽 —— 护甲用完就该消失、没用完的才退回。
+        //    ⛔ 2026-11-25 修：旧实现扣的是**加血总量**（`b.hp`），护甲挡下的伤害会在到期时再扣一遍
+        //       （实测 5/4 +0/+2 挨 2 点 → 回合末 5/2，应 5/4）。现在扣 `b.hpLeft`（余量）。
         //    ⚠️ 顺序不能反：**先扣、后 sync**。先 sync 会按新上限把多出的部分封掉，再扣就扣多了
         //       （满血 2/2→4/4 会变成 1/2）。
-        var gain = 0;
-        u.temp.forEach(function (b) { if (b.hp > 0) gain += b.hp; });
+        /* ⭐ 2026-11-26 P1/P2 统一：expire 一枚事件承载「本回合」四类到期的全部分量。
+         *   parts = { hp: 血量消退量, atk: 攻击变化量(正=回涨/减益结束,负=回落), kw:[失效关键词] }。
+         *   ① 生命值到期已有 `n`/`dMax` 语义（U79 依赖），保持不破坏；
+         *   ② 攻击力到期（temp 的 atk 分量）原本**静默**，现在并入 parts.atk；
+         *   ③ 临时关键词原本**零事件**（用户裁决 P1「全程看不见」），现在并入 parts.kw；
+         *   ④ 本回合减益（temp 的负 atk）到期回涨，同样 parts.atk（正）—— 不写金色 buff 语义。
+         *   ⛔ 只清 temp/tempKw 而不发事件 = 玩家永远看不见，这正是本批要修的真空缺。
+         *   ⚠️ `atkDelta` 必须在 `sync()` **之后**取（那时 temp 已清空、攻击已回落到基线）。 */
+        var gain = 0, maxCut = 0;
+        u.temp.forEach(function (b) { if (b.hpLeft > 0) gain += b.hpLeft; maxCut += Math.max(0, b.hp || 0); });
+        var kwLost = (u.tempKw && u.tempKw.size) ? Array.from(u.tempKw) : [];
+        var atkBefore = u.atk;
         u.temp = [];
-        if (gain && u.hp > 0) u.hp = Math.max(1, u.hp - gain);
+        var _cut = 0;
+        if (gain && u.hp > 0) {
+          var _hp0 = u.hp;
+          u.hp = Math.max(1, u.hp - gain);
+          _cut = _hp0 - u.hp;
+        }
         sync(u);
+        var atkDelta = u.atk - atkBefore;
         if (u.tempKw) u.tempKw.clear();
+        /* ⭐ LOR 口径：「本回合」增益到期是**属性重算，不是伤害**。
+         *   推独立 `expire` 事件（不带 hurt 语义）—— UI 演「增益褪色 + 中性数字静默下降」，不演受击。
+         *   `dMax` = 上限降幅；`n` 仍是血量消退量（U79 依赖）。⛔ 别改成 pushFx({t:'hurt'})。 */
+        if (_cut > 0 || atkDelta !== 0 || kwLost.length) {
+          var parts = {};
+          if (_cut > 0) parts.hp = _cut;
+          if (atkDelta !== 0) parts.atk = atkDelta;
+          if (kwLost.length) parts.kw = kwLost;
+          var _ex = { t: 'expire', uid: u.uid, n: _cut, dMax: maxCut, cause: 'temp', name: u.name, owner: u.owner, parts: parts };
+          if (kwLost.length) _ex.kws = kwLost;
+          pushFx(g, _ex);
+          var _bits = [_cut > 0 ? ('生命 −' + _cut) : null, atkDelta ? ('攻击 ' + (atkDelta > 0 ? '+' : '') + atkDelta) : null,
+            kwLost.length ? ('关键词 ' + kwLost.join('、') + ' 失效') : null].filter(Boolean);
+          log(g, '  └ ' + u.name + ' 的本回合效果消退：' + _bits.join(' · ') + (_cut > 0 ? '（不视为伤害）' : ''));
+        }
       });
       p.supply = Math.min(R.SUPPLY_CAP, p.supply + p.energy);   // E4：未用能量 1:1 → 军备值
       if (p.energy > 0) log(g, '  └ P' + (p.idx + 1) + ' 未用能量 ' + p.energy + ' → 军备值（现 ' + p.supply + '/' + R.SUPPLY_CAP + '）');
@@ -6662,9 +6728,10 @@ function devOnly(el) {                       // 默认隐藏，仅 dev 模式放
   if (DEV) el.removeAttribute('hidden'); else el.setAttribute('hidden', '');
 }
 function applyDevGate() {
-  devOnly(document.getElementById('devGroup'));
-  devOnly(document.getElementById('devSep'));          // ⚠️ 分隔线必须在 .menu-pop 直系，见 demo/index.html 注释
-  devOnly(document.getElementById('resetViewBtn'));   // 「复位本阶段演示」是联调工具，不是玩家功能
+  /* ⭐ 2026-11-24 菜单精简：devGroup / devSep / resetViewBtn / devBeatBtn / devEndWinBtn / devEndLoseBtn
+   *   的 DOM 与绑定一并删除（用户裁决：生产态从不可见、纯调试遗留）。devOnly() 对 null 安全，
+   *   这里只留真正还在的 endDevTag。注意 `devmode-on`（?dev=1 的版本戳等）≠ `devmode`（拍位条），
+   *   后者随 devBeatBtn 一起退役，别指望 URL 参数还能把它放出来。 */
   devOnly(document.getElementById('endDevTag'));      // 结算页脚注（checkWin 说明）
   if (DEV) document.body.classList.add('devmode-on');
 }
@@ -6978,7 +7045,23 @@ function $$(s) { return Array.prototype.slice.call(document.querySelectorAll(s))
 function escAttr(s) { return String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
 function defOf(x) {
   if (!x) return null;
-  return x.def || M.CARD[x.cardId] || M.CARD[x.id] || M.CMDR[x.cardId] || M.CMDR[x.id] || null;
+  var d = x.def || M.CARD[x.cardId] || M.CARD[x.id] || M.CMDR[x.cardId] || M.CMDR[x.id];
+  if (d) return d;
+  /* ⭐ 2026-11-24：x 本身可能就是一张**静态卡定义**（如补给页右键传来的 def）。
+   *   征途专属牌在开局补给期（arm 之前）还没注入 M.CARD，按 id 查表必然落空 ⇒
+   *   cardViewOf 拿到 null ⇒ openDetail 里 `u.id=...` 抛 TypeError ⇒ 右键详情打不开。
+   *   ① 长得像 def（有 id + name）就直接用它；② 否则按 id 去 stash/主表回退（与 dexDef 同口径）。 */
+  if (x.id && x.name) return x;
+  if (x.cardId || x.id) {
+    var id = x.id || x.cardId;
+    if (typeof dexDef === 'function') return dexDef(id);
+    var C = (window.MUF && window.MUF.CARD) || {}, K = (window.MUF && window.MUF.CMDR) || {};
+    if (C[id]) return C[id]; if (K[id]) return K[id];
+    var st = (window.MUF_JOURNEY_CARDS || []).concat(window.MUF_JOURNEY_HEROES || [])
+      .concat(window.MUF_JOURNEY_COMMANDERS || []);
+    for (var i = 0; i < st.length; i++) if (st[i] && st[i].id === id) return st[i];
+  }
+  return null;
 }
 function statsOf(d) {
   if (d.levels && d.levels[0]) {              // ⛔ 统帅数据没有 type 字段，必须按 levels 判定
@@ -7035,7 +7118,7 @@ function cmdTitle(n) { var s = String(n == null ? '' : n), i = s.indexOf('·'); 
 /* 卡面关键词徽章：⭐ 2026-10-21 改为「立绘下部居中 + 只显示小图标」
  *  - 旧版是流元素（会从 .ha flex:1 里抢高度 ⇒ 立绘越来越小），现在是绝对定位悬浮
  *  - 用户裁决：不放文字胶囊、不用 +N 折叠，直接用小图标（KWICON） */
-function kwRow(kws, extra) {
+function kwRow(kws, extra, tempKws) {
   // ⛔ 2026-10-28 修：数据把「法术护盾 ×1」拆成 ["法术护盾","×1"] 两个元素，
   //    旧逻辑把 "×1" 也当关键词渲染 ⇒ kwIcon("×1") 回退成**无双箭头** ⇒ 手牌上多出一个假徽章
   //    （实测 SD-24 / GD-14 / GD-23 / MZ-12 四张全中）。现在把 ×N 解析成层数，并入护盾徽章。
@@ -7052,6 +7135,12 @@ function kwRow(kws, extra) {
         + kwIcon(k) + '<b class="shn">×' + count + '</b></i>';
     }
     return '<i class="' + kwCls(k) + '" title="' + escAttr(k) + '">' + kwIcon(k) + '</i>';
+  });
+  /* ⭐ 2026-11-26 P1：本回合临时关键词 —— **虚线边框 + 半透明**与永久（实线金）区分。
+   *   `data-tempkw` 供 expire 演出定位淡出、U80 探针断言；永久词不带此属性。 */
+  (tempKws || []).forEach(function (k) {
+    items.push('<i class="tempkw ' + kwCls(k) + '" data-tempkw="' + escAttr(k) + '" title="本回合【' + escAttr(k) + '】，回合末失效">'
+      + kwIcon(k) + '</i>');
   });
   if (extra) items.push(extra);
   if (!items.length) return '';
@@ -7098,6 +7187,9 @@ function unitViewOf(u) {
     id: u.cardId, uid: u.uid, name: u.name, faction: fac(d.faction_code),
     atk: u.atk, hp: u.maxHp, hpCur: u.hp, hurt: (u.hp < u.maxHp ? u.maxHp : null),
     kws: kws, img: cmdArt(u.cardId, u.level) || armUnitImg(u.cardId) || '', type: '单位',
+    /* ⭐ 2026-11-26 P1：本回合临时关键词 —— 卡面虚线徽章，到期淡出。
+     *   引擎单位自带 tempKw（Set）；永久词在上面 kws 里，这里只放临时的。 */
+    tempKws: (u.tempKw && u.tempKw.size) ? Array.from(u.tempKw) : [],
     shield: (u.shield > 0 ? u.shield : 0),                  // ⭐ 法术护盾层数（此前 1 层和 3 层看不出区别）
     chain: !!u.chain,                                       // ⭐ 锁链状态（此前界面上毫无提示）
     mods: (u.mods || []).slice(),                           // ⭐ 2026-11-16 征途强化：跟着牌上棋盘也要看得见
@@ -7487,6 +7579,7 @@ function renderAndPlay(b, a, deferOK, cb, unblocked, spells) {
   if (inst && inst.length) ev.unshift({ t: 'cast', viaLog: true });
   var ctx = {
     flyFrom: captureDeployFrom(ev), pairOf: pairOf || null, unblocked: unblockedM || null,
+    pierce: (cb && cb.pierce) || null,
     quick: quickM, spells: (spells && kSpell) ? spells.slice(0, kSpell) : null,
     instantSpells: inst || null
   };
@@ -7495,6 +7588,10 @@ function renderAndPlay(b, a, deferOK, cb, unblocked, spells) {
    *   演出层自己记累计变化（hpAccum），显示 = 起始 − 累计，逐段跟数字走。 */
   ctx.startHp = {};
   ctx.hpAccum = {};
+  /* ⭐ 2026-11-26：**上限累计变化**。`paintHpNow` 用的是战前快照的 `maxHp`，
+   *   而「本回合」增益到期会**同时降上限** ⇒ 不记这一笔就会显示「2/4」（旧上限），应「2/2」。
+   *   只由 `expire` 事件累加；hurt 不改上限，行为不变。 */
+  ctx.maxAccum = {};
   (b && b.u ? Object.keys(b.u) : []).forEach(function (k) {
     var s = b.u[k];
     if (s && s.hp != null) ctx.startHp[k] = { hp: s.hp, maxHp: s.maxHp || s.hp };
@@ -7502,6 +7599,8 @@ function renderAndPlay(b, a, deferOK, cb, unblocked, spells) {
   /* ⭐ P0b：城池起始血量（b.city[idx]）+ 累计变化 */
   ctx.startCity = (b && b.city) ? b.city.slice() : null;
   ctx.cityAccum = [0, 0];
+  /* ⭐ 2026-11-25 不屈：本批里被不屈救过的 uid —— 血条最低停在 1（detail 见 paintHpNow）。 */
+  ctx.indom = {};
   /* ⭐ PR：战前每张卡的真实位置（此刻 render 还没跑）—— 演出的唯一位置锚点 */
   ctx.preRect = captureUnitRects();
   /* ⭐ 2026-11-21（问题 2 修复）：**栈一变就立刻更新栈面板**。
@@ -7568,7 +7667,7 @@ function advance(fromSnap, aiDelayMs, midSnap) {
   var cbi = captureCombatNow();
   var qk = captureQuickNow();                        // ⭐ S4d：谁带【疾步】、谁属于哪一对
   var stk = captureStackNow();                       // ⛔ S5：栈也要在 run 之前抄（跑完就结算空了）
-  var cbInfo = cbi ? { pairOf: cbi.pairOf, unblocked: cbi.unblocked } : {};
+  var cbInfo = cbi ? { pairOf: cbi.pairOf, unblocked: cbi.unblocked, pierce: cbi.pierce } : {};
   if (qk) { cbInfo.quick = qk.quick; cbInfo.pairAtk = qk.pairAtk; }
   if (midSnap) cbInfo.mid = midSnap;          // ⭐ 玩家动作刚结束那一刻（AI 还没动）
   if (G && G.winner === null && !wait) M.run(G, (TUT.on && TUT.ai) ? TUT.ai : AI);
@@ -7590,7 +7689,7 @@ function advance(fromSnap, aiDelayMs, midSnap) {
     var cbi2 = captureCombatNow();
     var qk2 = captureQuickNow();
     var stk2 = captureStackNow();
-    var cbInfo2 = cbi2 ? { pairOf: cbi2.pairOf, unblocked: cbi2.unblocked } : {};
+    var cbInfo2 = cbi2 ? { pairOf: cbi2.pairOf, unblocked: cbi2.unblocked, pierce: cbi2.pierce } : {};
     if (qk2) { cbInfo2.quick = qk2.quick; cbInfo2.pairAtk = qk2.pairAtk; }
     M.run(G, (TUT.on && TUT.ai) ? TUT.ai : AI);
     var a2 = G ? snapState() : null;
@@ -7721,18 +7820,37 @@ function jrHud() {
   if (!h) {
     h = document.createElement('div');
     h.id = 'jnHud';
-    h.style.cssText = 'position:fixed;left:14px;top:10px;z-index:60;display:none;'
-      + 'font:12px/1.5 Georgia,serif;color:#e9e4d8;background:rgba(18,23,30,.84);'
-      + 'border:1px solid rgba(224,179,76,.45);border-radius:10px;padding:6px 12px;'
-      + 'pointer-events:none;letter-spacing:.04em';
-    document.body.appendChild(h);
+    /* ⭐ 2026-11-24 结构性根治（用户两次报「战斗里 ☰ 不见」）：
+     *   旧实现是 `position:fixed;left:14(后改64)` 浮在 topbar 上，靠挪 left 给 ☰ 让位——
+     *   但玩家实际产物里仍出现 HUD 贴左盖住 ☰（缓存 / fixed 层脆弱）。
+     *   改成**挂进 topbar 当普通 flex 子元素**，排在 ☰ 之后、turnPill 之前：
+     *   物理布局上 ☰ 永远在它左边，不可能重叠，也不需要 z-index / left 数值对位。
+     *   征途顶栏信息多，允许收缩 + 省略，窄屏也不挤爆。 */
+    /* ⭐ 2026-11-24 终版（用户裁决「挪回左边，不要重叠」）：
+     *   HUD 是 topbar 内的 flex 子元素，排在 ☰ 之后，靠 topbar 的 gap 自然留出间距 ⇒ 不重叠；
+     *   不再用 margin-left:auto 顶到右边，也不再是 fixed 浮层靠 left 数值对位。 */
+    h.style.cssText = 'display:none;flex:0 1 auto;min-width:0;overflow:hidden;'
+      + 'white-space:nowrap;text-overflow:ellipsis;'
+      + 'font:12px/1.5 var(--sans);color:#e9e4d8;background:rgba(18,23,30,.6);'
+      + 'border:1px solid rgba(224,179,76,.45);border-radius:10px;padding:4px 11px;'
+      + 'letter-spacing:.04em';
+    var bar = document.querySelector('.topbar');
+    var anchor = document.getElementById('turnPill') || document.querySelector('.title-mini');
+    if (bar && anchor) bar.insertBefore(h, anchor); else (bar || document.body).appendChild(h);
   }
   return h;
 }
 function jrRefreshHud() {
   var h = jrHud(), r = JRN.run;
-  if (!JRN.on || !r) { h.style.display = 'none'; return; }
+  if (!JRN.on || !r) {
+    h.style.display = 'none';
+    var tm0 = document.querySelector('.title-mini'); if (tm0) tm0.style.display = '';
+    return;
+  }
   h.style.display = 'block';
+  /* HUD 已进 topbar 承载阵营/关卡信息 ⇒ 藏掉标准模式的 title-mini（"XX（你）· XX来攻"），
+   *   避免两段信息叠在顶栏左侧；退出征途由 jrLeave 恢复。 */
+  var tm = document.querySelector('.title-mini'); if (tm) tm.style.display = 'none';
   var hp = (G && G.players[0]) ? G.players[0].cityHp : r.city;
   var lv = JRN.lv || r.level;            // ⚠️ 用 JRN.lv 而不是 run.level：finishLevel 会 +1，结算期会串
   var p0 = G && G.players[0];
@@ -7780,6 +7898,7 @@ function jrLeave() {
   document.body.classList.remove('jn-mode');         // 退回标准模式：恢复原背景
   JRN._sig = null; JRN._lastDeck = 0;
   var h = document.getElementById('jnHud'); if (h) h.style.display = 'none';
+  var tm = document.querySelector('.title-mini'); if (tm) tm.style.display = '';   // 恢复标准模式顶栏
   var je = document.getElementById('jnEnd'); if (je) je.classList.remove('open', 'win', 'lose');
 }
 
@@ -7808,7 +7927,12 @@ function jrEnsureCss() {
   if (document.getElementById('jnCss')) return;
   var st = document.createElement('style');
   st.id = 'jnCss';
+  /* ⭐ 2026-11-24 字体统一：全库 48 处 `var(--ui,sans-serif)` 但 `--ui` 从未定义 ⇒ 静默回退浏览器默认字体。
+   *   这里补上，指向主线的 `--sans`（PingFang/雅黑）。征途暖色叙事保留不动，只统一字体。 */
+  /* ⭐ 2026-11-24 字体统一：全库 48 处 `var(--ui,sans-serif)` 但 `--ui` 从未定义 ⇒ 静默回退浏览器默认字体。
+   *   这里补上，指向主线的 `--sans`（PingFang/雅黑）。征途暖色叙事保留不动，只统一字体。 */
   st.textContent = ''
+    + ':root{--ui:var(--sans)}'
     + '.jn-heroes{display:flex;gap:12px;flex-wrap:wrap;justify-content:center;position:relative;z-index:2;margin:2px 0 18px}'
     + '.jn-hero{width:196px;border-radius:12px;overflow:hidden;background:#141210;border:1px solid rgba(224,179,76,.22);'
     + 'cursor:pointer;text-align:left;padding:0;transition:transform .16s,border-color .16s,box-shadow .16s}'
@@ -7817,12 +7941,12 @@ function jrEnsureCss() {
     + '.jn-hero .vb{height:104px;background-size:cover;background-position:center 20%;position:relative}'
     + '.jn-hero .vb::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,9,7,.10) 0%,rgba(12,11,9,.55) 58%,#141210 100%)}'
     + '.jn-hero .tx{padding:0 13px 12px;position:relative;z-index:1;margin-top:-22px}'
-    + '.jn-hero .nn{font-family:var(--serif,Georgia,serif);font-size:17px;letter-spacing:.06em;color:#f4ecdb}'
+    + '.jn-hero .nn{font-family:var(--serif);font-size:17px;letter-spacing:.06em;color:#f4ecdb}'
     + '.jn-hero .mt{font-size:11px;letter-spacing:.1em;color:#9a9080;margin-top:5px}'
     + '.jn-hero .mt b{color:#cfc4ac;font-weight:400}'
     + '.jn-hero .mt .hp{color:#d98b7a}'
     + '.jn-ranks{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;position:relative;z-index:2}'
-    + '.jn-rank{font:12px/1 Georgia,serif;letter-spacing:.08em;padding:7px 13px;border-radius:20px;color:#a49a86;'
+    + '.jn-rank{font:12px/1 var(--serif);letter-spacing:.08em;padding:7px 13px;border-radius:99px;color:#a49a86;'
     + 'border:1px solid rgba(224,179,76,.22);background:rgba(224,179,76,.04);cursor:pointer;transition:.14s}'
     + '.jn-rank:hover{color:#cfc4ac;border-color:rgba(224,179,76,.45)}'
     + '.jn-rank.on{color:#1c1403;background:linear-gradient(160deg,#f7dfa8,#d9a63a);border-color:#e0b34c;font-weight:700}'
@@ -7846,7 +7970,7 @@ function jrEnsureCss() {
     + '.jn-card.off{opacity:.5}'
     + '.jn-card.on .hcc{box-shadow:inset 0 0 0 2px rgba(224,179,76,.85),0 0 16px rgba(224,179,76,.25)}'
     + '.jn-card .tick{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;'
-    + 'background:linear-gradient(160deg,#f7dfa8,#d9a63a);color:#1c1403;font:800 13px/22px system-ui;text-align:center;z-index:9;'
+    + 'background:linear-gradient(160deg,#f7dfa8,#d9a63a);color:#1c1403;font:800 13px/22px var(--sans);text-align:center;z-index:9;'
     + 'box-shadow:0 3px 8px #000a}'
     + '.jn-actions{flex-direction:row!important;gap:14px;justify-content:center;align-items:center;margin:20px 0 6px}'
     + '.jn-actions .go{min-width:150px}'
@@ -7866,54 +7990,54 @@ function jrEnsureCss() {
     + '.jnpick-card.hasmod{border-color:rgba(224,179,76,.45)}'
     + '.jnpk-art{position:relative;aspect-ratio:3/4;overflow:hidden;border-radius:7px 7px 0 0;background:#0e1319}'
     + '.jnpk-art img{width:100%;height:100%;object-fit:cover;display:block}'
-    + '.jnpk-nm{font:11px/1.3 Georgia,serif;text-align:center;padding:3px 4px;color:#e9e4d8;'
+    + '.jnpk-nm{font:11px/1.3 var(--serif);text-align:center;padding:3px 4px;color:#e9e4d8;'
     +   'white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:rgba(20,26,34,.95)}'
-    + '.jnpk-st{font:9.5px/1.4 system-ui,sans-serif;text-align:center;padding:0 4px 4px;color:#8a8477;background:rgba(20,26,34,.95)}'
+    + '.jnpk-st{font:9.5px/1.4 var(--sans);text-align:center;padding:0 4px 4px;color:#8a8477;background:rgba(20,26,34,.95)}'
     + '.jnpk-badge{position:absolute;top:-6px;right:-6px;width:20px;height:23px;z-index:5;display:grid;place-items:center;'
     +   'clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);'
     +   'background:linear-gradient(160deg,#f7dfa8,#d9a63a);filter:drop-shadow(0 2px 4px rgba(0,0,0,.7))}'
-    + '.jnpk-badge b{font:800 11px/1 system-ui;color:#1c1403}'
+    + '.jnpk-badge b{font:800 11px/1 var(--sans);color:#1c1403}'
     /* 补给整页三段 */
     + '.jnsup-top{flex:0 0 auto;height:54px;display:flex;align-items:center;gap:14px;padding:0 24px;'
     +   'background:linear-gradient(180deg,rgba(16,21,28,.96),rgba(12,16,21,.88));'
     +   'border-bottom:1px solid rgba(224,179,76,.18)}'
     + '.jnsup-menu{width:32px;height:32px;border-radius:8px;border:1px solid rgba(224,179,76,.28);'
     +   'background:rgba(224,179,76,.06);display:grid;place-items:center;font-size:14px;color:#f0d69a}'
-    + '.jnsup-ttl{font-family:Georgia,serif;font-size:16px;letter-spacing:.24em;color:#f0d69a}'
+    + '.jnsup-ttl{font-family:var(--serif);font-size:16px;letter-spacing:.24em;color:#f0d69a}'
     + '.jnsup-ttl em{font-style:normal;font-size:11.5px;letter-spacing:.1em;color:#7a7468;margin-left:12px}'
-    + '.jnsup-stats{margin-left:auto;display:flex;gap:20px;font:12px/1 Georgia,serif;color:#9c968a;letter-spacing:.06em}'
-    + '.jnsup-stats b{color:#e0b34c;font-size:14px;font-family:system-ui,sans-serif}'
+    + '.jnsup-stats{margin-left:auto;display:flex;gap:20px;font:12px/1 var(--num);color:#9c968a;letter-spacing:.06em}'
+    + '.jnsup-stats b{color:#e0b34c;font-size:14px;font-family:var(--num)}'
     + '.jnsup-body{flex:1;min-height:0;overflow-y:auto;padding:22px 32px 24px}'
     + '.jnsup-foot{flex:0 0 auto;height:64px;display:flex;align-items:center;gap:16px;padding:0 32px;'
     +   'border-top:1px solid rgba(224,179,76,.14);background:linear-gradient(180deg,rgba(12,16,21,.6),rgba(8,11,15,.95))}'
-    + '.jnsup-foot .hint{font:12px/1.6 Georgia,serif;color:#8a8477}'
+    + '.jnsup-foot .hint{font:12px/1.6 var(--sans);color:#8a8477}'
     + '.jnsup-foot .hint b{color:#e0b34c}'
     + '.jnsup-foot .hint .warn{color:#c98a7e}'
-    + '.jnsup-btn{margin-left:auto;padding:10px 30px;border-radius:20px;cursor:pointer;border:none;'
-    +   'font:700 13.5px/1 Georgia,serif;letter-spacing:.18em;color:#241a05;'
+    + '.jnsup-btn{margin-left:auto;padding:10px 30px;border-radius:99px;cursor:pointer;border:none;'
+    +   'font:700 13.5px/1 var(--serif);letter-spacing:.18em;color:#241a05;'
     +   'background:linear-gradient(180deg,#e8bb5c,#bd8a2e);box-shadow:0 6px 20px rgba(224,179,76,.3)}'
     + '.jnsup-btn:disabled{background:rgba(255,255,255,.06);color:#5f594f;box-shadow:none;cursor:not-allowed}'
-    + '.jnsup-lead{font:13px/1.7 Georgia,serif;color:#9c968a;letter-spacing:.04em;margin-bottom:16px}'
+    + '.jnsup-lead{font:13px/1.7 var(--sans);color:#9c968a;letter-spacing:.04em;margin-bottom:16px}'
     + '.jnsup-choice{display:grid;grid-template-columns:1fr 1fr;gap:16px;max-width:760px}'
     + '.jnsup-opt{padding:18px 20px;border-radius:12px;cursor:pointer;transition:.15s;'
     +   'background:linear-gradient(165deg,#2b2419,#1a1510);border:1px solid rgba(224,179,76,.3)}'
     + '.jnsup-opt:hover{transform:translateY(-3px);border-color:#e0b34c;box-shadow:0 0 26px rgba(224,179,76,.2)}'
     + '.jnsup-opt.heal{background:linear-gradient(165deg,#1e2620,#141a16);border-color:rgba(122,154,94,.3)}'
     + '.jnsup-opt.heal:hover{border-color:#8fae72;box-shadow:0 0 26px rgba(122,154,94,.2)}'
-    + '.jnsup-opt .ot{font:500 17px/1.3 Georgia,serif;letter-spacing:.22em;color:#f0d69a}'
+    + '.jnsup-opt .ot{font:500 17px/1.3 var(--serif);letter-spacing:.22em;color:#f0d69a}'
     + '.jnsup-opt.heal .ot{color:#b8d49a}'
-    + '.jnsup-opt .od{font:13px/1.7 Georgia,serif;color:#cfc7b6;margin-top:7px}'
+    + '.jnsup-opt .od{font:13px/1.7 var(--sans);color:#cfc7b6;margin-top:7px}'
     + '.jnsup-opt .od b{color:#e0b34c;font-size:15px}'
     + '.jnsup-opt.heal .od b{color:#b8d49a}'
     + '.jnsup-opt .od span{font-size:11px;color:#7d8a6d;margin-left:4px}'
-    + '.jnsup-opt .oc{font:11.5px/1.6 Georgia,serif;color:#c98a7e;margin-top:9px;padding-top:9px;border-top:1px solid rgba(255,255,255,.06)}'
+    + '.jnsup-opt .oc{font:11.5px/1.6 var(--sans);color:#c98a7e;margin-top:9px;padding-top:9px;border-top:1px solid rgba(255,255,255,.06)}'
     + '.jnsup-opt .oc b{color:#e0a89e}'
     + '.jnsup-heal{padding:18px 22px;border-radius:12px;background:rgba(122,154,94,.10);'
     +   'border:1px solid rgba(122,154,94,.3);max-width:520px}'
-    + '.jnsup-heal .hl{font:12px/1.6 Georgia,serif;letter-spacing:.18em;color:#a9c48d}'
-    + '.jnsup-heal .hv{font:600 32px/1.2 system-ui,sans-serif;color:#b8d49a;margin:4px 0 2px}'
-    + '.jnsup-heal .hs{font:11.5px/1.7 Georgia,serif;color:#7d8a6d}'
-    + '.jnsup-note{font:12px/1.8 Georgia,serif;color:#c98a7e;margin-top:16px}'
+    + '.jnsup-heal .hl{font:12px/1.6 var(--sans);letter-spacing:.18em;color:#a9c48d}'
+    + '.jnsup-heal .hv{font:600 32px/1.2 var(--num);color:#b8d49a;margin:4px 0 2px}'
+    + '.jnsup-heal .hs{font:11.5px/1.7 var(--sans);color:#7d8a6d}'
+    + '.jnsup-note{font:12px/1.8 var(--sans);color:#c98a7e;margin-top:16px}'
     + '.jnsup-lead b{color:#f0d69a;font-weight:400}'
     /* 五件道具 */
     + '.jnsup-pool{display:grid;grid-template-columns:repeat(5,1fr);gap:11px;margin-bottom:14px}'
@@ -7927,23 +8051,55 @@ function jrEnsureCss() {
     + '.jnmod .mh{display:flex;align-items:center;gap:8px;margin-bottom:5px}'
     + '.jnmod .mhx{width:21px;height:23px;flex:none;display:grid;place-items:center;'
     +   'clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);'
-    +   'font:700 11px/1 system-ui,sans-serif;color:#1c1403;background:linear-gradient(160deg,#f7dfa8,#d9a63a)}'
+    +   'font:700 11px/1 var(--sans);color:#1c1403;background:linear-gradient(160deg,#f7dfa8,#d9a63a)}'
     + '.jnmod .mhx.b{background:linear-gradient(160deg,#cdb6e4,#7e62a0);color:#1a1322}'
-    + '.jnmod .mn{font:13.5px/1.3 Georgia,serif;color:#f0d69a;letter-spacing:.05em}'
+    + '.jnmod .mn{font:13.5px/1.3 var(--serif);color:#f0d69a;letter-spacing:.05em}'
     + '.jnmod .mt{font-size:9px;padding:0 6px;border-radius:7px;margin-left:auto;'
-    +   'font-family:system-ui,sans-serif;line-height:15px}'
+    +   'font-family:var(--sans);line-height:15px}'
     + '.jnmod .mt.c2{background:rgba(180,84,74,.2);color:#e8a296}'
     + '.jnmod .mt.c3{background:rgba(122,154,94,.2);color:#b8d49a}'
     + '.jnmod .mt.c4{background:rgba(140,110,170,.2);color:#c9b2e0}'
-    + '.jnmod .mx{font:11px/1.55 Georgia,serif;color:#a9a395;height:34px;overflow:hidden}'
-    + '.jnmod .mk-done{position:absolute;top:6px;right:8px;font:10px/1 Georgia,serif;color:#e0b34c}'
+    + '.jnmod .mx{font:11px/1.55 var(--sans);color:#a9a395;height:34px;overflow:hidden}'
+    + '.jnmod .mk-done{position:absolute;top:6px;right:8px;font:10px/1 var(--sans);color:#e0b34c}'
     /* 手里 */
     + '.jnsup-hold{display:flex;align-items:center;gap:10px;padding:8px 14px;border-radius:9px;'
     +   'background:rgba(224,179,76,.10);border:1px solid rgba(224,179,76,.35);margin-bottom:12px}'
-    + '.jnsup-hold .k{font:11px/1.6 Georgia,serif;color:#8a8268;letter-spacing:.14em}'
-    + '.jnsup-hold .v{font:14.5px/1.4 Georgia,serif;color:#f0d69a;letter-spacing:.06em}'
-    + '.jnsup-hold .r2{font:11.5px/1.5 Georgia,serif}'
-    + '.jnsup-hold .rr{margin-left:auto;font:11.5px/1.5 Georgia,serif;color:#c98a7e}';
+    + '.jnsup-hold .k{font:11px/1.6 var(--sans);color:#8a8268;letter-spacing:.14em}'
+    + '.jnsup-hold .v{font:14.5px/1.4 var(--serif);color:#f0d69a;letter-spacing:.06em}'
+    + '.jnsup-hold .r2{font:11.5px/1.5 var(--sans)}'
+    + '.jnsup-hold .rr{margin-left:auto;font:11.5px/1.5 var(--sans);color:#c98a7e}'
+    /* ⭐ 2026-11-24：征途结算屏正式版 —— 原 jrEndPanel 是内联裸框且 #jnEnd 无遮罩，
+     *   底下牌桌/手牌/标准 topbar 全透出来，看着像"两套结算叠一起"。这里比照 #endScreen
+     *   给全屏压暗 + blur，卡片走征途暖金叙事，按钮统一胶囊（不再是浏览器默认白底）。 */
+    + '#jnEnd{background:rgba(6,5,3,.84);backdrop-filter:blur(4px)}'
+    + '.jnend-card{text-align:center;width:560px;max-width:92vw;padding:40px 50px 34px;border-radius:18px;'
+    +   'background:linear-gradient(180deg,#1d1810,#0f0c08);border:1.5px solid;'
+    +   'box-shadow:0 30px 90px #000;position:relative;overflow:hidden}'
+    + '.jnend-card::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;'
+    +   'background:linear-gradient(90deg,transparent,rgba(224,179,76,.8),transparent)}'
+    + '#jnEnd.win .jnend-card{border-color:rgba(224,179,76,.7)}'
+    + '#jnEnd.lose .jnend-card{border-color:rgba(190,80,60,.6)}'
+    + '.jnend-word{font-family:var(--serif);font-size:60px;letter-spacing:.3em;text-indent:.3em;'
+    +   'margin:0 0 6px;line-height:1.2;animation:jnEndIn .5s cubic-bezier(.2,.9,.3,1) both}'
+    + '#jnEnd.win .jnend-word{color:#f3cd7e;text-shadow:0 4px 34px rgba(224,179,76,.55)}'
+    + '#jnEnd.lose .jnend-word{color:#e07a64;text-shadow:0 4px 34px rgba(224,90,60,.4)}'
+    + '@keyframes jnEndIn{from{opacity:0;transform:translateY(12px) scale(.94)}to{opacity:1;transform:none}}'
+    + '.jnend-kicker{font:11.5px/1.6 var(--sans);letter-spacing:.26em;color:#8f8674;margin-bottom:20px}'
+    + '.jnend-sub{font:13.5px/1.9 var(--sans);color:#c9c4b8;min-height:44px;letter-spacing:.05em}'
+    + '.jnend-sub b{color:#e0b34c;font-weight:400;font-family:var(--num)}'
+    + '.jnend-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin:22px 0 26px}'
+    + '.jnend-stats .st{background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);'
+    +   'border-radius:10px;padding:11px 6px}'
+    + '.jnend-stats .st b{display:block;font-family:var(--num);font-size:23px;color:#ecdfc4;line-height:1.2}'
+    + '.jnend-stats .st small{font-size:11px;color:#938970;letter-spacing:.1em}'
+    + '.jnend-btns{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}'
+    + '.jnend-btn{font:700 14px/1 var(--serif);letter-spacing:.14em;padding:12px 30px;'
+    +   'border-radius:99px;cursor:pointer;transition:transform .12s,box-shadow .12s,border-color .12s}'
+    + '.jnend-btn:hover{transform:translateY(-2px)}'
+    + '.jnend-btn.primary{border:none;color:#241a05;background:linear-gradient(180deg,#e8bb5c,#bd8a2e);'
+    +   'box-shadow:0 6px 20px rgba(224,179,76,.3)}'
+    + '.jnend-btn.ghost{background:#2e281c;color:#e6ddc8;border:1.5px solid #6a5a38}'
+    + '.jnend-btn.ghost:hover{border-color:#e0b34c;color:#f6edd8}';
   document.head.appendChild(st);
 }
 
@@ -8352,13 +8508,17 @@ function jrBeginLevel() {
 function jrEndPanel() {
   var el = document.getElementById('jnEnd');
   if (el) return el;
+  jrEnsureCss();
   el = document.createElement('div');
   el.className = 'fscreen'; el.id = 'jnEnd';
-  el.innerHTML = '<div style="max-width:540px;padding:34px 40px;border-radius:16px;'
-    + 'background:rgba(18,23,30,.95);border:1px solid rgba(224,179,76,.4);text-align:center">'
-    + '<div id="jnWord" style="font:500 30px/1.2 Georgia,serif;letter-spacing:.26em;color:#e0b34c;margin-bottom:16px"></div>'
-    + '<div id="jnSub" style="font:14px/1.9 Georgia,serif;color:#c9c4b8;min-height:56px"></div>'
-    + '<div id="jnBtns" style="margin-top:24px;display:flex;gap:12px;justify-content:center;flex-wrap:wrap"></div>'
+  /* ⭐ 2026-11-24 结算屏正式版：结构对齐标准 #endScreen（.end-card 那套），
+   *   保留 jnWord/jnSub/jnBtns 三个 id 供闸门与逻辑引用，样式全走 jnCss。 */
+  el.innerHTML = '<div class="jnend-card">'
+    + '<div class="jnend-word" id="jnWord"></div>'
+    + '<div class="jnend-kicker" id="jnKicker"></div>'
+    + '<div class="jnend-sub" id="jnSub"></div>'
+    + '<div class="jnend-stats" id="jnStats"></div>'
+    + '<div class="jnend-btns" id="jnBtns"></div>'
     + '</div>';
   document.body.appendChild(el);
   return el;
@@ -8381,33 +8541,42 @@ function renderJourneyEnd() {
   if (!won) { try { window.MUF_RUN.clearSave(); } catch (e) { } }
   el.className = 'fscreen open ' + (won ? 'win' : 'lose');
   document.getElementById('jnWord').textContent = won ? (r.done ? '通 关' : '过 关') : '城 破';
+  document.getElementById('jnKicker').textContent = '征 途 · ' + (r.hero && r.hero.name ? r.hero.name : '') + ' · ' + (won ? '此关已定' : '征途止步');
   var sub = [];
   if (won) {
-    sub.push('第 ' + (r.level - 1) + ' 关结束，城血剩 ' + r.city + ' / ' + r.maxCity);
-    if (r.done) sub.push('RANK ' + r.rank + ' 完成 —— 这条征途走到了头。');
+    sub.push('第 ' + (r.level - 1) + ' 关结束，城血剩 <b>' + r.city + ' / ' + r.maxCity + '</b>');
+    if (r.done) sub.push('RANK <b>' + r.rank + '</b> 完成 —— 这条征途走到了头。');
   } else {
-    sub.push('第 ' + r.level + ' 关城破，征途止步于第 ' + r.level + ' 关。');
+    sub.push('第 ' + r.level + ' 关城破，征途止步于第 <b>' + r.level + '</b> 关。');
   }
   document.getElementById('jnSub').innerHTML = sub.join('<br>');
+  /* 四格战况：关卡 / 城血 / 回合 / RANK —— 与标准结算屏 .end-stats 同一视觉语言 */
+  var lvNum = won ? (r.level - 1) : r.level;
+  var turnNum = G ? G.turn : 0;
+  document.getElementById('jnStats').innerHTML =
+    '<div class="st"><b>' + lvNum + (r.totalLevels ? ' / ' + r.totalLevels : '') + '</b><small>关卡</small></div>'
+    + '<div class="st"><b>' + (won ? r.city : 0) + ' / ' + r.maxCity + '</b><small>城血</small></div>'
+    + '<div class="st"><b>' + turnNum + '</b><small>回合</small></div>'
+    + '<div class="st"><b>' + r.rank + '</b><small>RANK</small></div>';
   try { SFX.play('result'); } catch (e) { }
   try { BGM.duck(); } catch (e) { }
 
   var box = document.getElementById('jnBtns');
   box.innerHTML = '';
   function btn(label, cls, fn) {
-    var b = document.createElement('button'); b.className = cls; b.textContent = label;
+    var b = document.createElement('button'); b.className = 'jnend-btn ' + cls; b.textContent = label;
     b.onclick = fn; box.appendChild(b);
   }
   if (won && !r.done) {
-    btn('补给', 'go', function () { el.classList.remove('open', 'win', 'lose'); jrOpenSupply(); });
+    btn('补给', 'primary', function () { el.classList.remove('open', 'win', 'lose'); jrOpenSupply(); });
   } else {
-    btn('再走一次', 'go', function () {
+    btn('再走一次', 'primary', function () {
       el.classList.remove('open', 'win', 'lose');
       var hero = r.hero.id, dk = r.deck.slice();     // 沿用这一局选的配牌，别偷偷换一套
       startJourney(hero, dk, r.rank);
     });
   }
-  btn('回首页', 'home-btn', function () {
+  btn('回首页', 'ghost', function () {
     el.classList.remove('open', 'win', 'lose');
     JRN.away = true;                                      // 阻止 renderEnd 再次弹回来
     try { window.MUF_JOURNEY.disarm(); } catch (e) { }
@@ -8441,14 +8610,53 @@ function jrSupPanel() {
   el.innerHTML = '<div id="jnSupBox" style="position:absolute;inset:0;display:flex;flex-direction:column;'
     + 'padding:0;color:#e9e4d8"></div>';
   document.body.appendChild(el);
+  /* ⭐ 2026-11-24：☰ 可点——补给层 z-index 200 盖住 topbar(30)，菜单弹层必须临时挂到 body 才能显示。
+   *   用事件委托绑在容器上（一次），别绑在按钮上——补给分「二选一 → 五选二」两步渲染，
+   *   绑在渲染函数里会只在第二步生效，第一步的 ☰ 仍是死按钮。 */
+  el.addEventListener('click', function (e) {
+    if (!e.target.closest || !e.target.closest('#jnSupMenu')) return;
+    e.stopPropagation();
+    var mp = document.getElementById('menuPop'); if (!mp) return;
+    menuToBody(mp);                                   // 脱离 topbar 堆叠上下文 + 提到补给层之上
+    mp.classList.toggle('open'); renderVersionStamp();
+  });
   return el;
+}
+/* ⭐ 2026-11-24（用户报「补给页 ☰ 是摆设」）：真 Edge 实测菜单**打开了**（mpOpen=true），
+ *   但 #menuPop 的 CSS z-index:60 < 补给层 .fscreen 的 200 ⇒ 菜单被压在补给页下面，
+ *   命中测试落到 .jnsup-body。闸门旧断言只看 class/open，假绿。
+ *   修法：挂到 body 的同时把 z-index 提到 300（高于所有 fscreen），关闭时用 menuFromBody 复位。 */
+function menuToBody(mp) {
+  if (!mp) return;
+  if (mp.parentNode !== document.body) document.body.appendChild(mp);
+  mp.style.zIndex = '300';
+}
+function menuFromBody(mp) {
+  if (!mp) return;
+  mp.style.zIndex = '';
+  var bar = document.querySelector('.topbar');
+  if (bar && mp.parentNode !== bar) bar.appendChild(mp);
 }
 
 function jrModDef(id) { return (window.MUF_MODS && window.MUF_MODS.byId) ? window.MUF_MODS.byId[id] : null; }
+/* ⭐ 2026-11-24：某张牌上"已装 + 待确认"的道具 id 列表。
+ *   补给是两阶段：点卡嵌入只写 JRS.picks，点「确认补给」才 resolveSupply 写回 run.mods。
+ *   角标 / 悬停 / 右键详情必须同时看这两处，否则"刚装上的道具"在确认前完全看不见。 */
+function jrModsFor(cid) {
+  var r = window.JRN && window.JRN.run;
+  var out = (r && r.mods && r.mods[cid]) ? r.mods[cid].slice() : [];
+  if (window.JRS && JRS.picks && !JRS.revealed) {
+    /* ⚠️ 不能按 modId 去重：补给池混抽可重复，抽到两件同名道具装同一张牌时
+     *   必须算 2 件（角标显示 2），去重会让"已嵌 2"只显示 1 个 ⇒ J1io 偶发红。 */
+    JRS.picks.forEach(function (p) { if (p.cardId === cid) out.push(p.modId); });
+  }
+  return out;
+}
 function jrSupCardDef(id) {
-  var C = window.MUF_CARD || (window.MUF && window.MUF.CARD);
-  var K = window.MUF_CMDR || (window.MUF && window.MUF.CMDR);
-  return (C && C[id]) || (K && K[id]) || null;
+  /* ⭐ 2026-11-24 修（用户报「补给宿主牌少牌」）：X 系列卡在浏览器里暂存于 `MUF_JOURNEY_CARDS`，
+   *   要等 `J.arm()` 才注入 `M.CARD`；而开局补给跑在 arm 之前 ⇒ 旧实现查不到就 `return` 跳过，
+   *   8 张候选只剩 4~5 张。`jrDef()` 早已带 stash / MUF_DATA 回退，直接复用，别再维护第二份查询。 */
+  return jrDef(id);
 }
 function jrIsCommanderCard(id) { return !!(window.MUF && window.MUF.CMDR && window.MUF.CMDR[id]); }
 
@@ -8486,7 +8694,7 @@ function jrSupShell(bodyHTML, footHTML) {
    *   以前这里只读 r.mods，嵌完 2 件还写「已装 0 件」，玩家以为没装上。 */
   var shown = score + (JRS.revealed ? 0 : JRS.picks.length);
   return '<div class="jnsup-top">'
-      +   '<div class="jnsup-menu">☰</div>'
+      +   '<button class="jnsup-menu" id="jnSupMenu" title="菜单">☰</button>'
       +   '<div class="jnsup-ttl">补 给<em>' + (JRS.opening ? '开局准备' : ('第 ' + JRN.lv + ' 关后')) + '</em></div>'
       +   '<div class="jnsup-stats">'
       +     '<span>RANK <b>' + (r ? r.rank : 0) + '</b></span>'
@@ -8595,17 +8803,35 @@ function jrRenderSupply() {
   targets.forEach(function (cid) {
     var def = jrSupCardDef(cid); if (!def) return;
     var ok = selId ? jrCanTake(selId, cid) : false;
-    var cnt = (r.mods[cid] || []).length;
+    var installed = jrModsFor(cid);                   // 已确认 + 本轮刚嵌（待确认）
+    var cnt = installed.length;
     var isCmd = jrIsCommanderCard(cid);
-    main += '<div class="jnpick-card ' + (ok ? 'can' : 'no') + (cnt ? ' hasmod' : '') + '" data-cid="' + cid + '">'
+    /* ⭐ 2026-11-24：加 data-detail → 全局 contextmenu 处理器能接住，右键看卡面详情；
+     *   title 里列出已装道具名，鼠标悬停也能一眼看到。
+     *   ⭐ 用 jrModsFor（含待确认）⇒ 刚嵌上的道具立刻出角标 + 悬停可见，不用等"确认补给"。 */
+    var modNames = installed.map(function (mid) { var mm = jrModDef(mid); return mm ? mm.name : mid; }).join('、');
+    main += '<div class="jnpick-card ' + (ok ? 'can' : 'no') + (cnt ? ' hasmod' : '') + '" data-cid="' + cid + '"'
+      + ' data-detail="' + escAttr(cid) + '"'
+      + ' title="' + escAttr(def.name + (modNames ? ' · 已装：' + modNames : ' · 右键查看详情')) + '">'
       + (cnt ? '<div class="jnpk-badge"><b>' + cnt + '</b></div>' : '')
-      + '<div class="jnpk-art"><img src="art/' + cid + '.jpg" alt="" onerror="this.style.opacity=0"></div>'
+      /* ⭐ 2026-11-24 修（用户报「补给宿主牌缺图」）：旧代码硬编码 `art/{cid}.jpg`，绕过了 ART 映射。
+       *   demo 有 `<base href="../mockups/">` 所以看着正常，但 dist 没有 `art/` 目录 ⇒ 发布版全 404、
+       *   onerror 把透明度置 0 变成空白卡。改用 `ART[cid]`：构建时会被改写成 `assets/xxx.jpg`，
+       *   demo / dist 两边自动适配；军备 id（ARM SD-1）另走 armUnitImg 回退。 */
+      + '<div class="jnpk-art">' + (function () {
+          var src = (typeof ART !== 'undefined' && ART[cid]) || armUnitImg(cid) || '';
+          return src ? '<img src="' + src + '" alt="" onerror="this.style.opacity=0">'
+                     : '<div style="width:100%;height:100%;display:grid;place-items:center;color:#6c6659;font-size:13px">'
+                       + String(cid).slice(0, 2) + '</div>';
+        })() + '</div>'
       + '<div class="jnpk-nm">' + def.name + '</div>'
       + '<div class="jnpk-st">' + (isCmd ? '统帅' : def.type) + '</div>'
       + '</div>';
   });
   main += '</div>';
 
+  /* ⭐ 2026-11-24：☰ 可点——补给层 z-index 200 盖住 topbar(30)，菜单弹层必须临时挂到 body 才能显示。
+   *   swapMenuToBody() 幂等，关闭时由 menuPop 自身的点击外部处理器收起；下次进战斗再挂回 topbar。 */
   /* ---------- 底栏 ---------- */
   var foot = '';
   if (JRS.revealed) {
@@ -8649,6 +8875,9 @@ function jrRenderSupply() {
   if (go) go.onclick = function () {
     var el2 = document.getElementById('jnSup');
     if (el2) el2.classList.remove('open');
+    /* ⭐ 2026-11-24：离开补给层时把菜单弹层复位回 topbar + 恢复 z-index，
+     *   否则 z-index:300 残留在战斗层会盖住别的浮层。 */
+    try { menuFromBody(document.getElementById('menuPop')); } catch (e) { }
     var wasOpening = JRS.opening;
     JRS.picks = []; JRS.sel = null; JRS.revealed = null; JRS.drawn = []; JRS.opening = false;
     if (wasOpening) { try { window.MUF_RUN.save(JRN.run); } catch (e) { } jrOpenMap(); }
@@ -8959,6 +9188,12 @@ function renderTop(a, b) {
   if (t) t.textContent = FACNAME[a.faction] + '（你） · ' + FACNAME[b.faction] + ' 来攻';
   var pd = G.pending;
   var who = G.active === G.human ? '你' : FACNAME[b.faction];
+  /* ⭐ 2026-11-24：征途结算期顶栏不该冒标准模式的「XX持令牌｜对局结束」——
+   *   HUD 上方已经有 jnHud（关卡/城血/RANK），这里换成征途语境，避免两套结算口径叠在一起。 */
+  if (JRN.on && G.winner !== null) {
+    $('#turnPill').innerHTML = '<b>征 途</b>　本关已结算';
+    return;
+  }
   var tail = G.winner !== null ? '对局结束'
     : (!pd ? '结算中…' : (pd.type === 'block' ? '你分配格挡'
       : pd.type === 'attack' ? '你摆人出击'
@@ -10322,7 +10557,7 @@ function ccCard(u, o) {
   var modMark = (u.mods && u.mods.length)
     ? '<b class="modc" title="强化道具 ×' + u.mods.length + '">◆' + u.mods.length + '</b>' : '';
   return '<div class="cc ' + u.faction + (u.chain ? ' chained' : '') + (isCmd ? ' cmd' : '') + '" data-detail="' + u.id + '" data-uid="' + u.uid + '" title="' + escAttr(u.name) + '">'
-    + '<div class="ca">' + artHtml(u) + ord + kwRow(u.shield > 0 ? (u.kws || []).filter(function (k) { return k !== '法术护盾'; }) : u.kws, shkw) + chain + ribbon + lv + '</div>' + cmdAb
+    + '<div class="ca">' + artHtml(u) + ord + kwRow(u.shield > 0 ? (u.kws || []).filter(function (k) { return k !== '法术护盾'; }) : u.kws, shkw, u.tempKws) + chain + ribbon + lv + '</div>' + cmdAb
     // ⭐ 2026-10-27：攻/血胶囊**移出 .cbar**（提升为 .cc 的直接子节点）。
     //   原因：.niche .cc .stp 是 top:4px 的绝对定位，锚点是最近的定位祖先；
     //   把 .cbar 改成 absolute 后，胶囊的锚点变成那条 24px 窄条 ⇒ 全挤到名字行里。
@@ -10400,6 +10635,12 @@ function openDetail(id, uid) {
   var u = cardViewOf(d); u.id = d.id;
   var inst = findCardInst(uid);
   var mods = (inst && inst.mods) || [];
+  /* ⭐ 2026-11-24：征途补给期道具挂在 `JRN.run.mods[cardId]`（已确认）或 `JRS.picks`（本轮待确认），
+   *   都不在牌实例上。右键补给宿主卡时 uid 为空 ⇒ 按 cardId 回退，详情里就能看到"已装强化"及效果。
+   *   jrModsFor 同时覆盖两处 ⇒ 装好一件立刻能右键查看一次，不必等"确认补给"。 */
+  if (!mods.length && id && typeof jrModsFor === 'function') {
+    mods = jrModsFor(id);
+  }
   var modBox = mods.length
     ? '<div class="dmods"><div class="dmods-h">已装强化</div>' + mods.map(function (mid) {
         var m = (window.MUF_MODS && window.MUF_MODS.byId && window.MUF_MODS.byId[mid]) || null;
@@ -10490,6 +10731,16 @@ function snapState() {
       m.u[u.uid] = {
         hp: u.hp, maxHp: u.maxHp, atk: u.atk, zone: u.zone, cardId: u.cardId, name: u.name, owner: u.owner,
         level: u.isCommander ? u.level : null,
+        /* ⭐ 2026-11-26：本回合临时增益的**加血总量**（快照字段，不是判定数据）。
+         *   `diffEvents` 靠它把「增益到期掉血」和「真挨打掉血」分开 ——
+         *   LOR 口径：到期是属性重算，不进伤害通道（见 expire 事件）。 */
+        tempHp: (u.temp || []).reduce(function (s, b) { return s + Math.max(0, b.hp || 0); }, 0),
+        /* ⭐ 2026-11-26 P1/P2：临时**攻击**分量 + 临时**关键词**集合快照。
+         *   `diffEvents` 靠 tempAtk 区分「本回合攻击到期」与「真 buff（光环/永久）」——
+         *   前者产 expire.parts.atk（中性灰白），后者维持 buff（金色）。
+         *   tempKw 用于识别临时关键词失效（原本零事件、玩家全程看不见的 P1 真空缺）。 */
+        tempAtk: (u.temp || []).reduce(function (s, b) { return s + (b.atk || 0); }, 0),
+        tempKw: (u.tempKw && u.tempKw.size) ? Array.from(u.tempKw) : [],
         slot: (u.zone === 'bench') ? M.benchSlotOf(p, u) : M.fieldSlotOf(p, u)
       };
     });
@@ -10504,15 +10755,34 @@ function snapState() {
  *   ⚠️ 做成**双向**表：一对卡互砍，两个方向都要能查到对面是谁。
  *   ⭐ S4c：顺带把「**没被格挡**的进攻者」也记下来 —— 它们是冲城的那批，演出要单独处理
  *      （它们没有"对面那张卡"，打的是城）。 */
+function unitObjByUid(uid) {
+  try {
+    for (var i = 0; i < 2; i++) {
+      var p = (G && G.players) ? G.players[i] : null;
+      if (!p) continue;
+      var arr = (p.field || []).concat(p.bench || []);
+      for (var j = 0; j < arr.length; j++) if (arr[j] && arr[j].uid === uid) return arr[j];
+    }
+  } catch (e) { }
+  return null;
+}
 function captureCombatNow() {
   try {
     if (!G || !G.combat) return null;
-    var pm = {}, un = {}, n = 0, m = 0;
+    var pm = {}, un = {}, n = 0, m = 0, pc = {}, q = 0;
     (G.combat.pairs || []).forEach(function (pr) {
       if (!pr || pr.blockerUid == null || pr.attackerUid == null) return;
       pm[pr.attackerUid] = pr.blockerUid;
       pm[pr.blockerUid] = pr.attackerUid;
       n++;
+      /* ⭐ v3：抄一份「无双贯穿」——攻击者带【无双】且攻击力 > 格挡者战前血量。
+       *   这次城伤不是"漏过去冲城"，而是**同一次撞击的力继续走**，演出要换成横向波。
+       *   ⛔ 判定条件必须与引擎 2376-2377 一致（hasKw(a,'无双') && a.atk - hpBefore > 0）。 */
+      var att = unitObjByUid(pr.attackerUid), blk = unitObjByUid(pr.blockerUid);
+      if (att && blk && M.hasKw(att, '无双') && att.atk > blk.hp) {
+        pc[pr.attackerUid] = { blocker: pr.blockerUid, owner: att.owner };
+        q++;
+      }
     });
     (G.combat.attackers || []).forEach(function (u) {
       if (!u || u.uid == null) return;
@@ -10520,7 +10790,7 @@ function captureCombatNow() {
       un[u.uid] = u.owner; m++;
     });
     if (!n && !m) return null;
-    return { pairOf: n ? pm : null, unblocked: m ? un : null };
+    return { pairOf: n ? pm : null, unblocked: m ? un : null, pierce: q ? pc : null };
   } catch (e) { return null; }
 }
 function capturePairsNow() { var r = captureCombatNow(); return r ? r.pairOf : null; }
@@ -10657,8 +10927,10 @@ function captureStackNow() {
  *      —— 塌批（摆人+结算同批）会先 render，卡已被挪回军营/移除，此时 DOM 量不到战场位置
  *      ⇒ 原来 dist<24 直接落地 ⇒ **玩家看不到碰撞**（实测位移 0px）。现在用快照的两点算距离，
  *      并在"卡已不在战场"时用**冲刺体**（临时副本）从战前起点冲到落点，碰撞照常演。 */
-var STRIKE_MS = 240, STRIKE_HIT = 96, STRIKE_PX = 26;
-function strikeAt(atkEl, hurtEl, onHit, cold, preAtk, preHurt) {
+/* ⭐ 2026-11-25 碰撞 v3：一次攻击 = 一段 260ms（接近 80 / 冲击 100 / 回位 80）。
+ *   冲刺 80ms 到接触点、立刻回位 80ms —— **接触处不停顿**（旧版 96 冲 + 53 保持 + 91 回）。 */
+var STRIKE_MS = 160, STRIKE_HIT = 80, STRIKE_PX = 26;
+function strikeAt(atkEl, hurtEl, onHit, cold, preAtk, preHurt, oneSided) {
   var done = false;
   function fin() { if (done) return; done = true; if (onHit) { try { onHit(); } catch (e) { } } }
   try {
@@ -10673,7 +10945,15 @@ function strikeAt(atkEl, hurtEl, onHit, cold, preAtk, preHurt) {
     var dy = (hr.top + hr.height / 2) - (ar.top + ar.height / 2);
     var dist = Math.sqrt(dx * dx + dy * dy);
     if (dist < 24) return fin();                              // 两张卡叠在一起：没有"冲过去"这回事
-    var px = Math.min(STRIKE_PX, Math.max(14, dist * 0.18));
+    /* ⭐ v3：冲刺距离按**边缘空隙**算，不按中心距 —— 旧版 min(26, dist*.18) 让双方各冲 26，
+     *   而间隙只有 36~54 ⇒ 两张卡互相插进去（实测重叠 16~24px）。现在：
+     *   · 单方推进（这一组只有一条 hurt）→ 冲到底留 6px 缝；
+     *   · 双方对冲（两条 hurt）→ 各冲一半留 6px 缝。
+     *   ⇒ 永远刚好接触，不会穿模。 */
+    var gapPx = dist - (ar.width + hr.width) / 2;
+    if (gapPx < 2) return fin();                              // 已经贴住，没有"冲"这回事
+    var px = oneSided ? (gapPx - 6) : (gapPx / 2 - 3);
+    px = Math.max(10, Math.min(px, dist * 0.55));
     if (useProxy) {
       /* ⭐ PR：卡已不在战场（塌批先 render 了）⇒ 造一个**冲刺体**从战前起点冲到落点。
        *   这样"谁撞谁"依然看得见，且动作发生在战场原位（不会跑到军营去动）。 */
@@ -10715,7 +10995,7 @@ function strikeAt(atkEl, hurtEl, onHit, cold, preAtk, preHurt) {
  *   ⛔ 只动 transform / filter（不动 layout、不改 DOM 结构）；
  *   ⚠️ 撞人的 `.striking` 与挨打的 `.hurt-hit` 都写在 `.cc` 的 transform 上 ⇒ 互相摘掉，绝不叠。
  *   ⚠️ 没有对手（法术伤害 / 城池）时给一个向下的小顿挫，保证"受击"这件事永远有反馈。 */
-var HURT_MS = 260;
+var HURT_MS = 140;
 /* ⭐ 2026-11-20 P0a：血条同步 —— 战斗"先演后画"期间（render 被推迟），让卡面血量跟着伤害数字走。
  *   显示值 = 战前血量 − 演出层累计变化（ctx.hpAccum），逐段更新；最终 render() 会用引擎真实值收口。
  *   ⛔ 只改 .stp.hp 的文本与 .hurt 类，不动布局、不触发 render（U55 演出期锁渲染铁律）。 */
@@ -10724,11 +11004,17 @@ function paintHpNow(el, uid, ctx) {
     if (!el || !ctx || !ctx.startHp) return;
     var st = ctx.startHp[uid];
     if (!st) return;
-    var hp = Math.max(0, st.hp - (ctx.hpAccum[uid] || 0));
+    var hp = st.hp - (ctx.hpAccum[uid] || 0);
+    /* ⭐ 2026-11-25 不屈：被不屈救过的单位**最低停在 1**。
+     *   ⛔ 旧口径一律 Math.max(0, …) ⇒ 8 攻打 2 血不屈：血条 2 → 0 →（收口时才）1，
+     *      玩家看到"清空又回血"，疾步场景里甚至"0 血还在还手"。 */
+    hp = (ctx.indom && ctx.indom[uid]) ? Math.max(1, hp) : Math.max(0, hp);
     var hpEl = el.querySelector ? el.querySelector('.stp.hp') : null;
     if (!hpEl) return;
-    hpEl.innerHTML = hp + '<small>/' + st.maxHp + '</small>';
-    if (hp < st.maxHp) hpEl.classList.add('hurt'); else hpEl.classList.remove('hurt');
+    var maxHp = st.maxHp - ((ctx.maxAccum && ctx.maxAccum[uid]) || 0);
+    if (maxHp < 1) maxHp = 1;
+    hpEl.innerHTML = hp + '<small>/' + maxHp + '</small>';
+    if (hp < maxHp) hpEl.classList.add('hurt'); else hpEl.classList.remove('hurt');
   } catch (e) { }
 }
 /* ⭐ 2026-11-20 P0b：城池血量同步 —— 同 paintHpNow，冲城演出期间城门数字/血条跟着 city 事件走。 */
@@ -10781,6 +11067,32 @@ function hurtFx(hurtEl, n, atkEl) {
  *   ⛔ 只动 transform；`--lx/--ly` 用"剩余跑道"算（`#battle` 是 `overflow:hidden`，
  *      卡一旦被推出战场边界就会被裁 ⇒ 冲到边界前 90% 就收，绝不撞墙）。
  *   ⚠️ 冲不过去的那段距离由**城门上的爆光**补上（爆光挂 body 层，不受战场裁切影响）。 */
+/* ⭐ v3【无双贯穿】—— 不再"跑第二趟城"，而是**同一道冲击波横向延伸**到城门。
+ *   ⛔ 挂 body + fixed（临时视觉统一口径），只动 width/opacity，不参与判定。
+ *   起点 = 出手单位朝城门那一侧的边缘；终点 = 城门内缘。波到门 ⇒ 才抖 + 掉血。 */
+var PIERCE_MS = 190;
+function pierceWave(fromEl, cityEl, onHit) {
+  var done = false;
+  function fin() { if (done) return; done = true; if (onHit) { try { onHit(); } catch (e) { } } }
+  try {
+    if (!fromEl || !cityEl) return fin();
+    if (!fromEl.getBoundingClientRect) return fin();
+    var fr = fromEl.getBoundingClientRect(), cr = cityEl.getBoundingClientRect();
+    if (!fr.width || !cr.width) return fin();
+    var y = fr.top + fr.height * 0.46;
+    var x0 = fr.left + fr.width * 0.74;
+    var x1 = cr.left + 4;
+    var w = Math.max(48, x1 - x0);
+    var wv = document.createElement('div');
+    wv.className = 'piercewave';
+    /* 只给定位与终点宽度：动画全交给 .piercewave / pierceOut（CSS keyframes） */
+    wv.style.cssText = 'left:' + Math.round(x0) + 'px;top:' + Math.round(y) + 'px;--pw:' + w + 'px';
+    document.body.appendChild(wv);
+    try { SFX.play('attack'); } catch (e) { }
+    fxTimers.push(setTimeout(function () { if (wv.parentNode) wv.parentNode.removeChild(wv); }, PIERCE_MS + 220));
+    fxTimers.push(setTimeout(function () { fin(); }, PIERCE_MS - 24));
+  } catch (e) { fin(); }
+}
 var CHARGE_HIT = 130;
 function chargeCity(cardEl, cityEl, onHit) {
   var done = false;
@@ -10970,13 +11282,54 @@ function diffEvents(b, a) {
     // ⭐ 2026-10-30 修：die 事件必须带 uid。原来只 push 了 u（快照条目里**没有 uid**，uid 只存在于键名上）
     //    ⇒ oneEvent 里 `elByUid(e.u.uid)` 永远是 undefined ⇒ **阵亡金环（deathRing）从来没播过**。
     if (!u1) { ev.push({ t: 'die', uid: +k, u: u0 }); return; }
-    if (u1.hp < u0.hp) ev.push({ t: 'hurt', uid: +k, n: u0.hp - u1.hp, name: u0.name, owner: u0.owner });
+    /* ⭐ 2026-11-26 P1/P2：一次「本回合到期」可能同时含 生命 / 攻击 / 关键词 三分量，
+     *   先在这里收集 parts，末尾合并成**一条** expire（避免同一单位演出三次、战报刷三行）。
+     *   U79 依赖的 `n`/`dMax`/`cause` 全部保留。 */
+    var expParts = null, expCause = null, expDMax = 0, expHp = 0;
+    if (u1.hp < u0.hp) {
+      /* LOR 口径：**上限下降导致的掉血不是伤害**。判据：伤害只降 hp、从不降 maxHp；
+       *   maxHp 下降 ⇒ 属性撤销（临时增益到期 / 永久减益）。 */
+      var dHp = u0.hp - u1.hp;
+      var dMax = (u0.maxHp || 0) - (u1.maxHp || 0);
+      var dTemp = Math.max(0, (u0.tempHp || 0) - (u1.tempHp || 0));
+      if (dMax > 0) {
+        expParts = expParts || {}; expParts.hp = dHp; expHp = dHp; expDMax = dMax;
+        expCause = dTemp > 0 ? 'temp' : 'stat';
+      } else {
+        ev.push({ t: 'hurt', uid: +k, n: dHp, name: u0.name, owner: u0.owner });
+      }
+    }
     else if (u1.hp > u0.hp) ev.push({ t: 'heal', uid: +k, n: u1.hp - u0.hp, name: u0.name, owner: u0.owner });   // ⭐ buff/回复可见化
     if (u1.zone !== u0.zone) ev.push({ t: 'move', uid: +k, to: u1.zone, from: u0.zone, name: u0.name, owner: u0.owner });
-    /* ⭐ S7a：**攻击力变化原来完全不比** —— 所以"+2 攻"的 buff（以及被削攻）在画面上等于没发生。
-     *   只比 hp 是历史遗留（hurt 事件只为血量做的）。这里补一条独立事件。 */
+    /* ⭐ S7a + 2026-11-26 P2：攻击力变化分两路。
+     *   真 buff（光环 / 永久增益 / 法术加攻）→ 维持金色 `buff`；
+     *   本回合到期（快照 tempAtk 归零，且它的变化量 == 攻击变化量）→ `expire.parts.atk`（中性灰白）。
+     *   ⚠️ 双向都认：`+3/+0` 到期 atk 8→5（tempAtk 3→0，变化 −3）；
+     *      `−2/−0` 减益到期 atk 3→5（tempAtk −2→0，变化 +2）—— 后者方向绝不能写成金色 +N。
+     *   判据用「tempAtk 变化 == 攻击变化 且 tempAtk 确实变了」，真 buff 的 tempAtk 不变 ⇒ 仍走金色。 */
     if (u0.atk != null && u1.atk != null && u1.atk !== u0.atk) {
-      ev.push({ t: 'buff', uid: +k, n: u1.atk - u0.atk, name: u0.name, owner: u0.owner });
+      var dAtk = u1.atk - u0.atk;
+      var t0 = u0.tempAtk || 0, t1 = u1.tempAtk || 0;
+      var tempDelta = t1 - t0;
+      if (tempDelta !== 0 && Math.abs(tempDelta - dAtk) < 1e-6) {
+        expParts = expParts || {}; expParts.atk = dAtk;   // 负=增益到期回落，正=减益到期回涨
+        if (!expCause) expCause = 'temp';
+      } else {
+        ev.push({ t: 'buff', uid: +k, n: dAtk, name: u0.name, owner: u0.owner });
+      }
+    }
+    /* ⭐ 2026-11-26 P1：临时关键词失效（原本零事件、全程不可见）。
+     *   只认「战前快照有、战后没有」的那些；新增的临时词属于施加，不在这里报。 */
+    var kw0 = u0.tempKw || [], kw1 = u1.tempKw || [];
+    var lostKw = kw0.filter(function (x) { return kw1.indexOf(x) < 0; });
+    if (lostKw.length) {
+      expParts = expParts || {}; expParts.kw = lostKw;
+      if (!expCause) expCause = 'temp';
+    }
+    if (expParts) {
+      var _ex = { t: 'expire', uid: +k, n: expHp, dMax: expDMax, cause: expCause || 'temp', name: u0.name, owner: u0.owner, parts: expParts };
+      if (expParts.kw) _ex.kws = expParts.kw;
+      ev.push(_ex);
     }
   });
   // ⭐ ③-D：**新出现的单位**原来一条事件都没有（diff 只遍历"之前就存在"的单位）⇒ 上阵没声、没动画
@@ -11001,7 +11354,7 @@ function elByUid(uid) { return document.querySelector('.cc[data-uid="' + uid + '
  *             ② 最短 170ms ≈ 人能辨认一次视觉变化的下限
  *             ③ 音效在 oneEvent 里同步触发 ⇒ 声画天然对齐，不需要额外对表
  *   慢放（对手回合逐动作）在基础时长上 ×1.9 + 抖动，保持"对手在思考"的节奏感。 */
-var EV_MS = { hurt: 170, heal: 170, die: 420, city: 480, cast: 300, move: 260, levelup: 320, spawn: 90, buff: 190 };
+var EV_MS = { hurt: 170, heal: 170, expire: 200, die: 420, city: 480, cast: 300, move: 260, levelup: 320, spawn: 90, buff: 190 };
 var DEPLOY_MS = 110;   // ⭐ S3e 上阵飞行的**间隔**（原来 move 一律 260ms ⇒ 4 个单位 = 1040ms 纯格子闪光）
 var DEPLOY_FLY_MS = 260;   // 上阵飞行本身的时长（比出牌 300ms 略快，一串人上阵才有"涌出去"的感觉）
 function evGap(e, slow) {
@@ -11038,36 +11391,55 @@ var FX_TAIL = 300;                                 // 覆盖最长的单事件�
  *         ③ die(360)/city(300) 比旧路径 EV_MS 的 420/480 更快，动画没播完下一条就来了。
  *   做法：**按 pairSeq 分组**（同一对位的 strike×2 + hurt×2 归一组）⇒ 组内**同时**播（双向对撞），
  *        组与组之间留 420ms 让人看清"这一对打完了、轮到下一对"。 */
-var FX_GROUP_GAP = 320;                            // 组间间隔（一对打完 → 下一对）
-var FX_STRIKE_LEAD = 220;                          // 组内：先冲撞，撞击后再落数字
+var FX_GROUP_GAP = 320;                            // 组间间隔（旧口径，已被换轨停顿取代）
+var FX_LANE_GAP = 150;                             // ⭐ v3：**换轨停顿** —— 同轨连续组之间 0，换到另一条轨时插这个
+var FX_STRIKE_LEAD = 80;                           // 组内：先冲撞（= STRIKE_HIT），撞击后再落数字
 var FX_TAIL = 300;                                 // 覆盖最长的单事件动画（后仰/闪光 260、前冲 240）
 
 function fxBuildGroups(list) {
   var groups = [], i = 0;
+  /* ⭐ 2026-11-25 不屈：`indomitable` **不单独成组** —— 它必须和紧随的 hurt 同拍，
+   *   否则会白占一个 240ms 的组，把伤害数字往后推。
+   *   做法：先攒着，附加到下一个组上，由 `fxExecGroup` 在播 hurt 之前执行（血条才不会先画 0）。 */
+  var pendIndom = [];
+  function pushGroup(g) {
+    if (pendIndom.length) { g.indom = pendIndom; pendIndom = []; }
+    groups.push(g);
+  }
   while (i < list.length) {
     var f = list[i];
     if (f.t === 'retreat') { i++; continue; }             // 撤离最后统一播
+    if (f.t === 'indomitable') { pendIndom.push(f); i++; continue; }
     if (f.t === 'strike') {
       var seq = f.pairSeq, strikes = [], hurts = [];
-      // 收集本 pairSeq 的所有 strike（相邻）与落在同一组的 hurt（紧跟其后、且 pairSeq 相同）
+      /* 收集本 pairSeq 的所有 strike（相邻）与落在同一组的 hurt（紧跟其后、且 pairSeq **相同**）。
+       * ⛔ 2026-11-25：原先这里写成 `(list[i].pairSeq === seq || !list[i].pairSeq)`，
+       *   那个 `|| !pairSeq` 兜底会把**无编号伤害**（法术/亡语/buff 扣血，pairSeq=0或undefined）
+       *   误收进当前对撞组 ⇒ 和不相干的对撞**同时播**、冲撞指向错的人。实测复现（uid9 被收进 g0）。
+       *   现在只有同编号才收；无编号伤害走下面独立的 hits 组，按顺序单独播。 */
       while (i < list.length && list[i].t === 'strike' && list[i].pairSeq === seq) { strikes.push(list[i]); i++; }
-      while (i < list.length && list[i].t === 'hurt' && (list[i].pairSeq === seq || !list[i].pairSeq)) { hurts.push(list[i]); i++; }
-      groups.push({ kind: 'clash', strikes: strikes, hurts: hurts });
+      /* ⭐ 2026-11-25 修复：引擎事件序是 strike → **indomitable** → hurt（不屈判在扣血之前）。
+       *   旧实现遇到 indomitable 就中断收集 ⇒ clash 组 hurts=0 空转 260ms、
+       *   同一对位的第二条 hurt 被拆成独立组（双向对撞变"先后撞"）。
+       *   ⇒ 收集时跳过 indomitable（它已被 pendIndom 攒着，会挂到本组同拍播）。 */
+      while (i < list.length && list[i].t === 'indomitable' && list[i].pairSeq === seq) { pendIndom.push(list[i]); i++; }
+      while (i < list.length && list[i].t === 'hurt' && list[i].pairSeq === seq) { hurts.push(list[i]); i++; }
+      pushGroup({ kind: 'clash', strikes: strikes, hurts: hurts });
       continue;
     }
-    if (f.t === 'die') { groups.push({ kind: 'die', f: f }); i++; continue; }
-    if (f.t === 'rattle') { groups.push({ kind: 'rattle', f: f }); i++; continue; }
-    if (f.t === 'city') { groups.push({ kind: 'city', f: f }); i++; continue; }
-    if (f.t === 'hurt') { groups.push({ kind: 'hits', hurts: [f] }); i++; continue; }
-    groups.push({ kind: 'single', f: f }); i++;
+    if (f.t === 'die') { pushGroup({ kind: 'die', f: f }); i++; continue; }
+    if (f.t === 'rattle') { pushGroup({ kind: 'rattle', f: f }); i++; continue; }
+    if (f.t === 'city') { pushGroup({ kind: 'city', f: f }); i++; continue; }
+    if (f.t === 'hurt') { pushGroup({ kind: 'hits', hurts: [f] }); i++; continue; }
+    pushGroup({ kind: 'single', f: f }); i++;
   }
   return groups;
 }
 function fxGroupDur(g) {
   /* ⚠️ 时长必须 ≥ 上一个动画播完（后仰/闪光 260、翻转 320），又不能长到让人等——
    *   实测一回合 20 组：380×20 ≈ 7.6s（可接受）；之前 670×20 ≈ 13s 太拖。 */
-  if (g.kind === 'clash') return FX_STRIKE_LEAD + 160;     // 冲撞 220 + 数字余量 = 380
-  if (g.kind === 'die') return 360;
+  if (g.kind === 'clash') return STRIKE_MS + 100;          // v3：冲刺 160 + 余波/数字 100 = 260
+  if (g.kind === 'die') return 200;                        // v3：翻倒压短（撞→翻倒原本 360 太拖）
   if (g.kind === 'rattle') return 420;
   if (g.kind === 'city') return 380;
   if (g.kind === 'hits') return 300;
@@ -11086,15 +11458,25 @@ function playFxStream(fxList, done, ctx) {
     if (f.t === 'die') deadUids.push(f.uid);
   });
   var groups = fxBuildGroups(list);
-  var d = 0;
+  var d = 0, curLane = null;
   ui.fxBusy = true;
   groups.forEach(function (g) {
+    /* ⭐ v3【换轨停顿】—— 同一条轨的连续组（疾步先制→普通、撞→翻倒→冲城）**紧接**；
+     *   换到另一条轨时插 150ms。这是整套演出里**唯一保留的停顿**（接触处是 0）。
+     *   轨号取自 clash 组的 pairSeq（引擎按 pseq*10+phase 编号）；die/city 继承当前轨。 */
+    var lane = null;
+    if (g.kind === 'clash' && g.strikes && g.strikes[0] && g.strikes[0].pairSeq) {
+      lane = Math.floor(g.strikes[0].pairSeq / 10);
+    }
+    if (lane == null) lane = curLane;
+    if (curLane != null && lane != null && lane !== curLane) d += FX_LANE_GAP;
     var at = d;
     fxTimers.push(setTimeout(function () {
       if (gen !== ui.fxGen) return;
       try { fxExecGroup(g, ctx); } catch (e) { /* 演出不参与判定 */ }
     }, at));
     d += fxGroupDur(g);
+    curLane = lane;
   });
   fxTimers.push(setTimeout(function () {
     if (gen !== ui.fxGen) return;
@@ -11110,10 +11492,16 @@ function playFxStream(fxList, done, ctx) {
 }
 
 function fxExecGroup(g, ctx) {
+  /* ⭐ 2026-11-25 不屈：不屈碎光必须在同组的 hurt **之前**跑 —— 它会把 uid 标进 ctx.indom，
+   *   后面的 paintHpNow 才知道"这一下最低停在 1"。 */
+  if (g.indom) g.indom.forEach(function (f) { indomFx(f, ctx); });
   if (g.kind === 'clash') {
     /* 组内**同时**：两条 hurt 一起触发 ⇒ 双方同时冲、接触点同时爆光（这才是"互相对撞"）。
-     * ⛔ 分开播会变成"先后撞"，用户实测就是这个感觉不对。 */
-    g.hurts.forEach(function (h) { playOneFx(h, ctx); });
+     * ⛔ 分开播会变成"先后撞"，用户实测就是这个感觉不对。
+     * ⭐ v3：本组只有一条 hurt ⇒ 这是**单方面出手**（疾步先制 / 疾步的普通反击），
+     *   只有出手方冲到底，受击方原地不动。 */
+    var solo = g.hurts.length <= 1;
+    g.hurts.forEach(function (h) { h._solo = solo; playOneFx(h, ctx); });
     return;
   }
   if (g.kind === 'hits') { g.hurts.forEach(function (h) { playOneFx(h, ctx); }); return; }
@@ -11122,7 +11510,7 @@ function fxExecGroup(g, ctx) {
     playOneFx(g.f, ctx); return;
   }
   if (g.kind === 'rattle') { rattleFx(g.f, ctx); return; }
-  if (g.kind === 'city') { oneEvent({ t: 'city', idx: g.f.idx, n: g.f.n }, ctx); return; }
+  if (g.kind === 'city') { oneEvent({ t: 'city', idx: g.f.idx, n: g.f.n, by: g.f.by }, ctx); return; }
   if (g.kind === 'single') { playOneFx(g.f, ctx); return; }
 }
 
@@ -11165,12 +11553,20 @@ function fxReconcile(fxList, evList) {
 function playOneFx(f, ctx) {
   if (!f) return;
   if (f.t === 'strike' || f.t === 'retreat') return;
+  if (f.t === 'indomitable') { indomFx(f, ctx); return; }
+  /* ⭐ 2026-11-26：临时增益到期（引擎 `expire` 事件）—— 走"增益褪色"，不是受击。
+   *   ⭐ P1/P2：透传 parts（{atk,hp,kw}），让 fxStream 路径与 legacy 路径演出一致。 */
+  if (f.t === 'expire') { oneEvent({ t: 'expire', uid: f.uid, n: f.n, dMax: f.dMax, cause: f.cause, name: f.name, owner: f.owner, parts: f.parts, kws: f.kws }, ctx); return; }
   if (f.t === 'hurt') {
     /* ⛔ pairOf 必须**逐条**设：同一单位挨多刀时，每一刀的对手都可能不同。
      *   预先构造整表只会留下最后一次，碰撞会打到错的人身上。 */
-    var c2 = { startHp: ctx.startHp, hpAccum: ctx.hpAccum, preRect: ctx.preRect, startCity: ctx.startCity, cityAccum: ctx.cityAccum };
+    var c2 = { startHp: ctx.startHp, hpAccum: ctx.hpAccum, preRect: ctx.preRect, startCity: ctx.startCity, cityAccum: ctx.cityAccum, oneSided: !!f._solo, indom: ctx.indom,
+      /* ⭐ 2026-11-25 修复：先制段冷色要靠 ctx.quick[对手uid] 判定（oneEvent 的 isQuick）。
+       *   旧实现漏传 ⇒ fxStream 路径下冷色永远出不来的假绿（U51 只 hook 了 legacy 路径的 oneEvent，没覆盖）。 */
+      quick: ctx.quick };
     if (f.by != null && f.by !== f.uid) { c2.pairOf = {}; c2.pairOf[f.uid] = f.by; }
-    oneEvent({ t: 'hurt', uid: f.uid, n: f.n, name: f.name, owner: f.owner }, c2);
+    /* ⚠️ `real` 必须带下去：不屈把这一刀压到 1 点，血条要按 real 走、飘字仍按 n 显示。 */
+    oneEvent({ t: 'hurt', uid: f.uid, n: f.n, real: f.real, name: f.name, owner: f.owner }, c2);
     return;
   }
   if (f.t === 'die') {
@@ -11182,6 +11578,38 @@ function playOneFx(f, ctx) {
   if (f.t === 'heal') { oneEvent({ t: 'heal', uid: f.uid, n: f.n, name: f.name, owner: f.owner }, ctx); return; }
   if (f.t === 'buff') { oneEvent({ t: 'buff', uid: f.uid, n: f.n }, ctx); return; }
   if (f.t === 'levelup') { oneEvent({ t: 'levelup', uid: f.uid, lv: f.lv }, ctx); return; }
+}
+/* ⭐ 2026-11-25 不屈：金白护罩碎光 + 立字「不屈」。
+ *   ⛔ 挂 document.body + position:fixed —— 铁律：飘在卡面上的临时视觉一律 body 层（不受祖先 overflow 裁）。
+ *   ⛔ 环的扩散必须走 CSS keyframes：headless 下 rAF / transition / WAAPI 都会被节流（pierceWave 踩过）。
+ *   尺寸按卡片实时矩形算（+28 / +24），所以战场卡与军营卡都能包住。 */
+function indomFx(f, ctx) {
+  try {
+    if (ctx && ctx.indom) ctx.indom[f.uid] = 1;
+    var el = elByUid(f.uid);
+    var r = el ? el.getBoundingClientRect() : null;
+    if (!r || (!r.width && !r.height)) return;
+    var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    var w = r.width + 28, h = r.height + 24;
+    var ring = document.createElement('div');
+    ring.className = 'indomring';
+    ring.style.width = w + 'px';
+    ring.style.height = h + 'px';
+    ring.style.left = cx + 'px';
+    ring.style.top = cy + 'px';
+    ring.style.marginLeft = (-w / 2) + 'px';
+    ring.style.marginTop = (-h / 2) + 'px';
+    document.body.appendChild(ring);
+    setTimeout(function () { if (ring.parentNode) ring.parentNode.removeChild(ring); }, 720);
+    /* ⚠️ 立字**延后 170ms**：伤害数字在同一拍上浮，卡面高度只有 ~111px，两个浮字同时出现会叠住。
+     *   170ms 时数字已升到卡外上方，立字落在卡面中下部刚好错开。 */
+    setTimeout(function () {
+      var e2 = elByUid(f.uid) || el;
+      floatOn(e2, '不屈', 'indom', 30);
+    }, 170);
+    try { SFX.play('levelup'); } catch (err) { }
+    feedAdd(tagOf(f.owner) + ' <b>' + escAttr(f.name) + '</b> 触发 <b>不屈</b>，留 1 血');
+  } catch (e) { /* 演出不参与判定 */ }
 }
 /* ⭐ 亡语爆发：在亡语者**原位置**炸一次金光（卡可能已消失 → 用 preRect 定位，body 层 fixed） */
 function rattleFx(f, ctx) {
@@ -11239,6 +11667,10 @@ function foeTalkFor(e) {
   if (e.t === 'cast') { foeTalk('对手施放法术'); return; }
   if (e.t === 'hurt') { foeTalk(e.owner === G.human ? '我方单位受创 −' + e.n : '对手单位受创 −' + e.n); return; }
   if (e.t === 'heal') { foeTalk('对手强化单位 +' + e.n); return; }
+  if (e.t === 'expire') {
+    var _pk = (e.parts && e.parts.kw && e.parts.kw.length) ? ('关键词「' + e.parts.kw.join('、') + '」失效') : '效果消退';
+    foeTalk((e.owner === G.human ? '我方' : '对手') + '单位' + _pk); return;
+  }
   if (e.t === 'die') { foeTalk(e.u.owner === G.human ? '我方单位阵亡' : '对手单位阵亡'); return; }
   if (e.t === 'city') { foeTalk(e.idx === G.human ? '我方城池受创' : '敌方城池受创'); return; }
   if (e.t === 'levelup') { foeTalk('对手统帅升级！'); return; }
@@ -11318,6 +11750,68 @@ function oneEvent(e, ctx) {
     if (prRing) deathRingAt(prRing);
     else if (de) deathRingAt(de);
   }
+  /* ⭐ 2026-11-26 LOR 口径：「本回合 +0/+N」到期 = **属性重算，不是伤害**。
+   *   演出刻意与 hurt 完全不同：不闪红、不回弹、不震屏、不出受伤音、不写「受到 N 点伤害」。
+   *   只做三件事：卡面增益光褪去 → 生命数字静默下降 → 战报一行「增益消退」。
+   *   ⛔ 别图省事复用到 hurt 分支：那样玩家会把过期当成挨打（用户实测投诉的就是这个）。 */
+  if (e.t === 'expire') {
+    /* ⭐ 2026-11-26 P1/P2：一枚 expire 承载 {atk,hp,kw} 全部分量，统一「属性重算」语义。
+     *   ⛔ 三条铁律：不闪红 / 不震屏 / 不响受伤音；数字一律中性灰白，不用金色 buff 色或 sev 红。
+     *   U79 依赖：hp 分支的 −N + 血条分母 2/2 + 文案含「增益消退」；下面全部保留。 */
+    var elx = elByUid(e.uid);
+    var p = e.parts || (e.n > 0 ? { hp: e.n } : {});   // 老闸门手工构造的 expire 只有 n
+    if (elx) {
+      elx.classList.remove('striking', 'hurt-hit');       // 同卡同一批先挨打再到期时不叠动画
+      elx.classList.add('buff-fade');
+      fxTimers.push(setTimeout(function () { elx.classList.remove('buff-fade'); }, 620));
+      /* ① 生命分量：中性灰白 −N（U79 依赖），血条上限同步降 */
+      if (p.hp > 0) {
+        floatOn(elx.parentNode || elx, '−' + p.hp, 'expire', -12);
+        if (ctx && ctx.hpAccum) {
+          ctx.hpAccum[e.uid] = (ctx.hpAccum[e.uid] || 0) + p.hp;
+          if (e.dMax) { ctx.maxAccum = ctx.maxAccum || {}; ctx.maxAccum[e.uid] = (ctx.maxAccum[e.uid] || 0) + e.dMax; }
+          paintHpNow(elx, e.uid, ctx);
+        }
+      }
+      /* ② 攻击分量：中性灰白 ⚔±N（负=增益回落，正=减益回涨）—— 关键是**不用金色 `atk` 类**。
+       *   读感从「被削攻 / 获得增益」纠正为「本回合攻值变化结束」。 */
+      if (p.atk) {
+        var atkTxt = (p.atk > 0 ? '+' : '−') + Math.abs(p.atk);
+        floatOn(elx.parentNode || elx, '⚔' + atkTxt, 'expire', -34);
+      }
+      /* ③ 关键词分量：临时徽章淡出（只动 opacity，不位移、不变红）。
+       *   ⚠️ 非战斗批次（deferOK=false）会**先 render 重建 DOM** 再演出，卡面旧徽章那时已被移除；
+       *      所以淡出用 **body 层代理**（和飘字/碎光同一套路），不依赖卡面 DOM 是否还在。
+       *   两条路径都做：现存徽章直接加 class（deferOK=true 的战斗批次），代理保证任何路径可见。 */
+      if (p.kw && p.kw.length) {
+        var kws = elx.querySelectorAll('.kwrow i.tempkw');
+        for (var ki = 0; ki < kws.length; ki++) kws[ki].classList.add('tempkw-fade');
+        try {
+          var kr = elx.getBoundingClientRect();
+          p.kw.forEach(function (kwName, wi) {
+            var proxy = document.createElement('div');
+            proxy.className = 'tempkw-proxy tempkw-fade';
+            proxy.setAttribute('data-tempkw', kwName);
+            proxy.title = '本回合【' + kwName + '】失效';
+            proxy.innerHTML = kwIcon(kwName);
+            proxy.style.left = (kr.left + kr.width / 2 - (p.kw.length > 1 ? (wi * 20 - 9) : 0)) + 'px';
+            proxy.style.top = (kr.top + kr.height - 40) + 'px';
+            document.body.appendChild(proxy);
+            fxTimers.push(setTimeout(function () { if (proxy.parentNode) proxy.parentNode.removeChild(proxy); }, 700));
+          });
+        } catch (e) { }
+      }
+    }
+    /* 战报合并一行：U79 依赖「增益消退」字样；P1/P2 追加攻击/关键词描述，方向写清楚。 */
+    var bits = [];
+    if (p.hp > 0) bits.push('−' + p.hp);
+    if (p.atk) bits.push((p.atk > 0 ? '减益结束、攻击恢复 +' : '本回合攻击增益消退 −') + Math.abs(p.atk));
+    if (p.kw && p.kw.length) bits.push('关键词「' + p.kw.join('、') + '」失效');
+    if (!bits.length) bits.push('−' + e.n);
+    feedAdd(tagOf(e.owner) + ' <b>' + escAttr(e.name) + '</b> ' +
+      (e.cause === 'stat' ? '状态消退' : '的本回合增益消退') + ' ' + bits.join(' · '));
+    return;
+  }
   if (e.t === 'hurt') {
     /* ⭐ S4a：伤害不再"凭空出现"。三段：出手方前冲 → 接触爆光 → 这时才掉数字。
      *   对手是谁来自 ctx.pairOf（M.run 之前抄的配对表）。
@@ -11331,9 +11825,13 @@ function oneEvent(e, ctx) {
       hurtFx(el, e.n, oppEl);
       if (el) floatOn(el.parentNode || el, '−' + e.n, sevClass(e.n));
       /* ⭐ P0a：血条跟着数字走（先演后画期间 render 被推迟，逐段更新）。
+       *   ⭐ 2026-11-25：按 `real` 累加 —— 不屈把这一刀压到 1 点时，飘字仍是 −8，血条只掉 real。
        *   ⛔ ctx 判空：oneEvent / 老闸门路径传入的 ctx 没有 startHp/hpAccum ⇒ 直接跳过同步（行为同改动前），
        *      否则 TypeError 会炸掉整条演出链（实测殃及 U29/U31/U36/U44/U48/U57/U60 七条）。 */
-      if (el && ctx && ctx.hpAccum) { ctx.hpAccum[e.uid] = (ctx.hpAccum[e.uid] || 0) + e.n; paintHpNow(el, e.uid, ctx); }
+      if (el && ctx && ctx.hpAccum) {
+        ctx.hpAccum[e.uid] = (ctx.hpAccum[e.uid] || 0) + ((e.real != null) ? e.real : e.n);
+        paintHpNow(el, e.uid, ctx);
+      }
       // ⭐ S3c / C3：重击额外给一次轻微震屏（4 点起）；trauma 增量走 FEEDBACK 分级表
       if (e.n >= 4) { try { shakeScreen(e.n >= 7 ? FEEDBACK.medium : FEEDBACK.light); } catch (err) { } }
       try { SFX.play('hurt'); } catch (err) { }
@@ -11352,7 +11850,7 @@ function oneEvent(e, ctx) {
       /* ⭐ PR：把战前位置快照传进去 —— 塌批时卡已被 render 挪走，靠快照仍能算出战场上的撞击 */
       var prA = (ctx && ctx.preRect && ctx.preRect[oppUid]) || null;
       var prH = (ctx && ctx.preRect && ctx.preRect[e.uid]) || null;
-      strikeAt(oppEl, el, land, isQuick, prA, prH);
+      strikeAt(oppEl, el, land, isQuick, prA, prH, ctx.oneSided);
       return;
     }
     land();
@@ -11396,14 +11894,36 @@ function oneEvent(e, ctx) {
       feedAdd((e.idx === G.human ? '你的' : '敌方的') + '城池受到 <b class="d">' + e.n + '</b> 点伤害');
     };
     var chargers = [];
-    if (ctx.unblocked) {
+    /* ⭐ 2026-11-25 修「多轨不格挡 = 每人冲 N 次」：city 事件现在带 `by`（打进来的那个攻击者）。
+     *   旧实现拿**整张 unblocked 表**找冲城者 ⇒ 两轨不格挡有两条 city，每条都让**所有人**冲，
+     *   实测 A/B 各冲 2 次（共 4 次）。现在只让这条 city 对应的 by 冲；
+     *   ⚠️ by 缺失（法术打城 / 无双溢出走 pierce / 老闸门手工构造）时回落整表逻辑，行为不变。 */
+    var byEl = (e.by != null && ctx.unblocked && ctx.unblocked[e.by] != null) ? elByUid(+e.by) : null;
+    if (byEl) {
+      chargers.push(byEl);
+    } else if (ctx.unblocked) {
       Object.keys(ctx.unblocked).forEach(function (k) {
         if (+ctx.unblocked[k] === e.idx) return;          // 自己人不会打自己的城
         var el = elByUid(+k);
         if (el) chargers.push(el);
       });
     }
-    if (!chargers.length) { landCity(); return; }
+    /* ⭐ v3：无双贯穿 —— 没有"漏过去的人"（有格挡者），但它是打穿之后力继续走。
+     *   ⇒ 用横向波从出手单位延伸到城门，波到门才抖 + 掉血（不再靠城门自己抖）。 */
+    if (!chargers.length) {
+      var piercers = [];
+      if (ctx && ctx.pierce) {
+        Object.keys(ctx.pierce).forEach(function (k3) {
+          var rec = ctx.pierce[k3];
+          if (rec && rec.owner !== e.idx) piercers.push(k3);
+        });
+      }
+      if (piercers.length) {
+        var pel = elByUid(+piercers[0]);
+        if (pel) { pierceWave(pel, c, landCity); return; }
+      }
+      landCity(); return;
+    }
     var left = chargers.length, landed = false;
     chargers.forEach(function (el) {
       chargeCity(el, c, function () {
@@ -11448,6 +11968,12 @@ function oneEvent(e, ctx) {
       }
     }
     if (!host && !fixRect) return;
+    /* ⭐ 2026-11-25 修「原卡 + 翻转卡叠影」：先演后画期间 DOM 仍是战前状态 —— 原卡还站在原位。
+     *   如果不在这里隐去，整段 780ms 翻转里玩家会看到**彩色原卡 + 半透明黑白翻转卡**叠在同一格
+     *   （实测原卡 opacity 全程 1，直到 playRetreat 才归 0，太晚）。翻转体就是「那张卡在翻」，
+     *   原卡必须同帧让位。⛔ 只改 opacity（不动布局 / 不触发 render，U55 演出期锁渲染铁律）。 */
+    var selfEl = elByUid(e.uid);
+    if (selfEl) { selfEl.style.opacity = '0'; }
     var d = document.createElement('div');
     var fcode = fac((M.CARD[e.u.cardId] || {}).faction_code);
     d.className = 'cc dying ' + fcode;
@@ -11624,6 +12150,15 @@ function ensureStyles() {
     '.cc .kwrow i svg{width:9px;height:9px}',
     '.kwrow i.x{color:#f0a98c;border-color:rgba(240,169,140,.55)}',
     '.kwrow i.q{color:#a9d2f5;border-color:rgba(169,210,245,.5)}',
+    /* ⭐ 2026-11-26 P1：本回合临时关键词 —— 虚线边框 + 冷青色，与永久（实线金）一眼可分。
+     *   到期时只淡出 opacity，不位移、不变红（LOR 口径：关键词消失是属性重算）。 */
+    '.kwrow i.tempkw{border-style:dashed;border-color:rgba(150,205,225,.8);color:#bfe0ef;background:rgba(18,40,52,.72)}',
+    '.kwrow i.tempkw.tempkw-fade{animation:tempkwFade .6s ease-out forwards}',
+    '@keyframes tempkwFade{from{opacity:1}to{opacity:0}}',
+    /* body 层淡出代理：非战斗批次重建 DOM 后仍能看到关键词失效（挂 fixed 不受裁剪）。 */
+    '.tempkw-proxy{position:fixed;z-index:151;width:17px;height:17px;border-radius:50%;display:grid;place-items:center;'
+      + 'transform:translate(-50%,-50%);border:1px dashed rgba(150,205,225,.9);color:#bfe0ef;background:rgba(18,40,52,.86);pointer-events:none}',
+    '.tempkw-proxy svg{width:11px;height:11px}',
     '.hfoot3{flex:0 0 20px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 9px;margin-top:2px;font-size:11.5px}',
     '.hfoot3 .le{text-align:left;color:#f0c674;font-family:var(--num);font-weight:700}',
     '.hfoot3 .ri{text-align:right;color:#e88b7d;font-family:var(--num);font-weight:700}',
@@ -11676,7 +12211,6 @@ function ensureStyles() {
     '.armcard[disabled] .armtag{color:#8d8b84;border-color:#3a3630}',
     '.kwrow i.hascnt{width:auto;min-width:17px;border-radius:99px;padding:0 4px;gap:1px;display:flex;align-items:center}',
     '.kwrow i .shn{font:700 9px/1 var(--ui,sans-serif);color:#f2dca8}',
-    '.kwrow i .shn{font:700 9px/1 var(--ui,sans-serif);color:#f2dca8}',
     '.kwrow i.hascnt svg{width:10px;height:10px}',
     '#foeTalk{position:absolute;left:50%;top:40px;transform:translateX(-50%);z-index:60;'
       +'background:#14181f;border:1px solid rgba(224,179,76,.4);border-radius:99px;padding:5px 14px;'
@@ -11691,7 +12225,7 @@ function ensureStyles() {
     '.stackicon:hover{transform:translateY(-3px)}',
     '.stackicon img{width:100%;height:100%;border-radius:50%;object-fit:cover;object-position:center 15%;border:2px solid rgba(224,179,76,.4)}',
     '.stackicon.first img{border-color:var(--gold,#e0b34c);box-shadow:0 0 16px rgba(224,179,76,.5)}',
-    '.stackicon .sk{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;background:linear-gradient(160deg,#1c2733,#101820);color:#f0d69a;font-family:Georgia,serif;font-size:20px;border:2px solid rgba(224,179,76,.4)}',
+    '.stackicon .sk{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;background:linear-gradient(160deg,#1c2733,#101820);color:#f0d69a;font-family:var(--serif);font-size:20px;border:2px solid rgba(224,179,76,.4)}',
     '.stackicon .sord{position:absolute;left:-5px;top:-5px;width:20px;height:20px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#f6d98a,#c2973c);color:#221806;font:700 11px/20px var(--ui,sans-serif);text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.6)}',
     '.stackicon .scost{position:absolute;left:-3px;bottom:-3px;width:17px;height:17px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#9fd6ff,#3f7fbe);color:#08131f;font:700 10px/17px var(--ui,sans-serif);text-align:center;border:1px solid rgba(255,255,255,.5)}',
     '.stackicon .ssp{position:absolute;right:-4px;bottom:-4px;font-size:8.5px;background:#14181f;border:1px solid rgba(224,179,76,.5);border-radius:99px;padding:2px 6px;color:#f0d69a;white-space:nowrap}',
@@ -11699,7 +12233,7 @@ function ensureStyles() {
     '.stackicon .nextlbl{position:absolute;top:-15px;left:50%;transform:translateX(-50%);font-size:9px;color:#f0d69a;letter-spacing:.1em;white-space:nowrap}',
     '.stackicon .sdetail{position:absolute;top:62px;left:50%;transform:translateX(-50%);width:210px;background:#12171e;border:1px solid rgba(224,179,76,.45);border-radius:10px;padding:11px 13px;display:none;z-index:50;text-align:left;box-shadow:0 14px 34px rgba(0,0,0,.65)}',
     '.stackicon:hover .sdetail{display:block}',
-    '.stackicon .sdetail b{font-family:Georgia,serif;color:#f0d69a;font-weight:400;font-size:12.5px;letter-spacing:.06em}',
+    '.stackicon .sdetail b{font-family:var(--serif);color:#f0d69a;font-weight:400;font-size:12.5px;letter-spacing:.06em}',
     '.stackicon .sdetail .swho{display:block;font-size:10px;color:#8d8b84;margin-top:2px}',
     '.stackicon .sdetail .seff{display:block;font-size:10.5px;color:#a9a294;line-height:1.6;margin-top:4px}',
     '.cc{position:relative}',
@@ -11709,7 +12243,12 @@ function ensureStyles() {
     '.cmdprog{margin-top:3px;padding:2px 3px;border-radius:4px;background:rgba(0,0,0,.55);border:1px solid rgba(224,179,76,.28);font:9px/1.35 var(--ui,sans-serif);color:#e8e2d6;text-align:center}',
     '.cmdprog span{display:block;opacity:.8}',
     '.cmdprog b{display:block;margin-top:1px;color:#f0dcae;letter-spacing:.02em}',
-    '.cmdprog.ok{border-color:rgba(240,220,174,.95);box-shadow:0 0 12px rgba(224,179,76,.5);animation:tallyPulse .9s ease-in-out infinite}',
+    /* ⭐ 2026-11-26 修「阿喀琉斯卡底下半个金色闪烁条」：
+       ⛔ 旧写法复用 `tallyPulse` —— 那组关键帧带 `translateX(-50%)`（为居中 tally 设计），
+          套在文档流里的 .cmdprog 上会把它左移自身宽度一半 ⇒ 左半截跑出军营格、只剩半条。
+       ✅ 专属动画只改边框发光，transform 完全不碰。 */
+    '.cmdprog.ok{border-color:rgba(240,220,174,.95);animation:cmdReadyPulse .9s ease-in-out infinite}',
+    '@keyframes cmdReadyPulse{0%,100%{box-shadow:0 0 4px rgba(224,179,76,.35)}50%{box-shadow:0 0 14px rgba(224,179,76,.75)}}',
     /* 晋升演出 */
     '.cc.promote{animation:castPopSoft .9s ease-out}',
     // ⭐ 2026-10-28 首页卡带无缝滚动（用户需求）：两端渐隐 + 悬停暂停 + 尊重 reduced-motion
@@ -11746,6 +12285,10 @@ function ensureStyles() {
     '@keyframes floatUpDrift{0%{opacity:0;transform:translate(calc(-50% + var(--dx,0px)),6px)}' +
       '20%{opacity:1}100%{opacity:0;transform:translate(calc(-50% + var(--dx,0px)),-30px)}}',
     '.dmgnum{animation:floatUpDrift 1s forwards}',
+    /* ⭐ 2026-11-25 不屈：立字「不屈」+ 护罩碎光（body 层 fixed，环形走 keyframes） */
+    '.dmgnum.indom{font-size:16px;color:#ffe8b0;letter-spacing:.16em;text-indent:.16em;text-shadow:0 0 14px rgba(255,205,120,.95),0 2px 8px #000}',
+    '.indomring{position:fixed;pointer-events:none;z-index:148;border-radius:50%;border:2px solid rgba(255,232,176,.95);box-shadow:0 0 24px rgba(255,206,120,.6) inset,0 0 30px rgba(255,206,120,.45);animation:indomRing .66s cubic-bezier(.2,.6,.3,1) forwards}',
+    '@keyframes indomRing{0%{opacity:.95;transform:scale(.52)}60%{opacity:.62;transform:scale(1.05)}100%{opacity:0;transform:scale(1.22)}}',
     /* ⭐ 2026-11-20 C1：相机语义 —— 城池受创时 .board 推镜聚焦受创方。
      *   ⚠️ 与震屏分层：震屏在 .stage（@screenShake 写 transform），推镜在 .board（本规则写 transform），
      *      两个不同元素各写各的 transform，绝不抢同一属性 —— 这是"focus 与 shake 分层"的落地方式。
@@ -11774,6 +12317,9 @@ function ensureStyles() {
     '@keyframes castPopSoft{0%{transform:scale(1)}35%{transform:scale(1.14);filter:brightness(1.6) drop-shadow(0 0 14px rgba(240,220,174,.9))}100%{transform:scale(1)}}',
     '.dmgnum.lv{color:#f0dcae;font-size:18px;text-shadow:0 0 12px rgba(224,179,76,.9)}',
     '.dmgnum.heal{color:#9fd89f;font-size:15px;text-shadow:0 0 10px rgba(140,220,140,.8)}',
+    /* ⭐ 2026-11-26 LOR 口径：「本回合」增益到期 —— 中性灰白、比伤害小一号。
+     *   ⛔ 不许用红（sev1–sev4）：红色在这个界面里等于"受伤"，到期不是受伤。 */
+    '.dmgnum.expire{font-size:15px;color:#c9c2b4;text-shadow:0 1px 6px #000;letter-spacing:.02em}',
     /* ⭐ 2026-10-30 S3c：伤害分档 —— 原来 2 点和 8 点视觉完全等价（都是 24px 同色），
        玩家读不出"这一下有多重"。按伤害量分四档：字号 + 描边光 + 颜色由浅到重。 */
     '.dmgnum.sev1{font-size:17px;color:#ffb9b1;text-shadow:0 1px 5px #000}',
@@ -11787,16 +12333,29 @@ function ensureStyles() {
           但 JS 会在 250ms 后强制摘类，不会长期霸占 `.cc` 的 animation。
        ⚠️ 方向用两个 CSS 变量给（--lx / --ly），因为"同一轨里我方在左、敌方在右"是横排，
           但窄屏/未来改版可能是竖排 —— 按两点连线方向冲，两种排法都对。 */
-    '@keyframes lungeOut{0%{transform:translate(0,0)}40%{transform:translate(var(--lx,0px),var(--ly,0px))}62%{transform:translate(var(--lx,0px),var(--ly,0px))}100%{transform:translate(0,0)}}',
-    '.cc.striking{animation:lungeOut .24s cubic-bezier(.25,.85,.3,1) both;z-index:26}',
-    '@keyframes hitPop{0%{opacity:0;transform:translate(-50%,-50%) scale(.5)}20%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(1.35)}}',
-    '.castburst.hit{width:118px;height:118px;background:radial-gradient(circle,rgba(255,248,226,.98) 0%,rgba(255,202,120,.62) 32%,transparent 62%);animation:hitPop .32s ease-out forwards}',
+    /* v3：到接触点就立刻回位 —— 没有 40%~62% 的"保持段"（那就是接触处的停顿） */
+    '@keyframes lungeOut{0%{transform:translate(0,0)}50%{transform:translate(var(--lx,0px),var(--ly,0px))}100%{transform:translate(0,0)}}',
+    /* ⭐ v3【无双贯穿】横向冲击波：终点宽度由 --pw 传入。
+       ⛔ 用 CSS animation 而不用 WAAPI/transition —— headless 下 rAF 与 transition 起步都实测失败（宽度卡在 12px）。 */
+    '.piercewave{position:fixed;pointer-events:none;z-index:150;height:14px;margin-top:-7px;border-radius:8px;'
+      + 'background:linear-gradient(90deg,rgba(255,236,180,.98),rgba(255,166,96,.86) 55%,rgba(255,110,70,.22));'
+      + 'box-shadow:0 0 18px rgba(255,170,90,.85);animation:pierceOut .19s cubic-bezier(.2,.9,.3,1) forwards}',
+    '@keyframes pierceOut{0%{width:12px;opacity:1}70%{opacity:.9}100%{width:var(--pw,360px);opacity:0}}',
+    '.cc.striking{animation:lungeOut .16s cubic-bezier(.25,.85,.3,1) both;z-index:26}',
+    /* v3：接触帧**满亮起步**（旧版 0% 全透明 ⇒ 要到 157ms 才最亮，比压缩峰值晚 60ms） */
+    '@keyframes hitPop{0%{opacity:1;transform:translate(-50%,-50%) scale(.72)}16%{opacity:1;transform:translate(-50%,-50%) scale(1.06)}100%{opacity:0;transform:translate(-50%,-50%) scale(1.3)}}',
+    '.castburst.hit{width:96px;height:96px;background:radial-gradient(circle,rgba(255,248,226,.98) 0%,rgba(255,202,120,.62) 32%,transparent 62%);animation:hitPop .26s ease-out forwards}',
     /* ⭐ S4d：先制段（疾步）的打击用**冷色** —— 段序本身已经重排成"先制先打"，颜色是第二重线索 */
     '.castburst.hit.cold{background:radial-gradient(circle,rgba(232,246,255,.98) 0%,rgba(120,190,255,.62) 40%,transparent 68%)}',
     /* ⭐ 2026-10-30 S4b：受击 —— 挨打方朝反方向弹一下 + 卡面闪血光。
        ⛔ 只用 transform / filter，不动 layout；`drop-shadow` 给一圈红晕（不动 box-shadow，避免与卡面固有阴影打架）。 */
     '@keyframes hurtHit{0%{transform:translate(0,0);filter:none}15%{transform:translate(var(--hx,0px),var(--hy,0px));filter:brightness(1.95) saturate(1.35) drop-shadow(0 0 13px rgba(255,84,62,.95))}42%{transform:translate(calc(var(--hx,0px) * -.3),calc(var(--hy,0px) * -.3));filter:brightness(1.3) saturate(1.2) drop-shadow(0 0 7px rgba(255,84,62,.6))}100%{transform:translate(0,0);filter:none}}',
-    '.cc.hurt-hit{animation:hurtHit .26s cubic-bezier(.2,.9,.3,1) both;z-index:27}',
+    '.cc.hurt-hit{animation:hurtHit .14s cubic-bezier(.2,.9,.3,1) both;z-index:27}',
+    /* ⭐ 2026-11-26 LOR 口径：临时增益到期 —— **只褪色、不位移、不闪红**。
+     *   金色内/外光"亮一下再抽走"，读感是"这层加成散掉了"，而不是"挨了一下"。
+     *   ⛔ 不许借 hurtHit / striking：那两个都带 transform，会被读成受击/出手。 */
+    '@keyframes buffFade{0%{box-shadow:0 0 0 rgba(224,179,76,0),inset 0 0 0 rgba(224,179,76,0)}22%{box-shadow:0 0 14px 2px rgba(224,179,76,.5),inset 0 0 20px rgba(224,179,76,.3)}100%{box-shadow:0 0 0 rgba(224,179,76,0),inset 0 0 0 rgba(224,179,76,0)}}',
+    '.cc.buff-fade{animation:buffFade .58s ease-out;z-index:26}',
     /* ⭐ 2026-10-30 S5：法术光点（飞向每个目标）+ 法术名。
        ⛔ 两者都挂 body + fixed（临时视觉统一口径）；光点只动 transform / opacity。 */
     '.spellorb{position:fixed;width:14px;height:14px;border-radius:50%;pointer-events:none;z-index:150;background:radial-gradient(circle,#fff8e2 0%,#e8c574 42%,rgba(224,179,76,0) 72%);box-shadow:0 0 14px 4px rgba(240,200,110,.8)}',
@@ -11846,7 +12405,7 @@ function ensureStyles() {
     '.dex-card .cc{width:100%!important;height:auto!important}',
     '.dex-card{cursor:pointer}',
     /* ⭐ 2026-11-19：统帅翻级徽章 + 底部升级条件小字（沿用既有金色/三段条语言，不引入新视觉） */
-    '.dex-lvbadge{position:absolute;top:6px;right:6px;z-index:6;font:11px/1 Georgia,serif;letter-spacing:.06em;padding:3px 8px;border-radius:99px;background:rgba(224,179,76,.92);color:#241a05}',
+    '.dex-lvbadge{position:absolute;top:6px;right:6px;z-index:6;font:11px/1 var(--serif);letter-spacing:.06em;padding:3px 8px;border-radius:99px;background:rgba(224,179,76,.92);color:#241a05}',
     /* ⭐ 2026-11-19：升级条件改为绝对定位浮在立绘底部，不占卡内高度 ⇒ 统帅卡与常规卡外框等高 */
     '.dex-cond{position:absolute;left:0;right:0;bottom:0;z-index:5;font-size:9.5px;line-height:1.3;color:#e0c893;'
       + 'padding:5px 8px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;'
@@ -11879,7 +12438,7 @@ function ensureStyles() {
     '.kw-item .kicon{width:26px;height:26px;flex:0 0 auto;display:grid;place-items:center;color:#f0d69a}',
     /* ⭐ 2026-10-28 边界节：命名技能 / 衍生法术 芯片（图标或卡图缩略 + 名字） */
     '.skchips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}',
-    '.skchip{display:inline-flex;align-items:center;gap:6px;padding:5px 10px 5px 6px;border-radius:20px;'
+    '.skchip{display:inline-flex;align-items:center;gap:6px;padding:5px 10px 5px 6px;border-radius:99px;'
       + 'border:1px solid rgba(224,179,76,.3);background:rgba(224,179,76,.06)}',
     '.skchip .kicon{width:20px;height:20px;flex:0 0 auto;display:grid;place-items:center;color:#f0d69a}',
     '.skchip .kicon svg{width:20px;height:20px}',
@@ -12196,7 +12755,8 @@ function ensureDrawer() {
   var btn = document.createElement('button');
   btn.id = 'logMenuBtn'; btn.textContent = '战 报';
   var mp = $('#menuPop');
-  if (mp) { var hr = mp.querySelector('hr'); if (hr) mp.insertBefore(btn, hr); else mp.appendChild(btn); }
+  /* ⭐ 2026-11-24：<hr id="devSep"> 已随开发组一起删除，战报按钮改为直接 append 到菜单末尾。 */
+  if (mp) mp.appendChild(btn);
   btn.onclick = function () { toggleDrawer(!_drawerOpen); };
 }
 function toggleDrawer(on) {
@@ -13234,7 +13794,7 @@ function ensureVsScreen() {
     + '.vs-card .cmdrow i{display:block;width:36px;height:36px;border-radius:6px;background-size:cover;background-position:center 12%;'
     + 'border:1px solid rgba(224,179,76,.5);box-shadow:0 4px 12px #000a}'
     + '.vs-card .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:9px}'
-    + '.vs-card .chips span{font-size:10.5px;letter-spacing:.12em;padding:3px 8px;border-radius:20px;color:#cfc4ac;'
+    + '.vs-card .chips span{font-size:10.5px;letter-spacing:.12em;padding:3px 8px;border-radius:99px;color:#cfc4ac;'
     + 'border:1px solid rgba(224,179,76,.28);background:rgba(224,179,76,.06)}'
     + '.vs-card .foot{margin-top:auto;padding-top:10px;display:flex;align-items:flex-end;justify-content:space-between;gap:10px}'
     + '.vs-card .avg{font-size:11.5px;letter-spacing:.1em;color:#8f8674}'
@@ -13377,11 +13937,11 @@ function ensureTutSelect() {
     + '.ts-card .t-nm{font-family:var(--serif,Georgia,serif);font-size:19px;letter-spacing:.14em;color:#f0dcae}'
     + '.ts-card .t-sub{font:12px/1.5 var(--ui,sans-serif);color:#9a907a;margin-top:5px}'
     + '.ts-card .t-done{display:inline-block;margin-top:9px;font:500 11px/1 var(--ui,sans-serif);letter-spacing:.12em;'
-    + 'color:#b9d489;border:1px solid rgba(185,212,137,.5);border-radius:20px;padding:4px 12px}'
+    + 'color:#b9d489;border:1px solid rgba(185,212,137,.5);border-radius:99px;padding:4px 12px}'
     + '.ts-card .t-todo{display:inline-block;margin-top:9px;font:500 11px/1 var(--ui,sans-serif);letter-spacing:.12em;'
-    + 'color:#9a907a;border:1px solid rgba(154,144,122,.35);border-radius:20px;padding:4px 12px}'
+    + 'color:#9a907a;border:1px solid rgba(154,144,122,.35);border-radius:99px;padding:4px 12px}'
     + '.ts-card .t-rec{position:absolute;top:-11px;left:50%;transform:translateX(-50%);font:500 11px/1 var(--ui,sans-serif);'
-    + 'letter-spacing:.14em;padding:5px 12px;border-radius:20px;background:#e0b34c;color:#241a05;white-space:nowrap}'
+    + 'letter-spacing:.14em;padding:5px 12px;border-radius:99px;background:#e0b34c;color:#241a05;white-space:nowrap}'
     + '.ts-card.soon{opacity:.55;cursor:default}'
     + '.ts-card.soon:hover{transform:none;border-color:rgba(224,179,76,.4)}'
     + '.ts-foot{text-align:center;margin-top:20px}'
@@ -14246,7 +14806,7 @@ function tutEnsureUI() {
   var chip = document.createElement('span');
   chip.id = 'tutChip';
   chip.style.cssText = 'margin-left:auto;display:flex;gap:6px;align-items:center;font:12px/1 var(--ui,sans-serif);color:#f0dcae;'
-    + 'background:rgba(12,10,8,.82);border:1px solid rgba(224,179,76,.4);border-radius:20px;padding:5px 10px;white-space:nowrap';
+    + 'background:rgba(12,10,8,.82);border:1px solid rgba(224,179,76,.4);border-radius:99px;padding:5px 10px;white-space:nowrap';
   chip.innerHTML = '<b id="tutTag">教学</b>';
   if (bar) bar.appendChild(chip);
 }
@@ -14541,7 +15101,6 @@ function tutStopAll() {
   var ln = document.getElementById('tutLine'); if (ln && ln.parentNode) ln.parentNode.removeChild(ln);
   $$('.tut-num').forEach(function (e) { if (e.parentNode) e.parentNode.removeChild(e); });
   try { document.documentElement.style.setProperty('--toast-lift', '0px'); } catch (e) { }
-  var x = document.getElementById('tutExitMenuBtn'); if (x) x.style.display = 'none';
   $$('.tut-glow').forEach(function (e) { e.classList.remove('tut-glow'); });
 }
 
@@ -14674,11 +15233,8 @@ function bindUi() {
   $('#menuBtn').onclick = function (e) { e.stopPropagation(); $('#menuPop').classList.toggle('open'); renderVersionStamp(); };
   document.addEventListener('click', function () { var m = $('#menuPop'); if (m) m.classList.remove('open'); });
   $('#restartBtn').onclick = function () { tutStopAll(); $('#titleScreen').classList.add('open'); };
-  $('#resetViewBtn').onclick = function () { startMatch(); };
-  $('#coachMenuBtn').onclick = function (e) { e.stopPropagation(); openCoach(); };
-  $('#devBeatBtn').onclick = function () { document.body.classList.toggle('devmode'); this.textContent = document.body.classList.contains('devmode') ? '隐藏开发视图（含槽位编号）' : '显示开发视图（含槽位编号）'; };
-  $('#devEndWinBtn').onclick = function (e) { e.stopPropagation(); previewEnd('win'); };
-  $('#devEndLoseBtn').onclick = function (e) { e.stopPropagation(); previewEnd('lose'); };
+  /* ⭐ 2026-11-24 菜单精简：resetViewBtn / coachMenuBtn / devBeatBtn / devEndWinBtn / devEndLoseBtn 已删。
+   *   结算预览仍可用：`?screen=win` / `?screen=lose` URL 参数直接调 previewEnd()（见文件末尾）。 */
   // ⭐ 2026-10-18：首页按钮改成**静态预渲染**（消灭"先看到旧文案/旧按钮再被 JS 换掉"的闪屏）
   //    绑定放在这里；异常兜底：选择屏出错就直接开局，绝不让按钮变死键。
   var mStart = $('#menuStart'), mTut = $('#menuTut'), mDex = $('#menuDex'), mShop = $('#menuShop'), mDecks = $('#menuDecks');
@@ -14699,34 +15255,9 @@ function bindUi() {
     toast('<span class="tag">游戏商店</span>本轮未开放 · 全部对战内容与卡组编辑不受影响', 3000);
   };
   if (mDecks) mDecks.onclick = function () { openDeckCfg(); };
-  (function () {                                         // ⭐ 菜单精简（用户实测：无用项太多）
-    var hide = ['resetViewBtn', 'coachMenuBtn', 'tutMenuBtn'];
-    hide.forEach(function (id) { var e = document.getElementById(id); if (e) e.style.display = 'none'; });
-    var mp = document.getElementById('menuPop');
-    if (mp && !document.getElementById('tutExitMenuBtn')) {
-      var x = document.createElement('button');
-      x.id = 'tutExitMenuBtn'; x.textContent = '⏏ 退出教学（继续本局）'; x.style.display = 'none';
-      x.onclick = function () {
-        TUT.on = false; if (TUT._hb) { clearInterval(TUT._hb); TUT._hb = null; }
-        var chip = document.getElementById('tutChip'); if (chip && chip.parentNode) chip.parentNode.removeChild(chip);
-        var bn = document.getElementById('tutBigNext'); if (bn) bn.style.display = 'none';
-        $$('.tut-glow').forEach(function (e) { e.classList.remove('tut-glow'); });
-        $('#tutExitMenuBtn').style.display = 'none';
-        toast('已退出教学——本局按普通规则继续');
-        render();
-      };
-      var hr = mp.querySelector('hr'); if (hr) mp.insertBefore(x, hr); else mp.appendChild(x);
-    }
-  })();
-  (function () {                                          // 菜单入口：重看教学
-    var mp = $('#menuPop');
-    if (mp && !document.getElementById('tutMenuBtn')) {
-      var m = document.createElement('button');
-      m.id = 'tutMenuBtn'; m.textContent = '▶ 重看教学关卡';
-      m.onclick = function () { $('#menuPop').classList.remove('open'); startTutorial(); };
-      var hr = mp.querySelector('hr'); if (hr) mp.insertBefore(m, hr); else mp.appendChild(m);
-    }
-  })();
+  /* ⭐ 2026-11-24 菜单精简（用户裁决）：删掉「退出教学」（创建即 display:none 的死代码，
+   *   全库无一处设为可见）与「重看教学关卡」（隐藏 IIFE 因创建顺序 bug 失效、且与首页 menuTut 重复）。
+   *   教学入口只剩首页 menuTut → openTutSelect()；退出教学走菜单第一项「返回标题」→ tutStopAll()。 */
   $('#skipCoachBtn').onclick = startMatch;
   $('#coachNext').onclick = function () { if (coachStep < COACH.length - 1) { coachStep++; renderCoach(); } else enterGame(); };
   $('#coachSkip').onclick = enterGame;

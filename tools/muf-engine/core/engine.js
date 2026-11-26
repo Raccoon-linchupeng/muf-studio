@@ -158,6 +158,10 @@
     var noAmp = opts && opts.noAmp;
     if (u.amp > 0 && !noAmp) { if (a > 0) a = ampVal(a, u.amp); if (h > 0) h = ampVal(h, u.amp); }   // 只放大正分量；noAmp = 构筑期加成
     var b = { atk: a || 0, hp: h || 0 };
+    /* ⭐ 2026-11-25：临时加血 = **护甲**，要单独记"还剩多少没被用掉"。
+     *   到期扣的是**余量**（加血总量 − 本回合实际吸收的伤害），不是加血总量 ——
+     *   否则护甲挡下的那些伤害会在到期时再扣一遍（实测 5/4 挨 2 点 → 回合末变 5/2）。 */
+    if (dur === 'temp' && b.hp > 0) b.hpLeft = b.hp;
     if (dur === 'temp') u.temp.push(b); else u.perm.push(b);
     // 加血同时加上限与当前
     var d = (h || 0);
@@ -202,6 +206,11 @@
   function grantKw(g, u, k, dur) {
     if (!u) return;
     if (k === '法术护盾') { u.shield = (u.shield || 0) + 1; u.keywords.add(k); log(g, '  └ ' + u.name + ' 获得法术护盾（' + u.shield + ' 层）'); return; }
+    /* ⭐ 2026-11-25：「不屈」**重新获得 = 重新可用**。
+     *   ⛔ 旧实现只把词条塞回 keywords，`usedIndomitable` 仍是 true ⇒ 卡面挂着不屈、却永远不再触发。
+     *      征途 DM-05「协议·坚守：格挡时赋予不屈」每回合都在发这种假词条（实测：第 1 次救，第 2 次直接死）。
+     *   ⚠️ 只在**外部赋予**时复位；`applyHit` 内部不回写这个标志。 */
+    if (k === '不屈') u.usedIndomitable = false;
     if (dur === 'temp') { u.tempKw = u.tempKw || new Set(); u.tempKw.add(k); }
     else u.keywords.add(k);
   }
@@ -302,18 +311,42 @@
      *   ⇒ strike 通过 opts.by 显式传下攻击者 uid；没有就回落到 CAST_BY。 */
     var hitBy = (opts && opts.by != null) ? opts.by : ((CAST_BY == null || CAST_BY < 0) ? null : CAST_BY);
     u._lastHurtBy = hitBy;                            // 供"击杀时"钩子识别击杀者
+    /* ⭐ 2026-11-25：本回合护甲（`temp` 的血量分量）先**记账**，再扣血。
+     *   只记"还剩多少能吃"，**不减少 n** —— 血照常扣，护甲到期时按剩余量退回（见 doTurnEnd）。
+     *   ⛔ 别在这里减少 n：那会变成"护甲挡一次 + 到期再退一次"，同一笔伤害退两遍。 */
+    if (u.temp && u.temp.length) {
+      var _left = n;
+      for (var _i = 0; _i < u.temp.length && _left > 0; _i++) {
+        var _tb = u.temp[_i];
+        if (_tb.hpLeft > 0) { var _use = Math.min(_tb.hpLeft, _left); _tb.hpLeft -= _use; _left -= _use; }
+      }
+    }
+    /* ⭐⭐ 2026-11-25 不屈：**判在扣血之前**。
+     *   ⛔ 旧实现先 `u.hp -= n`、先推 `hurt(全额)`，再回填 1 血 ⇒ 事件流里根本没有"不屈"这件事，
+     *      界面只好先画 0 再跳回 1（疾步场景里甚至出现"0 血还在还手"）。
+     *   ⇒ 现在先判：先推 `indomitable`（UI 据此把血条钳在 1、同拍弹碎光），再推 `hurt`。 */
+    var hp0 = u.hp;
+    if (hp0 - n <= 0 && hasKw(u, '不屈') && !u.usedIndomitable) {
+      var real = Math.max(0, hp0 - 1);                 // 这一刀真正吃掉多少血
+      u.usedIndomitable = true;
+      u.hp = 1;
+      u._lastHitN = real;
+      u.keywords.delete('不屈'); if (u.tempKw) u.tempKw.delete('不屈');
+      pushFx(g, { t: 'indomitable', uid: u.uid, name: u.name, owner: u.owner,
+                  real: real, over: n - real, pairSeq: (opts && opts.pairSeq) || 0 });
+      pushFx(g, { t: 'hurt', uid: u.uid, n: n, real: real, by: hitBy, name: u.name, owner: u.owner,
+                  pairSeq: (opts && opts.pairSeq) || 0 });
+      log(g, '  └ ' + u.name + ' 触发【不屈】，留 1 血（实际 −' + real + '）');
+      var t = TRIG[u.cardId];
+      if (t && t.indomitable) t.indomitable(g, u);     // ⭐ MZ-03 执镜卒：触发不屈时 +2/+2
+      return;
+    }
     u.hp -= n;
     u._lastHitN = n;                                  // ⭐ FX：记"这一下多少点"，供 die.lastHit 用
-    pushFx(g, { t: 'hurt', uid: u.uid, n: n, by: hitBy, name: u.name, owner: u.owner, pairSeq: (opts && opts.pairSeq) || 0 });
+    /* ⚠️ `real` 一律带上（普通伤害 = n）—— UI 的血条按 real 累加、飘字按 n 显示，两条线分开。 */
+    pushFx(g, { t: 'hurt', uid: u.uid, n: n, real: n, by: hitBy, name: u.name, owner: u.owner,
+                pairSeq: (opts && opts.pairSeq) || 0 });
     if (u.hp <= 0) {
-      if (hasKw(u, '不屈') && !u.usedIndomitable) {
-        u.hp = 1; u.usedIndomitable = true;
-        u.keywords.delete('不屈'); if (u.tempKw) u.tempKw.delete('不屈');
-        log(g, '  └ ' + u.name + ' 触发【不屈】，留 1 血');
-        var t = TRIG[u.cardId];
-        if (t && t.indomitable) t.indomitable(g, u);     // ⭐ MZ-03 执镜卒：触发不屈时 +2/+2
-        return;
-      }
       // ⭐ 2026-10-31：锁链一次事件的「伤害 + 扩散」要连贯 —— 需要时把死亡（含亡语）押后
       if (opts && opts.deferDeath) { (g._deathQ || (g._deathQ = [])).push(u); return; }
       killUnit(g, u);
@@ -500,7 +533,7 @@
   //   理由：拉美西斯二世 Lv3「存活时，我方城池所受伤害转移给此牌」需要拦截**每一处**城池伤害。
   //   （旧版城池伤害散在 2 处：GD-04 与战斗结算——第 2 处漏掉就会静默产生"转移不生效"的假象。）
   // kind 照传：战斗伤害传 'combat'（不吃法术护盾）；法术来源传 'spell'（先吃护盾）。
-  function damageCity(g, d, n, kind) {
+  function damageCity(g, d, n, kind, atkUid) {
     if (!d || n <= 0) return 0;
     kind = kind || 'spell';
     /* ⭐ 2026-11-19 用户裁决：「技能 = 专属于这个单位的法术」⇒ **技能伤害属于法术伤害**。
@@ -526,7 +559,10 @@
     /* ⭐ 2026-11-23 用户裁决：两边城可能在同一次进攻/格挡回合都破；按**先破的那一边**判负。
      *   旧实现只在战斗结束按 players[0]/[1] 顺序查，先破的顺序会丢。 */
     if (d.cityHp <= 0 && g.cityBreakFirst == null) g.cityBreakFirst = d.idx;
-    pushFx(g, { t: 'city', idx: d.idx, n: n });
+    /* ⭐ 2026-11-25 演出：带上"是谁打进来的" uid —— 多轨都不格挡时会有多条 city 事件，
+     *   UI 靠 by 才知道这条对应哪个冲城者（旧实现没有 by ⇒ 每条 city 都让**所有**未格挡者冲，
+     *   实测两轨 = 每人冲 2 次、共 4 次）。`by` 只被演出层消费，不参与任何判定。 */
+    pushFx(g, { t: 'city', idx: d.idx, n: n, by: (atkUid == null ? null : atkUid) });
     log(g, '  └ 城池共掉 ' + n + ' 点（剩 ' + Math.max(0, d.cityHp) + '）');
     return n;
   }
@@ -2342,10 +2378,16 @@
       /* ⭐ FX（规则 E4）：同一对位的两条 strike **必须相邻** push —— 演出层靠"同 pairSeq 出现两条"
        *   判定这是"同时互撞"（双向）而不是"单方面出手"（单向）。 */
       var phase = quick ? 'quick' : 'normal';
-      if (toB) pushFx(g, { t: 'strike', atk: a.uid, def: b.uid, n: toB, phase: phase, pairSeq: pseq });
-      if (toA) pushFx(g, { t: 'strike', atk: b.uid, def: a.uid, n: toA, phase: phase, pairSeq: pseq });
-      if (toB && alive(b)) { log(g, '  ├ ' + a.name + ' 打 ' + b.name + ' ' + toB); damage(g, b, toB, 'combat', { by: a.uid, pairSeq: pseq }); }
-      if (toA && alive(a)) { log(g, '  ├ ' + b.name + ' 反击 ' + a.name + ' ' + toA); damage(g, a, toA, 'combat', { by: b.uid, pairSeq: pseq }); }
+      /* ⭐ 2026-11-25（v3 演出）：先制段 / 普通段**各给一个编号**（pseq*10+1 / pseq*10+2）。
+       *   ⛔ 旧实现两段共用一个 pairSeq ⇒ 演出层只能把它们聚成一组"同时播"，
+       *      疾步就看起来只撞了一次（用户实测报"看起来像两次伤害同时发生"）。
+       *   现在同轨的两次攻击是两个组，UI 才能演成"我撞过去 → 对方撞回来"。
+       *   ⚠️ pairSeq 只被演出层消费（fxBuildGroups），不参与任何判定。 */
+      var fxSeq = pseq * 10 + (quick ? 1 : 2);
+      if (toB) pushFx(g, { t: 'strike', atk: a.uid, def: b.uid, n: toB, phase: phase, pairSeq: fxSeq });
+      if (toA) pushFx(g, { t: 'strike', atk: b.uid, def: a.uid, n: toA, phase: phase, pairSeq: fxSeq });
+      if (toB && alive(b)) { log(g, '  ├ ' + a.name + ' 打 ' + b.name + ' ' + toB); damage(g, b, toB, 'combat', { by: a.uid, pairSeq: fxSeq }); }
+      if (toA && alive(a)) { log(g, '  ├ ' + b.name + ' 反击 ' + a.name + ' ' + toA); damage(g, a, toA, 'combat', { by: b.uid, pairSeq: fxSeq }); }
     };
     ordered.forEach(function (pr) {
       var pseq = ++pairCounter;
@@ -2360,7 +2402,7 @@
         if (a.atk > 0) {
           cityAttempt += a.atk;
           log(g, '  ├ ' + a.name + ' 未被格挡 → 对城池造成 ' + a.atk + ' 点');
-          cityTotal += damageCity(g, d, a.atk, 'combat');
+          cityTotal += damageCity(g, d, a.atk, 'combat', a.uid);
         } else {
           log(g, '  ├ ' + a.name + ' 未被格挡，但攻击力为 0 → 城池不掉血');
         }
@@ -2487,18 +2529,49 @@
     log(g, '【E2/E3】结算其他回合末效果 → 最后让「本回合」增益过期（只封顶、不扣减）');
     g.players.forEach(function (p) {
       allUnits(p).forEach(function (u) {
-        if (!u.temp.length) { if (u.tempKw) u.tempKw.clear(); return; }
-        // ⭐ 2026-10-15 用户裁决（方案 B）：「本回合」过期 → **扣回未花掉的那部分血**（下限 1）
-        //    与《术语表》§三「本回合 +0/+N = N 点临时护甲」自洽 —— 护甲用完就该消失。
-        //    修前（只封顶不扣减）：受伤的 1/2 吃 +0/+2 → 3/4 → 过期 → **2/2（白赚 1 点）**。
+        // ⭐ 2026-10-15 用户裁决（方案 B）：「本回合」过期 → **扣回没用掉的那部分**（下限 1）
+        //    与《术语表》§三「本回合 +0/+N = N 点临时护甲」自洽 —— 护甲用完就该消失、没用完的才退回。
+        //    ⛔ 2026-11-25 修：旧实现扣的是**加血总量**（`b.hp`），护甲挡下的伤害会在到期时再扣一遍
+        //       （实测 5/4 +0/+2 挨 2 点 → 回合末 5/2，应 5/4）。现在扣 `b.hpLeft`（余量）。
         //    ⚠️ 顺序不能反：**先扣、后 sync**。先 sync 会按新上限把多出的部分封掉，再扣就扣多了
         //       （满血 2/2→4/4 会变成 1/2）。
-        var gain = 0;
-        u.temp.forEach(function (b) { if (b.hp > 0) gain += b.hp; });
+        /* ⭐ 2026-11-26 P1/P2 统一：expire 一枚事件承载「本回合」四类到期的全部分量。
+         *   parts = { hp: 血量消退量, atk: 攻击变化量(正=回涨/减益结束,负=回落), kw:[失效关键词] }。
+         *   ① 生命值到期已有 `n`/`dMax` 语义（U79 依赖），保持不破坏；
+         *   ② 攻击力到期（temp 的 atk 分量）原本**静默**，现在并入 parts.atk；
+         *   ③ 临时关键词原本**零事件**（用户裁决 P1「全程看不见」），现在并入 parts.kw；
+         *   ④ 本回合减益（temp 的负 atk）到期回涨，同样 parts.atk（正）—— 不写金色 buff 语义。
+         *   ⛔ 只清 temp/tempKw 而不发事件 = 玩家永远看不见，这正是本批要修的真空缺。
+         *   ⚠️ `atkDelta` 必须在 `sync()` **之后**取（那时 temp 已清空、攻击已回落到基线）。 */
+        var gain = 0, maxCut = 0;
+        u.temp.forEach(function (b) { if (b.hpLeft > 0) gain += b.hpLeft; maxCut += Math.max(0, b.hp || 0); });
+        var kwLost = (u.tempKw && u.tempKw.size) ? Array.from(u.tempKw) : [];
+        var atkBefore = u.atk;
         u.temp = [];
-        if (gain && u.hp > 0) u.hp = Math.max(1, u.hp - gain);
+        var _cut = 0;
+        if (gain && u.hp > 0) {
+          var _hp0 = u.hp;
+          u.hp = Math.max(1, u.hp - gain);
+          _cut = _hp0 - u.hp;
+        }
         sync(u);
+        var atkDelta = u.atk - atkBefore;
         if (u.tempKw) u.tempKw.clear();
+        /* ⭐ LOR 口径：「本回合」增益到期是**属性重算，不是伤害**。
+         *   推独立 `expire` 事件（不带 hurt 语义）—— UI 演「增益褪色 + 中性数字静默下降」，不演受击。
+         *   `dMax` = 上限降幅；`n` 仍是血量消退量（U79 依赖）。⛔ 别改成 pushFx({t:'hurt'})。 */
+        if (_cut > 0 || atkDelta !== 0 || kwLost.length) {
+          var parts = {};
+          if (_cut > 0) parts.hp = _cut;
+          if (atkDelta !== 0) parts.atk = atkDelta;
+          if (kwLost.length) parts.kw = kwLost;
+          var _ex = { t: 'expire', uid: u.uid, n: _cut, dMax: maxCut, cause: 'temp', name: u.name, owner: u.owner, parts: parts };
+          if (kwLost.length) _ex.kws = kwLost;
+          pushFx(g, _ex);
+          var _bits = [_cut > 0 ? ('生命 −' + _cut) : null, atkDelta ? ('攻击 ' + (atkDelta > 0 ? '+' : '') + atkDelta) : null,
+            kwLost.length ? ('关键词 ' + kwLost.join('、') + ' 失效') : null].filter(Boolean);
+          log(g, '  └ ' + u.name + ' 的本回合效果消退：' + _bits.join(' · ') + (_cut > 0 ? '（不视为伤害）' : ''));
+        }
       });
       p.supply = Math.min(R.SUPPLY_CAP, p.supply + p.energy);   // E4：未用能量 1:1 → 军备值
       if (p.energy > 0) log(g, '  └ P' + (p.idx + 1) + ' 未用能量 ' + p.energy + ' → 军备值（现 ' + p.supply + '/' + R.SUPPLY_CAP + '）');

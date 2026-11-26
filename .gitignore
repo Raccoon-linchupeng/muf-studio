@@ -57,3 +57,6 @@ tools/muf-engine/.tmp_*.js
 # ---- 过程件：11MB 级构建备份 / 2MB 级截图序列（本地保有，不入仓） ----
 archive/demo-before-*.html
 tools/muf-engine/mockups/_seq_*.png
+
+# ---- 音频素材试听页 + 免费可商用素材（22MB/225 文件，本地保有，不入仓） ----
+MUF音频试听/

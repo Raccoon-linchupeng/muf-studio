@@ -96,6 +96,56 @@ d.getElementById('jnPickGo').click();
  * 新流程：拿一件 → 嵌到一张牌 → 再拿一件 → 「确认补给」→「继续」→ 才进地图。 */
 function openingSupply(label) {
   if (!openCls('jnSup')) return false;
+  /* ⭐ 2026-11-24 新增（用户报「补给牌缺图、少牌」）：开局补给早于 J.arm()，
+   * X 系列卡此时只在 MUF_JOURNEY_CARDS 里 ⇒ 旧 jrSupCardDef 查不到就跳过（8 张只显 4~5 张）；
+   * 图片旧代码硬编码 art/{cid}.jpg ⇒ dist 无 art/ 目录、发布版全空白。 */
+  const hosts = [...d.querySelectorAll('#jnSupBox .jnpick-card')];
+  /* ⭐ 2026-11-24 补给交互契约：☰ 真按钮 / 右键详情 / data-detail */
+  const menuBtn = d.getElementById('jnSupMenu');
+  chk(label + 'j', '补给页 ☰ 是真按钮（非装饰 div）', !!menuBtn && menuBtn.tagName === 'BUTTON',
+    menuBtn ? menuBtn.tagName : '无');
+  if (menuBtn) {
+    menuBtn.dispatchEvent(new w.MouseEvent('click', { bubbles: true, cancelable: true }));
+    const mp = d.getElementById('menuPop');
+    chk(label + 'k', '☰ 点击后菜单挂到 body 且打开', !!mp && mp.parentNode === d.body && mp.classList.contains('open'),
+      mp ? (mp.parentNode && mp.parentNode.tagName) + '/' + mp.className : '无');
+    if (mp) mp.classList.remove('open');
+  }
+  const dcard = hosts.find(function (x) { return x.hasAttribute('data-detail'); });
+  chk(label + 'l', '宿主卡带 data-detail（右键详情入口）', !!dcard, dcard ? dcard.getAttribute('data-detail') : '无');
+  if (dcard) {
+    dcard.dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    chk(label + 'm', '右键宿主卡 → 详情浮层打开', d.getElementById('overlay').classList.contains('open'),
+      d.getElementById('overlay').className);
+    if (w.closeDetail) w.closeDetail();
+  }
+  /* ⭐ 2026-11-24（用户报「征途专属新牌无法查看详情」）：X 系列在补给期还没 arm 进 M.CARD，
+   *   旧 defOf(静态def) 返回 null ⇒ openDetail 里 u.id 抛 TypeError ⇒ 详情打不开。
+   *   必须专门挑一张 X 牌验证 —— 只测第一张普通牌会假绿。 */
+  const xIds = (w.MUF_JOURNEY_CARDS || []).map(c => c.id);
+  const xhost = hosts.find(x => xIds.indexOf(x.getAttribute('data-detail')) >= 0);
+  if (xhost) {
+    let threw = false;
+    try { xhost.dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, cancelable: true })); }
+    catch (e) { threw = true; }
+    const dc = d.getElementById('dcard');
+    const title = dc ? (dc.querySelector('.dtitle h2') || {}).textContent || '' : '';
+    chk(label + 'n', '右键征途专属宿主卡 → 详情打开且正文非空（不抛错）',
+      !threw && d.getElementById('overlay').classList.contains('open') && title.length > 0,
+      xhost.getAttribute('data-detail') + ' → ' + title);
+    if (w.closeDetail) w.closeDetail();
+  } else {
+    chk(label + 'n', '右键征途专属宿主卡 → 详情打开且正文非空（不抛错）', false, '本轮没有 X 牌宿主');
+  }
+  chk(label + 'a', '开局宿主牌齐全（卡组 7 + 统帅 1 = 8 张）', hosts.length === 8,
+    hosts.length + ' 张: ' + hosts.map(x => x.dataset.cid).join(','));
+  const badArt = hosts.filter(x => {
+    const img = x.querySelector('.jnpk-art img');
+    const want = (w.ART && w.ART[x.dataset.cid]) || '';
+    return !img || !img.getAttribute('src') || (want && img.getAttribute('src') !== want);
+  });
+  chk(label + 'b', '宿主牌图走 ART 映射（非硬编码 art/ 路径）', hosts.length > 0 && badArt.length === 0,
+    badArt.length ? ('不对: ' + badArt.map(x => x.dataset.cid).join(',')) : '全部命中 ART');
   for (let n = 0; n < 8 && (w.JRS.picks || []).length < 2; n++) {
     const mod = [...d.querySelectorAll('#jnSupBox .jnmod:not(.out)')][0];
     if (!mod) break;
@@ -104,6 +154,15 @@ function openingSupply(label) {
     if (!card) { const again = [...d.querySelectorAll('#jnSupBox .jnmod')].find(x => x.classList.contains('on')); if (again) again.click(); break; }
     card.click();
   }
+  /* ⭐ 2026-11-24（用户报「道具的角标呢？」）：装上后道具只在 JRS.picks 待确认，
+   *   旧角标只读 run.mods ⇒ 确认前角标为 0。必须在确认前就能看到角标。 */
+  const badges = [...d.querySelectorAll('#jnSupBox .jnpk-badge')];
+  const picksN = (w.JRS.picks || []).length;
+  const badgeSum = badges.reduce((s, b) => s + (parseInt(b.textContent, 10) || 0), 0);
+  const badgeVis = badges.length > 0 && w.getComputedStyle(badges[0]).display !== 'none';
+  // 角标按"牌"算（一张牌可嵌多个⇒数字>1），所以判"角标数字之和 = 已嵌件数"，不是角标个数。
+  chk(label + 'o', '装好的道具在确认前就显示角标', badgeVis && badgeSum === picksN && picksN > 0,
+    '角标 ' + badges.length + ' 个/合计 ' + badgeSum + ' / 已嵌 ' + picksN);
   const okGo = d.getElementById('jnSupOk');
   chk(label, !!okGo && !okGo.disabled && (w.JRS.picks || []).length === 2,
     '已拿 ' + ((w.JRS.picks || []).length) + ' 件');
