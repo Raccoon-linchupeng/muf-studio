@@ -98,7 +98,12 @@ C('SD-02', '青铜门闩 3费2/3：打出时 +0/+1；回合结束再 +0/+1', fun
 C('SD-03', '铭刻永生 3费同步：1 个我方单位 +0/+3（统帅改为 +2/+3）', function () {
   var s = scene('SD'); var u = spawn(s, s.P, 'SD-23'); var m0 = u.maxHp;
   cast(s, s.P, 'SD-03', [u]); flush(s);
-  return [u.maxHp === m0 + 3, '民兵 ' + stat(u) + '（应上限 ' + (m0 + 3) + '）'];
+  var byUnit = (u.maxHp === m0 + 3);
+  // ⭐ 另一支：**统帅吃 +2/+3**（旧用例只测了非统帅那支，等于放跑"统帅少加 2 攻"这类回归）
+  var s2 = scene('SD'); var cm = spawnCmd(s2, s2.P, 'CH-01'); var a0 = cm.atk, h0 = cm.maxHp;
+  cast(s2, s2.P, 'SD-03', [cm]); flush(s2);
+  var byCmd = (cm.atk === a0 + 2 && cm.maxHp === h0 + 3);
+  return [byUnit && byCmd, '民兵 ' + stat(u) + '（应上限 ' + (m0 + 3) + '）；统帅 ' + a0 + '/' + h0 + ' → ' + stat(cm) + '（应 ' + (a0 + 2) + '/' + (h0 + 3) + '）'];
 });
 C('SD-04', '往生之渡 4费行动：本回合有阵亡时，对 1 敌 2 伤 + 给我方 1 单位 +0/+2', function () {
   var s = scene('SD'); s.P.diedThisTurn = true;
@@ -116,10 +121,18 @@ C('SD-05', '永恒之墙 5费2/5：亡语 → 我方最强统帅 +0/+3', functio
   var x = spawn(s, s.P, 'SD-05'); die(s, x);
   return [ch.maxHp === m0 + 4, '拉美西斯 ' + stat(ch) + '（+3 来自 SD-05、+1 来自拉美西斯 Lv1 → 应上限 ' + (m0 + 4) + '）'];
 });
-C('SD-06', '隘道急行 2费瞬时：我方最强单位本回合获得疾步', function () {
+C('SD-06', '隘道急行 2费瞬时：我方最强的 1 个单位本回合获得疾步（⭐ 含统帅）', function () {
   var s = scene('SD'); var u1 = spawn(s, s.P, 'SD-23'); var u2 = spawn(s, s.P, 'SD-18');
   cast(s, s.P, 'SD-06', []); flush(s);
-  return [M.hasKw(u2, '疾步') && !M.hasKw(u1, '疾步'), '最强(SD-18) 疾步=' + M.hasKw(u2, '疾步')];
+  var byUnit = M.hasKw(u2, '疾步') && !M.hasKw(u1, '疾步');
+  /* ⭐ 2026-11-26 用户裁决：「最强的 1 个单位」**含统帅**（统帅 = 单位牌）。
+   *   反证点：给 `strongest()` 传 `nonCmd:true` 时本支必须红（那样疾步只会给民兵）。 */
+  var s2 = scene('SD');
+  var cm = spawnCmd(s2, s2.P, 'CH-01'); M.buff(s2.g, cm, 5, 0, 'perm', true);   // 5/5 → 10/5，稳稳最强
+  var foot = spawn(s2, s2.P, 'SD-23');
+  cast(s2, s2.P, 'SD-06', []); flush(s2);
+  var byCmd = M.hasKw(cm, '疾步') && !M.hasKw(foot, '疾步');
+  return [byUnit && byCmd, '普通单位场景=' + byUnit + '；统帅最强场景=' + byCmd + '（统帅 ' + stat(cm) + ' 疾步=' + M.hasKw(cm, '疾步') + '，民兵疾步=' + M.hasKw(foot, '疾步') + '）'];
 });
 C('SD-07', '纪年者 3费2/2：打出时与回合末，最强非统帅 +0/+1', function () {
   var s = scene('SD'); var t = spawn(s, s.P, 'SD-24'); var m0 = t.maxHp;   // 4/4，出手后仍是最强非统帅
@@ -127,10 +140,19 @@ C('SD-07', '纪年者 3费2/2：打出时与回合末，最强非统帅 +0/+1', 
   var a = t.maxHp === m0 + 1; toTurnEnd(s);
   return [a && t.maxHp === m0 + 2, '目标 ' + stat(t) + '（应上限 ' + (m0 + 2) + '）'];
 });
-C('SD-08', '尼罗河盾列 4费4/3：打出时，每有 1 个生命值≥6 的我方单位 → 自身 +0/+2', function () {
+C('SD-08', '尼罗河盾列 4费4/3：打出时，每有 1 个生命值≥6 的我方单位 → 自身 +0/+2（数**当前 hp**）', function () {
   var s = scene('SD'); spawn(s, s.P, 'SD-15'); spawn(s, s.P, 'SD-15');  // 两张 2/6，hp 均 ≥6
   var u = spawn(s, s.P, 'SD-08');
-  return [u.maxHp === 3 + 4, '丰碑巨像 ' + stat(u) + '（应 4/7，2 个 hp≥6 ×2）'];
+  var byMaxHp = (u.maxHp === 3 + 4);
+  /* ⭐ 2026-11-26 用户裁决：**数当前 hp**（含临时加血），不是上限。
+   *   下面这一组专门区分：上限 6 但当前只剩 5 血的**不**计；基础 4 血被顶到 6 血的**要**计。 */
+  var s2 = scene('SD');
+  var hurt = spawn(s2, s2.P, 'SD-15'); M.damage(s2.g, hurt, 1, 'spell');        // 2/5（上限 6）⇒ 不计
+  var pumped = spawn(s2, s2.P, 'SD-23'); M.buff(s2.g, pumped, 0, 4, 'perm', true); // 当前 hp 顶到 ≥6 ⇒ 计
+  var u2 = spawn(s2, s2.P, 'SD-08');
+  var byCurHp = (u2.maxHp === 3 + 2);
+  return [byMaxHp && byCurHp,
+    '常规 ' + stat(u) + '（应上限 7）；当前 hp 场景：受伤的 ' + stat(hurt) + '、顶血的 ' + stat(pumped) + ' → 盾列 ' + stat(u2) + '（应上限 5）'];
 });
 C('SD-09', '尼罗河泛滥 3费同步：对 1 个生命值≥8 的敌方单位 5 伤', function () {
   var s = scene('SD'); var foe = spawn(s, s.O, 'GD-17'); M.buff(s.g, foe, 0, 4, 'perm', true);   // 叠到 hp≥8
@@ -151,13 +173,25 @@ C('SD-11', '王室译吏 2费1/2：亡语 → 抽 1 张', function () {
   var x = spawn(s, s.P, 'SD-11'); die(s, x);
   return [s.P.hand.length === h0 + 1, '手牌 ' + h0 + ' → ' + s.P.hand.length];
 });
-C('SD-12', '亚历山大里亚的使节 2费2/2：【光环】我方生命值≥5 的单位 +1/+0', function () {
+C('SD-12', '亚历山大里亚的使节 2费2/2：【光环】我方生命值≥5 的单位 +1/+0（⭐ 受伤跌破阈值要立刻掉）', function () {
   var s = scene('SD'); var big = spawn(s, s.P, 'SD-18');   // 6/5
   var a0 = big.atk;
   spawn(s, s.P, 'SD-12');
   var on = (big.atk === a0 + 1);
+  /* ⭐⭐ 2026-11-26 修的真 bug（用户裁决直接修）：**光环要跟着 hp 变**。
+   *   旧实现 applyAuras 不在 applyHit 里 ⇒ 6/5 吃 2 点伤害掉到 3 血后攻击力还停在 7（应 6）。
+   *   本支覆盖两个方向：跌破阈值必须掉；回到阈值（加血）必须重新挂上。 */
+  M.damage(s.g, big, 2, 'combat');
+  var dropOk = (big.hp === 3 && big.atk === a0);
+  var sDrop = stat(big);
+  cast(s, s.P, 'SD-22', [big]); flush(s);                  // 开口仪式：本回合 +0/+2 → 回到 5 血（走真实治疗路径）
+  var backOk = (big.hp === 5 && big.atk === a0 + 1);
+  var sBack = stat(big);
   M.damage(s.g, find(s.P, 'SD-12'), 999, 'combat');        // 拆掉光环源
-  return [on && big.atk === a0, '开光环 ' + a0 + '→' + (a0 + 1) + '；关光环 → ' + big.atk];
+  var off = (big.atk === a0);
+  var sOff = stat(big);
+  return [on && dropOk && backOk && off,
+    '开光环 ' + a0 + '→' + (a0 + 1) + '；吃 2 伤后 ' + sDrop + '（攻应回 ' + a0 + '）；补血回来 ' + sBack + '（攻应 ' + (a0 + 1) + '）；拆光环 → ' + sOff];
 });
 C('SD-13', '冥府归返 3费瞬时：将弃牌堆 1 张统帅牌移回牌库（统帅牌**阵亡后**才进入弃牌堆，2026-11-03 裁决）', function () {
   var s = scene('SD');
@@ -187,14 +221,40 @@ C('SD-15', '眼镜蛇神瓦吉特 7费2/6：亡语 → 敌方生命值≤3 的�
   return [!find(s.O, 'GD-01') && !!find(s.O, 'GD-17'), '3/1→' + (find(s.O, 'GD-01') ? '活着' : '阵亡') + '；8/5→' + (find(s.O, 'GD-17') ? '活着' : '阵亡')];
 });
 C('SD-16', '坎新风 4费同步：所有敌方 1 伤（战场中 2 伤）', function () {
-  var s = scene('SD'); var u = spawn(s, s.O, 'GD-17');   // 8/5 在军营
+  var s = scene('SD');
+  var bench = spawn(s, s.O, 'GD-17');                   // 8/5 在军营 → 1 伤
+  var front = spawn(s, s.O, 'GD-17');                   // 8/5 摆到战场 → 2 伤
+  var b = M.benchSlotOf(s.O, front); if (b >= 0) s.O.bench[b] = null;
+  front.zone = 'field'; s.O.field[1] = front;
   cast(s, s.P, 'SD-16', []); flush(s);
-  return [u.hp === 4, '军营中的 8/5 → ' + stat(u) + '（应 8/4）'];
+  return [bench.hp === 4 && front.hp === 3,
+    '军营 ' + stat(bench) + '（应 8/4）；战场 ' + stat(front) + '（应 8/3）'];
 });
-C('SD-17', '唤名之仪 3费同步：从牌库抽 1 张统帅牌', function () {
-  var s = scene('SD'); s.P.deck = [{ uid: 5, def: M.CMDR['CH-01'], cardId: 'CH-01', owner: 0, kind: 'commander' }];
+C('SD-17', '唤名之仪 3费同步：从牌库抽 1 张统帅牌；没有则抽 1 张（⭐ 两条都是「抽牌」）', function () {
+  // 造牌库：借 give 生成实例再收回手牌（give 会自动把统帅判成 kind='commander'）
+  function mk(s, id) { var c = give(s, s.P, id); s.P.hand.pop(); return c; }
+  // ① 统帅埋在牌库第 3 张 → 定向抽到它，另两张原样留在牌库
+  var s = scene('SD');
+  s.P.deck = [mk(s, 'SD-23'), mk(s, 'SD-23'), mk(s, 'CH-01')];
   cast(s, s.P, 'SD-17', []); flush(s);
-  return [s.P.hand.some(function (c) { return c.cardId === 'CH-01'; }), '手牌拿到统帅=' + s.P.hand.some(function (c) { return c.cardId === 'CH-01'; })];
+  var gotCmd = s.P.hand.some(function (c) { return c.cardId === 'CH-01'; })
+    && s.P.deck.length === 2 && s.P.deck.every(function (c) { return c.kind !== 'commander'; });
+  // ② 牌库无统帅 → 退化为**抽牌顶 1 张**（不是空过、也不是随机取）
+  var s2 = scene('SD');
+  s2.P.deck = [mk(s2, 'SD-18'), mk(s2, 'SD-23')];
+  cast(s2, s2.P, 'SD-17', []); flush(s2);
+  var gotTop = s2.P.hand.length === 1 && s2.P.hand[0].cardId === 'SD-18'
+    && s2.P.deck.length === 1 && s2.P.deck[0].cardId === 'SD-23';
+  /* ③ 空牌库 → 与抽牌同判负（这是「都是抽牌」的直接推论，也是全局抽牌口径：SD-11 亡语抽 1 同理）。
+   *   ⚠️ 诚实说明：本用例**抓不到**"实现没走 draw()"这种退化 —— 旧的 `pushHand(deck.splice())`
+   *      在这三个场景里行为完全一致（手牌上限/牌序/牌库空判负三条都同源）。
+   *      也就是说 SD-17 改走 `draw()` 是**口径统一（结构）**，全库目前没有「抽牌时」触发效果 ⇒ 零行为差异。
+   *      将来若加抽牌钩子，这条用例不覆盖那一维，需新增断言。 */
+  var s3 = scene('SD'); s3.P.deck = [];
+  cast(s3, s3.P, 'SD-17', []); flush(s3);
+  var drawSemantics = (s3.g.winner === 1);
+  return [gotCmd && gotTop && drawSemantics,
+    '有统帅=' + gotCmd + '（牌库剩 ' + s.P.deck.length + '）；无统帅改抽牌顶=' + gotTop + '；空牌库判负=' + drawSemantics];
 });
 C('SD-18', '鳄鱼神索贝克 6费6/5【疾步】：无附加效果', function () {
   var s = scene('SD'); var u = spawn(s, s.P, 'SD-18');
@@ -210,7 +270,14 @@ C('SD-19', '阿布辛贝的曙光 3费瞬时：本局下一张打出的统帅 +0
 C('SD-20', '围城七月 2费行动：对 1 敌 2 伤；若击杀则在手牌复制 1 张此牌', function () {
   var s = scene('SD'); var foe = spawn(s, s.O, 'GD-01');   // 3/1
   var h0 = s.P.hand.length; cast(s, s.P, 'SD-20', [foe]); flush(s);
-  return [!find(s.O, 'GD-01') && s.P.hand.length === h0 + 1, '敌阵亡=' + !find(s.O, 'GD-01') + '；手牌 ' + h0 + '→' + s.P.hand.length];
+  var killed = !find(s.O, 'GD-01') && s.P.hand.length === h0 + 1;
+  // ⭐ 另一支：**没打死就不该复制**（旧用例只有击杀那支，"无条件复制"这种回归抓不到）
+  var s2 = scene('SD'); var tank = spawn(s2, s2.O, 'GD-17');   // 8/5，吃 2 伤仍活
+  var h2 = s2.P.hand.length; cast(s2, s2.P, 'SD-20', [tank]); flush(s2);
+  var noCopy = (tank.hp === 3 && s2.P.hand.length === h2);
+  return [killed && noCopy,
+    '击杀支：敌阵亡=' + !find(s.O, 'GD-01') + '、手牌 ' + h0 + '→' + s.P.hand.length
+    + '；未击杀支：敌 ' + stat(tank) + '、手牌 ' + h2 + '→' + s2.P.hand.length + '（应不变）'];
 });
 C('SD-21', '女王遗命(盾) 1费瞬时：本回合我方有阵亡 → 给我方统帅 1 层护盾', function () {
   var s = scene('SD'); s.P.diedThisTurn = true;

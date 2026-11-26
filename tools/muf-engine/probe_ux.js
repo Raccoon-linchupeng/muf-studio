@@ -393,13 +393,16 @@ async function U34(browser) {
     document.getElementById('menuDecks').click();
   });
   await page.waitForTimeout(600);
+  /* ⚠️ 2026-11-26 量具修正：城邦图在 **demo** 里是内联 data URI，在 **dist** 里被 build.py 外置成
+   *   `assets/gate-*.jpg`。旧判据只认 `data:image` ⇒ 同一条断言在 dist 目标下必红（假红，不是功能坏了）。
+   *   判据本意 = "镜庭缩略图必须带城邦图，不能只有编号大字" ⇒ 两种形态都算，外置形态额外要求路径落在 assets/。 */
   const dk = await page.evaluate(() => {
     const tiles = Array.from(document.querySelectorAll('#dkList .dk-tile'));
     const mz = tiles.find(t => /镜庭/.test((t.querySelector('.nm') || {}).textContent || ''));
     if (!mz) return { bad: 'no mz tile' };
     const art = mz.querySelector('.art');
     const st = art ? art.getAttribute('style') || '' : '';
-    return { hasGate: /data:image/.test(st), style: st.slice(0, 30) };
+    return { hasGate: /data:image|assets\//.test(st), style: st.slice(0, 40) };
   });
   // 卡组编辑器第 1 步：镜庭卡必须有 gate 层
   const ed = await page.evaluate(() => {
@@ -409,7 +412,7 @@ async function U34(browser) {
       const mz = cards.find(c => c.getAttribute('data-f') === 'MZ');
       if (!mz) return res({ bad: 'no MZ card' });
       const g = mz.querySelector('.gate');
-      res({ hasGate: !!g, bg: g ? /data:image/.test(g.getAttribute('style') || '') : false });
+      res({ hasGate: !!g, bg: g ? /data:image|assets\//.test(g.getAttribute('style') || '') : false });
     }, 400));
   });
   await ctx.close();
@@ -1175,12 +1178,22 @@ async function U6(browser) {
   await page.waitForTimeout(1100);
   await page.evaluate(() => { const c = document.querySelector('#pkRow .pk-card'); if (c) c.click(); const ok = document.getElementById('pkOk'); if (ok) ok.click(); });
   await page.waitForTimeout(1200);
-  const r = await page.evaluate(() => {
-    const G = window.G, p = G.players[0];
-    // ① UI：点第一张打不出的牌
+  /* ⚠️ 2026-11-26 量具加固：旧写法在**同一个 evaluate 里**点牌后立刻读 `#toast`，
+   *   而 toast 的写入可能排在 rAF / setTimeout(0) 之后 ⇒ 全量长跑时偶发读到空串（单跑必绿，典型假红）。
+   *   改法：先清空 → 点击 → **等出现新 toast 再读**（清空是判据的一部分：读到的一定是这一下点出来的）。 */
+  await page.evaluate(() => {
+    const tt = document.getElementById('toast'); if (tt) tt.innerText = '';
     const el = Array.from(document.querySelectorAll('#hand .hc')).find(e => e.classList.contains('dis'))
       || document.querySelector('#hand .hc');
     if (el) el.click();
+  });
+  await page.waitForFunction(() => {
+    const t = ((document.getElementById('toast') || {}).innerText || '').trim();
+    return t.length > 0;
+  }, { timeout: 2500 }).catch(() => { });
+  const r = await page.evaluate(() => {
+    const G = window.G, p = G.players[0];
+    // ① UI：读上一步点牌触发的 toast
     const toastTxt = ((document.getElementById('toast') || {}).innerText || '').trim();
     // ② 引擎：三种原因码
     const unit = p.hand.find(c => c.def.type === '单位');

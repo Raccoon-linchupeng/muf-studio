@@ -341,6 +341,7 @@
       log(g, '  └ ' + u.name + ' 触发【不屈】，留 1 血（实际 −' + real + '）');
       var t = TRIG[u.cardId];
       if (t && t.indomitable) t.indomitable(g, u);     // ⭐ MZ-03 执镜卒：触发不屈时 +2/+2
+      applyAuras(g);                                   // ⭐ 血量变了 → 阈值光环立刻重算（见下方 SD-12 说明）
       return;
     }
     u.hp -= n;
@@ -351,8 +352,16 @@
     if (u.hp <= 0) {
       // ⭐ 2026-10-31：锁链一次事件的「伤害 + 扩散」要连贯 —— 需要时把死亡（含亡语）押后
       if (opts && opts.deferDeath) { (g._deathQ || (g._deathQ = [])).push(u); return; }
-      killUnit(g, u);
+      killUnit(g, u);        // killUnit 末尾自带 applyAuras
+      return;
     }
+    /* ⭐⭐ 2026-11-26 修（用户裁决）：**扣血后必须重算光环**。
+     *   真 bug：SD-12 亚历山大里亚的使节「我方生命值≥5 的单位 +1/+0」——
+     *     7/5 的单位吃 2 点伤害掉到 5/3，`u.atk` 还停在 7（应回落到 6），多轨战斗后续轨道继续按 +1 攻算。
+     *   根因：applyAuras 只在 killUnit / 打牌 / 升级 / 法术结算 / 战斗结束 / 回合始末调用，**applyHit 里没有**。
+     *   ⛔ 别只在 `damage()` 或战斗结算里补 —— applyHit 是**所有**伤害（战斗 / 法术 / 技能 / 锁链扩散）的唯一扣血口。
+     *   ⚠️ 只在本单位**活着**时补（hp>0）：濒死单位交给 killUnit，避免"光环加血把判死单位救回来"这类跨口径问题。 */
+    applyAuras(g);
   }
   /* 该单位是否还在场上（未结算死亡）—— 押后处死时用来判断谁真的该走了 */
   function stillOnBoard(g, u) {
@@ -885,10 +894,10 @@
   }
   function summonN(g, p, id, n) { var out = []; for (var i = 0; i < n; i++) out.push(summon(g, p, id)); return out; }
   // 抽 1 张**法术牌**（MZ-02 镜卫军亡语）；牌库无法术 → 退化为普通抽 1
+  //   ⭐ 2026-11-26 并入 `draw()` 的 pick 通道（tutor 也是抽牌，见 draw 上方说明）
   function tutorSpell(g, p) {
-    var i = p.deck.findIndex(function (c) { return c.def && c.def.type === '法术'; });
-    if (i >= 0) { pushHand(g, p, p.deck.splice(i, 1)[0]); return true; }
-    draw(p, g); return false;
+    var c = draw(p, g, false, function (x) { return x.def && x.def.type === '法术'; });
+    return !!(c && c.def && c.def.type === '法术');
   }
   // ---------------- 切片 3 新增：命名技能 / 复制 / 结算前求值 ----------------
   // 「火攻」（术语表 §五）：对格挡者造成 1 点伤害；若没有格挡者，则对敌方城池造成 1 点伤害。
@@ -980,9 +989,19 @@
       if (hasGain(b)) { buff(g, a, 3, 0, 'perm'); log(g, '  └ 【镜痕之盾】格挡者 ' + b.name + ' 拥有增益或特性 → 此牌 +3/+0'); }
     });
   }
-  function draw(p, g, silent) {
+  /* ⭐⭐ 抽牌的**唯一出口**（2026-11-26 用户裁决）。
+   *   「从牌库中抽 1 张 X；若没有 X 则抽 1 张牌」这类**定向取牌（tutor）也是抽牌** ——
+   *   只是"抽哪一张"不同，抽牌的其余语义完全一致：牌库空 → 判负、手牌溢出 → 烧 1 张、
+   *   将来任何「抽牌时」触发的效果都必须被它捕获。
+   *   `pick(card)` 返回 true 即为定向命中；未命中（无此类牌）自动退化为抽牌顶 1 张。
+   *   ⛔ 别再写 `pushHand(g, p, p.deck.splice(i, 1)[0])` 绕开这里 ——
+   *      绕开的版本牌库空不判负、抽牌钩子静默失效，且和"抽牌"两套口径分裂。
+   *   ⚠️ 起手定向检索（`stepOpening` 的 tutor 阶段）是**开局特例**：要洗牌、要按名字去重给玩家选，不走这里。 */
+  function draw(p, g, silent, pick) {
     if (!p.deck.length) { if (!silent && g.winner === null) { g.winner = 1 - p.idx; log(g, 'P' + (p.idx + 1) + ' 牌库抽空 → 判负'); } return null; }
-    var c = p.deck.shift(); p.hand.push(c);
+    var i = 0;
+    if (typeof pick === 'function') { var j = p.deck.findIndex(pick); if (j >= 0) i = j; }
+    var c = p.deck.splice(i, 1)[0]; p.hand.push(c);
     if (p.hand.length > R.HAND) { p.hand.pop(); log(g, 'P' + (p.idx + 1) + ' 手牌溢出，烧毁 1 张'); }
     return c;
   }
@@ -1038,6 +1057,10 @@
     'SD-02': { play: function (g, u) { buff(g, u, 0, 1, 'perm'); }, turnEnd: function (g, u) { buff(g, u, 0, 1, 'perm'); } },
     'SD-05': { death: function (g, u) { var t = strongest(g.players[u.owner], { onlyCmd: true }); if (t) { buff(g, t, 0, 3, 'perm'); log(g, '  └ 亡语：最强统帅 +0/+3'); } } },
     'SD-07': { play: function (g, u) { var t = strongest(g.players[u.owner], { nonCmd: true }); if (t) buff(g, t, 0, 1, 'perm'); }, turnEnd: function (g, u) { var t = strongest(g.players[u.owner], { nonCmd: true }); if (t) buff(g, t, 0, 1, 'perm'); } },
+    /* SD-08 尼罗河盾列「我方每有 1 个生命值不小于 6 的单位，此牌获得 +0/+2」
+     *   ⭐ 2026-11-26 用户裁决：**数当前 hp**（`x.hp`，含临时加血；不是 `baseMaxHp`/`maxHp`）。
+     *   范围沿用 术语表 §一「场上 = 战场 + 军营」⇒ `aliveUnits`（= allUnits 过滤存活）。
+     *   ⚠️ 结算时机 = 打出时快照；之后再有单位长到 6 血不会补算（卡面「打出此牌时」）。 */
     'SD-08': { play: function (g, u) { var n = aliveUnits(g.players[u.owner]).filter(function (x) { return x.hp >= 6; }).length; if (n) { buff(g, u, 0, 2 * n, 'perm'); log(g, '  └ 每有 1 个生命值≥6 的单位 → +0/+2（共 ' + n + ' 个）'); } } },
     'SD-10': { block: function (g, u) { buff(g, u, 3, 3, 'perm'); } },
     'SD-11': { death: function (g, u) { draw(g.players[u.owner], g); log(g, '  └ 亡语：抽 1 张'); } },
@@ -1235,6 +1258,9 @@
       if (foe) damage(g, foe, 2, 'spell');
       if (my) buff(g, my, 0, 2, 'perm');
     },
+    /* SD-06 隘道急行「本回合，我方最强的 1 个单位获得疾步」
+     *   ⭐ 2026-11-26 用户裁决：**含统帅**（统帅 = 单位牌）⇒ 直接 `strongest(p)`，别传 `nonCmd`。
+     *   并列裁决沿用 2026-10-29：攻 → 血 → 费用高 → 统帅优先 → 位置从左到右。 */
     'SD-06': function (g, p) { var s = strongest(p); if (s) { grantKw(g, s, '疾步', 'temp'); log(g, '  → ' + s.name + ' 本回合获得疾步'); } },
     'SD-09': function (g, p, t) { if (!t[0]) return; damage(g, t[0], 5, 'spell'); log(g, '  → 对 ' + t[0].name + ' 造成 5 点法术伤害'); },
     'SD-13': function (g, p) { var i = p.discard.findIndex(function (c) { return c.kind === 'commander'; }); if (i < 0) { log(g, '  → 弃牌堆没有统帅牌'); return; } var c = p.discard.splice(i, 1)[0]; p.deck.push(c); shuf(p.deck, g.rng); log(g, '  → 将 1 张统帅牌移回牌库'); },
@@ -1248,7 +1274,15 @@
       foeOrder(g, p).forEach(function (e) { damage(g, e, e.zone === 'field' ? 2 : 1, 'spell'); });
       log(g, '  → 对所有敌方单位造成 1 点法术伤害；处于战场者改为 2 点');
     },
-    'SD-17': function (g, p) { var i = p.deck.findIndex(function (c) { return c.kind === 'commander'; }); if (i >= 0) { pushHand(g, p, p.deck.splice(i, 1)[0]); log(g, '  → 从牌库抽出 1 张统帅牌'); } else { draw(p, g); log(g, '  → 牌库无统帅牌，改为抽 1 张'); } },
+    /* SD-17 唤名之仪「从牌库中抽 1 张统帅牌；若没有统帅牌可抽，则抽 1 张牌」
+     *   ⭐ 2026-11-26 用户裁决：**两条分支都是"抽牌"** ⇒ 统一走 `draw()`（pick 定向）。
+     *     · 有统帅牌 → 定向抽到它；没有 → 退化为抽牌顶 1 张（用户原话："抽 1 张牌也是抽牌"）。
+     *   ⛔ 旧实现走 `pushHand(p, deck.splice(i,1)[0])`，绕开了抽牌语义（牌库空不判负、抽牌钩子失效）。 */
+    'SD-17': function (g, p) {
+      var c = draw(p, g, false, function (x) { return x.kind === 'commander'; });
+      if (c && c.kind === 'commander') log(g, '  → 从牌库抽出 1 张统帅牌【' + c.def.name + '】');
+      else log(g, '  → 牌库无统帅牌，改为抽 1 张');
+    },
     'SD-19': function (g, p) { pendBuff(g, p.idx, { atk: 0, hp: 3 }, 'commander'); log(g, '  → 本牌局下一张打出的统帅 +0/+3'); },
     'SD-20': function (g, p, t, c) { var u = t[0]; if (!u) return; var before = alive(u); log(g, '  → 对 ' + u.name + ' 造成 2 点法术伤害'); damage(g, u, 2, 'spell'); if (before && !alive(u)) { pushHand(g, p, inst(c.def, p.idx, 'regular')); log(g, '  → 造成击杀 → 在手牌中复制 1 张此牌'); } },
     'SD-21': function (g, p, t) { if (!p.diedThisTurn) { log(g, '  → 本回合我方无单位阵亡，效果不生效'); return; } if (t[0]) grantKw(g, t[0], '法术护盾', 'perm'); },
