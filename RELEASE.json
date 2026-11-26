@@ -1,11 +1,11 @@
 {
   "version": "0.6.4",
-  "build": "4ef4fd3",
+  "build": "e412bfe",
   "date": "2026-11-27",
   "dirty": false,
-  "dist_bytes": 1055522,
-  "dist_sha256": "6f2fd438bf88d99af2ae6661085bbab09f2023ee4e90a1cb6089bf3e338fb0fd",
+  "dist_bytes": 1055527,
+  "dist_sha256": "28b08c330effbcb8c2364143a78a3488078490434d7efe7cef76f0e808dee7c1",
   "url": "https://muf-demo.pages.dev",
   "verified_online": false,
-  "note": "v0.6.4（征途卡审计：6 张实现修复 + 4 张 Lv3 卡面/规格书对齐 + 新建 journey_card_test 逐卡闸门）已本地构建。闸门：card_test 173、journey_card_test 10、probe_ux 74/74、smoke 13/13、漂移 14/14、headless 300 局 0 崩溃。待用户手动上传 dist 到 Cloudflare 后把 verified_online 改 true 并跑 verify_online.js。⚠️ 线上实际版本未核验——旧记录写 v0.6.2（build 3b1c3be / SHA 72b6db80），只有在 verify_online.js 跑过之后才算数。dist 是本地构建：HEAD 前进但只改 RELEASE/文档不算 dist 过期；rebuild 才产生新 SHA，需重新上传。主表 xlsx 已回填历史挂账（MZ-06 / CB-18 / GC-01 Lv2 / GC-03 Lv3），当前无回填欠账。"
+  "note": "v0.6.4（统帅文档对齐 26 处权威值 + 首页 hover 上浮修复 + U84 真机闸门；含上一批征途卡审计 6 张实现修复与四张 Lv3 文档对齐）已本地构建并通过 release_check。闸门：card_test 173、journey_card_test 10、probe_ux 75/75、U84 反证精确红、smoke 13/13、漂移 14/14、一致性检查 0 警告。待用户手动上传 dist 到 Cloudflare 后把 verified_online 改 true 并跑 verify_online.js。⚠️ 线上实际版本未核验——不沿用旧记录里的版本号，跑过校验再确认。dist 构建戳 e412bfe；HEAD 可能因纯文档提交再前进一位，仅 RELEASE/文档改动不算 dist 过期。主表 xlsx 无回填欠账。"
 }
