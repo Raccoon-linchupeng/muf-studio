@@ -304,10 +304,26 @@ C('CB-07', '衔枚夜袭 2费：本回合 1 个我方非统帅单位疾步 +1/+0
   return [ok && !M.hasKw(u, '疾步'), '当回合 疾步+' + (u.atk - a0) + '；回合末疾步消失=' + !M.hasKw(u, '疾步')];
 });
 C('CB-08', '殿后之卒 3费（白板）：打出成功且身材一致', vanillaCheck('CB', 'CB-08'));
-C('CB-09', '穿阵而过 3费：赋予 1 个我方单位「3 攻以下无法格挡」', function () {
-  var s = scene('CB'); var u = spawn(s, s.P, 'CB-01');
-  cast(s, s.P, 'CB-09', [u]); flush(s);
-  return [!!u.cb09, 'cb09 标记=' + !!u.cb09];
+/* ⭐ 2026-11-26 重写（审计发现旧用例是假绿）：
+ *   旧版只断言 `!!u.cb09` —— 断言了那个空操作本身（引擎只置标记、从不读），
+ *   所以 169 项全绿也没发现这张牌**完全没生效**。
+ *   现在判据落在玩家可见结果：≤3 攻的格挡者**挡不住**（城池挨打、它自己不掉血）；
+ *   4 攻的正常挡（格挡者掉血）。两组对照缺一不可 —— 只测"挡不住"会被"格挡系统整个坏掉"骗过。 */
+C('CB-09', '穿阵而过 3费：被赋予者进攻时，≤3 攻的格挡者挡不了（4 攻照挡）', function () {
+  function run(blkAtk) {
+    var s = scene('CB', 'CB');
+    var att = spawn(s, s.P, 'CB-04');                 // 3/5 白板
+    var blk = spawn(s, s.O, 'CB-01');                 // 2/1 白板
+    blk.atk = blkAtk; blk.baseAtk = blkAtk;           // 直接定攻，避免依赖增益链
+    cast(s, s.P, 'CB-09', [att]); flush(s);           // 走真牌：赋予效果
+    var hp0 = blk.hp, city0 = s.O.cityHp;
+    var ran = duel(s, att, blk);
+    return { ran: ran, blocked: blk.hp < hp0 || !live(s.O, blk), cityTook: s.O.cityHp < city0 };
+  }
+  var lo = run(3), hi = run(4);
+  return [lo.ran && hi.ran && lo.cityTook && !lo.blocked && hi.blocked,
+    '3 攻格挡：' + (lo.blocked ? '被挡（错）' : '放行·城池挨打（对）') +
+    ' · 4 攻格挡：' + (hi.blocked ? '挡下（对）' : '放行（错）')];
 });
 C('CB-10', '锁而后焚 5费：对 1 敌施加锁链，然后造成 2 点伤害', function () {
   var s = scene('CB'); var f = spawn(s, s.O, 'SD-15'); var h0 = f.hp;
@@ -357,13 +373,21 @@ C('CB-17', '江夏守军 4费：每有 1 个我方赤壁单位阵亡 +1/+1', fun
   die(s, victim);
   return [u.atk === a0 + 1 && u.maxHp === m0 + 1, '阵亡 1 个 → ' + stat(u) + '（应 ' + (a0 + 1) + '/' + (m0 + 1) + '）'];
 });
-C('CB-18', '沿索之火 3费：本回合所有被锁链的敌方单位 −2/−0', function () {
-  var s = scene('CB'); var f = spawn(s, s.O, 'GD-01'); var a0 = f.atk;
-  cast(s, s.P, 'CB-03', [f]); flush(s);
-  cast(s, s.P, 'CB-18', []); flush(s);
+C('CB-18', '沿索之火 3费：只对「施放瞬间」已锁链的敌方 −2/−0（快照口径）', function () {
+  var s = scene('CB');
+  var f = spawn(s, s.O, 'GD-01'); var a0 = f.atk;
+  var late = spawn(s, s.O, 'GD-01'); var late0 = late.atk;
+  cast(s, s.P, 'CB-03', [f]); flush(s);               // 先把 f 挂上锁链
+  cast(s, s.P, 'CB-18', []); flush(s);                // f 吃 −2/−0
   var now = f.atk;
+  cast(s, s.P, 'CB-03', [late]); flush(s);            // late 在 CB-18 之后才被挂链
+  /* ⭐ 2026-11-26 用户口径：文案＝「对所有**已被**施加锁链的敌方单位施加：本回合获得 −2/−0」
+   *   ⇒ 快照。施放之后才被挂链的单位**不该**倒追 −2/−0。 */
+  var snapshotOK = late.atk === late0;
   toTurnEnd(s);
-  return [a0 - now === 2 && f.atk === a0, '当回合 ' + a0 + '→' + now + '；回合末恢复 ' + f.atk];
+  return [a0 - now === 2 && f.atk === a0 && snapshotOK,
+    '施放前已锁链：' + a0 + '→' + now + '（回合末回到 ' + f.atk + '）；施放后才锁链：' +
+    late0 + '→' + late.atk + (snapshotOK ? '（未倒追，对）' : '（被倒追，错）')];
 });
 C('CB-19', '首尾相接 6费：对 2 敌施加锁链并抽 2', function () {
   var s = scene('CB'); var f1 = spawn(s, s.O, 'GD-01'); var f2 = spawn(s, s.O, 'GD-01');
@@ -399,6 +423,45 @@ C('CB-23', '蒙冲斗舰 7费：打出时及亡语各召唤 2 个火计船', fun
   die(s, u);
   var onDeath = cnt();
   return [onPlay === 2 && onDeath === 4, '打出时 ' + onPlay + ' 艘；亡语后 ' + onDeath + ' 艘（应 2 → 4）'];
+});
+/* ⭐ 2026-11-26 新增（原先零覆盖）。周瑜 Lv2 的"回合开始"有两个分支，
+ *   其中"敌方**零单位**"这一支是 2026-11-26 用户明确定过的口径：
+ *   按"所有敌方单位都被施加锁链"处理 ⇒ **照样 +3 军备**（不是"敌方有单位"前置）。
+ *   ⛔ 不能用 `toTurnStart()`：它会驱动 AI 打完整回合（实测把统帅打死 / 吃满 8 点军备），
+ *      读数全被污染。这里只从 `turn_end` 跳到 `turn_start` 的自动段，并先把能量清零。 */
+C('CC-01', '周瑜 Lv2：回合开始给最弱未锁链敌人挂链；敌方零单位 → 视为全部已锁链 → +3 军备', function () {
+  function turnStartOnly(s) {
+    s.P.energy = 0; s.O.energy = 0;                 // 防「未用能量 → 军备值」污染 supply 读数
+    var sup0 = s.P.supply;
+    s.g.phase = 'turn_end'; s.g.pending = null;
+    for (var i = 0; i < 20; i++) {
+      M.step(s.g, null);
+      if ((s.g.log || []).some(function (l) { return l.indexOf('【B1】') >= 0; })) {
+        if (i > 3) break;                            // B1 之后再走两步，确保队列里的触发都执行完
+      }
+    }
+    return sup0;
+  }
+  // ① 敌方有未锁链单位 → 挂链，**不给**军备
+  var s = scene('CB', 'GD');
+  var zy = spawnCmd(s, s.P, 'CC-01'); zy.level = 2;
+  spawn(s, s.O, 'GD-01');
+  flush(s);
+  var sup0 = turnStartOnly(s);
+  var foes = M.allUnits(s.O).filter(function (u) { return u.owner === s.O.idx; });
+  var chained = foes.filter(function (u) { return u.chain; }).length;
+  var noSupply = s.P.supply === sup0;
+
+  // ② 敌方**零单位** → 按"全部已被施加锁链"处理 ⇒ +3 军备
+  var s2 = scene('CB', 'GD');
+  var zy2 = spawnCmd(s2, s2.P, 'CC-01'); zy2.level = 2;
+  s2.O.bench = []; s2.O.field = [];                 // 清空敌方所有单位（含统帅）
+  flush(s2);
+  var sup2 = turnStartOnly(s2);
+
+  return [chained === 1 && noSupply && s2.P.supply === Math.min(3, sup2 + 3) && s2.P.supply > sup2,
+    '有敌人：挂链 ' + chained + ' 个、军备 ' + sup0 + '→' + s.P.supply + '（应不变）；' +
+    '零敌人：军备 ' + sup2 + '→' + s2.P.supply + '（应 +3）'];
 });
 
 // ============ 苍穹 ============

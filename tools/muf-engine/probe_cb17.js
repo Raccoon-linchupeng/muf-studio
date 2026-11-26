@@ -99,6 +99,12 @@ function kill(g, u) { u.hp = 1; M.damage(g, u, 99, 'combat'); }
   kill(g, play(g, 'CB-06', 0));
   chk(me.atk === a0 + 2 && me.maxHp === h0 + 2,
       `④ 两个同伴阵亡 → 应 +2/+2（实际 ${a0}/${h0} → ${me.atk}/${me.maxHp}）`);
+  /* ⭐ 2026-11-26 新增：战报里的序号。旧实现写 `(++u.warDead || 1)`，
+   *   `undefined++` 得到 NaN 且永久 NaN ⇒ 第二次阵亡仍显示"第 1 个"（数值对、文案错）。
+   *   判据落在玩家读到的战报文本上。 */
+  const seq = (g.log || []).filter(l => l.indexOf('江夏守军') >= 0);
+  const hasSecond = seq.some(l => l.indexOf('第 2 个') >= 0);
+  chk(hasSecond, `④b 战报序号应递增（第二次显示「第 2 个」）实际：${seq.join(' | ') || '无'}`);
 })();
 
 console.log(fails.length ? `\n❌ ${fails.length} 项未通过` : '\n✅ 全部通过');

@@ -1064,7 +1064,9 @@
     // CB-06 丹杨兵：本牌局我方下一张打出的**赤壁单位牌**获得 +1/+1（保留至生效）
     'CB-06': { play: function (g, u) { pendBuff(g, u.owner, { atk: 1, hp: 1 }, 'cbunit'); log(g, '  └ 【丹杨兵】预置：下一张打出的赤壁单位牌 +1/+1'); } },
     // CB-17 江夏守军：每有 1 个我方**赤壁**单位阵亡 → +1/+1（持续钩子）
-    'CB-17': { allyDeath: function (g, u, dead) { if (dead.owner !== u.owner || facOf(dead) !== 'CB') return; buff(g, u, 1, 1, 'perm', true); log(g, '  └ 【江夏守军】我方第 ' + (++u.warDead || 1) + ' 个赤壁单位阵亡 → +1/+1（现 ' + u.atk + '/' + u.hp + '）'); } },
+    // ⚠️ 2026-11-26 修：计数原写 `(++u.warDead || 1)` —— `undefined++` 得到 NaN 且永久保持 NaN
+     //   ⇒ 战报永远显示"第 1 个"（数值本身是对的，只有文案错）。
+    'CB-17': { allyDeath: function (g, u, dead) { if (dead.owner !== u.owner || facOf(dead) !== 'CB') return; buff(g, u, 1, 1, 'perm', true); u.warDead = (u.warDead || 0) + 1; log(g, '  └ 【江夏守军】我方第 ' + u.warDead + ' 个赤壁单位阵亡 → +1/+1（现 ' + u.atk + '/' + u.hp + '）'); } },
     // CB-23 蒙冲斗舰：打出此牌时以及亡语 → 召唤 2 个「火计船」
     'CB-23': { play: function (g, u) { summonN(g, g.players[u.owner], 'CB-24', 2); },
                death: function (g, u) { log(g, '  └ 亡语：'); summonN(g, g.players[u.owner], 'CB-24', 2); } },
@@ -1102,8 +1104,12 @@
           cand.sort(function (a, b) { return (a.atk + a.hp) - (b.atk + b.hp); });   // 「最弱」= atk+hp 最小
           if (applyChain(g, cand[0], p.idx)) log(g, '  └ 【周瑜 Lv2】回合开始：为最弱且未被施加锁链的敌方单位施加锁链');
         } else {
+          /* ⭐ 2026-11-26 用户口径：敌方场上**没有单位**时，**按"所有敌方单位都被施加锁链"处理** ⇒ 照样 +3。
+           *   （不是"敌方有单位"前置；别在这加守卫）—— 只是战报要把两种情况说清。 */
+          var anyFoe = foeUnits(g, p).length > 0;
           p.supply = Math.min(R.SUPPLY_CAP, p.supply + 3);
-          log(g, '  └ 【周瑜 Lv2】敌方全部已被施加锁链 → 我方 +3 军备值（现 ' + p.supply + '/' + R.SUPPLY_CAP + '）');
+          log(g, '  └ 【周瑜 Lv2】' + (anyFoe ? '敌方全部已被施加锁链' : '敌方场上无单位（视为全部已被施加锁链）') +
+                 ' → 我方 +3 军备值（现 ' + p.supply + '/' + R.SUPPLY_CAP + '）');
         }
       }
     } },
@@ -1306,7 +1312,9 @@
       for (var i = 0; i < 5 && alive(u); i++) damage(g, u, 1, 'spell');
       log(g, '  → 对 ' + u.name + ' 造成 1 点伤害，共 5 次');
     },
-    'CB-18': function (g, p) { var n = 0; foeUnits(g, p, function (e) { return e.chain; }).forEach(function (e) { buff(g, e, -2, 0, 'temp'); n++; }); log(g, '  → 本回合，' + n + ' 个被施加锁链的敌方单位各 −2/−0'); },
+    // CB-18 沿索之火（**口径 2026-11-26 用户定稿**）：对"**施放瞬间**已被施加锁链"的敌方单位逐个施加
+    //   「本回合 −2/−0」—— 是**快照**，本回合之后才被挂上锁链的**不吃**（文案已改成"对所有已被施加锁链的…"）。
+    'CB-18': function (g, p) { var n = 0; foeUnits(g, p, function (e) { return e.chain; }).forEach(function (e) { buff(g, e, -2, 0, 'temp'); n++; }); log(g, '  → 对 ' + n + ' 个已处于锁链状态的敌方单位施加：本回合各 −2/−0'); },
     'CB-19': function (g, p, t) {                                   // 首尾相接：2 个敌方单位各施加锁链 + 抽 2 张
       var n = 0; (t || []).forEach(function (u) { if (chainOne(g, u, p.idx)) n++; });
       draw(p, g); draw(p, g);
@@ -2375,7 +2383,22 @@
       }
       return pr;
     });
-    // ④ 去重 + 战场 5 格上限（挑战已经落位，所以被裁掉的只会是普通格挡）
+    /* ④ 【穿阵而过】CB-09：被赋予该效果的单位进攻时，**攻击力 ≤ 3 的格挡者挡不了**。
+     *   ⛔ 2026-11-26 新增（审计发现）：此前 `u.cb09 = true` 只写不读，等于空实现
+     *      （card_test 只断言标记 ⇒ 假绿）。这里按**格挡时**的当前攻击力判，
+     *      不是施放时的快照 —— 卡面写的是"攻击力不大于 3 的**单位**"，是单位当下的属性。
+     *   ⚠️ 与【无法行动】同为硬性限制，**优先级高于决斗指派**（决斗也不能把 3 攻兵塞去挡）。
+     */
+    pairs = pairs.map(function (pr) {
+      if (!pr.blockerUid) return pr;
+      var a = findUnit(cb.att, pr.attackerUid), bk = findUnit(cb.def, pr.blockerUid);
+      if (a && a.cb09 && bk && bk.atk <= 3) {
+        log(g, '  → 【穿阵而过】' + bk.name + '（' + bk.atk + ' 攻 ≤ 3）无法格挡 ' + a.name + ' → 改判放行');
+        return { attackerUid: pr.attackerUid, blockerUid: null };
+      }
+      return pr;
+    });
+    // ⑤ 去重 + 战场 5 格上限（挑战已经落位，所以被裁掉的只会是普通格挡）
     var used = {}, cnt = 0;
     cb.pairs = pairs.map(function (pr) {
       if (!pr.blockerUid) return pr;

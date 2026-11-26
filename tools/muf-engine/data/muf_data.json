@@ -1,7 +1,7 @@
 {
   "meta": {
     "schema_version": "1.0",
-    "exported_at": "2026-11-26T20:33:29",
+    "exported_at": "2026-11-26T20:49:14",
     "source_xlsx": "MUF-完整卡牌清单-v1.xlsx",
     "generator": "tools/muf-engine/export_data.py",
     "note": "纯数据层，不含规则；规则口径与开关见同目录 params.json",
@@ -1347,7 +1347,7 @@
       "keywords_list": [
         "锁链法术"
       ],
-      "effect": "本回合，所有被施加锁链的敌方单位获得 −2/−0",
+      "effect": "对所有已被施加锁链的敌方单位施加：本回合获得 −2/−0",
       "flavor": "真正烧起来的是黄盖那十艘火船引燃的连环船。",
       "status": "已设计",
       "vp_total": 3.86,
