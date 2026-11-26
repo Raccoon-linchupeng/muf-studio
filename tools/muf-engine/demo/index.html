@@ -1862,10 +1862,16 @@ body.is-narrow #narrowGate{display:grid}
    *   ⚠️ 起手定向检索（`stepOpening` 的 tutor 阶段）是**开局特例**：要洗牌、要按名字去重给玩家选，不走这里。 */
   function draw(p, g, silent, pick) {
     if (!p.deck.length) { if (!silent && g.winner === null) { g.winner = 1 - p.idx; log(g, 'P' + (p.idx + 1) + ' 牌库抽空 → 判负'); } return null; }
-    var i = 0;
-    if (typeof pick === 'function') { var j = p.deck.findIndex(pick); if (j >= 0) i = j; }
+    var i = 0, searched = false;
+    if (typeof pick === 'function') { var j = p.deck.findIndex(pick); if (j >= 0) { i = j; searched = true; } }
     var c = p.deck.splice(i, 1)[0]; p.hand.push(c);
     if (p.hand.length > R.HAND) { p.hand.pop(); log(g, 'P' + (p.idx + 1) + ' 手牌溢出，烧毁 1 张'); }
+    /* ⭐ 2026-11-26 用户裁决：**检索后洗牌**。
+     *   理由：定向取牌 = 玩家看过了牌库顺序（"统帅在第 3 张"本身就是信息），不洗等于白送情报。
+     *   同源先例：起手定向检索在 `stepOpening` 里也是取完立刻 `shuf`；SD-13「移回牌库」同样洗。
+     *   只对**命中 pick** 的检索洗 —— 没命中（退化为抽牌顶 1 张）那次不是检索，不该额外扰动牌序。
+     *   ⚠️ 手牌溢出把这张烧掉了也照样洗：情报已经看到了。 */
+    if (searched) shuf(p.deck, g.rng);
     return c;
   }
 

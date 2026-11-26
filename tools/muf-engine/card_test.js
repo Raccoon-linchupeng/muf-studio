@@ -253,8 +253,19 @@ C('SD-17', '唤名之仪 3费同步：从牌库抽 1 张统帅牌；没有则抽
   var s3 = scene('SD'); s3.P.deck = [];
   cast(s3, s3.P, 'SD-17', []); flush(s3);
   var drawSemantics = (s3.g.winner === 1);
-  return [gotCmd && gotTop && drawSemantics,
-    '有统帅=' + gotCmd + '（牌库剩 ' + s.P.deck.length + '）；无统帅改抽牌顶=' + gotTop + '；空牌库判负=' + drawSemantics];
+  /* ④ ⭐ 2026-11-26 裁决：**检索后要洗牌** —— "统帅在第 3 张"本身就是情报，不洗等于白送。
+   *   判据：把 7 张已知牌按原序放进牌库，抽走中间那张统帅后，剩下 6 张**不能还是原序**。
+   *   （种子固定 ⇒ 结果确定；6 张洗回原序的概率 1/720，不是靠概率蒙。） */
+  var s4 = scene('SD');
+  var ids = ['SD-23', 'SD-18', 'CH-01', 'SD-15', 'SD-24', 'SD-08', 'SD-10'];
+  s4.P.deck = ids.map(function (id) { return mk(s4, id); });
+  var before = ids.filter(function (x) { return x !== 'CH-01'; }).join(',');
+  cast(s4, s4.P, 'SD-17', []); flush(s4);
+  var after = s4.P.deck.map(function (c) { return c.cardId; }).join(',');
+  var shuffled = (s4.P.deck.length === 6 && after !== before);
+  return [gotCmd && gotTop && drawSemantics && shuffled,
+    '有统帅=' + gotCmd + '（牌库剩 ' + s.P.deck.length + '）；无统帅改抽牌顶=' + gotTop + '；空牌库判负=' + drawSemantics
+    + '；检索后洗牌=' + shuffled + '（原序 ' + before + ' → 现序 ' + after + '）'];
 });
 C('SD-18', '鳄鱼神索贝克 6费6/5【疾步】：无附加效果', function () {
   var s = scene('SD'); var u = spawn(s, s.P, 'SD-18');
