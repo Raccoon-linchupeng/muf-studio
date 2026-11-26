@@ -1,7 +1,7 @@
 {
   "meta": {
     "schema_version": "1.0",
-    "exported_at": "2026-11-26T23:46:40",
+    "exported_at": "2026-11-27T00:04:05",
     "source_xlsx": "MUF-完整卡牌清单-v1.xlsx",
     "generator": "tools/muf-engine/export_data.py",
     "note": "纯数据层，不含规则；规则口径与开关见同目录 params.json",
@@ -2198,7 +2198,7 @@
           "vp_total": 7.2,
           "vp_budget": 10.5,
           "delta": -3.3,
-          "ability": "新增：升级时，立即对敌方所有生命值不小于 5 的单位造成 2 点伤害",
+          "ability": "新增：升到 Lv2 时，立即对敌方所有生命值不小于 5 的单位造成 2 点伤害",
           "upgrade_cond": "在场时，敌方阵亡 4 个单位"
         },
         {
@@ -2314,7 +2314,7 @@
           "vp_total": 13,
           "vp_budget": 19.5,
           "delta": -6.5,
-          "ability": "新增：攻击中击杀敌方统帅时，此牌获得 +4/+0、不屈",
+          "ability": "新增：若此牌在进攻时或格挡时击杀敌方统帅，则此牌获得 +4/+0、不屈",
           "upgrade_cond": "—"
         }
       ]

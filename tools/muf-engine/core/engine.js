@@ -131,7 +131,12 @@
     else if (newMax > oldMax) u.hp += (newMax - oldMax);
     else if (newMax < oldMax) u.hp = Math.min(u.hp, newMax);
     u.maxHp = newMax;
-    u.atk = u.baseAtk + pa + ta + aa;
+    /* ⭐ 2026-11-27 用户裁决：**攻击力只会被降到 0，不会为负** —— 夹在这里（唯一的属性重算口）。
+     *   口径细节（用户原话的场景）：0/3 的单位吃到敌方 −5/−0 光环 ⇒ 有效攻击力 0；
+     *   此时再给它 +5/+0 ⇒ **仍然是 0/3**（那 +5 只是把账面从 −5 拉回 0，不是"从 0 加到 5"）。
+     *   ⇒ 所以**不能**在叠加时截断（那会把 −5 记成 0，+5 就变成 +5）；只能在重算末尾 `max(0, 账面和)`，
+     *     账面（perm/temp/aura）原样保留负值。这与 `maxHp` 的`不低于 0` 是同一类账。 */
+    u.atk = Math.max(0, u.baseAtk + pa + ta + aa);
     if (u.shield > 0 && !hasKw(u, '法术护盾')) u.keywords.add('法术护盾');
     if (u.shield <= 0) u.keywords.delete('法术护盾');
     if (u.hp > u.maxHp) u.hp = u.maxHp;
@@ -313,6 +318,10 @@
      *   ⇒ strike 通过 opts.by 显式传下攻击者 uid；没有就回落到 CAST_BY。 */
     var hitBy = (opts && opts.by != null) ? opts.by : ((CAST_BY == null || CAST_BY < 0) ? null : CAST_BY);
     u._lastHurtBy = hitBy;                            // 供"击杀时"钩子识别击杀者
+    /* ⭐ 2026-11-27：只记**战斗**凶手（`opts.by` 只有 combat 伤害会带，值是攻击者 uid）。
+     *   法术/技能伤害不带 ⇒ 这里写 null，于是 GC-03 Lv3 的「进攻/格挡中击杀」不会把法术击杀算进来。
+     *   ⛔ 别改用 `_lastHurtBy`：法术命中时它存的是 **玩家下标**（CAST_BY），不是 uid。 */
+    u._lastCombatBy = (opts && opts.by != null) ? opts.by : null;
     /* ⭐ 2026-11-25：本回合护甲（`temp` 的血量分量）先**记账**，再扣血。
      *   只记"还剩多少能吃"，**不减少 n** —— 血照常扣，护甲到期时按剩余量退回（见 doTurnEnd）。
      *   ⛔ 别在这里减少 n：那会变成"护甲挡一次 + 到期再退一次"，同一笔伤害退两遍。 */
@@ -497,13 +506,24 @@
       });
     }
     // ⭐ GC-03 珀尔修斯 Lv3：击杀敌方统帅 → +4/+0、不屈（简化：不限定"攻击中"，见交接说明）
+    /* ⭐⭐ GC-03 珀尔修斯 Lv3（2026-11-27 用户裁决改口径）：
+     *   卡面「若此牌在**进攻时或格挡时**击杀敌方统帅，则此牌获得 +4/+0、不屈」。
+     *   ⇒ 判据必须同时满足两条：① **凶手就是这张珀尔修斯本人**（不是"我方有珀尔修斯"）；
+     *     ② 这一击来自**战斗伤害**（进攻或格挡的互相打击都算；法术/技能打死不算）。
+     *   ⛔ 旧实现只判"敌方统帅阵亡 + 场上有 Lv3 珀尔修斯" ⇒ 用法术打死敌方统帅也会 +4/+0、不屈
+     *      （实测珀尔修斯 6/6 → 10/6），强度严重超标。
+     *   `_lastCombatBy` 由 `applyHit` 在**每次**命中时重写：只有战斗伤害带 `opts.by`（攻击者 uid），
+     *   法术伤害不带（回落到 CAST_BY = 玩家下标，不是 uid）⇒ 天然可区分。 */
     if (u.isCommander) {
-      g.players[1 - u.owner].field.concat(g.players[1 - u.owner].bench).forEach(function (x) {
-        if (alive(x) && x.cardId === 'GC-03' && x.level >= 3) {
-          buff(g, x, 4, 0, 'perm', true); grantKw(g, x, '不屈', 'perm');
-          log(g, '  └ 【珀尔修斯 Lv3】敌方统帅【' + u.name + '】阵亡 → +4/+0 并获得不屈');
-        }
-      });
+      var kUid = (u._lastCombatBy == null) ? null : u._lastCombatBy;
+      var kUnit = null;
+      if (kUid != null) {
+        g.players.forEach(function (q) { allUnits(q).forEach(function (x) { if (x.uid === kUid) kUnit = x; }); });
+      }
+      if (kUnit && kUnit.cardId === 'GC-03' && (kUnit.level || 1) >= 3 && alive(kUnit) && kUnit.owner === 1 - u.owner) {
+        buff(g, kUnit, 4, 0, 'perm', true); grantKw(g, kUnit, '不屈', 'perm');
+        log(g, '  └ 【珀尔修斯 Lv3】进攻/格挡中击杀敌方统帅【' + u.name + '】→ +4/+0 并获得不屈');
+      }
     }
     // ⭐ CH-03 升级条件「存活时，N 个其他统帅阵亡」→ 给所有**其他在场上**的统帅各记一笔
     if (u.isCommander) {
@@ -1643,7 +1663,7 @@
     // ⚠️ GD-04 阿尔忒弥斯的箭已改「先选模式、再选目标」：目标在 `gd04Target` 选择里内定，
     //    不走 TARGET 预选（两模式目标类型不同，预选会让「打城池」永远不可达）。
     'GD-06': [{ side: 'ally', n: 1 }],
-    'GD-09': [{ side: 'enemy', n: 2 }],
+    'GD-09': [{ side: 'enemy', n: 2, upTo: true }],   // 卡面「不大于 2 个」⇒ 1 个敌人也能打（2026-11-27 修）
     'GD-12': [{ side: 'ally', n: 1, filter: function (e) { return e.atk >= 5; } }],
     'GD-15': [{ side: 'ally', n: 1, filter: function (e) { return e.atk >= 8; } }],
     'GD-20': [{ side: 'enemy', n: 1, filter: function (e) { return !e.isCommander; } }],
@@ -1771,7 +1791,16 @@
     var gs = groups(g, p, c.id || c.cardId);
     if (gs) {
       var need = 0, have = 0;
-      gs.forEach(function (x) { need += x.grp.n || 1; if (x.city) have++; else have += Math.min(x.pool.length, x.grp.n || 1); });
+      /* ⭐ 2026-11-27 修（GD-09 宙斯的雷霆）：支持卡面「**不大于 N 个**」的至多语义。
+       *   旧实现一律把 `n` 当"必须正好 N 个"，于是 GD-09 在敌方只有 1 个单位时 whyNot='target'
+       *   —— 卡面写着"不大于 2 个"，实战却灰着打不出（`card_test` 那条用例摆了正好 2 个靶子，
+       *   名字承诺了"至多"、断言没覆盖，所以一直没抓到）。
+       *   ⇒ 标了 `upTo:true` 的目标组：需要数 = min(n, 候选数)，但**至少 1**（没有候选仍然不能打）。 */
+      gs.forEach(function (x) {
+        var n = x.grp.n || 1;
+        need += x.grp.upTo ? Math.max(1, Math.min(n, x.pool.length)) : n;
+        if (x.city) have++; else have += Math.min(x.pool.length, n);
+      });
       if (have < need) return 'target';
     }
     var isUnit = (c.def.type === '单位');

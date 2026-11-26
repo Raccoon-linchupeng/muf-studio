@@ -4787,10 +4787,73 @@ async function U82(browser) {
       : JSON.stringify(r) + ' errs=' + errs.length);
 }
 
+/* U83 · 2026-11-27（苍穹审计）：GD-09「**至多** 2 个敌方单位」在**只有一个敌人**时也要能打。
+ *   旧 bug：`whyNot` 把 n=2 当"必须正好 2 个" ⇒ 返回 'target'，卡灰着打不出（卡面写着"不大于 2 个"）。
+ *   判据（玩家可见层）：① 点手牌进入目标态 ⇒ `ui.need` 必须是 **1**（能提交）、可点目标 1 个；
+ *     ② 真的打出去 ⇒ 敌人掉 **2 点**（不是 0）；③ 对照组：完全没有敌人时仍不可打出（"至多"≠"可以 0 个"）。
+ *   反证：去掉 `upTo:true` ⇒ 点牌不进目标态，立刻红。
+ *   ⚠️ 这条卡此前在**任何**闸门里都没有目标 UI 覆盖（card_test 只摆了正好 2 个靶子）。 */
+async function U83(browser) {
+  const { ctx, page, errs } = await newPage(browser);
+  const r = await page.evaluate(async () => {
+    const M = window.MUF;
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    function mk(uid, cid, owner, atk, hp) {
+      return { uid: uid, def: M.CARD[cid], cardId: cid, name: cid, owner: owner, zone: 'field', slot: 0,
+        hp: hp, maxHp: hp, baseMaxHp: hp, atk: atk, baseAtk: atk, keywords: new Set(), tempKw: new Set(),
+        buffs: [], level: 0, isCommander: false, temp: [], perm: [], aura: [], protocols: {}, amp: 0, shield: 0 };
+    }
+    function boot() {
+      startMatch();
+      const g = window.G;
+      g.opening = null; g.human = 0;
+      g.pending = { type: 'action' }; g.active = 0; g.token = 0; g.phase = 'action';
+      const P = g.players[0], O = g.players[1];
+      P.energy = 99;
+      P.field = new Array(5).fill(null); O.field = new Array(5).fill(null);
+      P.hand = []; P.deck = []; O.deck = [];
+      return { g: g, P: P, O: O };
+    }
+    // ① UI：1 个敌人时点牌 → 应进入目标态且 need=1
+    const s1 = boot();
+    const foe = mk(91001, 'SD-23', 1, 1, 4); s1.O.field[0] = foe;
+    const c1 = { uid: 91002, def: M.CARD['GD-09'], cardId: 'GD-09', owner: 0, kind: 'regular' };
+    s1.P.hand.push(c1); render();
+    const why1 = M.whyNot(s1.g, s1.P, c1);
+    onHandClick(c1); await sleep(120);
+    const need1 = (window.ui && window.ui.need) || 0;
+    const tmap1 = Object.keys((window.ui && window.ui.tmap) || {}).length;
+    const spellOn = !!(window.ui && window.ui.spell);
+    // ② 真打一次（新开一局，避免与上一步的 UI 状态纠缠）→ 敌人掉 2
+    const s2 = boot();
+    const foe2 = mk(91011, 'SD-23', 1, 1, 4); s2.O.field[0] = foe2;
+    const c2 = { uid: 91012, def: M.CARD['GD-09'], cardId: 'GD-09', owner: 0, kind: 'regular' };
+    s2.P.hand.push(c2); render();
+    const hp0 = foe2.hp;
+    M.humanPlay(s2.g, c2.uid, [foe2]);
+    for (let i = 0; i < 6 && M.liveStack(s2.g); i++) { M.pass(s2.g, s2.g.players[s2.g.active]); M.step(s2.g, null); }
+    const dealt = hp0 - foe2.hp;
+    // ③ 对照：零敌人仍不可打出
+    const s3 = boot();
+    const c3 = { uid: 91022, def: M.CARD['GD-09'], cardId: 'GD-09', owner: 0, kind: 'regular' };
+    s3.P.hand.push(c3); render();
+    const why3 = M.whyNot(s3.g, s3.P, c3);
+    return { why1: why1, need1: need1, tmap1: tmap1, spellOn: spellOn, dealt: dealt, why3: why3 };
+  });
+  await ctx.close();
+  const canPlayOne = r.why1 === null && r.spellOn === true && r.need1 === 1 && r.tmap1 === 1;
+  const reallyDealt = r.dealt === 2;
+  const zeroStillBlocked = r.why3 === 'target';
+  const ok = canPlayOne && reallyDealt && zeroStillBlocked && !errs.length;
+  record('U83', 'GD-09「至多 2 个」：单敌可选中可打出（真掉 2 血）· 零敌仍不可打', ok,
+    ok ? `单敌 need=${r.need1} 可点=${r.tmap1} 实伤=${r.dealt} · 零敌 whyNot=${r.why3}`
+      : `why1=${r.why1} need=${r.need1} 可点=${r.tmap1} spellOn=${r.spellOn} 实伤=${r.dealt} 零敌whyNot=${r.why3} errs=${errs.join('|')}`);
+}
+
 (async () => {
   const t0 = Date.now();
   const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--allow-file-access-from-files'] });
-  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46, U47, U48, U49, U50, U51, U52, U53, U54, U55, U56, U57, U58, U59, U60, U61, U62, U63, U64, U65, U66, U67, U68, U69, U70, U71, U72, U73, U74, U75, U76, U77, U78, U79, U80, U81, U82 };
+  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46, U47, U48, U49, U50, U51, U52, U53, U54, U55, U56, U57, U58, U59, U60, U61, U62, U63, U64, U65, U66, U67, U68, U69, U70, U71, U72, U73, U74, U75, U76, U77, U78, U79, U80, U81, U82, U83 };
   console.log('\n=== probe_ux · 可感知性闸门 ===');
   console.log('目标：' + URL_BASE + '\n');
   for (const [id, fn] of Object.entries(ALL)) {

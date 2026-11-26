@@ -567,7 +567,19 @@ C('GD-09', '宙斯的雷霆 4费同步：至多 2 个敌方单位各 2 伤', fun
   //    在"护盾不生效"那个 bug 期间碰巧能过；护盾修好后它就被挡下了。
   var s = scene('GD'); var a = spawn(s, s.O, 'SD-23'), b = spawn(s, s.O, 'SD-23');
   cast(s, s.P, 'GD-09', [a, b]); flush(s);
-  return [a.hp === 2 && b.hp === 2, '两个 1/4 → ' + stat(a) + ' / ' + stat(b) + '（应各 1/2）'];
+  var byTwo = (a.hp === 2 && b.hp === 2);
+  /* ⭐ 2026-11-27 修的真 bug：「**至多** 2 个」⇒ 敌方只有 1 个单位时也必须能打出。
+   *   旧实现把 n=2 当"必须正好 2 个"，`whyNot` 直接返回 'target' ⇒ 卡灰着打不出。
+   *   （上面那支摆了正好 2 个靶子，用例名写着"至多"却没覆盖到这一维，所以一直没抓到。） */
+  var s2 = scene('GD'); var solo = spawn(s2, s2.O, 'SD-23');
+  var w1 = M.whyNot(s2.g, s2.P, give(s2, s2.P, 'GD-09'));
+  cast(s2, s2.P, 'GD-09', [solo]); flush(s2);
+  var byOne = (w1 === null) && solo.hp === 2;
+  // 对照：彻底没有敌人时仍然不能打（"至多"不等于"可以 0 个"）
+  var s3 = scene('GD');
+  var w0 = M.whyNot(s3.g, s3.P, give(s3, s3.P, 'GD-09'));
+  return [byTwo && byOne && w0 === 'target',
+    '两个靶 ' + stat(a) + ' / ' + stat(b) + '（应各 1/2）；单靶 whyNot=' + w1 + '、' + stat(solo) + '（应 null / 1/2）；零靶 whyNot=' + w0 + '（应 target）'];
 });
 C('GD-10', '塔罗斯 5费5/3：亡语 → 我方攻击力≥5 的单位各 +0/+2', function () {
   var s = scene('GD'); var big = spawn(s, s.P, 'GD-05'); var small = spawn(s, s.P, 'GD-01'); var m0 = big.maxHp, ms = small.maxHp;
@@ -683,6 +695,76 @@ C('GD-25', '跻身神列 1费瞬时：将 1 个我方单位的攻击力提升至
   var s = scene('GD'); var u = spawn(s, s.P, 'GD-01');     // 3/1
   cast(s, s.P, 'GD-25', [u]); flush(s);
   return [u.atk === 8, '攻 3 → ' + u.atk + '（应 8）'];
+});
+/* ⭐ 2026-11-27 补（苍穹审计）：GC-03 三个等级此前在 card_test 里**零用例**，
+ *   于是 Lv3 那个「法术击杀也算攻击中击杀」的真 bug 一直没人发现。 */
+C('GC-03·Lv3', '珀尔修斯 Lv3：进攻/格挡时击杀敌方统帅 → +4/+0、不屈（法术击杀不算）', function () {
+  /* ① 战斗伤害（`{by: 珀尔修斯 uid}`，与真实战斗同一入口）击杀敌方统帅 → 必须触发 */
+  var s = scene('GD', 'SD');
+  var per = spawnCmd(s, s.P, 'GC-03'); per.level = 3; M.syncCmdLevel(s.g, s.P, per);
+  var foeCmd = spawnCmd(s, s.O, 'CH-01');
+  var a0 = per.atk, hp0 = per.maxHp;
+  M.damage(s.g, foeCmd, 99, 'combat', { by: per.uid });
+  var byAttack = !find(s.O, 'CH-01') && per.atk === a0 + 4 && per.maxHp === hp0 && M.hasKw(per, '不屈');
+  /* ② 法术击杀（不带 by）→ **不能**触发（旧实现会误触发：6/6 → 10/6 + 不屈） */
+  var s2 = scene('GD', 'SD');
+  var per2 = spawnCmd(s2, s2.P, 'GC-03'); per2.level = 3; M.syncCmdLevel(s2.g, s2.P, per2);
+  var foe2 = spawnCmd(s2, s2.O, 'CH-01');
+  var b0 = per2.atk;
+  M.damage(s2.g, foe2, 99, 'spell');
+  var bySpell = per2.atk === b0 && !M.hasKw(per2, '不屈');
+  /* ③ 真实战斗（配对照组）：珀尔修斯**进攻**打死敌方统帅 → 除 Lv1 的「攻击时 +2/+2」外，
+   *    还要多出 Lv3 的 +4/+0 与不屈；把格挡者换成**非统帅**（同样一击必死）时只该有 +2/+2。 */
+  function realFight(blockerId) {
+    var s3 = scene('GD', 'SD');
+    var per3 = spawnCmd(s3, s3.P, 'GC-03'); per3.level = 3; M.syncCmdLevel(s3.g, s3.P, per3);
+    var tgt = (blockerId === 'CH-01') ? spawnCmd(s3, s3.O, 'CH-01') : spawn(s3, s3.O, blockerId);
+    if (blockerId !== 'CH-01') M.buff(s3.g, tgt, 0, 4, 'perm', true);            // 普通靶撑到 5 血，凑成"一击必死"
+    M.buff(s3.g, per3, 10, 4, 'perm', true);                                     // 撑到能一击打死
+    var c0 = per3.atk;
+    duel(s3, per3, tgt);
+    return { dead: !find(s3.O, blockerId), atk: per3.atk, d: per3.atk - c0, kw: M.hasKw(per3, '不屈') };
+  }
+  var rCmd = realFight('CH-01'), rNorm = realFight('GD-01');
+  var byRealFight = rCmd.dead && rCmd.d === 6 && rCmd.kw && rNorm.d === 2 && !rNorm.kw;
+  return [byAttack && bySpell && byRealFight,
+    '战斗击杀=' + byAttack + '（' + a0 + '→' + per.atk + '）；法术击杀不触发=' + bySpell + '（' + b0 + '→' + per2.atk + '）'
+    + '；真实战斗：打统帅 +' + rCmd.d + '（应 +6 = 攻击 +2 / Lv3 +4，不屈=' + rCmd.kw + '）、打普通单位 +' + rNorm.d + '（应 +2，不屈=' + rNorm.kw + '）'];
+});
+C('GC-01·Lv2', '阿喀琉斯 Lv2：**升到 Lv2 时**对敌方生命值≥5 的单位各 2 伤（升 Lv3 不再触发）', function () {
+  var s = scene('GD', 'SD');
+  var ak = spawnCmd(s, s.P, 'GC-01');
+  var tank = spawn(s, s.O, 'GD-17'); M.buff(s.g, tank, 0, 20, 'perm', true);   // 8/25，扛得住
+  var h0 = tank.hp;
+  var A = spawn(s, s.O, 'GD-01'), B = spawn(s, s.O, 'GD-01');
+  M.damage(s.g, A, 99, 'combat'); M.damage(s.g, B, 99, 'combat');              // 条件①：敌方阵亡 2 个
+  var c2 = give(s, s.P, 'GC-01', 'commander'); asPlayer(s.P, function () { M.humanPlayAI(s.g, s.P, c2, []); });
+  var hL2 = tank.hp;
+  var C = spawn(s, s.O, 'GD-01'), D = spawn(s, s.O, 'GD-01');
+  M.damage(s.g, C, 99, 'combat'); M.damage(s.g, D, 99, 'combat');              // 累计 4 个
+  var c3 = give(s, s.P, 'GC-01', 'commander'); asPlayer(s.P, function () { M.humanPlayAI(s.g, s.P, c3, []); });
+  var hL3 = tank.hp;
+  return [ak.level === 3 && hL2 === h0 - 2 && hL3 === h0 - 2,
+    '等级 ' + ak.level + '；敌方坦克 hp ' + h0 + ' → 升 Lv2 后 ' + hL2 + '（应 −2）→ 升 Lv3 后 ' + hL3 + '（应不变）'];
+});
+/* ⭐ 攻击力下限（2026-11-27 用户裁决）：只会被降到 0，不会为负。
+ *   口径关键：账面（perm/temp/aura 的加总）**允许为负**，只在重算末尾取 `max(0, 账面)` ——
+ *   所以 0/3 单位吃 −5 后有效攻是 0；此时再给它 +5/+0 **仍然是 0**（那 +5 只是把账面从 −5 拉回 0，
+ *   不是"从 0 加到 5"）。⛔ 若在叠加时就截断成 0，+5 会变成 5 —— 那是另一种（错的）实现。 */
+C('KW-攻击力下限', '攻击力只会降到 0 不会为负：0/3 吃 −5 → 0，再 +5/+0 → 仍是 0（对照组 5/2 应回到 5）', function () {
+  var s = scene('GD', 'SD');
+  var u = spawn(s, s.P, 'GD-22');                        // 0/3 载酒而来的农人
+  var base = u.atk;
+  M.debuff(s.g, u, -5, 0);                               // 敌方 −5/−0（与光环同账：都进加总）
+  var floor = u.atk;
+  M.buff(s.g, u, 5, 0, 'perm', true);                    // +5 → 账面 0
+  var after = u.atk;
+  var s2 = scene('GD', 'SD');
+  var v = spawn(s2, s2.P, 'GD-03');                      // 5/2，对照组
+  M.debuff(s2.g, v, -5, 0); var f2 = v.atk;
+  M.buff(s2.g, v, 5, 0, 'perm', true); var a2 = v.atk;
+  return [base === 0 && floor === 0 && after === 0 && f2 === 0 && a2 === 5,
+    '0/3：' + base + ' → −5 后 ' + floor + '（应 0）→ +5 后 ' + after + '（应 0）；对照 5/2：−5 后 ' + f2 + ' → +5 后 ' + a2 + '（应 5）'];
 });
 
 // ============ 剧本式用例：把"关键词挂上去了"推进到"效果真的发生了" ============
@@ -1466,7 +1548,10 @@ C('切片3·双镜相照', 'MZ-04 打出此牌时**赋予 1 个我方单位** 1 
 
 C('切片3·承镜重甲', 'MZ-10「此牌不会受到来自敌方的减益效果」（对照：普通单位照常吃减益）', function () {
   var s = scene('MZ', 'SD');
-  var a = spawn(s, s.P, 'MZ-10'), b = spawn(s, s.P, 'MZ-02');
+  /* ⚠️ 2026-11-27：对照组不能再用 2/1 的镜卫军 —— 攻击力下限改成"不会为负"后，
+   *    2 攻打 −2 会显示 0（与"没吃减益"的 0 无法区分），判据就失去了分辨力。
+   *    ⇒ 换成**攻击力足够高**的普通单位（5 攻 −2 = 3），让"减益生效"有唯一读数。 */
+  var a = spawn(s, s.P, 'MZ-10'), b = spawn(s, s.P, 'GD-17');   // 5/3 承镜重甲 / 8/5 狮子
   M.debuff(s.g, a, -2, 0); M.debuff(s.g, b, -2, 0);
   return [(a.atk === a.baseAtk) && (b.atk === b.baseAtk - 2),
     a.name + ' ' + a.baseAtk + '→' + a.atk + '（应不变）｜' + b.name + ' ' + b.baseAtk + '→' + b.atk + '（应 −2）'];
