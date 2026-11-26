@@ -4850,10 +4850,45 @@ async function U83(browser) {
       : `why1=${r.why1} need=${r.need1} 可点=${r.tmap1} spellOn=${r.spellOn} 实伤=${r.dealt} 零敌whyNot=${r.why3} errs=${errs.join('|')}`);
 }
 
+/* U84 · 首页主按钮 hover 上浮（2026-11-27 · #85）
+ *   入场动画 `cardRise` 用 `both` 时终帧 `transform:translateY(0)` 会压住
+ *   `.mode-plate:hover{transform:translateY(-3px)}` ⇒ 玩家划过主按钮没有任何反馈。
+ *   修法：`both → backwards`（只在延迟期应用首帧，动画结束后不保留终帧）。
+ *   ⚠️ 判据必须是 hover 前后**真实计算样式**的 transform，不能只看 class。 */
+async function U84(browser) {
+  const { ctx, page, errs } = await newPage(browser);
+  await page.waitForTimeout(900);                 // 等 cardRise .55s 跑完，否则读到动画中间态
+  const tyOf = (t) => {
+    if (!t || t === 'none') return 0;
+    const m = String(t).replace(/^matrix\(/, '').replace(/\)$/, '').split(',');
+    return parseFloat(m[5] || '0') || 0;          // matrix(a,b,c,d,tx,ty)
+  };
+  const sel = '#menuStart';
+  const before = await page.evaluate((s) => {
+    const el = document.querySelector(s);
+    if (!el) return { bad: 'no menuStart' };
+    const cs = getComputedStyle(el), r = el.getBoundingClientRect();
+    return { transform: cs.transform, fill: cs.animationFillMode, w: r.width, h: r.height, visible: cs.visibility };
+  }, sel);
+  await page.locator(sel).hover();
+  await page.waitForTimeout(120);
+  const afterTy = await page.evaluate((s) => {
+    const el = document.querySelector(s);
+    return el ? getComputedStyle(el).transform : 'none';
+  }, sel);
+  const ty0 = tyOf(before.transform), ty1 = tyOf(afterTy);
+  const ok = !before.bad && before.visible === 'visible' && before.w > 100 && before.h > 40
+    && Math.abs(ty0) < 0.5 && ty1 <= -2 && !errs.length;
+  await ctx.close();
+  record('U84', '首页主按钮 hover 上浮（入场动画终帧不压 :hover）', ok,
+    ok ? `按钮 ${Math.round(before.w)}×${Math.round(before.h)} · fill=${before.fill} · ty ${ty0.toFixed(1)}→${ty1.toFixed(1)}（应 ≤-2）`
+      : `按钮=${before.bad || (before.w + '×' + before.h)} fill=${before.fill} 可见=${before.visible} ty ${ty0.toFixed(1)}→${ty1.toFixed(1)}（应 ≤-2）errs=${errs.join('|')}`);
+}
+
 (async () => {
   const t0 = Date.now();
   const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--allow-file-access-from-files'] });
-  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46, U47, U48, U49, U50, U51, U52, U53, U54, U55, U56, U57, U58, U59, U60, U61, U62, U63, U64, U65, U66, U67, U68, U69, U70, U71, U72, U73, U74, U75, U76, U77, U78, U79, U80, U81, U82, U83 };
+  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46, U47, U48, U49, U50, U51, U52, U53, U54, U55, U56, U57, U58, U59, U60, U61, U62, U63, U64, U65, U66, U67, U68, U69, U70, U71, U72, U73, U74, U75, U76, U77, U78, U79, U80, U81, U82, U83, U84 };
   console.log('\n=== probe_ux · 可感知性闸门 ===');
   console.log('目标：' + URL_BASE + '\n');
   for (const [id, fn] of Object.entries(ALL)) {
