@@ -1,7 +1,7 @@
 {
   "meta": {
     "schema_version": "1.0",
-    "exported_at": "2026-11-26T20:49:14",
+    "exported_at": "2026-11-26T23:46:40",
     "source_xlsx": "MUF-完整卡牌清单-v1.xlsx",
     "generator": "tools/muf-engine/export_data.py",
     "note": "纯数据层，不含规则；规则口径与开关见同目录 params.json",
