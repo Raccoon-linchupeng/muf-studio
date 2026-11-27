@@ -44,7 +44,7 @@
 - ⛔ 保底值 `none` 不能省：CSS 变量未定义会让**整条 `background-image` 声明**失效，不是回落。
 - 读数：U85（47892 字）全绿；1440×900 真机截图核对 `0/30`（无城邦）与 `30/30` 两种状态。
 
-**读数**：`card_test` 173/173 · `ui_test` 全绿 · `probe_deckedit` 58/58 · `probe_journey` 84/84 · `probe_ux U85/U89` 绿 · `audit_proto` 0 问题 · 同步 14/14 + 界面块一致 · 发布构建首包 **1.11MB** + `smoke` 通过 · dist `8ef9410a`。
+**读数**：`card_test` 173/173 · `ui_test` 全绿 · `probe_deckedit` 58/58 · `probe_journey` 84/84 · `probe_ux U85/U89` 绿 · `audit_proto` 0 问题 · 同步 14/14 + 界面块一致 · 发布构建首包 **1.11MB** + `smoke` 通过 · dist `57ef3098`。
 
 ### 2026-11-28 卡组工坊 v6.1：军备横置 / 去重复大印 / 卡组名并入标题
 
