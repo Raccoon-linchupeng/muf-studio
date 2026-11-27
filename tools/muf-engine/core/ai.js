@@ -106,7 +106,15 @@
         var best = null, bestRank = 0;
         pool.forEach(function (b) {
           if (M.hasKw(b, '无法行动')) return;
-          var kills = b.atk >= a.hp, survives = b.hp > a.atk, rank = -1;
+          /* ⭐ 2026-11-27（用户裁决 · 批次1）：格挡估值纳入【疾步】——原来纯 atk/hp 静态比较，
+           *   带疾步的格挡者"能在先制段先打死对方、不吃反击"这件事完全没被利用。
+           *   ① 格挡者有疾步 且能打死 ⇒ 视为"能活"（不吃反击）；
+           *   ② 攻击者有疾步 且能打死格挡者 ⇒ 这一挡一定先吃伤害，"能活"不成立。 */
+          var bQ = M.hasKw(b, '疾步'), aQ = M.hasKw(a, '疾步');
+          var kills = b.atk >= a.hp, survives = b.hp > a.atk;
+          if (bQ && kills) survives = true;
+          if (aQ && a.atk >= b.hp) survives = false;
+          var rank = -1;
           if (kills && survives) rank = 3;
           else if (kills) rank = (val(b) <= val(a)) ? 2 : -1;
           if (rank > bestRank || (rank === bestRank && rank > 0 && best && val(b) < val(best))) { bestRank = rank; best = b; }
@@ -160,6 +168,37 @@
       });
       opts.sort(function (a, b) { return b.cost - a.cost; });
       return opts;
+    },
+    /* ⭐ 2026-11-27 批次2【L2 定价打分】—— 只在 L1 硬规则未命中时用于候选排序。
+     *   ⛔ 不新造权重：分数直接沿用已冻结的定价口径（单位 ≈ 2C+1、伤害 2VP/点），
+     *      以后改数值这里自动跟着变，不需要二次调参，也不会出现"两套价值模型"。
+     *   返回「这张牌此刻打出去的场面价值」，越大越该打。 */
+    playScore: function (game, p, inst) {
+      var M = g.MUF;
+      if (!inst) return 0;
+      var d = inst.def || (inst.cardId && M.CARD[inst.cardId]) || (inst.id && M.CARD[inst.id]) || {};
+      var tl = d.type;
+      if (tl === '单位') {
+        var sc = (d.atk || 0) * 1.5 + (d.hp || 0);          // 身材：1 攻 ≈ 1.5 血
+        var kw = d.keywords || d.kw || [];
+        if (Object.prototype.toString.call(kw) === '[object Array]') sc += 2 * kw.length;
+        if (d.isCommander) sc += 3;                          // 统帅能升级，长线价值更高
+        if (!M.aliveUnits(p).length) sc += 6;                // 空场 ⇒ 铺场优先（否则白挨一回合）
+        return sc;
+      }
+      if (tl === '法术') {
+        var id = inst.id || inst.cardId;
+        var dmg = AI.DMG[id] || 0;
+        if (!dmg) return 2;                                  // 非伤害法术：默认低优先
+        var foe = game.players[1 - p.idx] ? M.aliveUnits(game.players[1 - p.idx]) : [];
+        var best = 0;
+        foe.forEach(function (u) {
+          if (dmg >= u.hp) { var v = u.atk * 1.5 + u.hp; if (v > best) best = v; }
+        });
+        if (best) return best * 1.4;                          // 能解掉 ⇒ 解场优于等价交换
+        return dmg * 0.6;                                     // 打不死 ⇒ 折价，不鼓励空放
+      }
+      return 1;
     },
     // 把一张牌真正打出去（军备走 aiSupply）
     fire: function (game, p, pick, targets) {
@@ -302,6 +341,11 @@
   // ==================== 档 ③：困难（贪心 + S1 / S2 / S3） ====================
   AI.strategies.strong = {
     label: AI.labels.strong,
+    /* ⛔ 2026-11-27 实测回退：分层打分版 `takeAction` 在同 seed 对照里 **38.8% 胜率**（比旧档更差）。
+     *   原因：单特征打分（身材/伤害）忽略了费用效率与手牌节奏——AI 会为了解一个 8/8 把 5 费全花光，
+     *   而旧档"按费用出牌"至少维持了资源曲线。
+     *   ⇒ 出牌逻辑回退到 greedy；`AI.playScore` 保留但不接入（留作将来用 rollout 评估时的特征）。
+     *   要重试：把下面这行换成分层版实现，并且**必须先跑 compare_ai 同 seed 对照**。 */
     takeAction: AI.strategies.greedy.takeAction,
     combatWindow: AI.strategies.greedy.combatWindow,
     respond: AI.strategies.greedy.respond,

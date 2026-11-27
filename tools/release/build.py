@@ -124,8 +124,22 @@ def main():
     with io.open(os.path.join(out_dir, 'robots.txt'), 'w', encoding='utf-8', newline='\n') as f:
         f.write('User-agent: *\nDisallow: /\n')
     with io.open(os.path.join(out_dir, '_headers'), 'w', encoding='utf-8', newline='\n') as f:
-        f.write('/*\n  X-Robots-Tag: noindex, nofollow\n\n'
+        # ⭐ 2026-11-27：HTML 改为短缓存 + 后台校验（原 max-age=0, must-revalidate
+        #   让每次打开都要跨境回源，实测 TTFB 0–2.8s、偶发空响应）。
+        #   300s 内本地秒开；过期后 stale-while-revalidate 先给旧版再后台更新。
+        f.write('/*\n  X-Robots-Tag: noindex, nofollow\n'
+                '  Cache-Control: public, max-age=300, stale-while-revalidate=3600\n\n'
                 '/assets/*\n  Cache-Control: public, max-age=604800\n')
+
+    # ⛔ 2026-11-27：**不要**在 dist 里生成 _worker.js。
+    #   后端跑在独立 Pages 项目 `muf-api`（`muf-api.pages.dev`），由
+    #   `tools/muf-engine/server/deploy.py --deploy` 单独部署。
+    #   若把 _worker.js 放进 dist，用户拖 dist 覆盖 muf-demo 时整个游戏站会被改成 Worker 模式
+    #   （实测首页 500），必须隔离。
+    _wk_leftover = os.path.join(out_dir, '_worker.js')
+    if os.path.exists(_wk_leftover):
+        os.remove(_wk_leftover)
+        print('   已移除 dist/_worker.js（后端不在本站）')
 
     data = open(index, 'rb').read()
     sha = hashlib.sha256(data).hexdigest()

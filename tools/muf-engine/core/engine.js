@@ -180,7 +180,11 @@
      *   `_fxBuffOn` 由 resolveSpell（法术/技能）与亡语块开启。 */
     if (!silent && g._fxBuffOn) {
       if (a) pushFx(g, { t: 'buff', uid: u.uid, n: a, name: u.name, owner: u.owner });
-      if (h > 0) pushFx(g, { t: 'heal', uid: u.uid, n: h, name: u.name, owner: u.owner });
+      /* ⭐ 2026-11-28：heal 带 `dMax`（上限同增量）。UI 演出期用「起始上限 − maxAccum」算分母，
+       *   不认识这一笔就会把「2/2 吃 +2/+2」画成 **4/2**，要等整批播完 render 才跳回 4/4。
+       *   ⛔ 别让 UI 拿 `n` 当上限增量：本函数现在"加血必然同时加 maxHp"，
+       *      但军备/光环将来若做"只补当前血"，`n` 就不等于上限增量了 —— 所以由引擎显式给。 */
+      if (h > 0) pushFx(g, { t: 'heal', uid: u.uid, n: h, dMax: h, name: u.name, owner: u.owner });
       else if (h < 0) pushFx(g, { t: 'hurt', uid: u.uid, n: -h, name: u.name, owner: u.owner });
     }
     if (!silent && (a || h)) log(g, '  └ ' + u.name + ' ' + (a ? (a > 0 ? '+' : '') + a : '') + '/' + (h ? (h > 0 ? '+' : '') + h : '') + (dur === 'temp' ? '（本回合）' : '') + (u.amp > 0 ? '（增幅 ×' + (1 + u.amp) + '）' : ''));
@@ -563,7 +567,9 @@
   //   理由：拉美西斯二世 Lv3「存活时，我方城池所受伤害转移给此牌」需要拦截**每一处**城池伤害。
   //   （旧版城池伤害散在 2 处：GD-04 与战斗结算——第 2 处漏掉就会静默产生"转移不生效"的假象。）
   // kind 照传：战斗伤害传 'combat'（不吃法术护盾）；法术来源传 'spell'（先吃护盾）。
-  function damageCity(g, d, n, kind, atkUid) {
+  /* ⭐ 2026-11-27：`lane` = 触发这条城伤的战场槽位（1–5），只给回收/复盘用。
+   *   ⛔ 不参与判定，也不影响拉美西斯转移分支（那条路径 return 0，不产生 city 事件）。 */
+  function damageCity(g, d, n, kind, atkUid, lane) {
     if (!d || n <= 0) return 0;
     kind = kind || 'spell';
     /* ⭐ 2026-11-19 用户裁决：「技能 = 专属于这个单位的法术」⇒ **技能伤害属于法术伤害**。
@@ -592,7 +598,7 @@
     /* ⭐ 2026-11-25 演出：带上"是谁打进来的" uid —— 多轨都不格挡时会有多条 city 事件，
      *   UI 靠 by 才知道这条对应哪个冲城者（旧实现没有 by ⇒ 每条 city 都让**所有**未格挡者冲，
      *   实测两轨 = 每人冲 2 次、共 4 次）。`by` 只被演出层消费，不参与任何判定。 */
-    pushFx(g, { t: 'city', idx: d.idx, n: n, by: (atkUid == null ? null : atkUid) });
+    pushFx(g, { t: 'city', idx: d.idx, n: n, by: (atkUid == null ? null : atkUid), lane: (lane == null ? null : lane) });
     log(g, '  └ 城池共掉 ' + n + ' 点（剩 ' + Math.max(0, d.cityHp) + '）');
     return n;
   }
@@ -2524,7 +2530,7 @@
      *   ⛔ pairSeq = **一条轨一个编号**（同一条轨的先制+普通共用）—— UI 据此把这两小步聚成一组播。 */
     var pairCounter = 0;
     var cityAttempt = 0, cityTotal = 0;
-    var strikeOne = function (a, b, pseq, quick, label) {
+    var strikeOne = function (a, b, pseq, quick, label, lane) {
       if (!a || !b || !alive(a) || !alive(b)) return;
       var aHits = (!!hasKw(a, '疾步') === !!quick);
       var bHits = (!!hasKw(b, '疾步') === !!quick);
@@ -2541,13 +2547,21 @@
        *   现在同轨的两次攻击是两个组，UI 才能演成"我撞过去 → 对方撞回来"。
        *   ⚠️ pairSeq 只被演出层消费（fxBuildGroups），不参与任何判定。 */
       var fxSeq = pseq * 10 + (quick ? 1 : 2);
-      if (toB) pushFx(g, { t: 'strike', atk: a.uid, def: b.uid, n: toB, phase: phase, pairSeq: fxSeq });
-      if (toA) pushFx(g, { t: 'strike', atk: b.uid, def: a.uid, n: toA, phase: phase, pairSeq: fxSeq });
+      /* ⭐ 2026-11-27：`lane`（战场槽位 1–5）与 `pairSeq`（结算序号）**并存**——
+       *   pairSeq 遇空轨会与"第几槽"错位，回收端按 lane 复原玩家看到的轨道。 */
+      var fxLane = (lane == null ? null : lane);
+      if (toB) pushFx(g, { t: 'strike', atk: a.uid, def: b.uid, n: toB, phase: phase, pairSeq: fxSeq, lane: fxLane });
+      if (toA) pushFx(g, { t: 'strike', atk: b.uid, def: a.uid, n: toA, phase: phase, pairSeq: fxSeq, lane: fxLane });
       if (toB && alive(b)) { log(g, '  ├ ' + a.name + ' 打 ' + b.name + ' ' + toB); damage(g, b, toB, 'combat', { by: a.uid, pairSeq: fxSeq }); }
       if (toA && alive(a)) { log(g, '  ├ ' + b.name + ' 反击 ' + a.name + ' ' + toA); damage(g, a, toA, 'combat', { by: b.uid, pairSeq: fxSeq }); }
     };
     ordered.forEach(function (pr) {
       var pseq = ++pairCounter;
+      /* ⭐ 2026-11-27：lane = 进攻方战场**槽位**（1–5），与 pseq（结算序号）区分：
+       *   空轨会让 pseq 与"第几槽"错位，回收端要复原玩家看到的轨道必须用 lane。
+       *   fieldIdx 返回 9999 = 不在战场（异常）→ lane 置 null，不伪造槽位。 */
+      var _fi = fieldIdx(p, pr.attackerUid);
+      var lane = (_fi < 9000 ? _fi + 1 : null);
       var a = findUnit(p, pr.attackerUid);
       if (!a || !alive(a)) return;                       // 攻击者在自己的轨道之前已阵亡 → 不出手、不冲城
 
@@ -2559,7 +2573,7 @@
         if (a.atk > 0) {
           cityAttempt += a.atk;
           log(g, '  ├ ' + a.name + ' 未被格挡 → 对城池造成 ' + a.atk + ' 点');
-          cityTotal += damageCity(g, d, a.atk, 'combat', a.uid);
+          cityTotal += damageCity(g, d, a.atk, 'combat', a.uid, lane);
         } else {
           log(g, '  ├ ' + a.name + ' 未被格挡，但攻击力为 0 → 城池不掉血');
         }
@@ -2568,8 +2582,8 @@
 
       // ③ 有格挡：先制/普通两小步；血量取本轨开始时的值（早轨亡语可能已经加过血）
       var hpBefore = b.hp;
-      strikeOne(a, b, pseq, true, '先制攻击段（疾步）');
-      strikeOne(a, b, pseq, false, '普通段');
+      strikeOne(a, b, pseq, true, '先制攻击段（疾步）', lane);
+      strikeOne(a, b, pseq, false, '普通段', lane);
 
       // ④ 无双溢出：用本轨开始时的格挡者血量算；溢出也立刻打城
       if (alive(a) && hasKw(a, '无双')) {
@@ -2577,7 +2591,7 @@
         if (over > 0) {
           cityAttempt += over;
           log(g, '  ├ ' + a.name + '【无双】溢出 ' + over + ' 点转打城池');
-          cityTotal += damageCity(g, d, over, 'combat');
+          cityTotal += damageCity(g, d, over, 'combat', null, lane);
         }
       }
     });

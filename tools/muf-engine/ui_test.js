@@ -567,6 +567,31 @@ try {
   }
 } catch (e) { fail('【分组】检查抛错：' + e.message); }
 
+// 闸门 K · 首页设置（2026-11-27）：独立 ⚙ + 音量 0/40 的静音回环
+try {
+  if (!d) fail('【设置】没有 DOM');
+  else {
+    const btn = d.getElementById('mufSetBtn');
+    const panel = d.getElementById('mufSetPanel');
+    if (!btn) fail('【设置】首页缺少 #mufSetBtn');
+    if (!panel) fail('【设置】缺少 #mufSetPanel');
+    if (btn && panel) {
+      btn.click();
+      if (!panel.classList.contains('open')) fail('【设置】点 ⚙ 后面板未打开');
+      const sl = d.getElementById('mufSetVol');
+      const chk = d.getElementById('mufSetMuteChk');
+      if (!sl || !chk) fail('【设置】缺少音量滑杆或静音开关');
+      else {
+        sl.value = '0'; sl.dispatchEvent(new w.Event('input', { bubbles: true }));
+        if (!chk.checked) fail('【设置】音量 0 时静音开关未打开');
+        sl.value = '40'; sl.dispatchEvent(new w.Event('input', { bubbles: true }));
+        if (chk.checked) fail('【设置】音量 40 时静音开关未关闭');
+      }
+      panel.classList.remove('open');
+    }
+  }
+} catch (e) { fail('【设置】检查抛错：' + e.message); }
+
 // ---------- 3. 报告 ----------
 console.log('=== ui_test v2（jsdom） ===');
 console.log('  宿主        :', path.relative(ROOT, HTML_PATH));
@@ -586,5 +611,5 @@ if (fails.length) {
   fails.forEach(x => console.log('   · ' + x));
   process.exit(1);
 }
-console.log('\n✅ 全绿（静态 ' + (externals.length ? 0 : 4) + ' 项 + DOM 闸门 A–J + 详情冒烟 ' + smoke + ' 张）');
+console.log('\n✅ 全绿（静态 ' + (externals.length ? 0 : 4) + ' 项 + DOM 闸门 A–K + 详情冒烟 ' + smoke + ' 张）');
 process.exit(0);

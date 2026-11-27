@@ -81,6 +81,32 @@ chk('J1d', '选中统帅后列出 10 张配牌', d.querySelectorAll('#jnPick .jn
   d.querySelectorAll('#jnPick .jn-card').length + ' 张');
 chk('J1g', 'RANK 0–7 都可选', d.querySelectorAll('#jnPick .jn-rank').length === 8,
   d.querySelectorAll('#jnPick .jn-rank').length + ' 档');
+
+/* ---- 1b. RANK 解锁（2026-11-28 用户裁决：默认逐档解锁 + 可提前解锁） ----
+ * 判据落在玩家可见层：`.lock` 类 + 「未解锁」文字 + 点击后被锁档位**不改变选择**。
+ * ⚠️ 本段跑完必须把 unlock 设回 7，否则后面的 RANK 6 流程会被自己锁住（闸门自伤）。 */
+w.localStorage.removeItem('muf_jr_unlock');
+w.jrRenderPick();
+const rankBtns = () => [...d.querySelectorAll('#jnPick .jn-rank')];
+const lockedIdx = () => rankBtns().filter(b => b.classList.contains('lock')).map(b => +b.getAttribute('data-r'));
+chk('J1g1', '全新存档只开 RANK 0（1–7 锁）', lockedIdx().join(',') === '1,2,3,4,5,6,7',
+  '锁定档位=' + (lockedIdx().join(',') || '无'));
+chk('J1g2', '锁着的档位写着「未解锁」', /未解锁/.test(rankBtns()[3].textContent || ''),
+  rankBtns()[3].textContent.trim());
+rankBtns()[3].click();
+chk('J1g3', '点锁着的档位不改选择（仍是 RANK 0）', w.JRP.rank === 0, '当前 RANK=' + w.JRP.rank);
+d.getElementById('jnBypass').click();
+chk('J1g4', '打开「提前解锁」后 8 档全可选', lockedIdx().length === 0,
+  '仍锁=' + (lockedIdx().join(',') || '无') + ' · 开关文字=' + d.getElementById('jnBypass').textContent);
+d.getElementById('jnBypass').click();
+chk('J1g5', '关闭后回到逐档解锁', lockedIdx().length === 7, '仍锁 ' + lockedIdx().length + ' 档');
+w.jrGrantRank(3);
+chk('J1g6', '通关 RANK 3 解锁到 4（跳档也把中间算已通关）', w.jrUnlockMax() === 4,
+  'unlock=' + w.jrUnlockMax());
+
+w.localStorage.setItem('muf_jr_unlock', '7');       // 复原：后面的流程要打 RANK 6
+w.localStorage.setItem('muf_jr_bypass', '0');
+w.jrRenderPick();
 d.querySelectorAll('#jnPick .jn-rank')[6].click();
 for (let i = 0; i < 7; i++) {
   const cs = d.querySelectorAll('#jnPick .jn-card');

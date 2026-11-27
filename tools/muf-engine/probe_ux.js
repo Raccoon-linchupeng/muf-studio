@@ -404,15 +404,15 @@ async function U34(browser) {
     const st = art ? art.getAttribute('style') || '' : '';
     return { hasGate: /data:image|assets\//.test(st), style: st.slice(0, 40) };
   });
-  // 卡组编辑器第 1 步：镜庭卡必须有 gate 层
+  // 卡组工坊 v6（单屏）：新建后第一屏是选主城邦弹层，镜庭卡必须有 gate 图
   const ed = await page.evaluate(() => {
     const nb = document.getElementById('dkNew'); if (nb) nb.click();
     return new Promise(res => setTimeout(() => {
-      const cards = Array.from(document.querySelectorAll('.ed-city'));
-      const mz = cards.find(c => c.getAttribute('data-f') === 'MZ');
+      const cards = Array.from(document.querySelectorAll('#dfModalRoot .df-cityopt'));
+      const mz = cards.find(c => c.getAttribute('data-city') === 'MZ');
       if (!mz) return res({ bad: 'no MZ card' });
-      const g = mz.querySelector('.gate');
-      res({ hasGate: !!g, bg: g ? /data:image|assets\//.test(g.getAttribute('style') || '') : false });
+      const g = mz.querySelector('.gate img');
+      res({ hasGate: !!g, bg: g ? /data:image|assets\//.test(g.getAttribute('src') || '') : false });
     }, 400));
   });
   await ctx.close();
@@ -483,7 +483,9 @@ async function U33(browser) {
   const mg = await page.evaluate(() => +BGM.gain().toFixed(3));
   await ctx.close();
   const chk = {
-    keys5: keys.length >= 5 && keys.indexOf('home') >= 0,
+    // 2026-11-27：5 → 8 条（新增征途 jr1/jr2/jr3）。旧断言 keys5 只查“至少 5”，
+    // 新曲缺失也会绿 ⇒ 这里明确点名 8 个 key。
+    keys8: ['home', 'sd', 'gd', 'cb', 'mz', 'jr1', 'jr2', 'jr3'].every(function (k) { return keys.indexOf(k) >= 0; }),
     home: home.cur === 'home' && home.playing === true,
     m1: m1.cur === m1.faction && m1.decoded === true && m1.gain > 0.012,
     m2: m2.want === m2.got,
@@ -494,7 +496,7 @@ async function U33(browser) {
   };
   const ok = Object.keys(chk).every(function (k) { return chk[k]; });
   record('U33', 'BGM 每城邦一条（选曲跟城邦走 · 结算下压 · 静音生效）', ok,
-    ok ? `5 条曲目 · 首页 ${home.cur} → 对局 ${m1.cur}(${m1.faction}) → 换城邦 ${m2.want} 跟上了 · 结算 gain ${ducked} · 静音 ${mg}「${mute.label}」`
+    ok ? `8 条曲目 · 首页 ${home.cur} → 对局 ${m1.cur}(${m1.faction}) → 换城邦 ${m2.want} 跟上了 · 结算 gain ${ducked} · 静音 ${mg}「${mute.label}」`
       : `失败项=${JSON.stringify(chk)} keys=${keys} home=${JSON.stringify(home)} m1=${JSON.stringify(m1)} m2=${JSON.stringify(m2)} m3=${JSON.stringify(m3)} duck=${ducked} mute=${JSON.stringify(mute)} mg=${mg} errs=${errs.join('|')}`);
 }
 
@@ -4885,10 +4887,434 @@ async function U84(browser) {
       : `按钮=${before.bad || (before.w + '×' + before.h)} fill=${before.fill} 可见=${before.visible} ty ${ty0.toFixed(1)}→${ty1.toFixed(1)}（应 ≤-2）errs=${errs.join('|')}`);
 }
 
+/* U85 · 卡组工坊（单屏）样式完整性 —— 防「样式表截断 / 三栏塌陷」这类静默事故
+ * 背景（2026-11-27）：四步向导改成单屏三栏；32KB 样式表内联在 ui_v2.js 的 DF_CSS，
+ *   仍可能被一次错误的字符串拼接截断。probe_deckedit 是 jsdom、不解析样式 ⇒ 必须真机量。
+ * 判据（都落在玩家可见层）：
+ *   ① #mufDfCss 存在且长度 > 20000，同时含首段 #editScreen 与末段 .df-grid
+ *   ② 选主城邦弹层 4 张，.df-citygrid 是 grid，单卡宽 > 200
+ *   ③ 选城后 .df-main 是 grid 且三栏；.df-grid 出卡；卡面高/宽 ≈ 1.39
+ *   ④ 0/30 时 #dfPlay 禁用；.df-shell 底边不超出视口
+ *   ⑤ 反证：把样式截到 #editScreen .df-main{ 之前，.df-main 必须塌成 block；再复原为 grid
+ */
+async function U85(browser) {
+  const { ctx, page, errs } = await newPage(browser);
+  await page.evaluate(() => { const a = document.getElementById('menuDecks'); if (a) a.click(); });
+  await page.waitForTimeout(300);
+  await page.evaluate(() => { const a = document.getElementById('dkNew'); if (a) a.click(); });
+  await page.waitForTimeout(500);
+
+  const r = await page.evaluate(() => {
+    const st = document.getElementById('mufDfCss');
+    const css = st ? st.textContent : '';
+    const disp = sel => { const e = document.querySelector(sel); return e ? getComputedStyle(e).display : '(无)'; };
+    const city = document.querySelector('#dfModalRoot .df-cityopt');
+    const cr = city ? city.getBoundingClientRect() : null;
+    const cityGrid = disp('#dfModalRoot .df-citygrid');
+    const modalCount = document.querySelectorAll('#dfModalRoot .df-cityopt').length;
+    const cb = document.querySelector('#dfModalRoot [data-city="CB"]');
+    if (cb) cb.click();
+    const main = document.querySelector('.df-main');
+    const card = document.querySelector('#dfGrid .df-card');
+    const gr = card ? card.getBoundingClientRect() : null;
+    const shell = document.querySelector('.df-shell');
+    const play = document.getElementById('dfPlay');
+    const out = {
+      len: css.length,
+      hasHead: /#editScreen\{[^}]*position:fixed/.test(css),
+      hasTail: /\.df-grid\{/.test(css),
+      cityGrid: cityGrid,
+      modalCount: modalCount,
+      cityW: cr ? Math.round(cr.width) : 0,
+      mainDisp: main ? getComputedStyle(main).display : '(无)',
+      cols: main ? getComputedStyle(main).gridTemplateColumns : '',
+      cards: document.querySelectorAll('#dfGrid .df-card').length,
+      ratio: gr && gr.width ? +(gr.height / gr.width).toFixed(2) : 0,
+      playDisabled: play ? play.disabled : null,
+      piles: document.querySelectorAll('#dfDeck .df-pile').length,
+      stack: !!document.querySelector('#dfDeck .df-stack'),
+      waxCount: document.querySelectorAll('#dfDeck .df-wax').length,
+      arms: document.querySelectorAll('.df-armline').length,
+      costDiamond: !!document.querySelector('#dfGrid .df-card .cost b'),
+      bottom: shell ? Math.round(shell.getBoundingClientRect().bottom) : -1,
+      vh: window.innerHeight,
+      rev: '(未跑)',
+      restored: '(未跑)'
+    };
+    // 补满前记录空态禁用；补满后卡架必须有迷你卡，且开战变可用
+    out.emptyPlay = play ? play.disabled : null;
+    const fill = document.querySelector('#dfDeck [data-act="fill"]');
+    if (fill) fill.click();
+    out.filledMinis = document.querySelectorAll('#dfDeck .df-mini').length;
+    out.filledPlay = play ? play.disabled : null;
+    if (st) {
+      const keep = st.textContent, cut = keep.indexOf('#editScreen .df-main{');
+      if (cut > 0) {
+        st.textContent = keep.slice(0, cut);
+        out.rev = disp('.df-main');
+        st.textContent = keep;
+        out.restored = disp('.df-main');
+      }
+    }
+    return out;
+  });
+  const cols = (r.cols || '').split(' ').filter(Boolean).length;
+  const ok = r.len > 20000 && r.hasHead && r.hasTail
+    && r.modalCount === 4 && r.cityGrid === 'grid' && r.cityW > 200
+    && r.mainDisp === 'grid' && cols === 3
+    && r.cards > 10 && r.ratio > 1.33 && r.ratio < 1.45
+    && r.playDisabled === true
+    && r.piles === 8 && r.stack && r.waxCount === 0 && r.arms === 3 && r.costDiamond
+    && r.emptyPlay === true && r.filledMinis > 5 && r.filledPlay === false
+    && r.bottom <= r.vh + 2
+    && r.rev === 'block' && r.restored === 'grid'
+    && !errs.length;
+  await ctx.close();
+  record('U85', '卡组工坊单屏样式完整（三栏/卡面比例/禁用态 + 截断反证）', ok,
+    `CSS ${r.len} 字 · 首段=${r.hasHead} 末段=${r.hasTail} · 主城邦=${r.modalCount}(${r.cityGrid}/${r.cityW}px) `
+    + `· main=${r.mainDisp} cols=${cols} · 卡 ${r.cards} 张 比例=${r.ratio} `
+    + `· 桩=${r.piles} 卡堆=${r.stack} 大印=${r.waxCount} 军备行=${r.arms} 卡架=${r.filledMinis} 空态开战禁用=${r.emptyPlay} 补满后可战=${!r.filledPlay} `
+    + `· 底=${r.bottom}/${r.vh} · 反证(应 block)=${r.rev} 复原=${r.restored} · errs=${errs.join('|')}`);
+}
+
+/* U86 · 增益「落数」早于碰撞（用户报：栈上有增益法术，数字还没变就开撞）
+ * 背景（2026-11-28 排查）：引擎顺序是对的（resolveStack → resolveCombat，buff/heal 排在
+ *   strike 之前），演出时间轴也是串行的（增益组 320ms → 碰撞组 260ms）。真正的问题是
+ *   **演出期 renderLock 冻结整块卡面**，而 `buff` 分支原来只飘金色 `⚔+N`、一个数字都不改，
+ *   `heal` 又只涨当前血不涨上限 ⇒ 一是加了攻看不到，二是「2/2 吃 +2/+2」画成 4/2。
+ * 判据（真机、玩家可见的文本）：
+ *   ① 增益组播完、碰撞组**还没开始**时（~150ms）：卡面攻值已是新值、血是 x/新上限
+ *   ② 同一时刻元素上没有 striking（证明是"先落数、后开撞"）
+ *   ③ 攻值胶囊带 atk-bump 高亮（不是静默改数）
+ *   ④ 反证 A：同一帧读数若比战前**没**变 ⇒ 红（这正是旧行为）
+ *   ⑤ 反证 B：`heal` 不带 dMax 时**分母不涨**（5/3）⇒ 证明 x/新上限 这条判据真能抓到 bug
+ */
+async function U89(browser) {
+  const { ctx, page, errs } = await newPage(browser);
+  const r = await page.evaluate(async () => {
+    startMatch();
+    document.getElementById('titleScreen').classList.remove('open');
+    const mull = document.getElementById('mullPick'); if (mull) mull.classList.remove('open');
+    const M = window.MUF, g = window.G, P = g.players[0], O = g.players[1];
+    [P, O].forEach(q => { q.hand = []; q.bench = new Array(7).fill(null); q.field = new Array(5).fill(null); q.deck = []; q.discard = []; q.cityHp = q.maxCityHp; });
+    g.opening = null; g.pending = null; g.active = 0; g.token = 0; g.phase = 'action'; g.turn = 3;
+
+    const mk = (uid, id, owner, slot, hp, atk) => {
+      const def = M.CARD[id] || M.CMDR[id];
+      return { uid: uid, def: def, cardId: id, name: def.name, owner: owner, zone: 'field', slot: slot,
+        hp: hp, maxHp: hp, baseMaxHp: hp, atk: atk, baseAtk: atk, keywords: new Set(), tempKw: new Set(),
+        buffs: [], level: 1, isCommander: false, temp: [], perm: [], aura: [], protocols: {}, amp: 0, shield: 0 };
+    };
+    const A = mk(94001, 'CB-14', 0, 1, 3, 2);      // 玩家 3/2
+    const B = mk(94002, 'SD-23', 1, 1, 4, 3);      // 敌方 4/3
+    const C = mk(94003, 'CB-14', 0, 3, 3, 2);      // 反证用（只吃 heal、不给 dMax）
+    P.field[1] = A; O.field[1] = B; P.field[3] = C;
+    render();
+
+    const ctx2 = { startHp: {}, hpAccum: {}, maxAccum: {}, startAtk: {}, atkAccum: {}, indom: {} };
+    [A, B, C].forEach(u => { ctx2.startHp[u.uid] = { hp: u.hp, maxHp: u.maxHp }; ctx2.startAtk[u.uid] = u.atk; });
+
+    const elOf = uid => document.querySelector('.cc[data-uid="' + uid + '"]');
+    const elA = elOf(A.uid), elC = elOf(C.uid);
+    if (!elA || !elC) return { bad: '找不到战场卡 DOM' };
+    const read = el => ({
+      atk: (el.querySelector('.stp.atk') || {}).textContent || '',
+      hp: (el.querySelector('.stp.hp') || {}).textContent || '',
+      striking: el.classList.contains('striking'),
+      bump: !!(el.querySelector && el.querySelector('.stp.atk.atk-bump'))
+    });
+
+    const before = read(elA);
+    const beforeC = read(elC);
+    /* 事件序 = 引擎真实产物：buff(+2攻) → heal(+2血/+2上限) → 同轨 strike×2 → hurt×2 */
+    const fx = [
+      { t: 'buff', uid: A.uid, n: 2, name: A.name, owner: 0 },
+      { t: 'heal', uid: A.uid, n: 2, dMax: 2, name: A.name, owner: 0 },
+      { t: 'strike', atk: A.uid, def: B.uid, n: 4, phase: 1, pairSeq: 11 },
+      { t: 'strike', atk: B.uid, def: A.uid, n: 3, phase: 1, pairSeq: 11 },
+      { t: 'hurt', uid: B.uid, n: 4, pairSeq: 11 },
+      { t: 'hurt', uid: A.uid, n: 3, pairSeq: 11 }
+    ];
+    playFxStream(fx, null, ctx2);
+    await new Promise(res => setTimeout(res, 150));      // 增益组（320ms）内、碰撞组之前
+    const mid = read(elA);
+    const midMs = 150;
+
+    /* 反证 B：同批之后，对 C 播一条**不带 dMax** 的 heal —— 分母不该涨（旧 bug 现场） */
+    const ctx3 = { startHp: {}, hpAccum: {}, maxAccum: {}, startAtk: {}, atkAccum: {}, indom: {} };
+    ctx3.startHp[C.uid] = { hp: C.hp, maxHp: C.maxHp };
+    ctx3.startAtk[C.uid] = C.atk;
+    playFxStream([{ t: 'heal', uid: C.uid, n: 2, name: C.name, owner: 0 }], null, ctx3);
+    await new Promise(res => setTimeout(res, 60));
+    const revC = read(elC);
+    if (window.fxCancelAll) fxCancelAll();
+    return { before, mid, midMs, beforeC, revC };
+  });
+
+  const atkNum = s => parseFloat(String(s.atk).replace(/[^\d.-]/g, '')) || 0;
+  const hpDen = s => { const m = String(s.hp).match(/\/\s*(\d+)/); return m ? +m[1] : -1; };
+  const ok = !r.bad
+    && r.before.atk === '⚔2' && String(r.before.hp).indexOf('3') >= 0   // 起点：2 攻 / 3 血（满血时不显分母）
+    && atkNum(r.mid) === 4                                     // +2 攻已落地（旧行为=2）
+    && hpDen(r.mid) === 5                                      // 上限同步涨（旧 bug=3 ⇒ 5/3）
+    && r.mid.striking === false                                // 数字落下时还没开撞
+    && r.mid.bump === true                                     // 有金色落数高亮
+    && hpDen(r.revC) === 3 && r.revC.hp.indexOf('5') >= 0       // 反证：无 dMax ⇒ 5/3 分母不涨
+    && !errs.length;
+  await ctx.close();
+  record('U89', '增益「落数」早于碰撞（攻值当帧变 + 上限同步 + 反证）', ok,
+    `起点 ${r.before.atk}/${r.before.hp} → ${r.midMs}ms ${r.mid.atk}/${r.mid.hp} `
+    + `striking=${r.mid.striking} 高亮=${r.mid.bump} `
+    + `· 反证(无 dMax 应停在分母 3)=${r.revC.hp} · errs=${errs.join('|')}`);
+}
+
+/* ⭐ 2026-11-27 回归【U86】：格挡方带【疾步】时的演出完整性。
+ *   补 U74 没覆盖的两件事：
+ *     ① 真实 `captureQuickNow()` 能不能把"格挡者疾步"抄进表（U74 是手造 ctx.quick，属假绿）；
+ *     ② 该场景下两段是否**真的位移** —— 判据用 matrix 解析出的像素，**不用** `transform!=='none'`
+ *        （单位矩阵也算非 none，2026-11-27 踩过一次假绿）。
+ *   反证：`quick[攻方]` 必须是 false，否则说明表构造把双方都标成疾步了。 */
+async function U86(browser) {
+  const { ctx, page, errs } = await newPage(browser);
+  const r = await page.evaluate(async () => {
+    const sleep = (ms) => new Promise((x) => setTimeout(x, ms));
+    const M = window.MUF;
+    startMatch(false);
+    document.getElementById('titleScreen').classList.remove('open');
+    const mull = document.getElementById('mullPick'); if (mull) mull.classList.remove('open');
+    const g = window.G, P = g.players[0], O = g.players[1];
+    [P, O].forEach((x) => { x.bench = []; x.field = []; x.hand = []; x.deck = []; x.discard = []; });
+    g.opening = null; g.phase = 'action'; g.active = 0; g.token = 0; P.energy = 99; O.energy = 99;
+    const UNIT = Object.keys(M.CARD).filter((id) => M.CARD[id].type === '单位' && !M.CARD[id].isCommander);
+    let seq = 97000;
+    function put(pl, id, hp, atk, kws) {
+      const cd = { uid: ++seq, def: M.CARD[id], cardId: id, owner: pl.idx, kind: 'regular' };
+      pl.hand.push(cd); const a0 = g.active; g.active = pl.idx;
+      M.humanPlayAI(g, pl, cd, []); g.active = a0;
+      const u = pl.bench.filter(Boolean).pop();
+      if (u) { u.hp = hp; u.maxHp = hp; u.baseMaxHp = hp; u.atk = atk; u.baseAtk = atk;
+               (kws || []).forEach((k) => u.keywords.add(k)); }
+      return u;
+    }
+    const A = put(P, UNIT[0], 9, 8, []);          // 攻方：常规
+    const B = put(O, UNIT[3], 9, 2, ['疾步']);    // 格挡方：疾步
+    P.bench = []; O.bench = [];
+    P.field = [null, A, null, null, null]; O.field = [null, B, null, null, null];
+    A.zone = 'field'; B.zone = 'field';
+    render(); await sleep(260);
+
+    const preRect = captureUnitRects();
+    g.fx = []; g._fxSeq = 0;
+    g.combat = { beat: 7, pass7: 2, att: P, def: O, challenges: [], afterStack: 5,
+                 attackers: [A], pairs: [{ attackerUid: A.uid, blockerUid: B.uid }] };
+    g.pending = null; g.pendingChoice = null; g.stack = []; g.stackPass = 0; g.phase = 'combat';
+
+    const qk = captureQuickNow();                 // ⭐ 真实构造（U74 没有这一步）
+    const qkBlock = !!(qk && qk.quick && qk.quick[B.uid] === true);
+    const qkAtk = !!(qk && qk.quick && qk.quick[A.uid] === false);
+
+    try { M.run(g, null); } catch (e) { }
+    const fx = (g.fx || []).map((x) => Object.assign({}, x));
+    const strikes = fx.filter((x) => x.t === 'strike');
+    const twoSeg = strikes.length === 2
+      && strikes[0].phase === 'quick' && strikes[0].atk === B.uid
+      && strikes[1].phase === 'normal' && strikes[1].atk === A.uid;
+
+    const parse = (t) => {
+      if (!t || t === 'none') return { x: 0, y: 0 };
+      let m = t.match(/matrix\(([^)]+)\)/);
+      if (m) { const p = m[1].split(',').map(parseFloat); return { x: p[4] || 0, y: p[5] || 0 }; }
+      m = t.match(/matrix3d\(([^)]+)\)/);
+      if (m) { const p = m[1].split(',').map(parseFloat); return { x: p[12] || 0, y: p[13] || 0 }; }
+      return { x: 0, y: 0 };
+    };
+    let maxA = 0, maxB = 0, cold = 0, warm = 0;
+    const ctx2 = { startHp: {}, hpAccum: {}, indom: {}, startCity: null, cityAccum: [0, 0],
+                   preRect: preRect, pairOf: {}, quick: (qk && qk.quick) || {}, pierce: null };
+    const iv = setInterval(() => {
+      const ea = elByUid(A.uid), eb = elByUid(B.uid);
+      if (ea) { const v = parse(getComputedStyle(ea).transform); maxA = Math.max(maxA, Math.abs(v.x) + Math.abs(v.y)); }
+      if (eb) { const v = parse(getComputedStyle(eb).transform); maxB = Math.max(maxB, Math.abs(v.x) + Math.abs(v.y)); }
+      if (document.querySelectorAll('.castburst.hit.cold').length) cold++;
+      if (document.querySelectorAll('.castburst.hit:not(.cold)').length) warm++;
+    }, 16);
+    await new Promise((res) => { playFxStream(fx, () => res(), ctx2); setTimeout(res, 4200); });
+    clearInterval(iv);
+    return { qkBlock, qkAtk, twoSeg, strikes: strikes.map((x) => x.phase + ':' + x.atk + '>' + x.def),
+             maxA: Math.round(maxA), maxB: Math.round(maxB), cold, warm };
+  });
+
+  const ok = r.qkBlock && r.qkAtk && r.twoSeg && r.maxA >= 15 && r.maxB >= 15 && r.cold > 0 && !errs.length;
+  await ctx.close();
+  record('U86', '格挡方带疾步：真实疾步表 + 两段位移(px) + 先制冷色', ok,
+    `疾步表[格挡者]=${r.qkBlock} · 攻方非疾步=${r.qkAtk} 两段=${r.twoSeg}(${r.strikes.join(' ')}) `
+    + `位移 A=${r.maxA}px B=${r.maxB}px 冷帧=${r.cold} 暖帧=${r.warm}`
+    + (errs.length ? ' · errs=' + errs.join('|') : ''));
+}
+
+/* ⭐ 2026-11-27 回归【U87】：塌批路径的**冲刺体**必须看得见。
+ *   背景：`.strike-proxy` 此前只有类名、**没有任何 CSS 规则** ⇒ 一个透明空盒子，
+ *   塌批（先 render、卡已回营）时玩家看到"人没冲过去"，只有碰撞光。
+ *   判据：代理体出现 ≥1 次、尺寸 > 40px、**背景色不透明**（旧实现是 rgba(0,0,0,0)）。 */
+async function U87(browser) {
+  const { ctx, page, errs } = await newPage(browser);
+  const r = await page.evaluate(async () => {
+    const sleep = (ms) => new Promise((x) => setTimeout(x, ms));
+    const M = window.MUF;
+    startMatch(false);
+    document.getElementById('titleScreen').classList.remove('open');
+    const g = window.G, P = g.players[0], O = g.players[1];
+    [P, O].forEach((x) => { x.bench = []; x.field = []; x.hand = []; x.deck = []; x.discard = []; });
+    g.opening = null; g.phase = 'action'; g.active = 0; g.token = 0; P.energy = 99; O.energy = 99;
+    const UNIT = Object.keys(M.CARD).filter((id) => M.CARD[id].type === '单位' && !M.CARD[id].isCommander);
+    let seq = 98000;
+    function put(pl, id, hp, atk, kws) {
+      const cd = { uid: ++seq, def: M.CARD[id], cardId: id, owner: pl.idx, kind: 'regular' };
+      pl.hand.push(cd); const a0 = g.active; g.active = pl.idx;
+      M.humanPlayAI(g, pl, cd, []); g.active = a0;
+      const u = pl.bench.filter(Boolean).pop();
+      if (u) { u.hp = hp; u.maxHp = hp; u.baseMaxHp = hp; u.atk = atk; u.baseAtk = atk;
+               (kws || []).forEach((k) => u.keywords.add(k)); }
+      return u;
+    }
+    const A = put(P, UNIT[0], 9, 8, []);
+    const B = put(O, UNIT[3], 9, 2, ['疾步']);
+    P.bench = []; O.bench = [];
+    P.field = [null, A, null, null, null]; O.field = [null, B, null, null, null];
+    A.zone = 'field'; B.zone = 'field';
+    render(); await sleep(260);
+    const preRect = captureUnitRects();
+    g.fx = []; g._fxSeq = 0;
+    g.combat = { beat: 7, pass7: 2, att: P, def: O, challenges: [], afterStack: 5,
+                 attackers: [A], pairs: [{ attackerUid: A.uid, blockerUid: B.uid }] };
+    g.pending = null; g.pendingChoice = null; g.stack = []; g.stackPass = 0; g.phase = 'combat';
+    const qk = captureQuickNow();
+    try { M.run(g, null); } catch (e) { }
+    const fx = (g.fx || []).map((x) => Object.assign({}, x));
+    render();                                   // ⭐ 先 render ⇒ 卡回营 ⇒ 触发 proxy 分支
+    await sleep(240);
+    const ctx2 = { startHp: {}, hpAccum: {}, indom: {}, startCity: null, cityAccum: [0, 0],
+                   preRect: preRect, pairOf: {}, quick: (qk && qk.quick) || {}, pierce: null };
+    let seen = 0, w = 0, h = 0, hasImg = 0, bg = '';
+    const iv = setInterval(() => {
+      const ps = document.querySelectorAll('.strike-proxy');
+      if (ps.length) {
+        seen = Math.max(seen, ps.length);
+        ps.forEach((p) => {
+          const r2 = p.getBoundingClientRect();
+          w = Math.max(w, Math.round(r2.width));
+          h = Math.max(h, Math.round(r2.height));
+          if (p.querySelector('img')) hasImg++;
+          bg = getComputedStyle(p).backgroundColor;
+        });
+      }
+    }, 12);
+    await new Promise((res) => { playFxStream(fx, () => res(), ctx2); setTimeout(res, 4000); });
+    clearInterval(iv);
+    return { seen, w, h, hasImg, bg, atkOffField: !elByUid(A.uid).closest('.lane') };
+  });
+
+  const opaque = r.bg && r.bg !== 'rgba(0, 0, 0, 0)' && r.bg !== 'transparent';
+  const ok = r.seen > 0 && r.w > 40 && r.h > 40 && opaque && !errs.length;
+  await ctx.close();
+  record('U87', '塌批冲刺体可见（有尺寸 + 不透明底 + 含卡图）', ok,
+    `proxy ${r.seen} 次 · ${r.w}×${r.h} · 卡图采样 ${r.hasImg} · 底=${r.bg}`
+    + ` · 攻击者已离场=${r.atkOffField}` + (errs.length ? ' · errs=' + errs.join('|') : ''));
+}
+
+/* ⭐ 2026-11-28 回归【U88】：常规 vs 常规 = **对撞**，哪怕格挡者被一击打死。
+ *   旧实现：引擎顺序是 strike→strike→hurt(格挡者)→**die**→hurt(攻方)，
+ *   分组遇 die 就停止收 hurt ⇒ 只收到 1 条 ⇒ `solo` 误判为"单方出手"，
+ *   实测攻方冲 46px、格挡者只 16px 且延后一组（双向对撞退化成先后撞）。
+ *   判据：同组 2 strikes + **2 hurts**、没有独立的 hits 拆组、双方位移都 ≥ 40px。 */
+async function U88(browser) {
+  const { ctx, page, errs } = await newPage(browser);
+  const r = await page.evaluate(async () => {
+    const sleep = (ms) => new Promise((x) => setTimeout(x, ms));
+    const M = window.MUF;
+    startMatch(false);
+    document.getElementById('titleScreen').classList.remove('open');
+    const mull = document.getElementById('mullPick'); if (mull) mull.classList.remove('open');
+    const g = window.G, P = g.players[0], O = g.players[1];
+    [P, O].forEach((x) => { x.bench = []; x.field = []; x.hand = []; x.deck = []; x.discard = []; });
+    g.opening = null; g.phase = 'action'; g.active = 0; g.token = 0; P.energy = 99; O.energy = 99;
+    const UNIT = Object.keys(M.CARD).filter((id) => M.CARD[id].type === '单位' && !M.CARD[id].isCommander);
+    let seq = 99000;
+    function put(pl, id, hp, atk, kws) {
+      const cd = { uid: ++seq, def: M.CARD[id], cardId: id, owner: pl.idx, kind: 'regular' };
+      pl.hand.push(cd); const a0 = g.active; g.active = pl.idx;
+      M.humanPlayAI(g, pl, cd, []); g.active = a0;
+      const u = pl.bench.filter(Boolean).pop();
+      if (u) { u.hp = hp; u.maxHp = hp; u.baseMaxHp = hp; u.atk = atk; u.baseAtk = atk;
+               (kws || []).forEach((k) => u.keywords.add(k)); }
+      return u;
+    }
+    const A = put(P, UNIT[0], 9, 8, []);          // 攻方 8 攻 9 血
+    const B = put(O, UNIT[3], 2, 4, []);          // 格挡者 4 攻 **2 血**（必被秒），双方都无疾步
+    P.bench = []; O.bench = [];
+    P.field = [null, A, null, null, null]; O.field = [null, B, null, null, null];
+    A.zone = 'field'; B.zone = 'field';
+    render(); await sleep(260);
+
+    const preRect = captureUnitRects();
+    g.fx = []; g._fxSeq = 0;
+    g.combat = { beat: 7, pass7: 2, att: P, def: O, challenges: [], afterStack: 5,
+                 attackers: [A], pairs: [{ attackerUid: A.uid, blockerUid: B.uid }] };
+    g.pending = null; g.pendingChoice = null; g.stack = []; g.stackPass = 0; g.phase = 'combat';
+    const qk = captureQuickNow();
+    try { M.run(g, null); } catch (e) { }
+    const fx = (g.fx || []).map((x) => Object.assign({}, x));
+    const groups = fxBuildGroups(fx.map((x) => Object.assign({}, x)));
+
+    const parse = (t) => {
+      if (!t || t === 'none') return { x: 0, y: 0 };
+      let m = t.match(/matrix\(([^)]+)\)/);
+      if (m) { const p = m[1].split(',').map(parseFloat); return { x: p[4] || 0, y: p[5] || 0 }; }
+      return { x: 0, y: 0 };
+    };
+    let maxA = 0, maxB = 0, tA = -1, tB = -1;
+    const t0 = performance.now();
+    const ctx2 = { startHp: {}, hpAccum: {}, indom: {}, startCity: null, cityAccum: [0, 0],
+                   preRect: preRect, pairOf: {}, quick: (qk && qk.quick) || {}, pierce: null };
+    /* ⭐ 判"是否同时对撞"要看**首次位移的时刻差**，不是位移大小——
+     *   位移会被受击后仰 / 死亡翻转叠加，读数不可比（旧版 A=46 B=12 就是混了三种动画）。 */
+    const iv = setInterval(() => {
+      const ea = elByUid(A.uid), eb = elByUid(B.uid);
+      if (ea) { const v = parse(getComputedStyle(ea).transform); const m = Math.abs(v.x) + Math.abs(v.y);
+                maxA = Math.max(maxA, m); if (m > 5 && tA < 0) tA = performance.now() - t0; }
+      if (eb) { const v = parse(getComputedStyle(eb).transform); const m = Math.abs(v.x) + Math.abs(v.y);
+                maxB = Math.max(maxB, m); if (m > 5 && tB < 0) tB = performance.now() - t0; }
+    }, 16);
+    await new Promise((res) => { playFxStream(fx, () => res(), ctx2); setTimeout(res, 4000); });
+    clearInterval(iv);
+
+    const clash = groups.filter((x) => x.kind === 'clash');
+    const hitsGroups = groups.filter((x) => x.kind === 'hits' && (x.hurts || []).length);
+    const g0 = clash[0] || { strikes: [], hurts: [] };
+    return {
+      nClash: clash.length,
+      nStrikes: (g0.strikes || []).length,
+      nHurts: (g0.hurts || []).length,
+      nStrayHits: hitsGroups.length,
+      maxA: Math.round(maxA), maxB: Math.round(maxB),
+      tA: Math.round(tA), tB: Math.round(tB), dt: Math.round(Math.abs((tA < 0 ? 9999 : tA) - (tB < 0 ? 9999 : tB))),
+      dieGroups: groups.filter((x) => x.kind === 'die').length
+    };
+  });
+
+  const ok = r.nClash === 1 && r.nStrikes === 2 && r.nHurts === 2
+    && r.nStrayHits === 0 && r.maxA > 8 && r.maxB > 8 && r.dt <= 80 && !errs.length;
+  await ctx.close();
+  record('U88', '常规vs常规对撞（格挡者被秒也不退化）', ok,
+    `clash 组=${r.nClash} · 组内 strikes=${r.nStrikes} hurts=${r.nHurts} · 游离 hits 组=${r.nStrayHits}`
+    + ` · 首次位移 A=${r.tA}ms B=${r.tB}ms 差=${r.dt}ms（≤80 才算同时）· 幅度 A=${r.maxA}px B=${r.maxB}px`
+    + (errs.length ? ' · errs=' + errs.join('|') : ''));
+}
+
 (async () => {
   const t0 = Date.now();
   const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--allow-file-access-from-files'] });
-  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46, U47, U48, U49, U50, U51, U52, U53, U54, U55, U56, U57, U58, U59, U60, U61, U62, U63, U64, U65, U66, U67, U68, U69, U70, U71, U72, U73, U74, U75, U76, U77, U78, U79, U80, U81, U82, U83, U84 };
+  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46, U47, U48, U49, U50, U51, U52, U53, U54, U55, U56, U57, U58, U59, U60, U61, U62, U63, U64, U65, U66, U67, U68, U69, U70, U71, U72, U73, U74, U75, U76, U77, U78, U79, U80, U81, U82, U83, U84, U85, U86, U87, U88, U89 };
   console.log('\n=== probe_ux · 可感知性闸门 ===');
   console.log('目标：' + URL_BASE + '\n');
   for (const [id, fn] of Object.entries(ALL)) {

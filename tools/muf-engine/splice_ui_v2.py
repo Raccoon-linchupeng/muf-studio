@@ -127,7 +127,9 @@ def main():
     assert out.count(old_ui) == 1, '界面脚本块定位失败'
     out = out.replace(old_ui, '<script>' + nl + ui_src + nl + '</script>', 1)
 
-    assert 'REAL' not in out, '⚠️ 还残留 REAL 引用'
+    # ⚠️ 不要在 out 上查 `REAL`：BGM 的 base64 里可能随机出现大写 "REAL"（2026-11-27 实测），
+    #    会把正常构建误判成“垫片残留”。要查的是**界面源码**本身。
+    assert 'REAL' not in ui_src, '⚠️ UI 源码里还残留 REAL 引用'
     with io.open(DST, 'w', encoding='utf-8', newline='') as f:
         f.write(out)
     print('✅ 已写回 %s（%.1f KB）' % (DST, os.path.getsize(DST) / 1024.0))

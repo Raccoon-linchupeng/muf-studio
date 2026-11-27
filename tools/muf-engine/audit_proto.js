@@ -143,14 +143,14 @@ console.log('\n════════ ⑥ demo 自包含（单文件打开也�
 //   ⚠️ 2026-10-12 用户实测「点了几个按钮都没反应」：index.html 原来引 3 个外部脚本，
 //   一旦被单独打开 / 被"只 serve 一个 html"的预览服务托管 → 三个外链全 404 →
 //   MUF/MUF_AI/MUF_DATA 全 undefined → restart('SD') 抛异常 → 所有 onclick 静默失效。
-//   ⇒ demo 必须**自包含**：外链 0 个 + 4 段内联副本与源文件逐字节一致（跑 python sync_demo.py 同步）。
+//   ⇒ demo 必须**自包含**：外链 0 个 + 全部 SYNC 内联副本与源文件逐字节一致（跑 python sync_demo.py 同步）。
 {
   const fs = require('fs'), path = require('path');
   const html = fs.readFileSync(path.join(__dirname, 'demo/index.html'), 'utf8');
   const ext = [...html.matchAll(/<script[^>]*\bsrc\s*=\s*"([^"]+)"/g)].map(m => m[1]);
   chk(!ext.length, `demo/index.html 不依赖外部脚本（实际：${ext.join('、') || '无'}）`);
   const blocks = [...html.matchAll(/<script>\/\*=== SYNC ([^\s]+) ===\*\/\r?\n([\s\S]*?)\r?\n\/\*=== \/SYNC ===\*\/<\/script>/g)];
-  chk(blocks.length === 4, `内联 SYNC 块 = 4 段（实际 ${blocks.length}：${blocks.map(m => m[1]).join('、')}）`);
+  chk(blocks.length >= 4, `内联 SYNC 块 ≥ 4 段（实际 ${blocks.length}：${blocks.map(m => m[1]).join('、')}）`);
   const nl = html.indexOf('\r\n') >= 0 ? '\r\n' : '\n';
   const stale = blocks.filter(m => {
     let src = fs.readFileSync(path.join(__dirname, m[1]), 'utf8');
@@ -158,7 +158,7 @@ console.log('\n════════ ⑥ demo 自包含（单文件打开也�
     return src !== m[2];
   }).map(m => m[1]);
   chk(!stale.length, `内联副本与源文件一致（过期：${stale.join('、') || '无'}；过期就跑 python sync_demo.py）`);
-  if (!ext.length && !stale.length && blocks.length === 4) note('demo/index.html 自包含：双击即玩 / 单文件预览 / 单独发出去都能跑');
+  if (!ext.length && !stale.length && blocks.length >= 4) note('demo/index.html 自包含：双击即玩 / 单文件预览 / 单独发出去都能跑');
 }
 
 console.log('\n════════ 汇总 ════════');
