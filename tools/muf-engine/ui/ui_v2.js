@@ -10352,6 +10352,13 @@ function ensureSettings() {
     '</ul>' +
     '<div class="mufset-callout"><b>反馈请带：</b>模式 / 关卡 / 回合 / 卡组 / 你预期什么 / 实际发生了什么。截图更好。</div>' +
     '<p class="mufset-fine"><b>已知：</b>手机竖屏仅兜底；无联机、无云存档；部分统帅 Lv2/Lv3 立绘未接。</p>' +
+    /* ⭐ 2026-11-28：正式首测 —— 反馈问卷放进「测试说明」，测试者不用问作者要链接 */
+    '<div class="mufset-callout" style="margin-top:14px"><b>玩完请填反馈问卷（约 6 分钟）</b><br>'
+    + '我们只想知道你在哪里卡住、哪张牌没看懂，不评价好坏。' +
+    '<div style="margin-top:9px"><a href="https://wj.qq.com/s2/28860883/vhci" target="_blank" rel="noopener" '
+    + 'style="display:inline-block;padding:7px 15px;border-radius:999px;border:1px solid rgba(224,179,76,.55);'
+    + 'background:rgba(224,179,76,.16);color:#f2d99a;text-decoration:none;font-size:12.5px;letter-spacing:.04em">'
+    + '打开问卷</a></div></div>' +
     '</div></div>';
   document.body.appendChild(panel);
 
