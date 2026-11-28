@@ -232,7 +232,8 @@ CREATE INDEX idx_runs_user ON runs(user_id, updated_at DESC);
     "p0": { "faction": "SD", "deck": "白骨渡口", "cmd": "SD-02", "city": 12, "max": 28 },
     "p1": { "faction": "CB", "deck": "焚城",     "cmd": "CB-01", "city": 0,  "max": 22 },
     "firstPlayer": 1, "turns": 11, "winner": 0,
-    "node": null
+    "node": null,                 // 标准 = null；征途 = 关卡号 1..7（进 D1 的 node 列）
+    "run": null                   // 标准 = null；征途 = {runSeed,rank,level,totalLevels,hero}
   },
   "units": { /* uid → 卡面快照，见 5.2 */ },
   "beats": [ /* L1：逐拍指针事件，见 5.3 */ ],
@@ -294,6 +295,13 @@ CREATE INDEX idx_runs_user ON runs(user_id, updated_at DESC);
 
 ---
 
+> **2026-11-28 实测口径（征途接线后）**
+> 征途每关是独立一局，`game.seed = run.seed + level*101` —— **每关 seed 都不同**，`matches.id = seed_startedAt` 串不成一次爬塔。
+> 所以 L0 必须带 `run.runSeed`（`run.js:66` 的 `run.seed`，跨关稳定）与 `node`（关卡号）。
+> 接线点：`jrBeginLevel()` 调 `MUF_REP.begin(..., {runSeed,rank,level,totalLevels,hero})`；`renderJourneyEnd()` 调 `finish(G)`。
+> ⛔ 这条路径**不走 `startMatch`**，所以 `begin` 必须显式调用 —— 之前就是漏在这里，PvE 一条战报都没有。
+> 已知：**中途退出/回首页的那一关不记录**（无 winner，与标准局同口径）。
+
 ## 6. 自动上传的工程细节
 
 ### 6.1 触发点
@@ -301,8 +309,8 @@ CREATE INDEX idx_runs_user ON runs(user_id, updated_at DESC);
 | 事件 | 上传 | mode |
 |---|---|---|
 | 标准局城池归零（`G.winner !== null`） | ✅ | `standard` |
-| 征途单关结束 | ✅ | `journey`，带 `node` |
-| 征途整局通关/死亡 | ✅ 额外一条汇总 | `journey_summary` |
+| 征途单关结束（`renderJourneyEnd`） | ✅ 每关一条 | `journey`，带 `node` = 关卡号 |
+| 征途整局通关/死亡 | ❌ **不另发汇总**（2026-11-28 改判） | 由最后一关的 `winner` + `node === totalLevels` 推；run 级上下文写在每条 L0 的 `run` 里 |
 | 教学局 | ❌ | — |
 | 中途返回标题 / 关页面 | ❌ | — |
 
