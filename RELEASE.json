@@ -1,11 +1,11 @@
 {
   "version": "0.7.1",
-  "build": "4f1ab9d",
+  "build": "aa8863b",
   "date": "2026-11-28",
   "dirty": false,
-  "dist_bytes": 1154094,
-  "dist_sha256": "cef5600d9298205c2c53ffed9c7a98e0f52747114ebecd8470398da7957ca974",
+  "dist_bytes": 1155669,
+  "dist_sha256": "86abf3f90c37b04c80b428487e02f9a5a9b0b90440aa79396c30770c8f11df58",
   "url": "https://muf-demo.pages.dev",
   "verified_online": false,
-  "note": "v0.7.1 · 首次对外测试包（此前 0.7.0 及更早均未上传，这是第一批真正发出去的版本）。内容：① 团队码预填 6KQQY5F3（100 人 / 30 天），入口文案「加入测试」；② 测试身份搬到首页 ⚙ 设置（未登记 / 已登记·昵称 + 加入测试 / 更换测试码 / 用恢复码登录），☰ 菜单入口删除；③ 删除「数据上传开关」与「不参与」，昵称占位符去掉示例名；④ 全局统一滚动条（10px 金色 thumb 32% / hover 58%、track 白 3.5%、Firefox scrollbar-color 继承），图鉴与工坊保留自有 8px；⑤ 设置 → 测试说明页内置「打开问卷」按钮（wj.qq.com/s2/28860883/vhci）。验证：ui_test 全绿（静态 4 项 + A–K + 103 张详情）/ probe_ux --only U2 1/1 / sync_demo --check 14/14 / smoke 13/13 / 滚动条读伪元素计算样式（.mufset-card·#logDrawer·#jnPick = 10px + rgba(224,179,76,.32)）/ 问卷按钮 84×39、href 与 target=_blank 正确。⏳ 待用户把 dist 拖到 Cloudflare Pages；上传后跑 tools/release/verify_online.js 并把 verified_online 改 true。已知限制：换码不迁移历史局（需后端 /api/reclaim + CF_TOKEN）/ 旧码 UNFMX4NU 未撤销 / 征途采集未接前端（PvE 无战报）/ 未领码不上传（但码已预填，点两下即可）。"
+  "note": "v0.7.1 · 首次对外测试包（0.7.0 及更早均未上传，这是第一批真正发出去的版本）。内容：① 团队码预填 6KQQY5F3（100 人 / 30 天）+ 入口文案「加入测试」；② 测试身份搬到首页 ⚙ 设置（未登记 / 已登记·昵称 + 加入测试 / 更换测试码 / 用恢复码登录），☰ 菜单入口删除；③ 删除「数据上传开关」与「不参与」，昵称占位符去掉示例；④ 全局统一滚动条（10px 金色 thumb 32% / hover 58%），图鉴与工坊保留自有 8px；⑤ 设置 → 测试说明内置「打开问卷」（wj.qq.com/s2/28860883/vhci）；⑥ **征途模式接上战报**：jrBeginLevel 补 begin、renderJourneyEnd 补 finish，每关一条，L0 新增 run{runSeed,rank,level,totalLevels,hero}，关卡号写 D1 的 node 列。验证：ui_test 全绿 / probe_journey 84/84 / probe_ux --only U2 1/1 / sync_demo --check 14/14 / smoke 13/13；征途上传用 fetch 拦截实测（不打真库）：两关 → 2 条 POST（mode=journey、node=1/2、run 完整），喂一对 strike/hurt 后 beats=1 / fx=2 / units=18 / log=10；标准模式回归 mode=standard、node=null、run=null、units=66。⏳ 待用户上传 dist 到 Cloudflare Pages（线上仍 0.6.4 / e412bfe），上传后跑 verify_online.js 并把 verified_online 改 true。已知限制：换码不迁移历史局（需 /api/reclaim + CF_TOKEN）/ 旧码 UNFMX4NU 未撤 / 未领码不上传（码已预填，点两下即可）/ 征途中途退出的那关不记录（无 winner，与标准模式一致）。"
 }
