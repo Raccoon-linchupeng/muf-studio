@@ -10259,11 +10259,18 @@ function renderArm(p) {
   var arms = D.armaments.filter(function (x) { return x.faction_code === p.faction; });
   arms.sort(function (x, y) { return x.tier - y.tier; });
   var html = '<div class="cap"><span>军备值</span><b>' + p.supply + ' / ' + RN.SUPPLY_CAP + '</b></div><div class="armcards">';
-  var canAct = G.pending && G.pending.type === 'action' && G.active === G.human;
+  /* ⭐ 2026-11-28（用户报：拍3 摆人 / 拍5 格挡时军备坞三档全灰）：
+   *   旧判据 `pending.type === 'action'` 只认行动段，把整个战斗七拍的军备都挡在门外，
+   *   但规则 §6.2 写明「军备法术与同速常规牌完全一致（同步可在战斗阶段打）」，
+   *   引擎 whyNot(armInst) 在拍3/拍5 我方行动权下也返回 null。
+   *   ⇒ 改为与手牌同一条判据链（active + pending + M.whyNot），不再自造第二套门禁。
+   *   ⛔ 保留 `G.active === G.human`——非行动方仍灰（引擎 whyNot='turn'），与手牌同口径。 */
+  var canAct = G && G.pending && G.pending.type !== 'opening' && G.active === G.human;
   html += arms.map(function (a) {
-    var afford = p.supply >= a.supply_cost;
-    var used = !!(p.armUsedTurn && p.armUsedTurn[a.tier]);      // ⭐ 每档每回合 1 次
-    var ok = afford && canAct && !used;
+    var used = !!(p.armUsedTurn && p.armUsedTurn[a.tier]);      // ⭐ 每档每回合 1 次（仍用于「已用」标记）
+    var ai = canAct ? M.armInst(p, a.tier) : null;
+    var why = canAct ? (ai ? M.whyNot(G, p, ai) : 'other') : 'turn';
+    var ok = why === null;
     var art = armArt(a);
     // ⭐ 2026-10-21（B3）：单位类军备的身材写在 effect 字段（"0/2"），
     //    旧版把 "0/2" 当效果文本打印、且底部没有身材位 ⇒ 现在按常规单位牌显示。
@@ -10286,7 +10293,12 @@ function renderArm(p) {
   $$('#armdock .armcard').forEach(function (btn) {
     btn.onclick = function () {
       if (!tutAllow('arm')) { tutDeny(); return; }
-      if (btn.disabled) { toast('<span class="tag">不可用</span>军备值不足，或当前不是你的行动环节', 2000); return; }
+      if (btn.disabled) {
+        var tier0 = +btn.getAttribute('data-arm');
+        var inst0 = M.armInst(me(), tier0);
+        var why0 = (G.active !== G.human) ? 'turn' : (inst0 ? M.whyNot(G, me(), inst0) : 'other');
+        whyNotToast(inst0, why0); return;
+      }
       var p2 = me(); if (!p2) return;
       var tier = +btn.getAttribute('data-arm');
       var tid = 'ARM ' + p2.faction + '-' + tier;           // ⛔ 引擎键带空格（'ARM SD-3'）
