@@ -1,11 +1,11 @@
 {
-  "version": "0.7.0",
-  "build": "bd3df55",
+  "version": "0.7.1",
+  "build": "a723c25",
   "date": "2026-11-28",
   "dirty": false,
-  "dist_bytes": 1168460,
-  "dist_sha256": "57ef3098869d10dc296aef1ca6189dcb47c9e27ef269fe7b94dff8cb59dc0749",
+  "dist_bytes": 1169097,
+  "dist_sha256": "f87867d718634ed42c006eb2b85ef5459f094640b065184c3a46c5d33afdf846",
   "url": "https://muf-demo.pages.dev",
   "verified_online": false,
-  "note": "v0.7.0（卡组构筑界面换代：四步向导 → 单屏卡组匣 v6.1；征途 RANK 进度系统：逐档解锁 + 提前解锁；演出「落数」时序修复；8 条归墟 BGM；首页 ⚙ 设置；AI 格挡估值与定价打分；后端方案 + server 骨架，不入构建）。本地校验：probe_ux 80/80（427.9s，含 U85–U89）、card_test 173/173、ui_test 全绿（A–K + 103 张详情）、probe_deckedit 58/58、probe_journey 84/84、audit_proto 0 问题、sync_demo --check 14/14、splice_ui_v2 --check 一致、smoke 13/13、dist 上 U85/U89 抽验绿。⏳ 待用户手动上传 dist 到 Cloudflare Pages 后，跑 verify_online.js 并把 verified_online 改 true。dist 构建戳 bd3df55（chore(release) 提交）；HEAD 若因纯文档提交再前进一位，仅 RELEASE/文档改动不算 dist 过期。已知限制：① AI 改动只过规则闸门，无改动前后胜率对照；② 演出期仍有护盾层数 / 关键词徽章 / 统帅等级未做当帧落数（台账 §3）；③ 卡组工坊仅真机验过 1280/1440，≤1080 上下堆叠未核；④ server/ 未接前端。"
+  "note": "v0.7.1（测试招募前的入口减负）：团队码预填进认领面板（测试者只需取名，光标自动落在名字框、回车提交）；入口文案「输入测试码」→「加入测试」；团队码 6KQQY5F3（100 人 / 30 天），旧码 UNFMX4NU（10 人）仍在有效期未撤销。验证：真机 Edge 读数 code=6KQQY5F3 / activeElement=repName / 无 pageerror；probe_ux --only U2 1/1；smoke 13/13。⏳ 待用户手动上传 dist 到 Cloudflare Pages（本机无 wrangler/CF token），上传后跑 verify_online.js 并把 verified_online 改 true。已知限制沿用 0.7.0：AI 只过规则闸门无胜率对照 / 演出层三类数值未当帧落数 / 工坊仅验 1280-1440 / 征途采集未接前端。"
 }
