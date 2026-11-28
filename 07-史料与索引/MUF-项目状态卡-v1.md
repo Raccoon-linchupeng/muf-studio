@@ -16,8 +16,7 @@
 
 | 项 | 值 |
 |---|---|
-| 游戏本体 | <https://muf-demo.pages.dev> · **v0.7.2 / c8ae8d6**（`verify_online.js` 已核对「线上 = 本地 dist」） |
-| 本地 dist（**未上线**） | **v0.8.0 / `1c27271` / SHA `66b18546…`（1,166,424 B）**，2026-11-29 干净树构建，`smoke` 通过；待上传 Cloudflare（本机无 wrangler / CF token） |
+| 游戏本体 | <https://muf-demo.pages.dev> · **v0.8.0 / `1c27271` / SHA `66b18546…`（1,166,424 B）** —— `verify_online.js` 逐位核对「线上 = 本地 dist」（版本 / 提交 / dirty 位 / 字节数全一致） |
 | 后端 | `muf-api.pages.dev`（Pages 独立项目，只有 `_worker.js`）+ D1 `muf-log`（6 表）；`muf-log.workers.dev` 是废弃旧 Worker，可删 |
 | 测试码 | **`6KQQY5F3`**（100 人 / 30 天 / 2026-12-28 到期）；**已预填**进认领面板，测试者只需填昵称。单测码 = 换 `MUF_REP.TEAM_CODE` 一行 |
 | 问卷 | 腾讯问卷 **28860883**《MUF 首次试玩反馈（约 6 分钟）》，23 题 / 4 页 / 4 必答 / 19 选答；入口在 ⚙ →「测试说明」→「打开问卷」。⛔ 自定义逻辑（自动跳段）是付费功能，当前不可用，只能靠段落说明软分支 |
