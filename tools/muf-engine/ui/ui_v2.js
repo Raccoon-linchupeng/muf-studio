@@ -4476,7 +4476,10 @@ function captureStackNow() {
  *      并在"卡已不在战场"时用**冲刺体**（临时副本）从战前起点冲到落点，碰撞照常演。 */
 /* ⭐ 2026-11-25 碰撞 v3：一次攻击 = 一段 260ms（接近 80 / 冲击 100 / 回位 80）。
  *   冲刺 80ms 到接触点、立刻回位 80ms —— **接触处不停顿**（旧版 96 冲 + 53 保持 + 91 回）。 */
-var STRIKE_MS = 160, STRIKE_HIT = 80, STRIKE_PX = 26;
+/* ⭐ 2026-11-29 v4【对撞可感知性】：160ms/80ms 冲完即回、接触零停顿，同轨对位只冲 15px
+ *   （卡宽 113 的 13%）⇒ 25fps 录屏与人眼都看着"卡没动、只有死亡翻转"。
+ *   现在：接触处保持 70ms（动画 15%–65% 停在落点），总时长 260ms；冲程见 strikeAt 的 px 公式。 */
+var STRIKE_MS = 260, STRIKE_HIT = 100, STRIKE_PX = 26;
 function strikeAt(atkEl, hurtEl, onHit, cold, preAtk, preHurt, oneSided) {
   var done = false;
   function fin() { if (done) return; done = true; if (onHit) { try { onHit(); } catch (e) { } } }
@@ -4499,8 +4502,14 @@ function strikeAt(atkEl, hurtEl, onHit, cold, preAtk, preHurt, oneSided) {
      *   ⇒ 永远刚好接触，不会穿模。 */
     var gapPx = dist - (ar.width + hr.width) / 2;
     if (gapPx < 2) return fin();                              // 已经贴住，没有"冲"这回事
+    /* ⭐ 2026-11-29 v4：双向对撞也必须有**看得见**的冲程。
+     *   旧公式 `gapPx/2-3` 在同轨对位（间隙 36px）只给 15px = 卡宽 13% ⇒ 看着像没撞。
+     *   现在：按卡宽保底 22%（1280 视口 ≈25px、2560 ≈38px），仍不超过边缘空隙 + 少量重叠，
+     *   避免两卡插穿；单向推进冲到底留 6px 缝。 */
+    var minVisible = Math.round(ar.width * 0.22);
     var px = oneSided ? (gapPx - 6) : (gapPx / 2 - 3);
-    px = Math.max(10, Math.min(px, dist * 0.55));
+    px = Math.max(minVisible, px);
+    px = Math.min(px, gapPx + 10, dist * 0.55);
     if (useProxy) {
       /* ⭐ PR：卡已不在战场（塌批先 render 了）⇒ 造一个**冲刺体**从战前起点冲到落点。
        *   这样"谁撞谁"依然看得见，且动作发生在战场原位（不会跑到军营去动）。 */
@@ -5106,7 +5115,7 @@ function fxExecGroup(g, ctx) {
       fxTimers.push(setTimeout(function () {
         if (_gen !== ui.fxGen) return;
         g.dies.forEach(function (d) { try { playOneFx(d, ctx); } catch (e) { } });
-      }, 200));
+      }, STRIKE_MS + 30));   // ⭐ v4：死亡翻转必须等冲刺完整播完（含接触停顿），不能压在撞击帧上
     }
     return;
   }
@@ -5972,14 +5981,16 @@ function ensureStyles() {
        ⚠️ 方向用两个 CSS 变量给（--lx / --ly），因为"同一轨里我方在左、敌方在右"是横排，
           但窄屏/未来改版可能是竖排 —— 按两点连线方向冲，两种排法都对。 */
     /* v3：到接触点就立刻回位 —— 没有 40%~62% 的"保持段"（那就是接触处的停顿） */
-    '@keyframes lungeOut{0%{transform:translate(0,0)}50%{transform:translate(var(--lx,0px),var(--ly,0px))}100%{transform:translate(0,0)}}',
+    /* ⭐ 2026-11-29 v4：0→15% 冲上去、**15%→65% 停在接触点（70ms 停顿）**、65%→100% 弹回。
+     *   旧版 50% 才到落点、立刻回位 ⇒ 接触处零停顿，对撞看着像"擦肩而过"。 */
+    '@keyframes lungeOut{0%{transform:translate(0,0)}15%{transform:translate(var(--lx,0px),var(--ly,0px))}65%{transform:translate(var(--lx,0px),var(--ly,0px))}100%{transform:translate(0,0)}}',
     /* ⭐ v3【无双贯穿】横向冲击波：终点宽度由 --pw 传入。
        ⛔ 用 CSS animation 而不用 WAAPI/transition —— headless 下 rAF 与 transition 起步都实测失败（宽度卡在 12px）。 */
     '.piercewave{position:fixed;pointer-events:none;z-index:150;height:14px;margin-top:-7px;border-radius:8px;'
       + 'background:linear-gradient(90deg,rgba(255,236,180,.98),rgba(255,166,96,.86) 55%,rgba(255,110,70,.22));'
       + 'box-shadow:0 0 18px rgba(255,170,90,.85);animation:pierceOut .19s cubic-bezier(.2,.9,.3,1) forwards}',
     '@keyframes pierceOut{0%{width:12px;opacity:1}70%{opacity:.9}100%{width:var(--pw,360px);opacity:0}}',
-    '.cc.striking{animation:lungeOut .16s cubic-bezier(.25,.85,.3,1) both;z-index:26}',
+    '.cc.striking{animation:lungeOut .26s cubic-bezier(.25,.85,.3,1) both;z-index:26}',
     /* ⭐ 2026-11-27 修：冲刺体（塌批路径：先 render，卡已回营/移除，用它代替真卡冲过去）此前
      *   **只有类名没有样式** ⇒ 一个透明空盒子，实测"人根本没冲过去"。
      *   ⛔ 内联样式已给 position/left/top/width/height/transition，这里只补"看得见"的部分：

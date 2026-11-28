@@ -5311,10 +5311,71 @@ async function U88(browser) {
     + (errs.length ? ' · errs=' + errs.join('|') : ''));
 }
 
+/* ⭐ 2026-11-29 回归【U90】：同轨对位双向对撞必须**看得见**（冲程 + 接触停顿）。
+ *   起因：用户录屏「守方疾步 vs 攻方常规」看着零碰撞。根因不是断链 —— 是双向对撞每人只冲
+ *   `gapPx/2-3 = 15px`（卡宽 13%）、接触处零停顿（lungeOut 50% 到落点立刻回），
+ *   在 25fps 录屏与人眼里被死亡翻转淹没。修法：冲程卡宽 22% 保底 + 15%–65% 接触保持段。
+ *   判据：注入 --lx ≥ 卡宽 20%、keyframes 落点保持 ≥ 60ms；反证：改回 50% 单帧必须红。 */
+async function U90(browser) {
+  const { ctx, page, errs } = await newPage(browser);
+  const r = await page.evaluate(async () => {
+    const sleep = (ms) => new Promise((x) => setTimeout(x, ms));
+    const M = window.MUF;
+    startMatch(false);
+    document.getElementById('titleScreen').classList.remove('open');
+    const mull = document.getElementById('mullPick'); if (mull) mull.classList.remove('open');
+    const g = window.G, P = g.players[0], O = g.players[1];
+    [P, O].forEach((x) => { x.bench = []; x.field = []; x.hand = []; x.deck = []; x.discard = []; });
+    g.opening = null; g.phase = 'combat'; g.winner = null; g.token = P.idx;
+    P.energy = 99; O.energy = 99;
+    const ids = Object.keys(M.CARD), uId = ids.find((i) => M.CARD[i].type === '单位' && !M.CARD[i].isCommander);
+    let seq = 99000;
+    const put = (pl) => {
+      const c = { uid: ++seq, def: M.CARD[uId], cardId: uId, owner: pl.idx, kind: 'regular' };
+      pl.hand.push(c); const a0 = g.active; g.active = pl.idx; M.humanPlayAI(g, pl, c, []); g.active = a0;
+      const u = pl.bench.filter(Boolean).pop();
+      u.hp = 2; u.maxHp = 2; u.baseMaxHp = 2; u.atk = 8; u.baseAtk = 8; return u;
+    };
+    const A = put(P), B = put(O);
+    P.bench = []; O.bench = [];
+    P.field = [null, null, null, null, null]; P.field[1] = A;
+    O.field = [null, null, null, null, null]; O.field[1] = B;
+    A.zone = 'field'; B.zone = 'field';
+    g.combat = { beat: 7, pass7: 1, att: P, def: O, challenges: [], afterStack: 5, attackers: [A], pairs: [{ attackerUid: A.uid, blockerUid: B.uid }], defPassed: true };
+    g.active = P.idx; g.pending = { type: 'action', combat: 7 }; g.stack = []; g.stackPass = 0;
+    ui.pairs = {}; ui.pairs[A.uid] = B.uid; ui.slowReplay = false;
+    render(); await sleep(200);
+    const cardW = Math.round(elByUid(A.uid).getBoundingClientRect().width);
+    const injected = [];
+    const origSA = window.strikeAt;
+    window.strikeAt = function (atkEl) {
+      const rv = origSA.apply(this, arguments);
+      const lx = parseFloat(atkEl.style.getPropertyValue('--lx')) || 0;
+      const ly = parseFloat(atkEl.style.getPropertyValue('--ly')) || 0;
+      injected.push(Math.round(Math.hypot(lx, ly)));
+      return rv;
+    };
+    const b = snapState(); M.humanPass(g); M.run(g, null); const a = snapState();
+    renderAndPlay(b, a, true, { pairOf: { [A.uid]: B.uid } }, null, null);
+    await sleep(1200); window.strikeAt = origSA;
+    let kf = '';
+    for (const ss of document.styleSheets) { try { for (const rule of ss.cssRules) { if (rule.cssText && rule.cssText.indexOf('lungeOut') >= 0) { kf = rule.cssText; break; } } } catch (e) { } }
+    const marks = []; const re = /(\d+)%\s*\{\s*transform:\s*translate\(\s*var\(\s*--lx/g;
+    let mm; while ((mm = re.exec(kf))) marks.push(+mm[1]);
+    const holdMs = marks.length >= 2 ? Math.round((marks[marks.length - 1] - marks[0]) / 100 * 260) : 0;
+    return { cardW, injected, minPx: injected.length ? Math.min(...injected) : 0, threshold: Math.ceil(cardW * 0.2), holdMs };
+  });
+  const ok = r.injected.length >= 2 && r.minPx >= r.threshold && r.holdMs >= 60 && !errs.length;
+  await ctx.close();
+  record('U90', '同轨对撞可感知（冲程≥卡宽20% + 接触停顿≥60ms）', ok,
+    `卡宽=${r.cardW}px · 注入冲程=${r.injected.join('/')}px（阈值 ${r.threshold}）· 接触停顿=${r.holdMs}ms`
+    + (errs.length ? ' · errs=' + errs.join('|') : ''));
+}
+
 (async () => {
   const t0 = Date.now();
   const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--allow-file-access-from-files'] });
-  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46, U47, U48, U49, U50, U51, U52, U53, U54, U55, U56, U57, U58, U59, U60, U61, U62, U63, U64, U65, U66, U67, U68, U69, U70, U71, U72, U73, U74, U75, U76, U77, U78, U79, U80, U81, U82, U83, U84, U85, U86, U87, U88, U89 };
+  const ALL = { U0, U1, U2, U3, U6, U10, U11, U12, U13, U14, U15, U16, U17, U18, U19, U20, U21, U22, U23, U24, U27, U28, U29, U30, U31, U32, U33, U34, U35, U36, U37, U39, U42, U43, U44, U45, U46, U47, U48, U49, U50, U51, U52, U53, U54, U55, U56, U57, U58, U59, U60, U61, U62, U63, U64, U65, U66, U67, U68, U69, U70, U71, U72, U73, U74, U75, U76, U77, U78, U79, U80, U81, U82, U83, U84, U85, U86, U87, U88, U89, U90 };
   console.log('\n=== probe_ux · 可感知性闸门 ===');
   console.log('目标：' + URL_BASE + '\n');
   for (const [id, fn] of Object.entries(ALL)) {
