@@ -1,11 +1,11 @@
 {
   "version": "0.7.1",
-  "build": "162627e",
+  "build": "e61962f",
   "date": "2026-11-28",
   "dirty": false,
-  "dist_bytes": 1152533,
-  "dist_sha256": "62e4d8eb0e5fa1f77a9a210bd6eaf6ff61cd2673465f1f1319efb28944e835b8",
+  "dist_bytes": 1153396,
+  "dist_sha256": "08d39d503e58a6c39201dc1ad075433921b8f8f485751ced218815fee9a5162d",
   "url": "https://muf-demo.pages.dev",
   "verified_online": false,
-  "note": "v0.7.1（测试招募前的入口减负）：团队码预填（6KQQY5F3，100 人 / 30 天）；测试身份入口搬到**首页 ⚙ 设置**（音量下方一行：未登记 / 已登记·昵称 + 加入测试 / 更换测试码 / 用恢复码登录），☰ 菜单里的「测试码 / 数据」整块删除；删除「数据上传开关」与首次告知条的「不参与」（旧档 muf_tel='0' 在 boot 清除）；昵称占位符去掉示例名。⛔ 本轮踩坑：设置按钮误用 class=\"ghost\"，与棋盘草稿残影同名 ⇒ ui_test 闸门 J 立刻红，改 .alt 后全绿（共用类名=污染全局选择器）。验证：真机 Edge 读数（身份行文案 / 按钮 72×29 金边 / .ghost 计数 0 / 告知条仅 1 按钮 / ☰ 无 #repMenuBtn / 码 6KQQY5F3 / 焦点 repName / 无 pageerror）；ui_test 全绿；probe_ux --only U2 1/1；sync_demo --check 14/14；smoke 13/13。⏳ 待用户手动上传 dist 到 Cloudflare Pages（线上仍是 0.6.4 / e412bfe，本机无 wrangler/CF token），上传后跑 verify_online.js 并把 verified_online 改 true。已知限制：① 换码不迁移历史局（需后端 /api/reclaim + CF_TOKEN）；② 旧码 UNFMX4NU 未撤销；③ 征途采集未接前端；④ 未领码仍不上传。"
+  "note": "v0.7.1（测试招募前的入口减负）：团队码预填（6KQQY5F3，100 人 / 30 天）；测试身份入口搬到首页 ⚙ 设置（未登记 / 已登记·昵称 + 加入测试 / 更换测试码 / 用恢复码登录），☰ 菜单入口删除；删除「数据上传开关」与「不参与」；昵称占位符去掉示例；全局统一滚动条（10px、金色 thumb 32% / hover 58%、track 3.5% 白、Firefox scrollbar-color 继承），图鉴与工坊保留自有 8px 覆盖。验证：ui_test 全绿；probe_ux --only U2 1/1；sync_demo --check 14/14；smoke 13/13；滚动条读数取伪元素计算样式（.mufset-card / #logDrawer / #jnPick = 10px + rgba(224,179,76,.32)，#jnDeckGrid = 8px + .28）——⛔ 无头 Edge 是 overlay 滚动条，截图里看不到，不能按截图判。⏳ 待用户上传 dist 到 Cloudflare Pages（线上仍 0.6.4 / e412bfe），上传后跑 verify_online.js 并把 verified_online 改 true。已知限制：换码不迁移历史局（需 /api/reclaim + CF_TOKEN）/ 旧码 UNFMX4NU 未撤 / 征途采集未接 / 未领码不上传。"
 }
