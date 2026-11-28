@@ -3749,7 +3749,7 @@ function renderGuide(a, b) {
   if (pd.type === 'action' && (pd.combat === 7 || pd.responding)) {
     var stackLive = pd.responding;
     g.innerHTML = '<span class="beat">' + (pd.combat === 7 ? '进攻方窗口' : '响应窗口') + '</span><span class="todo">'
-      + (stackLive ? '栈非空：只能打【快速 / 瞬发】法术，或点「过牌」' : '你可以追加【瞬时 / 同步】法术，或点「过牌」把机会交回') + stk + '</span>';
+      + (stackLive ? '栈非空：只能打【快速 / 瞬发】法术，或点「过牌」' : '你可以追加【瞬发 / 快速】法术，或点「过牌」把机会交回') + stk + '</span>';
     setMainBtn({ text: '过 牌', cls: 'blue', disabled: false, act: withThink(250, function () { human(function () { M.humanPass(G); return true; }); }) });
     return;
   }
