@@ -116,7 +116,7 @@ const unit = (o) => Object.assign({ hpCur: null, zone: 'bench', slot: 0, level: 
   M.pass(g, P); M.step(g, null);
   M.pass(g, O); M.step(g, null);                         // 双方过牌 → 结算
   chk(g.stack.length === 0 && O.cityHp === city0 && blk.hp === blkHp,
-      '船阵亡 → 火攻失效（城池 ' + city0 + '→' + O.cityHp + '、格挡者 ' + blkHp + '→' + blk.hp + '）');
+      '船阵亡 → 火攻失效（城邦 ' + city0 + '→' + O.cityHp + '、格挡者 ' + blkHp + '→' + blk.hp + '）');
 }
 
 console.log('\n' + (fails.length ? '❌ 硬失败 ' + fails.length + ' 条' : '✅ 全部通过'));

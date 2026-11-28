@@ -273,8 +273,8 @@ const cases = [
     from: '        var dmg = Math.floor(u.atk / 10) * 2;', to: '        var dmg = Math.floor(u.atk / 10);', all: false },
   // —— 2026-10-18 规则缺口裁决 2/3/8 ——
   { name: 'CC · 栈非空时又禁掉【瞬时】（回到裁决前）', id: '裁决2·瞬时随时可打',
-    from: "      if (c.def.spell_speed === '行动') return false;",
-    to: "      if (c.def.spell_speed !== '同步') return false;", all: false },
+    from: "      if (c.def.spell_speed === '慢速') return false;",
+    to: "      if (c.def.spell_speed !== '快速') return false;", all: false },
   { name: 'CD · 不校验统帅阵营（沙河城池可带苍穹统帅）', id: '裁决3·统帅阵营校验',
     from: '    if (cmdId && CMDR[cmdId] && CMDR[cmdId].faction_code !== p.faction) {',
     to: '    if (false) {', all: false },

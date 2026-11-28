@@ -21,6 +21,7 @@
  *   │ ⑩ 城血：玩家 26–34（按统帅）· 敌方 20→50 线性递增（run.js）
  *   │ ⑪ RANK 加成（规格书 §8）：RANK≥1 敌方起始能量 +1；RANK≥3 首领 +1/+1；
  *   │    RANK≥7 关底 Boss +2/+2 且能量再 +1（run.js · energyBonus）
+ *   │    ⭐ 2026-11-29：三档**全部落地**（此前 RANK 3 零实现、RANK 7 语义错位，见 run.js 注释）
  *   │ ⑫ 强化道具 12 件（journey_mods.js）+ Lv3 专属增益牌（journey_effects.js）
  *   └──────────────────────────────────────────────────────
  *   ⚠️ 每个差异对应的**钩子实现位置与闸门**见 README「八、模式差异（钩子）总表」。
@@ -47,7 +48,9 @@
    *   原来 newGame 里把牌库唯一那张统帅牌直接替换成专属牌（CC-02 → CC-S1），
    *   统帅阵亡后牌库只剩专属牌，再也抽不到 Lv1 统帅 ⇒ 永久失去核心单位。
    *   规格 §4.3 要求「阵亡 → 变回 Lv1 可重召，等级清零、道具保留」，敌我同口径。
-   *   ⇒ 映射提到模块级：升级时把 mods/buff 带到专属牌；阵亡时再带回来。 */
+   *   ⇒ 映射提到模块级：升级时把 mods/buff 带到专属牌；阵亡时再带回来。
+   *   ⭐ 2026-11-29（用户裁决「等级不跨关继承」后）：**换牌只有一个入口** ——
+   *     关内升级到 Lv3 的那一刻（`onCommanderUpgraded`）。开局不再换牌。 */
   var LV3_EXCLUSIVE = { 'GC-01': 'GC-S1', 'CC-02': 'CC-S1', 'MC-03': 'MC-S1', 'CH-01': 'CH-S1' };
   var EXCLUSIVE_TO_CMD = {};
   Object.keys(LV3_EXCLUSIVE).forEach(function (k) { EXCLUSIVE_TO_CMD[LV3_EXCLUSIVE[k]] = k; });
@@ -116,8 +119,30 @@
       u.srcCard = null;
       p.deck.push(c);
     },
-    // 升级消耗的统帅牌：回牌库（征途只有 1 张统帅牌，用掉就没了）
+    /* 升级消耗的统帅牌：回牌库（征途只有 1 张统帅牌，用掉就没了）
+     * ⭐ 2026-11-29 修：**升到 Lv3 时换成专属增益牌**（规格 §4.1「升到 Lv3 后，牌库里的统帅牌
+     *   变成专属增益牌」）。旧实现只在 newGame 的「开局 heroLv>=3」分支做过一次，
+     *   关内升级这条路完全没接线 ⇒ 升到 Lv3 后抽到的统帅牌命中 whyNot='cmdmax'，
+     *   变成一张**打不出去的废牌**在 8 张循环牌库里占位，直到下一关开局才被动换掉。
+     * ⚠️ uid 必须沿用：`p.deckSig` 按 uid 判定「哪 8 张属于这套牌」，换 uid 会在回合末
+     *   被当成衍生物直接消散（journey.js onTurnEnd）。
+     * ⚠️ 状态必须跟着走：mods / buff / costMod 由 swapCardState 拷过去，
+     *   否则统帅阵亡回滚（restoreCommanderCard）时道具丢失。 */
     onCommanderUpgraded: function (game, p, c) {
+      /* ⚠️ 这个钩子**每次升级都会调**（Lv1→Lv2 也调）⇒ 必须自己判「升完是不是 Lv3」。
+       *   引擎的调用点在 liveCmd.level 已经 +1 之后，所以读场上单位即可。 */
+      var live = M.cmdUnits(p).filter(function (u) { return u && u.cardId === c.cardId; })[0];
+      var exId = (live && (live.level || 1) >= 3) ? LV3_EXCLUSIVE[c.cardId] : null;
+      if (exId) {
+        var nc = M.makeCard(exId, p.idx, 'regular');
+        if (nc) {
+          swapCardState(c, nc);
+          nc.uid = c.uid;
+          p.deck.push(nc);
+          if (game.log) game.log.push('【征途】升到 Lv3 → 牌库中的 ' + c.cardId + ' 化为专属牌「' + (nc.def ? nc.def.name : exId) + '」');
+          return;
+        }
+      }
       p.deck.push(c);
     },
     // 单位离场：牌回牌库，并且**阻止引擎的兜底造牌**（否则每个阵亡单位都会凭空多一张牌）
@@ -203,7 +228,7 @@
   J.arm = function () {
     injectData();
     M.registerHooks(HOOKS);
-    M.setModePolicy({ drawCount: J.DRAW_PER_TURN, clampCityHp: true });   // 双方每回合抽 5；城池伤害不出现负数
+    M.setModePolicy({ drawCount: J.DRAW_PER_TURN, clampCityHp: true });   // 双方每回合抽 5；城邦伤害不出现负数
     if (g.MUF_MODS_HOOKS && g.MUF_MODS_HOOKS.arm) g.MUF_MODS_HOOKS.arm();
     g.MUF_ROLE = ROLE;
   };
@@ -340,23 +365,11 @@
     var sum2 = summonCommander(game, game.players[1]);
     if (opt.foeCity != null) { var q = game.players[1]; q.cityHp = opt.foeCity; q.maxCityHp = opt.foeCity; }
 
-    // ⑤.5 Lv3 专属牌：把牌库里的统帅牌换成它
-    //     ⚠️ 必须在 summonCommander 之后（否则统帅召唤不出来）、deckSig 之前（否则签名对不上）
-    var exId = LV3_EXCLUSIVE[opt.p0cmd];
-    if (opt.heroLv >= 3 && exId) {
-      var pp = game.players[0], nEx = 0;
-      ['deck', 'hand'].forEach(function (zone) {
-        pp[zone] = pp[zone].map(function (c) {
-          if (c.kind !== 'commander') return c;
-          var nc = M.makeCard(exId, 0, 'regular');
-          if (!nc) return c;
-          swapCardState(c, nc);                     // 道具/整备跟着牌走，阵亡回滚时才不会丢
-          nEx++;
-          return nc;
-        });
-      });
-      if (nEx) game.log.push('【征途】统帅 Lv3 → 牌库中的统帅牌化为专属牌（' + nEx + ' 张）');
-    }
+    /* ⑤.5 Lv3 专属牌 —— ⛔ 2026-11-29 删除「开局 heroLv>=3 就换牌」这一段。
+     *   原因（用户裁决）：**统帅等级不跨关继承**。每关开局恒为 Lv1，只有在本关内
+     *   升到 Lv3 才会触发换牌，入口是 `onCommanderUpgraded`（关内升级那一刻）。
+     *   ⛔ 不要再把换牌搬回这里：那等于「上一关的 Lv3 白带到下一关」，
+     *     与「等级只在本关有效」自相矛盾，且会让 Lv3 的升级条件失去意义。 */
 
     // ② 记录牌库签名（哪 8 个 cardId 属于这套牌）+ 起手 5 张
     game.players.forEach(function (p) {

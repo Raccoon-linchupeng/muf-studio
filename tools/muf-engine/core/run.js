@@ -71,7 +71,7 @@
       level: 1,             // 第几场战斗（1-based，敌城梯度按它查）
       node: 0,              // 当前走到路线上的第几个节点
       route: buildRoute(R.LEVELS_BY_RANK[rank]),
-      cmdLevel: 1,          // 统帅等级跨关保留（专属牌存在的前提）
+      cmdLevel: 1,          // ⛔ 2026-11-29 用户裁决：**等级不跨关继承**，恒为 1（字段保留仅为存档兼容）
       needOpening: true,    // 开局五选二（只玩家拿，敌方不拿）
       totalLevels: R.LEVELS_BY_RANK[rank],
       buffs: {},            // 营地整备：{cardId: {a,h}} 永久 +攻击/+生命
@@ -114,8 +114,9 @@
       p1: foe.faction, p1cmd: foe.cmd, p1deck: foe.deck,
       city: run.city,
       foeCity: R.FOE_CITY[Math.min(run.level - 1, R.FOE_CITY.length - 1)],
-      level: run.level, rank: run.rank,
-      heroLv: run.cmdLevel
+      level: run.level, rank: run.rank
+      /* ⛔ 2026-11-29 用户裁决：不再传 heroLv —— 每关开局恒为 Lv1 统帅，
+       *   等级只在本关内成长（关内升 Lv3 的换牌走 journey 的 onCommanderUpgraded）。 */
     });
     /* ---------------- RANK 加成（2026-11-20 新方案） ---------------- */
     var p1 = game.players[1];
@@ -124,13 +125,27 @@
       p1.energyBonus = (p1.energyBonus || 0) + 1;
       game.log.push('【RANK ' + run.rank + '】第 ' + run.level + ' 关起，敌方开局能量 +1');
     }
-    // RANK 7：敌方统帅 Lv1 身材 +1/+1
-    if (run.rank >= 7) {
-      var f7 = g.MUF.cmdUnits(p1)[0];
-      if (f7) {
-        g.MUF.fx.buff(game, f7, 1, 1, 'perm', true);
-        game.log.push('【RANK 7】敌方统帅 ' + f7.name + ' Lv1 身材 +1/+1');
+    /* ---------------- RANK 3+：敌方首领强化（规格 §8「敌方首领强化」） ----------------
+     * 口径来源：`core/journey.js` 顶部 ⑪ 的唯一一条落过字的设计意图
+     *   「RANK≥3 首领 +1/+1」——规格表只写了标题、没给数值，代码注释是仅有的依据。
+     * 作用对象 = **每关的敌方统帅 Lv1 身材**（"首领"指统帅，不是关底 Boss）。 */
+    var boss = g.MUF.cmdUnits(p1)[0];
+    if (run.rank >= 3 && boss) {
+      g.MUF.fx.buff(game, boss, 1, 1, 'perm', true);
+      game.log.push('【RANK ' + run.rank + '】敌方首领 ' + boss.name + ' Lv1 身材 +1/+1');
+    }
+    /* ---------------- RANK 7：关底 Boss 难度再升一级（规格 §8） ----------------
+     * ⛔ 2026-11-29 修语义：旧实现是「**每一关**都给敌帅 +1/+1」，等于把 RANK 3 该做的事
+     *   做在了 RANK 7，而且 RANK 3 什么都没做。
+     *   现在：RANK 3 负责"所有关的敌帅 +1/+1"，RANK 7 只在**最后一关**再叠 +1/+1（合计 +2/+2），
+     *   并让该关敌方开局能量再 +1 —— 与 journey.js ⑪「关底 Boss +2/+2 且能量再 +1」逐字对齐。 */
+    if (run.rank >= 7 && run.level >= run.totalLevels) {
+      if (boss) {
+        g.MUF.fx.buff(game, boss, 1, 1, 'perm', true);
+        game.log.push('【RANK 7】关底 Boss ' + boss.name + ' 再 +1/+1（合计 +2/+2）');
       }
+      p1.energyBonus = (p1.energyBonus || 0) + 1;
+      game.log.push('【RANK 7】关底 Boss 战：敌方开局能量再 +1');
     }
 
     // 应用强化：玩家按牌序、敌方按 cardId
@@ -150,21 +165,10 @@
       if (bf && (bf.a || bf.h)) c.buff = { a: bf.a || 0, h: bf.h || 0 };
     });
 
-    // 等级跨关：把统帅补到 run.cmdLevel（新局默认 Lv1）
-    if (run.cmdLevel > 1) {
-      var cu = g.MUF.cmdUnits(game.players[0])[0];
-      if (cu && (cu.level || 1) < run.cmdLevel) {
-        var def = (g.MUF_DATA.commanders || []).filter(function (c) { return c.id === cu.cardId; })[0];
-        while (cu.level < run.cmdLevel && def && def.levels[cu.level]) {
-          var row = def.levels[cu.level];                 // levels[1] = Lv2 的增量
-          g.MUF.fx.buff(game, cu, row.atk_gain || 0, row.hp_gain || 0, 'perm', true);
-          cu.level += 1;
-          g.MUF.syncCmdLevel(game, game.players[0], cu);
-          g.MUF.cmdTraits(game, game.players[0], cu);
-        }
-        game.log.push('【征途】统帅等级继承 → Lv' + cu.level);
-      }
-    }
+    /* ⛔ 2026-11-29 删除「把统帅补到 run.cmdLevel」这一段 —— 用户裁决：等级不跨关继承。
+     *   旧行为：上一关 Lv3 活到结束 ⇒ 下一关开局直接白送 Lv3（跳过全部升级条件）。
+     *   现在每关都从 Lv1 开始，靠本关内抽到统帅牌升级；升到 Lv3 时由 journey 的
+     *   `onCommanderUpgraded` 把关内那张统帅牌换成专属增益牌。 */
     game.run = run;
     game.journey.level = run.level;
     game.journey.rank = run.rank;
@@ -185,14 +189,10 @@
     }
 
     run.city = Math.max(0, game.players[0].cityHp);      // 城血继承
-    var cm = g.MUF.cmdUnits(game.players[0])[0];
-    if (cm) run.cmdLevel = cm.level || 1;                // 等级继承
-    else {
-      /* ⭐ 2026-11-22：统帅在关内阵亡且没来得及重召，但玩家仍过关 ⇒ 等级必须清零。
-       *   否则下一关会按旧 cmdLevel 又把牌换成 Lv3 专属牌并补到 Lv3 —— 与「阵亡变回 Lv1」冲突。 */
-      run.cmdLevel = 1;
-      run.log.push('【过关】场上无统帅 → 统帅等级清零（下一关从 Lv1 重召）');
-    }
+    /* ⛔ 2026-11-29 用户裁决：**统帅等级不跨关继承**。
+     *   旧实现在这里读场上 `cm.level` 写进 run.cmdLevel，导致「上一关 Lv3 活到底 ⇒
+     *   下一关开局就是 Lv3」；现在恒为 1，每关从 Lv1 重新打上来。 */
+    run.cmdLevel = 1;
     run.log.push('【过关】第 ' + run.level + ' 关｜剩血 ' + run.city + '｜第 ' + game.turn + ' 回合');
 
     run.level += 1;                       // 回血已改由「营地」节点负责（见 J.campHeal）
@@ -372,7 +372,7 @@
       seed: d.seed, rank: d.rank, hero: hero, deck: d.deck || [],
       city: d.city, maxCity: d.maxCity, level: d.level, node: d.node,
       route: d.route || buildRoute(d.totalLevels || 4),
-      cmdLevel: d.cmdLevel || 1, totalLevels: d.totalLevels || 4,
+      cmdLevel: 1, totalLevels: d.totalLevels || 4,   // ⛔ 等级不跨关继承（旧档里的 cmdLevel 一律作废）
       mods: d.mods || {}, foePoolMods: d.foePoolMods || {}, buffs: d.buffs || {},
       supplyLog: d.supplyLog || [], history: d.history || [],
       done: !!d.done, dead: !!d.dead, log: ['【征途】读档：第 ' + ((d.node || 0) + 1) + ' 个节点']

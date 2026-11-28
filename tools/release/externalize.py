@@ -57,7 +57,12 @@ def _bgm_names():
         return out
     body = io.open(BGM_SRC, encoding='utf-8').read()
     for key, uri in BGM_RE.findall(body):
-        out[_sha(uri)] = 'bgm-%s.mp3' % key
+        sha = _sha(uri)
+        # ⭐ 2026-11-29：文件名带内容指纹（bgm-home.<sha8>.mp3）。
+        #   起因：用户报「BGM 换过了，首页还是旧的」——磁盘上的 mp3 与 data/bgm_v1.js 指纹一致，
+        #   纯粹是 CDN/浏览器按**同名文件**返回了上一次的缓存。
+        #   ⇒ 内容变 ⇒ 文件名变 ⇒ URL 变，缓存自然失效；同内容重建仍是同一个名字，不制造垃圾。
+        out[sha] = 'bgm-%s.%s.mp3' % (key, sha[:8])
     return out
 
 

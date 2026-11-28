@@ -76,25 +76,26 @@ heroes.forEach(function (hid) {
   }
 });
 
-/* ⭐ 2026-11-22：Lv3 统帅关内阵亡、但玩家仍过关 ⇒ 等级必须清零，下一关从 Lv1 重召。
- *   旧实现只在「场上有统帅」时继承 cm.level，统帅死了就保留旧 cmdLevel=3，
- *   下一关又把牌换成专属牌并补到 Lv3，等于阵亡回滚白做。 */
+/* ⭐ 2026-11-29 用户裁决：**统帅等级不跨关继承**。
+ *   旧断言测的是「Lv3 阵亡过关后清零」——那条规则现在已经变成「恒为 1」，
+ *   真正要钉住的是：上一关打到 Lv3 并活到底，**下一关开局仍是 Lv1、牌库无专属牌**。 */
 (function () {
-  var r = J.newRun({ hero: 'CC-02', rank: 0, seed: 991 });
-  r.cmdLevel = 3;
+  var r = J.newRun({ hero: 'CH-01', rank: 0, seed: 991 });
   var g = J.startLevel(r);
   var u = M.allUnits(g.players[0]).filter(function (x) { return x.isCommander; })[0];
-  if (!u) { fails.push('Lv3 复核：开局没有统帅'); return; }
-  M.damage(g, u, 999, 'spell');
-  g.winner = 0;                                   // 模拟玩家靠城墙伤害过关
+  if (!u) { fails.push('等级复核：开局没有统帅'); return; }
+  u.level = 3;                                    // 本测试只验跨关行为，直接置 Lv3（不走过场）
+  g.winner = 0;
   J.finishLevel(r, g);
-  if (r.cmdLevel !== 1) fails.push('Lv3 统帅阵亡过关后 cmdLevel 应为 1，实际 ' + r.cmdLevel);
+  if (r.cmdLevel !== 1) fails.push('等级跨关继承未清除：过关后 cmdLevel 应为 1，实际 ' + r.cmdLevel);
   var g2 = J.startLevel(r);
   var p2 = g2.players[0];
-  var ids = p2.deck.concat(p2.hand).map(function (c) { return c.cardId; });
-  if (ids.indexOf('CC-S1') >= 0) fails.push('Lv3 统帅阵亡后下一关仍出现专属牌 CC-S1');
   var u2 = M.allUnits(p2).filter(function (x) { return x.isCommander; })[0];
-  if (u2 && (u2.level || 1) !== 1) fails.push('Lv3 统帅阵亡后下一关统帅等级应为 1，实际 ' + u2.level);
+  if (!u2) fails.push('下一关开局没有召唤统帅');
+  else if ((u2.level || 1) !== 1) fails.push('下一关开局统帅应为 Lv1，实际 ' + u2.level);
+  var ids = p2.deck.concat(p2.hand).map(function (c) { return c.cardId; });
+  if (ids.indexOf('CH-S1') >= 0) fails.push('下一关牌库仍出现专属牌 CH-S1（等级不应跨关）');
+  if (ids.indexOf('CH-01') < 0) fails.push('下一关牌库应有 Lv1 统帅牌 CH-01');
 })();
 
 console.log('=== run 层测试：' + stat.runs + ' 次完整 run（4 统帅 × RANK 0–7）===');

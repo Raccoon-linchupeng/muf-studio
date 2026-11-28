@@ -43,9 +43,16 @@ for rel in refs:
     print('  %-32s %6.1fKB → %6.1fKB ×%d' % (rel, os.path.getsize(fp) / 1024, len(buf.getvalue()) / 1024, n))
 
 io.open(DEMO, 'w', encoding='utf-8', newline='').write(s)
-io.open(os.path.join(ROOT, 'demo', '_art_index.json'), 'w', encoding='utf-8', newline='\n').write(
-    json.dumps({'generated': __import__('datetime').date.today().isoformat(), 'items': index},
-               ensure_ascii=False, indent=1))
+# ⭐ 2026-11-29 修（幂等性）：HTML 已经是内联状态时 refs 为空、index 为空。
+#   旧实现无条件写回 ⇒ 把上一次生成的好索引**清成空文件**，
+#   发布构建随即失去"data URI → 原文件名"的依据，209 张图全部按哈希名落盘。
+#   ⇒ 只有真的重建了索引才覆盖；否则保留原文件。
+if index:
+    io.open(os.path.join(ROOT, 'demo', '_art_index.json'), 'w', encoding='utf-8', newline='\n').write(
+        json.dumps({'generated': __import__('datetime').date.today().isoformat(), 'items': index},
+                   ensure_ascii=False, indent=1))
+else:
+    print('  ⚠️ 本次没有可内联的相对引用（HTML 已是内联态），保留原 _art_index.json 不清空')
 size_after = len(s.encode('utf-8'))
 print('替换引用 %d 处 ｜ HTML：%0.1fMB → %0.1fMB' % (total, size_before / 1048576, size_after / 1048576))
 left = re.findall(r'(?:art|art-anchor|art-cand)/[A-Za-z0-9_.\-/]+?\.jpg', s)

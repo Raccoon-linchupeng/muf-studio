@@ -54,7 +54,7 @@ G.fx = [];            // 每次结算/动作开始时清空（由 UI 或引擎�
 | `hurt` | `uid`, `n`(**名义**伤害→飘字), `real`(**实际**扣血→血条), `by`(凶手 uid\|null) | 受到伤害（**含致死那一下**） | 在对应 `strike` 之后；**若触发不屈则紧跟 `indomitable`** | ✅ P1 + v1.1 补 `real` |
 | `die` | `uid`, `by`, `lastHit`, `zone`, `slot` | 阵亡 | 在触发它的 `hurt` 之后 | ✅ P1 |
 | `rattle` | `uid`, `cardId` | 亡语触发 | 在 `die` 之后、其效果产生的 `strike` 之前 | ✅ P1 |
-| `city` | `idx`, `n`, `by`(攻击者 uid\|null；**只让这一个冲城**) | 城池受创 | 在对应轨道结算时立即发（单遍按轨）；无双溢出另发一条无 `by` | ✅ P1 + 11-25 补 `by` |
+| `city` | `idx`, `n`, `by`(攻击者 uid\|null；**只让这一个冲城**) | 城邦受创 | 在对应轨道结算时立即发（单遍按轨）；无双溢出另发一条无 `by` | ✅ P1 + 11-25 补 `by` |
 | `retreat` | `uid` | 幸存回营 | 所有 `die` 之后 | ✅ P1 |
 | `heal` | `uid`, `n` | 回血 / 加血上限 | 紧随其效果 | ✅ P1 |
 | `buff` | `uid`, `n` | 攻击力变化（带符号） | 紧随其效果 | ✅ P1 |
@@ -285,7 +285,7 @@ ordered.forEach(function (pr) {          // ordered 已按 fieldIdx 升序
 ### P2 · UI 消费（只接战斗结算）—— ✅ 已完成
 
 - `playFxStream` + `playOneFx` + `fxReconcile`；开关 `ui.useFxStream`
-- **对账四道**：① 必须有 strike/hurt/die/city 任一（纯攻城也合法）；② die 集合一致；③ 城池总量一致；④ fx 涉及的 uid 必须在 diff 里出现过
+- **对账四道**：① 必须有 strike/hurt/die/city 任一（纯攻城也合法）；② die 集合一致；③ 城邦总量一致；④ fx 涉及的 uid 必须在 diff 里出现过
 - **⛔ 没有"必须有 strike"这道闸**——法术致死/纯攻城的战斗本来就没有对撞，那道闸会把合法批次当残留（实测 5 次合法战斗被拦）
 - **闸门**：U65（走 stream + 致死伤害可见 + 翻转在战场 + 坏批次回落）；反证：关掉新路径 → `−9` 消失
 - **实测覆盖率**：真实对局 `stream:3 / legacy:3`（3 次空批次走 legacy 是对的）

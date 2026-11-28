@@ -105,7 +105,7 @@ POST /api/claim { code, handle }
 
 | 条件 | 处理 |
 |---|---|
-| `G.winner !== null`（城池归零） | ✅ 上传 |
+| `G.winner !== null`（城邦归零） | ✅ 上传 |
 | 玩家中途关闭页面 / 返回标题 | ❌ 不上传（可选上报一条 `abandon` 轻量记录） |
 | 教学局（`G.tutMatch`） | ❌ 不上传（教学数据污染平衡统计） |
 | 征途单关结束 | ✅ 上传，标记 `mode='journey'` + `node` |

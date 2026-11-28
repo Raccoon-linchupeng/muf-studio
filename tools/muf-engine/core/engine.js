@@ -5,7 +5,7 @@
  *
  * v3.0（2026-10-12）切片 3 —— 补上赤壁 / 镜庭，4 阵营可玩：
  *   ① **锁链**（赤壁）：标记 + 单体法术伤害的等额扩散（附 10b：只有第 1 次触发）。
- *   ② **火攻**（命名技能，黄盖 / 火计船）：打格挡者 1 点；无格挡者 → 打城池 1 点。
+ *   ② **火攻**（命名技能，黄盖 / 火计船）：打格挡者 1 点；无格挡者 → 打城邦 1 点。
  *      ⚠️ 它必须**知道格挡者**才能求值 → 见下方「延迟技能（defer）」。
  *   ③ **织镜 / 增幅**（镜庭）：织镜 = 把我方最强单位加上千镜织华此刻身材；增幅 = 受到的增益数值 ×1.5 / ×2。
  *   ④ **反制**（MZ-24 千重之限）：把栈上那一张（它响应的那张）整张抹掉，不进结算。
@@ -27,12 +27,12 @@
  *   ① **统帅 Lv3 开放** —— `CMD_MAX_LV = 3`（旧版 `canPlay` 写死 `level >= 2` → Lv2→Lv3 永远升不了）
  *   ② **升级条件改为数据驱动** —— 阈值/进度串从 `levels[N-1].upgrade_cond` 文本解析，
  *      并修掉 `upgradeInfo` 的**偏一级**（Lv1 时显示的是"升 Lv3 条件"）
- *   ③ **城池伤害收成唯一入口 `damageCity()`** —— 供拉美西斯 Lv3「城池伤害转移给此牌」拦截
- *   ④ 补两张 Lv3 技能：拉美西斯 Lv3（转移城池伤害）· 阿喀琉斯 Lv3（回合结束击杀敌方 atk≤3）
+ *   ③ **城邦伤害收成唯一入口 `damageCity()`** —— 供拉美西斯 Lv3「城邦伤害转移给此牌」拦截
+ *   ④ 补两张 Lv3 技能：拉美西斯 Lv3（转移城邦伤害）· 阿喀琉斯 Lv3（回合结束击杀敌方 atk≤3）
  *   ⑤ 补 SD-24 麦斯凯泰特（我方 Lv3 统帅在场 → 召唤神礼士兵）——Lv3 开放后该触发变为可达
  *
  * v2（切片 2 起）：
- *   ① 法术栈 + 响应窗口（瞬时/同步/行动 三档真正生效）
+ *   ① 法术栈 + 响应窗口（瞬发/快速/慢速 三档真正生效）
  *   ② 军备值（回合末 E4：未用能量 1:1 转入；每城邦 3 张选项牌，当"额外手牌"用）
  *   ③ 进攻七拍（拍 1 宣布 / 拍 2 防守方行动 / 拍 3 摆人 / 拍 4 攻击时入栈 / 拍 5 格挡 / 拍 6 格挡时入栈 / 拍 7 进攻方行动 → 过牌结算）
  *   ④ 沙河 / 苍穹 全卡池（51 张）+ 6 张军备选项牌
@@ -52,7 +52,7 @@
   var HOOKS = {};
 
   /* ⭐ 2026-11-22：模式策略（结构层）。
-   *   原来「每回合抽几张」「城池血能不能为负」这类差异散落在各模块：
+   *   原来「每回合抽几张」「城邦血能不能为负」这类差异散落在各模块：
    *   journey.js 写了 DRAW_PER_TURN=5，引擎却写死抽 1 —— 常量成了死代码。
    *   ⇒ 引擎只认这一张策略表；模式在 arm() 时注册、disarm() 时清空。
    *   默认值 = 标准模式原行为；未注册策略时引擎逐字节走老路径。 */
@@ -399,7 +399,7 @@
       if (shieldBlocks(g, u, opts)) return;
       trackSpellDmg(g, u, n);
     }
-    // ⭐ 锁链扩散：**所有**对单位的法术伤害都认（含多目标 AOE）；唯一不认的是"打城池"（走 `damageCity()`，不进本函数）。
+    // ⭐ 锁链扩散：**所有**对单位的法术伤害都认（含多目标 AOE）；唯一不认的是"打城邦"（走 `damageCity()`，不进本函数）。
     if (kind !== 'combat' && !opts.noChain && u.chain && !g._chainSpread) {
       // ⭐ 2026-10-31 修结算顺序：一次法术的「伤害 + 锁链扩散 + 清链」是一个事件。
       //    旧版 applyHit 立刻 killUnit ⇒ **主目标阵亡与亡语插在扩散之前**（实测战报：主目标先死 → 亡语 → 才扩散）。
@@ -562,10 +562,10 @@
     applyAuras(g);
   }
 
-  // ---------------- 城池伤害（唯一入口）----------------
-  // ⭐ 2026-10-12 v2.11：全库「对（敌方）城池造成 N 点伤害」**必须走这里**。
-  //   理由：拉美西斯二世 Lv3「存活时，我方城池所受伤害转移给此牌」需要拦截**每一处**城池伤害。
-  //   （旧版城池伤害散在 2 处：GD-04 与战斗结算——第 2 处漏掉就会静默产生"转移不生效"的假象。）
+  // ---------------- 城邦伤害（唯一入口）----------------
+  // ⭐ 2026-10-12 v2.11：全库「对（敌方）城邦造成 N 点伤害」**必须走这里**。
+  //   理由：拉美西斯二世 Lv3「存活时，我方城邦所受伤害转移给此牌」需要拦截**每一处**城邦伤害。
+  //   （旧版城邦伤害散在 2 处：GD-04 与战斗结算——第 2 处漏掉就会静默产生"转移不生效"的假象。）
   // kind 照传：战斗伤害传 'combat'（不吃法术护盾）；法术来源传 'spell'（先吃护盾）。
   /* ⭐ 2026-11-27：`lane` = 触发这条城伤的战场槽位（1–5），只给回收/复盘用。
    *   ⛔ 不参与判定，也不影响拉美西斯转移分支（那条路径 return 0，不产生 city 事件）。 */
@@ -573,20 +573,20 @@
     if (!d || n <= 0) return 0;
     kind = kind || 'spell';
     /* ⭐ 2026-11-19 用户裁决：「技能 = 专属于这个单位的法术」⇒ **技能伤害属于法术伤害**。
-     *   ⇒ 「我方所有法术伤害 +1」（MC-02 Lv1）必须对称地作用于**城池**：
-     *   否则同一个技能（火攻）打单位是 2 点、打城池是 1 点，同一张牌两套算法。
+     *   ⇒ 「我方所有法术伤害 +1」（MC-02 Lv1）必须对称地作用于**城邦**：
+     *   否则同一个技能（火攻）打单位是 2 点、打城邦是 1 点，同一张牌两套算法。
      *   ⚠️ 判据沿用 `spellAmp()`：**除 `combat` 之外一律算**（`spell` / `skill` / `effect`）——
      *      `effect` 目前只有两处：天赐神力（技能）与 CH-03 Lv3（统帅能力），按新口径都属技能伤害。
      *   ⚠️ 与 `damage()` 同序：先加成、再走转移；转移那一跳必须 `ampDone:true`，否则会加两次。 */
     if (kind !== 'combat') n += spellAmp(g, kind);
-    // MC-02 升级条件：法术 / 技能造成的城池伤害也算「我方造成的法术伤害」（按**加成后**的实际值计）
+    // MC-02 升级条件：法术 / 技能造成的城邦伤害也算「我方造成的法术伤害」（按**加成后**的实际值计）
     if (kind !== 'combat' && CAST_BY >= 0 && g.players[CAST_BY] && d.idx !== CAST_BY) {
       g.players[CAST_BY].spellDmgDealt = (g.players[CAST_BY].spellDmgDealt || 0) + n;
     }
     var ch = cmdUnit(d, 'CH-01');
     if (ch && (ch.level || 1) < 3) ch = null;          // ⭐ 多统帅：找**拉美西斯本人**（不再看"第一个统帅"）
     if (ch) {
-      log(g, '  └ 【拉美西斯 Lv3】城池所受 ' + n + ' 点转移给此牌');
+      log(g, '  └ 【拉美西斯 Lv3】城邦所受 ' + n + ' 点转移给此牌');
       damage(g, ch, n, kind, { ampDone: true });
       return 0;
     }
@@ -599,7 +599,7 @@
      *   UI 靠 by 才知道这条对应哪个冲城者（旧实现没有 by ⇒ 每条 city 都让**所有**未格挡者冲，
      *   实测两轨 = 每人冲 2 次、共 4 次）。`by` 只被演出层消费，不参与任何判定。 */
     pushFx(g, { t: 'city', idx: d.idx, n: n, by: (atkUid == null ? null : atkUid), lane: (lane == null ? null : lane) });
-    log(g, '  └ 城池共掉 ' + n + ' 点（剩 ' + Math.max(0, d.cityHp) + '）');
+    log(g, '  └ 城邦共掉 ' + n + ' 点（剩 ' + Math.max(0, d.cityHp) + '）');
     return n;
   }
 
@@ -925,10 +925,10 @@
     return !!(c && c.def && c.def.type === '法术');
   }
   // ---------------- 切片 3 新增：命名技能 / 复制 / 结算前求值 ----------------
-  // 「火攻」（术语表 §五）：对格挡者造成 1 点伤害；若没有格挡者，则对敌方城池造成 1 点伤害。
+  // 「火攻」（术语表 §五）：对格挡者造成 1 点伤害；若没有格挡者，则对敌方城邦造成 1 点伤害。
   //   ⚠️ 因果方向（§7.5）：是「先决定有没有格挡者，再据此结算」，不是「火攻由格挡产生」。
   //   ⚠️ 必须知道格挡者 → 拍 4 入栈时打 `defer` 标记，拍 7 栈结算时才执行（见文件头）。
-  //   ⚠️ 打城池那一支**不触发锁链**（锁链只对"单位的单体法术伤害"生效）。
+  //   ⚠️ 打城邦那一支**不触发锁链**（锁链只对"单位的单体法术伤害"生效）。
   // 需要等到拍 7 才能求值的「攻击时」技能（火攻）：照常入栈（**看得见 / 可被【千重之限】反制 / 计数正常**），
   // 但打 `defer` 标记 —— 拍 4–6 期间 resolveStack 会跳过它，直到拍 7 的栈结算（见 stepCombat case 7）。
   var DEFER_ATTACK = { 'CB-24': 1 };              // CB-24 火计船（CC-02 黄盖在 commitAttack 里单独处理）
@@ -953,7 +953,7 @@
       log(g, '  └ 【火攻】' + src.name + ' → 格挡者 ' + bk.name + ' 受 ' + (1 + fireAmp) + ' 点伤害');
       damage(g, bk, 1 + fireAmp, 'skill');
     } else {
-      log(g, '  └ 【火攻】' + src.name + ' → 无格挡者 → 对敌方城池造成 ' + (1 + fireAmp) + ' 点伤害');
+      log(g, '  └ 【火攻】' + src.name + ' → 无格挡者 → 对敌方城邦造成 ' + (1 + fireAmp) + ' 点伤害');
       damageCity(g, d, 1 + fireAmp, 'spell');
     }
   }
@@ -1088,7 +1088,7 @@
     var dmg = Math.floor(u.atk / 10) * 2;
     if (dmg > 0) {
       damageCity(g, g.players[1 - u.owner], dmg, 'effect');
-      log(g, '  └ 【天赐神力】攻击力 ' + u.atk + ' → 敌方城池 ' + dmg + ' 点（每 10 点 2 点，整除）');
+      log(g, '  └ 【天赐神力】攻击力 ' + u.atk + ' → 敌方城邦 ' + dmg + ' 点（每 10 点 2 点，整除）');
     } else {
       log(g, '  └ 【天赐神力】攻击力 ' + u.atk + ' 不足 10 → 0 点');
     }
@@ -1209,13 +1209,13 @@
         }
       }
     },
-    // CH-03 克利奥帕特拉：Lv3 回合开始 → 对敌方城池造成「我方所有统帅等级之和」的伤害
+    // CH-03 克利奥帕特拉：Lv3 回合开始 → 对敌方城邦造成「我方所有统帅等级之和」的伤害
     'CH-03': { turnStart: function (g, u) {
       if (u.level >= 3) {
         var p = g.players[u.owner];
         var lv = 0; allUnits(p).forEach(function (x) { if (alive(x) && x.isCommander) lv += (x.level || 1); });
         damageCity(g, g.players[1 - p.idx], lv, 'effect');
-        log(g, '  └ 【克利奥帕特拉 Lv3】回合开始：对敌方城池造成 ' + lv + ' 点伤害（我方统帅等级之和）');
+        log(g, '  └ 【克利奥帕特拉 Lv3】回合开始：对敌方城邦造成 ' + lv + ' 点伤害（我方统帅等级之和）');
       }
     } },
     // GC-02 赫拉克勒斯：Lv1 回合开始 → 手牌生成 1 张「跻身神列」；Lv2/Lv3 攻击时（见下 attack）
@@ -1328,13 +1328,13 @@
     'SD-20': function (g, p, t, c) { var u = t[0]; if (!u) return; var before = alive(u); log(g, '  → 对 ' + u.name + ' 造成 2 点法术伤害'); damage(g, u, 2, 'spell'); if (before && !alive(u)) { pushHand(g, p, inst(c.def, p.idx, 'regular')); log(g, '  → 造成击杀 → 在手牌中复制 1 张此牌'); } },
     'SD-21': function (g, p, t) { if (!p.diedThisTurn) { log(g, '  → 本回合我方无单位阵亡，效果不生效'); return; } if (t[0]) grantKw(g, t[0], '法术护盾', 'perm'); },
     'SD-22': function (g, p, t) { if (t[0]) buff(g, t[0], 0, 2, 'temp'); },
-    /* GD-04 阿尔忒弥斯的箭（**双模**）：「对 1 个敌方非统帅单位造成 3 点**或**对敌方城池造成 1 点」。
+    /* GD-04 阿尔忒弥斯的箭（**双模**）：「对 1 个敌方非统帅单位造成 3 点**或**对敌方城邦造成 1 点」。
      *   ⭐ 2026-11-19 用户裁决：按「**先二选一 → 再选目标** → 才入栈」实现（模式决定目标类型，
      *   所以不能像一重映那样先锁目标）。选择在 `play()` 里由 `CAST_CHOICE['GD-04']` 发起，
      *   这里只按已固化的 `c.mode` / `c.targetUid` 兑现 —— 结算仍发生在栈中（可被响应 / 反制）。 */
     'GD-04': function (g, p, t, c) {
       var mode = (c && c.mode != null) ? c.mode : 0;
-      if (mode === 1) { log(g, '  → 【阿尔忒弥斯的箭】选择城池 → 造成 1 点伤害'); damageCity(g, g.players[1 - p.idx], 1, 'spell'); return; }
+      if (mode === 1) { log(g, '  → 【阿尔忒弥斯的箭】选择城邦 → 造成 1 点伤害'); damageCity(g, g.players[1 - p.idx], 1, 'spell'); return; }
       var e = null;
       if (c && c.targetUid != null) e = foeUnits(g, p).filter(function (x) { return x.uid === c.targetUid; })[0];
       if (!e) e = (t && t[0]) || null;                    // 兜底（AI / 旧存档）
@@ -1516,7 +1516,7 @@
    *   理由：军备是"可无限次重复使用"的常驻选项（卡面 ∞ / 军备面板、卡组编辑器、图鉴三处文案都这么写），
    *   用后回到选项栏，不是一次性消耗品。
    *   ⛔ 必须**只剩这一个入口**：法术进弃牌堆原本有 3 条路 ——
-   *     ① 瞬时直结算（打出即入堆）② 栈结算（行动/同步法术）③ 被【千重之限】反制抹掉；
+   *     ① 瞬发直结算（打出即入堆）② 栈结算（慢速/快速法术）③ 被【千重之限】反制抹掉；
    *   漏一条就会变成"同一条军备有时进弃牌堆、有时不进"的幽灵 BUG（改完实测三条都验）。
    *   ⚠️ 军备**单位档**（SD-1/GD-1/CB-1/MZ-3）本来就不走这里：单位阵亡不入弃牌堆（全库只有统帅与法术入堆）。 */
   function toDiscard(g, p, c) {
@@ -1526,7 +1526,7 @@
   }
   // 反制（MZ-24 千重之限）：把**它此刻响应的那一张**（栈顶，即它下面那张）整张抹掉、不进结算。
   //   ⚠️ 不设"选目标"：玩家用"什么时候打"来表达它要挡谁 —— 与 LoR 的 Deny 一致。
-  //   ⚠️ 【瞬时】法术不进栈，因此**不可被反制**（与《锚提案》"瞬时不可被反制"一致）。
+  //   ⚠️ 【瞬发】法术不进栈，因此**不可被反制**（与《锚提案》"瞬发不可被反制"一致）。
   function counterTop(g, p) {
     if (!g.stack.length) { log(g, '  → 栈上没有可反制的技能 / 法术'); return; }
     var top = g.stack[g.stack.length - 1];
@@ -1559,7 +1559,7 @@
       var g4 = pc.card;
       if (idx === 1) {
         g4.mode = 1;
-        log(g, '  └ 【阿尔忒弥斯的箭】选定：对敌方城池造成 1 点');
+        log(g, '  └ 【阿尔忒弥斯的箭】选定：对敌方城邦造成 1 点');
         nextChoice(g);
         if (pc.pendingCast) finishCast(g, g.players[g4.owner], g4, []);
         return;
@@ -1676,7 +1676,7 @@
     'SD-21': [{ side: 'ally', n: 1, onlyCmd: true }],
     'SD-22': [{ side: 'ally', n: 1 }],
     // ⚠️ GD-04 阿尔忒弥斯的箭已改「先选模式、再选目标」：目标在 `gd04Target` 选择里内定，
-    //    不走 TARGET 预选（两模式目标类型不同，预选会让「打城池」永远不可达）。
+    //    不走 TARGET 预选（两模式目标类型不同，预选会让「打城邦」永远不可达）。
     'GD-06': [{ side: 'ally', n: 1 }],
     'GD-09': [{ side: 'enemy', n: 2, upTo: true }],   // 卡面「不大于 2 个」⇒ 1 个敌人也能打（2026-11-27 修）
     'GD-12': [{ side: 'ally', n: 1, filter: function (e) { return e.atk >= 5; } }],
@@ -1831,11 +1831,11 @@
     // 法术：先过"阶段限制"（注意：这里**不能提前 return null**，后面还有卡牌特有条件要过）
     if (g.combat) {
       var spd = c.def.spell_speed;
-      // ⭐ 2026-10-28：第 2 拍 = 防守方的完整行动段，行动法术也能打；其余战斗拍仍只放行瞬时/同步
-      var slowOK = (spd === '行动' && g.combat.beat === 2);
-      if (!(spd === '瞬时' || spd === '同步' || slowOK)) return 'phase';
+      // ⭐ 2026-10-28：第 2 拍 = 防守方的完整行动段，慢速法术也能打；其余战斗拍仍只放行瞬发/快速
+      var slowOK = (spd === '慢速' && g.combat.beat === 2);
+      if (!(spd === '瞬发' || spd === '快速' || slowOK)) return 'phase';
     } else if (g.stack.length) {
-      if (c.def.spell_speed === '行动') return 'stack';
+      if (c.def.spell_speed === '慢速') return 'stack';
     }
     if ((c.id || c.cardId) === 'MZ-24' && !g.stack.length) return 'needstack';   // 千重之限：没有可反制的
     if (c.id === 'SD-04' && !p.diedThisTurn) return 'died';
@@ -2017,8 +2017,8 @@
     }
 
     // 法术 / 军备法术
-    var SPD_CN = { '行动': '慢速', '同步': '快速', '瞬时': '瞬发' };
-    log(g, 'P' + (p.idx + 1) + ' 打出' + (c.kind === 'arm' ? '军备选项' : '法术') + '【' + c.def.name + '】（' + (SPD_CN[c.def.spell_speed] || '—') + '）');
+    
+    log(g, 'P' + (p.idx + 1) + ' 打出' + (c.kind === 'arm' ? '军备选项' : '法术') + '【' + c.def.name + '】（' + (c.def.spell_speed || '—') + '）');
     // ⭐ 切片 3：法术打出的计数与钩子
     //   MZ-05 数重之眼（我方打出法术 → +1/+0）· MZ-08 叠影术士（回合结束检查本回合有无打法）
     //   MZ-22 往返之映（本回合已打出过的法术）· 军备 MZ-3 远见之镜（本牌局第 6 次）· MC-02 Lv3
@@ -2043,27 +2043,27 @@
      *   ⇒ 现在：先弹选择 → 选完才 `finishCast()` 入栈 → 栈中照常结算（模式已固化在 `c.mode`）。 */
     if (CAST_CHOICE[c.cardId] && c.mode == null) {
       if (startCastChoice(g, p, c, tgtList)) return 'choice';
-      // 没有选择可做（例：阿尔忒弥斯只剩城池分支）→ 直接继续
+      // 没有选择可做（例：阿尔忒弥斯只剩城邦分支）→ 直接继续
     }
     return finishCast(g, p, c, tgtList);
   }
   /* 打出→入栈/结算的收尾（原 play() 尾部原样搬出，供"选完模式后再继续"复用） */
   /* 卡面写「或」、且**在结算前**就必须确定的模式选择：
    *   mz14 → 先选模式；目标已由 TARGET 预选（两模式同目标，先后无所谓）
-   *   gd04 → 先选模式、**再选目标**（两模式目标类型不同：单位 / 城池） */
+   *   gd04 → 先选模式、**再选目标**（两模式目标类型不同：单位 / 城邦） */
   var CAST_CHOICE = { 'MZ-14': 'mz14', 'GD-04': 'gd04' };
   function startCastChoice(g, p, c, tgtList) {
     var type = CAST_CHOICE[c.cardId];
     if (type === 'gd04') {
       var units = foeUnits(g, p).filter(function (x) { return alive(x) && !x.isCommander; });
-      if (!units.length) {                    // 没有合法单位目标 → 只剩城池分支，不必弹窗
+      if (!units.length) {                    // 没有合法单位目标 → 只剩城邦分支，不必弹窗
         c.mode = 1;
-        log(g, '  → 敌方没有非统帅单位 → 直接走「对城池造成 1 点」');
+        log(g, '  → 敌方没有非统帅单位 → 直接走「对城邦造成 1 点」');
         return false;
       }
       queueChoice(g, {
         type: 'gd04', owner: p.idx, card: c, targets: tgtList || [], pendingCast: true,
-        opts: [{ label: '对 1 个敌方单位造成 3 点', idx: 0 }, { label: '对敌方城池造成 1 点', idx: 1 }]
+        opts: [{ label: '对 1 个敌方单位造成 3 点', idx: 0 }, { label: '对敌方城邦造成 1 点', idx: 1 }]
       });
       log(g, '  → 双模：先选模式，再选目标（选定后才入栈）');
       return true;
@@ -2078,14 +2078,14 @@
   }
   function finishCast(g, p, c, tgtList) {
     var speed = c.def.spell_speed;
-    if (speed === '瞬时') {                       // 瞬时：即结算，不占行动、不交优先权
-      // ⭐ 拍 7：打出「瞬时」也算**追加** → 过牌计数归零（打断连续过牌）
+    if (speed === '瞬发') {                       // 瞬发：即结算，不占行动、不交优先权
+      // ⭐ 拍 7：打出「瞬发」也算**追加** → 过牌计数归零（打断连续过牌）
       if (g.combat && g.combat.beat === 7) g.combat.pass7 = 0;
       resolveSpell(g, p, c, tgtList);
       if (HOOKS.onSpellResolved) HOOKS.onSpellResolved(g, p, c); else toDiscard(g, p, c);
       applyAuras(g); return 'instant';
     }
-    if (speed === '行动' && (g.stack.length || (g.combat && g.combat.beat !== 2))) {
+    if (speed === '慢速' && (g.stack.length || (g.combat && g.combat.beat !== 2))) {
       log(g, '  → 栈非空或战斗段（拍 2 以外），慢速法术打不出'); return false;
     }
     g.stack.push({ caster: p, card: c, targets: tgtList });
@@ -2243,7 +2243,7 @@
   // ---------------- 进攻 ----------------
   // 拍 1：宣布进攻（还不摆人）
   // ⭐ 2026-10-16（C+，用户拍板）：可出击候选 —— 与 commitAttack 的自动补齐**同源**（唯一判据源）。
-  //    「宣布」不看单位（**预留召唤流**：宣布→瞬时召唤→摆上→确认）；有没有兵只在**确认时**判定。
+  //    「宣布」不看单位（**预留召唤流**：宣布→瞬发召唤→摆上→确认）；有没有兵只在**确认时**判定。
   function attackCandidates(p) {
     return aliveUnits(p).filter(function (u) { return !hasKw(u, '无法行动') && !hasKw(u, '无法进攻') && (u.atk > 0 || hasAtkTrig(u)); });
   }
@@ -2403,7 +2403,7 @@
   //   依据 ① 我们自己的 §5.1「一方执行一个行动（打出 1 张牌 / 宣布进攻 / 过牌）后，优先权立刻移交对手」；
   //        ② LoR 官方措辞 "After the striking is finished, it is the Blocking player's turn."
   function finishCombat(g) {
-    // ⭐ 战斗提前终止（没有可出击的单位 / 城池已被打爆）→ 栈上还没求值的 `defer` 技能**丢弃**
+    // ⭐ 战斗提前终止（没有可出击的单位 / 城邦已被打爆）→ 栈上还没求值的 `defer` 技能**丢弃**
     g.stack = g.stack.filter(function (it) { return !it.defer; });
     g.combat = null; g.phase = 'action'; g.active = 1 - g.token; g.passCount = 0;
   }
@@ -2572,10 +2572,10 @@
         log(g, '  ─ 第 ' + pseq + ' 轨（未格挡）');
         if (a.atk > 0) {
           cityAttempt += a.atk;
-          log(g, '  ├ ' + a.name + ' 未被格挡 → 对城池造成 ' + a.atk + ' 点');
+          log(g, '  ├ ' + a.name + ' 未被格挡 → 对城邦造成 ' + a.atk + ' 点');
           cityTotal += damageCity(g, d, a.atk, 'combat', a.uid, lane);
         } else {
-          log(g, '  ├ ' + a.name + ' 未被格挡，但攻击力为 0 → 城池不掉血');
+          log(g, '  ├ ' + a.name + ' 未被格挡，但攻击力为 0 → 城邦不掉血');
         }
         return;
       }
@@ -2590,14 +2590,14 @@
         var over = a.atk - hpBefore;
         if (over > 0) {
           cityAttempt += over;
-          log(g, '  ├ ' + a.name + '【无双】溢出 ' + over + ' 点转打城池');
+          log(g, '  ├ ' + a.name + '【无双】溢出 ' + over + ' 点转打城邦');
           cityTotal += damageCity(g, d, over, 'combat', null, lane);
         }
       }
     });
     if (cityAttempt > 0) {
-      if (cityTotal > 0) log(g, '  └ 本轮城池共掉 ' + cityTotal + ' 点');
-    } else log(g, '  └ 完美格挡：城池不掉血');
+      if (cityTotal > 0) log(g, '  └ 本轮城邦共掉 ' + cityTotal + ' 点');
+    } else log(g, '  └ 完美格挡：城邦不掉血');
 
     // ⑤ 存活单位返回军营
     /* ⭐ FX：retreat 必须排在所有 die 之后（UI 要等阵亡演完才开撤）—— seq 天然保证。 */
@@ -2777,10 +2777,10 @@
     if (g.cityBreakFirst != null) {
       var fi = g.cityBreakFirst;
       g.winner = 1 - fi;
-      log(g, '★ P' + (fi + 1) + ' 城池归零（先破）→ P' + (1 - fi + 1) + ' 获胜');
+      log(g, '★ P' + (fi + 1) + ' 城邦归零（先破）→ P' + (1 - fi + 1) + ' 获胜');
       return;
     }
-    g.players.forEach(function (p) { if (p.cityHp <= 0 && g.winner === null) { g.winner = 1 - p.idx; log(g, '★ P' + (p.idx + 1) + ' 城池归零 → P' + (1 - p.idx + 1) + ' 获胜'); } });
+    g.players.forEach(function (p) { if (p.cityHp <= 0 && g.winner === null) { g.winner = 1 - p.idx; log(g, '★ P' + (p.idx + 1) + ' 城邦归零 → P' + (1 - p.idx + 1) + ' 获胜'); } });
   }
 
   // ---------------- 主动推进 ----------------
@@ -2966,7 +2966,7 @@
       case 7:                                                   // 拍 7：攻守交替（**进攻方先**）
         if (!cb._logged7) { cb._logged7 = true; log(g, '【拍 7】回到进攻方行动 —— 可打瞬发/快速法术解掉格挡者，或过牌结算'); }
         // ⭐ 结算条件 = **连续两次过牌**（§7.1 拍 7 窗口层）。
-        //    ⚠️ 栈上的那次过牌**也算一次**（见 pass 的栈分支）—— 所以"打同步 → 对手过牌"
+        //    ⚠️ 栈上的那次过牌**也算一次**（见 pass 的栈分支）—— 所以"打快速 → 对手过牌"
         //    之后只会回到拍 7，**不会**顺手把战斗也结算掉。
         if ((cb.pass7 || 0) >= 2) {
           // ⭐ 拍 7 结算战斗前必须先做两件事：
@@ -2991,14 +2991,14 @@
     if (g.combat) {
       var cb = g.combat;
       /* 拍 2（战前窗口）是防守方的**一个行动环节**（玩法详解 §6.1：打 1 张牌 = 一个行动，
-       * 做完立刻交优先权；只有**瞬时**法术"不占行动、不交优先权"）。
+       * 做完立刻交优先权；只有**瞬发**法术"不占行动、不交优先权"）。
        * ⛔ 2026-10-28 曾按"法术一律不交权"实现 ⇒ 防守方打完同步法术后还停在自己窗口（用户报）。
-       * ⭐ 2026-11-20 修：非瞬时法术（r === 'stack'，同步/行动）同样**用掉这次行动**，
+       * ⭐ 2026-11-20 修：非瞬发法术（r === 'stack'，快速/慢速）同样**用掉这次行动**，
        * 但**不立刻切 active** —— 栈还在，防守方仍可响应自己的牌；等栈空了再进拍 3。 */
       /* ⭐ 2026-11-21 用户裁决（新口径）：**只有打出单位/统帅才立刻关窗**；
-       *   三方法术（瞬时/快速/慢速）一律**窗口保持，直到主动过牌**。
-       *   ⛔ 旧口径是"打 1 张牌 = 一个行动，做完立刻交优先权（瞬时除外）"，
-       *      实现里 `defSpellCast` 让"非瞬时法术"在栈空后自动进拍 3 —— 与用户口径冲突，已删除。 */
+       *   三方法术（瞬发/快速/慢速）一律**窗口保持，直到主动过牌**。
+       *   ⛔ 旧口径是"打 1 张牌 = 一个行动，做完立刻交优先权（瞬发除外）"，
+       *      实现里 `defSpellCast` 让"非瞬发法术"在栈空后自动进拍 3 —— 与用户口径冲突，已删除。 */
       if (cb.beat === 2 && p.idx === cb.def.idx) {
         if (r === 'unit' || r === 'commander') { cb.defPassed = true; g.active = cb.att.idx; }
       }
@@ -3018,7 +3018,7 @@
       // ⭐ 拍 7 的「栈上过牌」有两重含义：① 让整个栈结算（§7.3 末「一次过牌即结算」）；
       //    ② 结束自己这一段、把机会交给对方（§7.1 拍 7 窗口）—— 所以它**要计入** pass7。
       //    ⚠️ 但它**不等于结算战斗**：战斗只在「连续两次过牌」时结算。
-      //    2026-10-11 修：旧代码在这里写 `atkPassed = true`，于是"拍 7 一打同步 → 对手一过牌"
+      //    2026-10-11 修：旧代码在这里写 `atkPassed = true`，于是"拍 7 一打快速 → 对手一过牌"
       //    就把栈和战斗一起结算，另一方**再也拿不到拍 7 窗口**（用户报的就是这个）。
       if (g.combat && g.combat.beat === 7) g.combat.pass7 = (g.combat.pass7 || 0) + 1;
       /* ⭐ 2026-11-28：拍 2 防守方对**自己那张法术栈**的过牌，同时算「关窗」——

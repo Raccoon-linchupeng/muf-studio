@@ -308,7 +308,7 @@ CREATE INDEX idx_runs_user ON runs(user_id, updated_at DESC);
 
 | 事件 | 上传 | mode |
 |---|---|---|
-| 标准局城池归零（`G.winner !== null`） | ✅ | `standard` |
+| 标准局城邦归零（`G.winner !== null`） | ✅ | `standard` |
 | 征途单关结束（`renderJourneyEnd`） | ✅ 每关一条 | `journey`，带 `node` = 关卡号 |
 | 征途整局通关/死亡 | ❌ **不另发汇总**（2026-11-28 改判） | 由最后一关的 `winner` + `node === totalLevels` 推；run 级上下文写在每条 L0 的 `run` 里 |
 | 教学局 | ❌ | — |
@@ -319,7 +319,7 @@ CREATE INDEX idx_runs_user ON runs(user_id, updated_at DESC);
 ```
 结算判定
   → 组装 payload（§5）
-  → 本地跑一次对账（fx 反算血量 vs meta 里的城池/单位血量）
+  → 本地跑一次对账（fx 反算血量 vs meta 里的城邦/单位血量）
   → fetch POST /api/matches（AbortController 8s）
       ├─ 200 → 小勾提示，清队列
       └─ 失败/超时/离线 → 写入 localStorage['muf_upload_q']（最多 20 条 FIFO）

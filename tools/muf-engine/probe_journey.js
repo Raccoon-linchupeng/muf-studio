@@ -38,6 +38,12 @@ const deckNum = () => {
   return m ? +m[1] : -1;
 };
 const hudText = () => (d.getElementById('jnHud') || {}).textContent || '';
+
+/* ⭐ 2026-11-29：`JR_MEM` 内存优先（修「选 RANK 7 开局变 RANK 0」）之后，闸门必须能模拟「刷新页面」——
+ *   否则同一页里前面用例 `jrGrantRank` 写进内存的进度会**粘住**，后面「直接写 localStorage 造旧档」
+ *   的用例读到的是内存旧值，看起来像功能坏了，其实是量具没跟上改判。
+ *   真实玩家刷新 = 内存清空、下次读 localStorage；这里的等价操作就是把这俩缓存置 null。 */
+const jrFresh = () => { w.JR_MEM.unlock = null; w.JR_MEM.bypass = null; };
 const openCls = (id) => {
   const e = d.getElementById(id);
   return !!(e && /open/.test(e.className));
@@ -85,6 +91,7 @@ chk('J1g', 'RANK 0–7 都可选', d.querySelectorAll('#jnPick .jn-rank').length
 /* ---- 1b. RANK 解锁（2026-11-28 用户裁决：默认逐档解锁 + 可提前解锁） ----
  * 判据落在玩家可见层：`.lock` 类 + 「未解锁」文字 + 点击后被锁档位**不改变选择**。
  * ⚠️ 本段跑完必须把 unlock 设回 7，否则后面的 RANK 6 流程会被自己锁住（闸门自伤）。 */
+jrFresh();                                   // 模拟刷新：内存清空后才读 localStorage
 w.localStorage.removeItem('muf_jr_unlock');
 w.jrRenderPick();
 const rankBtns = () => [...d.querySelectorAll('#jnPick .jn-rank')];
@@ -109,6 +116,7 @@ chk('J1g6', '通关 RANK 3 解锁到 4（跳档也把中间算已通关）', w.j
  *   新规则：迁移一律从 0 开始（进行中的 run 只证明"点过"，不证明"打通过"）。 */
 {
   const _bakRun = w.localStorage.getItem('muf_journey_run_v1');
+  jrFresh();                                   // 同上：旧档场景必须先清内存
   w.localStorage.removeItem('muf_jr_unlock');
   try { w.MUF_RUN.save(w.MUF_RUN.newRun({ hero: 'GC-01', rank: 7 })); } catch (e) { }
   w.jrRenderPick();
@@ -119,6 +127,7 @@ chk('J1g6', '通关 RANK 3 解锁到 4（跳档也把中间算已通关）', w.j
   else w.localStorage.removeItem('muf_journey_run_v1');
 }
 
+jrFresh();                                          // 复原前清内存，否则读到的是 J1g6 的 4
 w.localStorage.setItem('muf_jr_unlock', '7');       // 复原：后面的流程要打 RANK 6
 w.localStorage.setItem('muf_jr_bypass', '0');
 w.jrRenderPick();

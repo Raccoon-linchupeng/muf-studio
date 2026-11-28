@@ -385,7 +385,7 @@ C('CB-08', '殿后之卒 3费（白板）：打出成功且身材一致', vanill
 /* ⭐ 2026-11-26 重写（审计发现旧用例是假绿）：
  *   旧版只断言 `!!u.cb09` —— 断言了那个空操作本身（引擎只置标记、从不读），
  *   所以 169 项全绿也没发现这张牌**完全没生效**。
- *   现在判据落在玩家可见结果：≤3 攻的格挡者**挡不住**（城池挨打、它自己不掉血）；
+ *   现在判据落在玩家可见结果：≤3 攻的格挡者**挡不住**（城邦挨打、它自己不掉血）；
  *   4 攻的正常挡（格挡者掉血）。两组对照缺一不可 —— 只测"挡不住"会被"格挡系统整个坏掉"骗过。 */
 C('CB-09', '穿阵而过 3费：被赋予者进攻时，≤3 攻的格挡者挡不了（4 攻照挡）', function () {
   function run(blkAtk) {
@@ -400,7 +400,7 @@ C('CB-09', '穿阵而过 3费：被赋予者进攻时，≤3 攻的格挡者挡�
   }
   var lo = run(3), hi = run(4);
   return [lo.ran && hi.ran && lo.cityTook && !lo.blocked && hi.blocked,
-    '3 攻格挡：' + (lo.blocked ? '被挡（错）' : '放行·城池挨打（对）') +
+    '3 攻格挡：' + (lo.blocked ? '被挡（错）' : '放行·城邦挨打（对）') +
     ' · 4 攻格挡：' + (hi.blocked ? '挡下（对）' : '放行（错）')];
 });
 C('CB-10', '锁而后焚 5费：对 1 敌施加锁链，然后造成 2 点伤害', function () {
@@ -546,7 +546,7 @@ C('CC-01', '周瑜 Lv2：回合开始给最弱未锁链敌人挂链；敌方零�
 C('GD-01', '轻盾手 1费3/1：无附加效果', function () { var s = scene('GD'); var u = spawn(s, s.P, 'GD-01'); return [u.atk === 3 && u.hp === 1, stat(u)]; });
 C('GD-02', '阿尔戈斯的持矛者 2费3/2【决斗】：无其他效果', function () { var s = scene('GD'); var u = spawn(s, s.P, 'GD-02'); return [u.atk === 3 && u.hp === 2 && M.hasKw(u, '决斗'), stat(u)]; });
 C('GD-03', '马拉松的信使 3费5/2：无附加效果', function () { var s = scene('GD'); var u = spawn(s, s.P, 'GD-03'); return [u.atk === 5 && u.hp === 2, stat(u)]; });
-C('GD-04', '阿尔忒弥斯的箭 2费行动：双模（3 伤单位 / 1 伤城池），AI 默认打单位', function () {
+C('GD-04', '阿尔忒弥斯的箭 2费行动：双模（3 伤单位 / 1 伤城邦），AI 默认打单位', function () {
   var s = scene('GD'); var foe = spawn(s, s.O, 'SD-23');   // 1/4
   cast(s, s.P, 'GD-04', []);                               // ⭐ 2026-11-19：先选模式、再选目标（AI 自选）
   M.step(s.g, null); M.step(s.g, null);                    // 模式 → 目标
@@ -768,8 +768,8 @@ C('KW-攻击力下限', '攻击力只会降到 0 不会为负：0/3 吃 −5 →
 });
 
 // ============ 剧本式用例：把"关键词挂上去了"推进到"效果真的发生了" ============
-C('KW-无双·溢出', '【无双】被格挡时，**溢出伤害打城池**（8 攻打 1/4 格挡者 → 城池吃 4）', function () {
-  // ️ 原来只测了 `hasKw(u,'无双')`（关键词挂上去了），**从没测过溢出到底打不进城池** —— 与护盾/百臂巨人同一类盲区。
+C('KW-无双·溢出', '【无双】被格挡时，**溢出伤害打城邦**（8 攻打 1/4 格挡者 → 城邦吃 4）', function () {
+  // ️ 原来只测了 `hasKw(u,'无双')`（关键词挂上去了），**从没测过溢出到底打不进城邦** —— 与护盾/百臂巨人同一类盲区。
   var s = scene('GD');
   var att = spawn(s, s.P, 'GD-05');                 // 8/3 无疾步
   var blk = spawn(s, s.O, 'SD-23');                 // 1/4
@@ -780,10 +780,10 @@ C('KW-无双·溢出', '【无双】被格挡时，**溢出伤害打城池**（8
   duel(s, att, blk);
   // 8 打 1/4：格挡者阵亡；溢出 = 8 − 4 = 4
   return [got && blk.hp <= 0 && att.hp === 2 && (city0 - s.O.cityHp) === 4,
-          '无双=' + got + '；格挡者 HP ' + blk.hp + '（应 0）；攻方 ' + att.atk + '/' + att.hp + '（应 8/2）；城池 '
+          '无双=' + got + '；格挡者 HP ' + blk.hp + '（应 0）；攻方 ' + att.atk + '/' + att.hp + '（应 8/2）；城邦 '
           + city0 + '→' + s.O.cityHp + '（应 −4 = 8−4 的溢出）'];
 });
-C('KW-无双·格挡者被移除', '【无双 + 格挡者被移除】→ **整份**攻击力冲城池（不是只算溢出）', function () {
+C('KW-无双·格挡者被移除', '【无双 + 格挡者被移除】→ **整份**攻击力冲城邦（不是只算溢出）', function () {
   var s = scene('GD');
   var att = spawn(s, s.P, 'GD-05');                 // 8/3
   var blk = spawn(s, s.O, 'SD-01');                 // 1/2 —— 会被坎新风（战场 2 伤）打死
@@ -796,7 +796,7 @@ C('KW-无双·格挡者被移除', '【无双 + 格挡者被移除】→ **整�
   flushD(s);                                        // ⭐ 2026-10-28：双方各过牌一次 → 结算栈
   settleFight(s);                                   // 拍 7：还要过完这一轮窗口，战斗才结算
   return [got && blk.hp <= 0 && (city0 - s.O.cityHp) === 8,
-          '无双=' + got + '；格挡者 HP ' + blk.hp + '（应 0）；城池 ' + city0 + '→' + s.O.cityHp
+          '无双=' + got + '；格挡者 HP ' + blk.hp + '（应 0）；城邦 ' + city0 + '→' + s.O.cityHp
           + '（应 −8 = 整份，因为格挡者已不在 —— 与"只算溢出 4"是两种结果）'];
 });
 
@@ -918,7 +918,7 @@ C('CH-01·Lv3', '拉美西斯：Lv1→Lv2→Lv3 真升级链路（旧版停在 L
           + 'Lv2 时界面条件「' + (info && info.text) + '」（' + (info && info.prog) + '）'
           + '；满级后仍可升级=' + over + '（应 false）'];
 });
-C('CH-01·Lv3', '拉美西斯 Lv3：我方城池所受伤害**转移给此牌**（对照：无统帅的城池照常掉血）', function () {
+C('CH-01·Lv3', '拉美西斯 Lv3：我方城邦所受伤害**转移给此牌**（对照：无统帅的城邦照常掉血）', function () {
   var s = scene('SD');
   var c1 = mkCmd(911); s.P.hand.push(c1); M.humanPlayAI(s.g, s.P, c1, []);
   var ch = find(s.P, 'CH-01'); s.P.cmd.level = 3; ch.level = 3;
@@ -928,8 +928,8 @@ C('CH-01·Lv3', '拉美西斯 Lv3：我方城池所受伤害**转移给此牌**�
   var o0 = s.O.cityHp;                                  // 对照：敌人没有 Lv3 拉美西斯
   M.damageCity(s.g, s.O, 4, 'spell');
   return [transferred && s.O.cityHp === o0 - 4,
-          '我方城池 ' + city0 + '→' + s.P.cityHp + '（应不变）／拉美西斯 ' + hp0 + '→' + ch.hp + '（应 −4）'
-          + '；敌方城池 ' + o0 + '→' + s.O.cityHp + '（应 −4）'];
+          '我方城邦 ' + city0 + '→' + s.P.cityHp + '（应不变）／拉美西斯 ' + hp0 + '→' + ch.hp + '（应 −4）'
+          + '；敌方城邦 ' + o0 + '→' + s.O.cityHp + '（应 −4）'];
 });
 // ============ GC-02 赫拉克勒斯 Lv2/Lv3（2026-10-18 补实现：原 attack 触发器不存在）============
 C('GC-02·Lv2', '赫拉克勒斯 Lv2：攻击时，战场上我方每 1 个攻≥8 的单位 → 此牌 +2/+0（永久）', function () {
@@ -950,7 +950,7 @@ C('GC-02·Lv2', '赫拉克勒斯 Lv2：攻击时，战场上我方每 1 个攻�
   console.log('[DBG] duel后 atk=' + hk.atk + ' log尾=' + (s.g.log||[]).slice(-4).map(x=>String(x).trim()).join(' / ').slice(0,260));
   return [hk.atk === a0 + 6, '攻 ' + a0 + ' → ' + hk.atk + '（战场 3 个攻≥8：自身 + 2 只狮子 ⇒ 应 +6）'];
 });
-C('GC-02·Lv3', '赫拉克勒斯 Lv3「天赐神力」：每 10 点攻击力 → 2 点敌方城池伤害（整除；先结算 Lv2 的 +2n）', function () {
+C('GC-02·Lv3', '赫拉克勒斯 Lv3「天赐神力」：每 10 点攻击力 → 2 点敌方城邦伤害（整除；先结算 Lv2 的 +2n）', function () {
   function run(extraAtk) {
     var s = scene('GD', 'SD');
     var cm = { uid: 971, def: M.CMDR['GC-02'], cardId: 'GC-02', owner: 0, kind: 'commander' };
@@ -960,7 +960,7 @@ C('GC-02·Lv3', '赫拉克勒斯 Lv3「天赐神力」：每 10 点攻击力 →
     M.buff(s.g, hk, 12, 12, 'perm');                   // Lv3 身材 → 20/18
     if (extraAtk) M.buff(s.g, hk, extraAtk, 0, 'perm');
     var blk = spawn(s, s.O, 'SD-01');
-    M.buff(s.g, blk, 0, 200, 'perm');                  // 挡得住，避免【无双】溢出污染城池读数
+    M.buff(s.g, blk, 0, 200, 'perm');                  // 挡得住，避免【无双】溢出污染城邦读数
     var c0 = s.O.cityHp, a0 = hk.atk;
     duel(s, hk, blk);
     return { city: c0 - s.O.cityHp, atk: a0, after: hk.atk };
@@ -968,8 +968,8 @@ C('GC-02·Lv3', '赫拉克勒斯 Lv3「天赐神力」：每 10 点攻击力 →
   var r1 = run(0);      // 20 +2 → 22 ⇒ ⌊22/10⌋×2 = 4
   var r2 = run(10);     // 30 +2 → 32 ⇒ ⌊32/10⌋×2 = 6（验证"整除"）
   return [r1.city === 4 && r2.city === 6,
-    '攻 ' + r1.atk + '（+2n→' + r1.after + '）城池 −' + r1.city + '（应 4）；'
-    + '攻 ' + r2.atk + '（+2n→' + r2.after + '）城池 −' + r2.city + '（应 6）'];
+    '攻 ' + r1.atk + '（+2n→' + r1.after + '）城邦 −' + r1.city + '（应 4）；'
+    + '攻 ' + r2.atk + '（+2n→' + r2.after + '）城邦 −' + r2.city + '（应 6）'];
 });
 
 // ============ CH-03 克利奥帕特拉（2026-10-18：两处「用 CARD[] 取统帅」→ 崩溃，已修）============
@@ -1049,9 +1049,9 @@ C('KW-拍5法术', '拍 5 分配格挡时，防守方能打【快速】法术；
   var settled = g.combat === null;
   return [beatBefore === 5 && played === true && inStack === 1 && settled && (s.O.cityHp < city0),
           '打前拍=' + beatBefore + '｜法术打出=' + played + '｜入栈 ' + inStack + ' 张｜确认防守后双方过牌 → '
-          + (settled ? '栈+战斗一起结算 ✓' : '未结算 ✗') + '｜城池 ' + city0 + '→' + s.O.cityHp + '（未格挡攻击应兑现）'];
+          + (settled ? '栈+战斗一起结算 ✓' : '未结算 ✗') + '｜城邦 ' + city0 + '→' + s.O.cityHp + '（未格挡攻击应兑现）'];
 });
-C('KW-拍7法术', '拍 7 进攻方打【同步】法术 → **双方各过一次牌**才结算栈；法术先打死格挡者 → 格挡失效 → 整份冲城池', function () {
+C('KW-拍7法术', '拍 7 进攻方打【同步】法术 → **双方各过一次牌**才结算栈；法术先打死格挡者 → 格挡失效 → 整份冲城邦', function () {
   var s = scene('GD');
   var att = spawn(s, s.P, 'GD-02');           // 3/2
   var blk = spawn(s, s.O, 'SD-01');           // 1/2 —— 正好被坎新风（战场单位 2 伤）打死
@@ -1071,7 +1071,7 @@ C('KW-拍7法术', '拍 7 进攻方打【同步】法术 → **双方各过一�
           '打前拍=' + beat0 + '｜入栈 ' + inStack + ' 张 → 第 1 次过牌后栈深 ' + (holding ? 1 : 0) + '（应仍为 1：两次才结算）'
           + '｜第 2 次过牌后栈深 ' + (stackGone ? 0 : g.stack.length) + '、格挡者' + (blkDead ? '已死 ✓' : '还活着 ✗')
           + '｜战斗' + (settled ? '已结算 ✓' : '仍在 ✗')
-          + '｜城池 ' + city0 + '→' + s.O.cityHp + '（应 −3 = 法术先打死格挡者 → 格挡失效）'];
+          + '｜城邦 ' + city0 + '→' + s.O.cityHp + '（应 −3 = 法术先打死格挡者 → 格挡失效）'];
 });
 C('KW-栈·两次过牌', '打出一张【同步】后，**双方各过一次牌**才结算（2026-10-28 新规则）', function () {
   var s = scene('GD');
@@ -1147,7 +1147,7 @@ C('KW-拍7过牌', '拍 7：**「确认防守（拍 6）」本身就是防守方
           + '｜行动权=' + (entered ? '进攻方 ✓' : '? ✗')
           + '\n           攻方过 1 次牌后：战斗=' + (settled ? '已结算 ✓（不再递回防守方）' : '仍在 ✗')
           + '｜战后行动权=P' + (g.active + 1) + (afterToDef ? ' ✓ 防守方' : ' ✗ 进攻方')
-          + '｜城池 ' + city0 + '→' + s.O.cityHp + '（应 −0，双方都活）'];
+          + '｜城邦 ' + city0 + '→' + s.O.cityHp + '（应 −0，双方都活）'];
 });
 C('KW-拍7连打', '拍 7 **进攻方**在自己窗口里可**连打多张**；且**每次打出都把过牌计数打回 0**（打断「连续过牌」→ 战斗**不**结算）', function () {
   var s = scene('GD');
@@ -1367,7 +1367,7 @@ C('切片3·锁链②', '附 10b：**多次伤害只有第 1 次触发扩散**�
     + '（应 −1 = **只有第 1 次扩散**；若 −5 就是"每次伤害都扩散"的错误实现）'];
 });
 
-C('切片3·锁链③', '扩散的**唯一**例外是「打城池」：**多目标 AOE 也触发扩散**（2026-10-13 用户二次裁决，撤回旧「多目标不扩散」）', function () {
+C('切片3·锁链③', '扩散的**唯一**例外是「打城邦」：**多目标 AOE 也触发扩散**（2026-10-13 用户二次裁决，撤回旧「多目标不扩散」）', function () {
   var s = scene('CB', 'SD');
   var a = spawn(s, s.O, 'SD-05'), b = spawn(s, s.O, 'SD-02');
   cast(s, s.P, 'CB-25', [a]); cast(s, s.P, 'CB-25', [b]); flushD(s);
@@ -1375,17 +1375,17 @@ C('切片3·锁链③', '扩散的**唯一**例外是「打城池」：**多目�
   M.damage(s.g, a, 2, 'spell');                     // 多目标法术的"第 1 发" → **扩散**
   var cleared = !a.chain && !b.chain;               // ⚠️ 必须当场取值（下面 ② 会重新挂链，末尾再读就是 false）
   var aoeOk = (b.hp === hb - 2) && cleared;
-  // ② 打城池：走 `damageCity()`、根本不进 `damage()` ⇒ 不扩散、锁链保留
+  // ② 打城邦：走 `damageCity()`、根本不进 `damage()` ⇒ 不扩散、锁链保留
   cast(s, s.P, 'CB-25', [a]); cast(s, s.P, 'CB-25', [b]); flushD(s);
   var hb2 = b.hp, city0 = s.O.cityHp;
   M.damageCity(s.g, s.O, 3, 'spell');
   var cityOk = (b.hp === hb2) && a.chain && b.chain && (s.O.cityHp === city0 - 3);
   return [aoeOk && cityOk,
     '【AOE】2 点打 a：b ' + hb + '→' + (hb - 2) + '（应 −2 = 等额扩散）且锁链全清=' + cleared
-    + '｜【打城池】3 点：' + city0 + '→' + s.O.cityHp + '，b 仍 ' + b.hp + '、锁链保留=' + (a.chain && b.chain)];
+    + '｜【打城邦】3 点：' + city0 + '→' + s.O.cityHp + '，b 仍 ' + b.hp + '、锁链保留=' + (a.chain && b.chain)];
 });
 
-C('切片3·火攻①', '火攻（黄盖 / 火计船）：**有格挡者**时只打格挡者 1 点 —— 城池不掉血；且入栈时是 **defer**（拍 7 才求值）', function () {
+C('切片3·火攻①', '火攻（黄盖 / 火计船）：**有格挡者**时只打格挡者 1 点 —— 城邦不掉血；且入栈时是 **defer**（拍 7 才求值）', function () {
   var s = scene('CB', 'SD');
   var att = spawn(s, s.P, 'CB-24');       // 火计船 0/2：攻击时施放「火攻」
   var blk = spawn(s, s.O, 'SD-05');       // 2/5
@@ -1394,13 +1394,13 @@ C('切片3·火攻①', '火攻（黄盖 / 火计船）：**有格挡者**时只
   var defers = g.stack.filter(function (x) { return x.defer; }).length;
   var hb = blk.hp, city0 = s.O.cityHp;
   settle7(s);
-  // 期望：+1（火攻）+0（火计船攻击力 0）→ 格挡者 −1；被挡住 → 城池 0（火计船无无双）
+  // 期望：+1（火攻）+0（火计船攻击力 0）→ 格挡者 −1；被挡住 → 城邦 0（火计船无无双）
   return [(defers === 1) && (blk.hp === hb - 1) && (s.O.cityHp === city0) && (s.P.fireCount === 1),
     '拍 7 时栈上 defer 技能 ' + defers + ' 个（应 1）｜格挡者 ' + blk.name + ' ' + hb + '→' + blk.hp
-    + '（应 −1）｜城池 ' + city0 + '→' + s.O.cityHp + '（应不变）｜fireCount=' + s.P.fireCount];
+    + '（应 −1）｜城邦 ' + city0 + '→' + s.O.cityHp + '（应不变）｜fireCount=' + s.P.fireCount];
 });
 
-C('切片3·火攻②', '火攻：**没有格挡者**时改为对敌方城池造成 1 点伤害（因果方向：先看有没有格挡者再结算）', function () {
+C('切片3·火攻②', '火攻：**没有格挡者**时改为对敌方城邦造成 1 点伤害（因果方向：先看有没有格挡者再结算）', function () {
   var s = scene('CB', 'SD');
   var att = spawn(s, s.P, 'CB-24');
   spawn(s, s.O, 'SD-05');                 // 有单位但**不格挡**
@@ -1408,9 +1408,9 @@ C('切片3·火攻②', '火攻：**没有格挡者**时改为对敌方城池造
   var g = toBeat7D(s, att, null);
   if (!g) return [false, '驱动失败'];
   settle7(s);
-  // 期望：火攻 1 点打城池 + 未被格挡 → 火计船 0 点整份 → 共 −1
+  // 期望：火攻 1 点打城邦 + 未被格挡 → 火计船 0 点整份 → 共 −1
   return [(s.O.cityHp === city0 - 1) && (s.P.fireCount === 1),
-    '城池 ' + city0 + '→' + s.O.cityHp + '（应 −1 = 火攻 1 点；火计船攻击力 0）｜fireCount=' + s.P.fireCount];
+    '城邦 ' + city0 + '→' + s.O.cityHp + '（应 −1 = 火攻 1 点；火计船攻击力 0）｜fireCount=' + s.P.fireCount];
 });
 
 C('切片3·黄盖火攻', 'CC-02 黄盖 Lv1「此牌攻击时施放技能『火攻』」×1；施放后**升级条件（火攻成功施放 1 次）真的被满足** → 可升 Lv2', function () {
@@ -1688,7 +1688,7 @@ C('切片3·CB-10 两段吃两层护盾', '⭐ 一张法术牌**两段效果**�
 // ⭐⭐ 2026-10-13 **二次裁决**：**多目标（AOE）也触发锁链扩散** —— 撤回旧的「多目标不扩散」。
 //   口径 = 按结算顺序逐目标打，**第一个被成功造成伤害的带链单位**触发扩散（其余带链者受**等额**）→ **立刻清空全部锁链**；
 //   之后再轮到后面的目标时，链已清，所以它们只吃自己那一份（= 附 10b「只有第 1 次扩散」的自然结果）。
-//   唯一例外 = **打城池**（走 `damageCity()`、不进 `damage()`）。用**真卡**驱动 4 个多目标点位。
+//   唯一例外 = **打城邦**（走 `damageCity()`、不进 `damage()`）。用**真卡**驱动 4 个多目标点位。
 function spreadIn(s, fn) { var b = s.g.log.length; fn(); return /【锁链】/.test(s.g.log.slice(b).join('\n')); }
 C('切片3·多目标 AOE 触发锁链扩散', '⭐⭐ **AOE 也触发扩散**（2026-10-13 二次裁决）：4 个真多目标点位（SD-16 / GD-09 / SD-15 亡语 / GC-01 Lv2）都按结算顺序逐目标打，**第 1 个带链者**触发扩散 → 其余带链者受等额 → 锁链全清', function () {
   var ok = [], msg = [];
@@ -1840,7 +1840,7 @@ C('切片3·AI 三档都能跑完', '三档各自跑完一局（固定种子）�
   return [ok, out.join('｜')];
 });
 
-C('切片3·AI strong 差异化', '⭐ strong 档的两处强化（都针对 MUF 特有的对位/格挡）：① **放行会打死城主 ⇒ 愿意白送格挡**（greedy 只挡 rank>0，会放过）；② **伤害法术优先一击必杀**（greedy 只按身材）', function () {
+C('切片3·AI strong 差异化', '⭐ strong 档的两处强化（都针对 MUF 特有的对位/格挡）：① **放行会打死城邦 ⇒ 愿意白送格挡**（greedy 只挡 rank>0，会放过）；② **伤害法术优先一击必杀**（greedy 只按身材）', function () {
   // ① 白送格挡
   var s = scene('SD', 'CB');
   var a1 = spawn(s, s.O, 'CB-04'), a2 = spawn(s, s.O, 'CB-16');
@@ -1867,12 +1867,12 @@ C('切片3·AI strong 差异化', '⭐ strong 档的两处强化（都针对 MUF
   var diff = (gt === Y) && (st === X);
 
   return [gSkip && sChump && sSafe && diff,
-    '【白送格挡】我方回合总攻 ' + total + ' vs 城主 4：greedy 全放过=' + gSkip + '、strong 送 1 个去挡=' + sChump
-    + '（' + b.name + '）｜城主改 99（放行不死）→ strong 也全放过=' + sSafe
+    '【白送格挡】我方回合总攻 ' + total + ' vs 城邦 4：greedy 全放过=' + gSkip + '、strong 送 1 个去挡=' + sChump
+    + '（' + b.name + '）｜城邦改 99（放行不死）→ strong 也全放过=' + sSafe
     + '｜【法术目标】GD-24 2 点：greedy 选 ' + (gt === Y ? 'Y 身材10' : gt.name) + '、strong 选 ' + (st === X ? 'X hp2(可击杀)' : st.name)];
 });
 
-C('切片3·AI lethal 保守预判', '⭐⭐ strong 的 lethal 是**保守估计**：对手会优先挡住威胁最大的 ⇒ 最坏情况穿过去的是**最小的那几个**。⚠️ 不能照搬参考项目的"总攻击 ≥ 城主血量 → 全打脸"（那游戏没格挡），在 MUF 里会送人头', function () {
+C('切片3·AI lethal 保守预判', '⭐⭐ strong 的 lethal 是**保守估计**：对手会优先挡住威胁最大的 ⇒ 最坏情况穿过去的是**最小的那几个**。⚠️ 不能照搬参考项目的"总攻击 ≥ 城邦血量 → 全打脸"（那游戏没格挡），在 MUF 里会送人头', function () {
   var s = scene('SD', 'CB');
   var x = spawn(s, s.P, 'SD-05'), y = spawn(s, s.P, 'SD-05');
   M.buff(s.g, x, 3, 0, 'perm');                                          // atk 5
@@ -1884,8 +1884,8 @@ C('切片3·AI lethal 保守预判', '⭐⭐ strong 的 lethal 是**保守估计
   var i5 = AI.lethalInfo(s.g, s.P);
   // send=[11,5] → blockers=1 → willConnect=1 → 取**最小**的 5（不是 11）
   var ok = (i6.potential === 5) && (i6.lethal === false) && (i5.lethal === true);
-  return [ok, '我方 atk [11, 5]、对手可格挡者 1（⇒ 至少 1 个穿透）：城主 6 → potential ' + i6.potential
-    + '、lethal=' + i6.lethal + '（应 5 / false —— **乐观版会算成 11 并误判 lethal**）｜城主 5 → lethal=' + i5.lethal + '（应 true）'];
+  return [ok, '我方 atk [11, 5]、对手可格挡者 1（⇒ 至少 1 个穿透）：城邦 6 → potential ' + i6.potential
+    + '、lethal=' + i6.lethal + '（应 5 / false —— **乐观版会算成 11 并误判 lethal**）｜城邦 5 → lethal=' + i5.lethal + '（应 true）'];
 });
 
 // ⭐ 2026-10-13 · 样例卡组（对外交付物「怎么玩」用的两套 30 张卡组，唯一源 = data/sample_decks.json）
@@ -1953,7 +1953,7 @@ C('裁决2·瞬时随时可打', '栈非空时【瞬时】仍可打出（立即�
     }
     return null;
   }
-  var ins = mk('SD-06', 8801), syn = first('同步', 8810), act = first('行动', 8830);
+  var ins = mk('SD-06', 8801), syn = first('快速', 8810), act = first('慢速', 8830);
   s.P.hand.push(ins);
   var base = [M.canPlay(s.g, s.P, ins), !!syn, !!act];
   if (syn) s.g.stack.push({ caster: s.P, card: syn, targets: [] });

@@ -632,7 +632,7 @@ function mufVolScale() {
  * 音效（③-A）——全部 WebAudio **现场合成**：0 字节、无素材、无版权
  * 设计参照同类卡牌游戏的四条通行做法：
  *   ① 短：单声 40–280ms，绝不允许盖过连续操作（点一张牌不该响 1 秒）
- *   ② 分层：点击=高频短点 / 出牌=摩擦噪+低频垫 / 受击=噪声爆+下滑 / 城池=低频闷响
+ *   ② 分层：点击=高频短点 / 出牌=摩擦噪+低频垫 / 受击=噪声爆+下滑 / 城邦=低频闷响
  *   ③ 克制：同名音 30ms 内节流（一回合连打三张牌不会变成机关枪）
  *   ④ 可关：菜单一键静音，存 localStorage；首次交互才解锁 AudioContext（浏览器策略）
  * ⛔ 音效**绝不参与判定**：任何异常都静默吞掉，不影响引擎与渲染。
@@ -817,7 +817,7 @@ function playRetreat(retList, deadUids, done) {
  *    真实浏览器里的行为由 probe_ux U37 断言（它是真机 Edge）。 */
 function isJsdomEnv() { return /jsdom/i.test(navigator.userAgent); }
 /* ⭐ S4d —— 把 hurt 事件排成**引擎真正的打击顺序**：先制段（疾步）在前，段内按"进攻方战场序号"从左到右。
- *   ⛔ 只重排 hurt 这一种子事件，并且**写回它们原来的位置** ⇒ 其它事件（受击/阵亡/城池）的相对次序一点不动。
+ *   ⛔ 只重排 hurt 这一种子事件，并且**写回它们原来的位置** ⇒ 其它事件（受击/阵亡/城邦）的相对次序一点不动。
  *   ⚠️ 没有 quick 表（老路径 / 没打起来）就原样返回。 */
 function orderHurts(ev, b, pairOf, quick, pairAtk) {
   if (!quick || !pairOf || !ev || ev.length < 2) return ev;
@@ -877,7 +877,7 @@ function renderAndPlay(b, a, deferOK, cb, unblocked, spells) {
    *   unblocked（S4c）：没被格挡的进攻者 —— 冲城的是这批
    *   spells   （S5） ：这一批结算掉的法术（名字 + 目标），取栈顶开始的前 k 条 */
   var kSpell = (b && a) ? Math.max(0, (b.stack || 0) - (a.stack || 0)) : 0;
-  /* ⭐ S5b：瞬时法术不入栈，栈差算不出它 ⇒ 从引擎日志认。
+  /* ⭐ S5b：瞬发法术不入栈，栈差算不出它 ⇒ 从引擎日志认。
    *   认到了就在**批次最前面**插一条 cast（它是在这一批里最先发生的事），复用同一套 castFx。 */
   var midS = (cb && cb.mid) || null;
   var inst = instantSpellsFrom(b, midS || a);
@@ -908,7 +908,7 @@ function renderAndPlay(b, a, deferOK, cb, unblocked, spells) {
     if (s && s.hp != null) ctx.startHp[k] = { hp: s.hp, maxHp: s.maxHp || s.hp };
     if (s && s.atk != null) ctx.startAtk[k] = s.atk;
   });
-  /* ⭐ P0b：城池起始血量（b.city[idx]）+ 累计变化 */
+  /* ⭐ P0b：城邦起始血量（b.city[idx]）+ 累计变化 */
   ctx.startCity = (b && b.city) ? b.city.slice() : null;
   ctx.cityAccum = [0, 0];
   /* ⭐ 2026-11-25 不屈：本批里被不屈救过的 uid —— 血条最低停在 1（detail 见 paintHpNow）。 */
@@ -1081,7 +1081,7 @@ function human(fn, aiDelayMs) {
   // ⭐ 2026-10-21 修（用户报「打军备时人机抢跑」）：延迟下沉到 advance()
   //    —— 先把玩家动作画上屏，再让 AI 思考；这里只负责把毫秒数传下去。
   /* ⭐ S5b：`fn()` 一结束就再拍一张 —— 此刻**玩家自己的动作已经结算完、AI 还没动**。
-   *   瞬时法术的"目标推断"和"日志窗口"都以这张为右边界，否则 AI 同一批里的动作会把目标算进来。 */
+   *   瞬发法术的"目标推断"和"日志窗口"都以这张为右边界，否则 AI 同一批里的动作会把目标算进来。 */
   var mid = null;
   try { mid = snapState(); } catch (e) { mid = null; }
   if (mid && ui._castTgt) { mid.castTgt = ui._castTgt.slice(); }
@@ -1459,7 +1459,16 @@ function jrOpenPick() {
  *     否则老玩家会被锁回 RANK 0 —— 这是唯一能拿到的线索（旧数据没记通关历史）。 */
 var JR_MAX_RANK = 7;
 var JR_UNLOCK_KEY = 'muf_jr_unlock', JR_BYPASS_KEY = 'muf_jr_bypass';
+/* ⭐ 2026-11-29 修（关键）：解锁进度 / 提前解锁**以内存为准，localStorage 只做持久化**。
+ *   病根：`jrUnlockMax()` / `jrBypass()` 每次都现场读 localStorage。file:// 打开 demo 时
+ *   localStorage 可能是 opaque origin（读写抛 SecurityError，见本文件音量那段的同类注释），
+ *   ⇒ 面板刚点开「提前解锁」时显示已开（同一个 tick 内的变量），进关时重新读却又是 false，
+ *     于是「选了 RANK 7 → 开局变 RANK 0」，而玩家全程看不到任何提示。
+ *   现在写操作同时落内存：只要面板让他选中了某一档，`startJourney` 就一定同意，
+ *   两个判定源不会再打架；localStorage 写失败只影响「刷新后是否记住」，不影响这一局。 */
+var JR_MEM = { unlock: null, bypass: null };
 function jrUnlockMax() {
+  if (JR_MEM.unlock != null) return JR_MEM.unlock;
   var v = null;
   try { v = localStorage.getItem(JR_UNLOCK_KEY); } catch (e) { }
   if (v == null) {
@@ -1469,18 +1478,27 @@ function jrUnlockMax() {
        旧版本根本没有"解锁"概念，进行中的 run 只证明"点过那一档"，不证明"打通过"。
        ⇒ 一律从 0 开始；已有越界进度用面板上的【重置解锁进度】回退。 */
     try { localStorage.setItem(JR_UNLOCK_KEY, '0'); } catch (e) { }
-    return 0;
+    JR_MEM.unlock = 0; return 0;
   }
   var n = parseInt(v, 10);
-  return isNaN(n) ? 0 : Math.max(0, Math.min(JR_MAX_RANK, n));
+  JR_MEM.unlock = isNaN(n) ? 0 : Math.max(0, Math.min(JR_MAX_RANK, n));
+  return JR_MEM.unlock;
 }
 function jrGrantRank(rank) {
   var next = Math.max(0, Math.min(JR_MAX_RANK, (parseInt(rank, 10) || 0) + 1));
   if (next <= jrUnlockMax()) return;
+  JR_MEM.unlock = next;                      // 内存先行（写不进去也不影响本局）
   try { localStorage.setItem(JR_UNLOCK_KEY, String(next)); } catch (e) { }
 }
-function jrBypass() { try { return localStorage.getItem(JR_BYPASS_KEY) === '1'; } catch (e) { return false; } }
-function jrSetBypass(on) { try { localStorage.setItem(JR_BYPASS_KEY, on ? '1' : '0'); } catch (e) { } }
+function jrBypass() {
+  if (JR_MEM.bypass != null) return JR_MEM.bypass;
+  try { JR_MEM.bypass = localStorage.getItem(JR_BYPASS_KEY) === '1'; } catch (e) { JR_MEM.bypass = false; }
+  return JR_MEM.bypass;
+}
+function jrSetBypass(on) {
+  JR_MEM.bypass = !!on;                      // ⭐ 同上：内存先行
+  try { localStorage.setItem(JR_BYPASS_KEY, on ? '1' : '0'); } catch (e) { }
+}
 
 function jrPickPanel() {
   var el = document.getElementById('jnPick');
@@ -1570,16 +1588,18 @@ function jrRenderPick() {
         return;
       }
       clearTimeout(_armT); _armR = 0;
+      JR_MEM.unlock = 0;                       // ⭐ 内存同步（否则本会话内仍按旧进度判定）
       try { localStorage.setItem(JR_UNLOCK_KEY, '0'); } catch (e) { }
       JRP.rank = 0;
       jrRenderPick();
       toast('已重置：只能从 RANK 0 开始（要跳档可打开提前解锁）', 2600);
     };
   }
-  var sub = ['RANK ' + JRP.rank, LV[JRP.rank] + ' 关'];
+  var sub = ['将以 RANK ' + JRP.rank + ' 开局', '共 ' + LV[JRP.rank] + ' 关'];
   if (JRP.rank >= 5) sub.push('第 5 回合起敌方狂暴');
   if (JRP.rank >= 6) sub.push('关底 Boss');
-  if (bypass) sub.push('提前解锁已开启');
+  /* ⚠️ 「提前解锁已开启」不再重复在这行 —— 它已经写在开关按钮上（`提前解锁：开/关`），
+   *   四段拼在一起会把 11.5px 的副标题撑得过长。 */
   document.getElementById('jnRankSub').textContent = sub.join('　·　');
 
   /* ---- 10 张配牌：真实卡面 ---- */
@@ -1648,11 +1668,18 @@ function jrRenderPick() {
     document.getElementById('titleScreen').classList.add('open');
   };
   var go2 = document.getElementById('jnPickGo');
-  if (go2) go2.onclick = function () {
-    if (!JRP.hero || JRP.picks.length !== 7) return;
-    var el3 = document.getElementById('jnPick'); if (el3) el3.classList.remove('open');
-    startJourney(JRP.hero.id, JRP.picks.slice(), JRP.rank);
-  };
+  if (go2) {
+    /* ⛔ 2026-11-29 回退：不要在按钮里塞「RANK 7 · 7 关」——
+     *   按钮本身是全角字 + 大字距的主 CTA，中英混排会被拉成一排散字（用户实测截图）。
+     *   档位信息放在按钮上方的 #jnRankSub 一行小字里（"将以 RANK N 开局 · 共 M 关"），
+     *   那里字距和字号本来就是对副标题调的。 */
+    go2.textContent = '出 发';
+    go2.onclick = function () {
+      if (!JRP.hero || JRP.picks.length !== 7) return;
+      var el3 = document.getElementById('jnPick'); if (el3) el3.classList.remove('open');
+      startJourney(JRP.hero.id, JRP.picks.slice(), JRP.rank);
+    };
+  }
 }
 
 /* ---- 战前情报：同一套 VS 屏语言 + 真实卡面（只给现状，不给预测）---- */
@@ -1760,7 +1787,7 @@ function jrRenderMap() {
   var r = JRN.run, box = document.getElementById('jnRoute');
   if (!box) return;
   document.getElementById('jnMapSub').textContent =
-    '第 ' + (r.node + 1) + ' / ' + r.route.length + ' 层　·　第 ' + Math.min(r.level, r.totalLevels) + ' 战'
+    'RANK ' + r.rank + '　·　第 ' + (r.node + 1) + ' / ' + r.route.length + ' 层　·　第 ' + Math.min(r.level, r.totalLevels) + ' 战'
     + '　·　城血 ' + r.city + ' / ' + r.maxCity;
   var html = '';
   r.route.forEach(function (k, i) {
@@ -1883,7 +1910,17 @@ function startJourney(heroId, deck, rank) {
   /* ⭐ 2026-11-28：入口兜底 —— 越界档位（关掉提前解锁后残留的选择、或旧存档）拉回到已解锁上限。
    *   这是第二道闸：UI 已经拦住点击，但 `startJourney` 还有"继续上次 / 再走一次"两个入口。 */
   var rk = Math.max(0, Math.min(JR_MAX_RANK, (rank == null ? 0 : (+rank || 0))));
-  if (rk > jrUnlockMax() && !jrBypass()) rk = jrUnlockMax();
+  /* ⭐ 2026-11-29 修：这道闸**不再静默降档**。
+   *   用户实测「选将页点了 RANK 7，进图却是 4 层」——根因就是这里把 rk 拉回 jrUnlockMax()
+   *   却一句提示都没有（选将页的 `.lock` 只在**点击那一刻** toast，而「继续上次」、
+   *   旧存档残留的 JRP.rank、关掉提前解锁后的越界选择都会绕过那层）。
+   *   ⇒ 拉回照旧（解锁是产品规则），但必须让玩家看见自己实际打的是哪一档，
+   *     否则「选了 7 却是 4 关」会被当成 bug 而不是规则。 */
+  if (rk > jrUnlockMax() && !jrBypass()) {
+    var cap = jrUnlockMax();
+    toast('RANK ' + rk + ' 尚未解锁，已按 RANK ' + cap + ' 开局（选将页可打开「提前解锁」）', 3600);
+    rk = cap;
+  }
   tutStopAll();
   _lastBanner = null; _feed = []; _drawerOpen = false;
   JRN.on = true; JRN.away = false; JRN.finished = 0; JRN.result = null;
@@ -2422,7 +2459,7 @@ function choiceCssEnsure() {
     /* 居中 + 放大：二选一这类"看文案/数值就能决定"的选择，居中更有决策分量（炉石 Choose One 同理）。
      *   ⚠️ 但**选目标（gd04Target）必须看得见场上单位**，居正中会挡住战场 ⇒ 该类型用 `.pos-bottom` 靠底。
      *   面板宽度随选项数收缩（fit-content + min-width 560），否则 2 张卡摊在 780 宽里太空。
-     *   遮罩统一 .42：即使居中，战场边缘与城池血量仍可读。 */
+     *   遮罩统一 .42：即使居中，战场边缘与城邦血量仍可读。 */
     '#choiceBox{display:none;position:fixed;inset:0;z-index:270;background:rgba(4,6,9,.42);' +
     'align-items:center;justify-content:center;padding:24px}' +
     '#choiceBox.open{display:flex}' +
@@ -2485,7 +2522,7 @@ function choiceOptView(pc, o, i) {
     }
     if (pc.type === 'gd04') {                         // 选模式：同一张 GD-04 卡图 + 后果
       v.img = artOfCardId('GD-04') || '';
-      v.badge = (o.idx === 1 ? '城池' : '单位');
+      v.badge = (o.idx === 1 ? '城邦' : '单位');
       v.sub = (o.idx === 1 ? '城 −1' : '−3 血');
       v.warm = (o.idx !== 1);
       return v;
@@ -2795,7 +2832,7 @@ function flashManaShort() {
 
 /* 五轨：左半＝我方 field / 右半＝敌方 field；来袭者按战场下标定轨 */
 /* ⭐ 草稿态只在"它所属的那个窗口"里有效（2026-10-15 修"打完一场战场还显示着已回营单位"）
- *   为什么不能直接在 human() 里清：拍 3 摆人期间还可以打【瞬时】法术，那不是"提交"，
+ *   为什么不能直接在 human() 里清：拍 3 摆人期间还可以打【瞬发】法术，那不是"提交"，
  *   清掉会把玩家刚排好的轨位全丢掉。所以判据是**窗口**，不是"有没有动作"。
  *   ⚠️ 这里是**唯一判据源**：`syncDrafts`（状态卫生）与 `renderLanes`（渲染卫生）都读它 ——
  *      这样反证器只要打断这一个函数，两处防护会一起失效、残影就能复现。 */
@@ -3461,7 +3498,7 @@ function captureDeployFrom(ev) {
   return map;
 }
 
-/* ⭐ ③-C 打击感：城池受损时震屏 + 红晕，**血量越低越强**
+/* ⭐ ③-C 打击感：城邦受损时震屏 + 红晕，**血量越低越强**
  *   severity = 1 - 剩余血量比例（0 = 满血，1 = 将破）
  *   ⛔ 只动 transform / opacity，不参与判定，也不改任何布局尺寸。
  *   ⚠️ 用 .stage 的 transform 做震屏：它已经是 position:fixed inset:0 的整体容器。
@@ -3508,7 +3545,7 @@ function shakeScreen(sev) {
     shakeScreen._v = setTimeout(function () { v.classList.remove('on'); }, Math.round(240 + 320 * sev));
   } catch (e) { }
 }
-/* ⭐ 2026-11-20 C1：城池受创推镜聚焦 —— 与 shakeScreen 分层（shake 在 .stage，focus 在 .board）。
+/* ⭐ 2026-11-20 C1：城邦受创推镜聚焦 —— 与 shakeScreen 分层（shake 在 .stage，focus 在 .board）。
  *   ⚠️ 只改 transform/class，不新建 DOM、不动位置表（layout() 唯一位置表铁律）。
  *   ⚠️ 演出期不重建 DOM（U55）；800ms 后清 class。reduced-motion 由 CSS 兜底（transform:none）。 */
 function focusCity(idx) {
@@ -3527,7 +3564,7 @@ function focusCity(idx) {
     }, 820);
   } catch (e) { }
 }
-/* 低血常驻提示：城池面板缓慢搏动（≤30%） */
+/* 低血常驻提示：城邦面板缓慢搏动（≤30%） */
 function paintLowHp(a, b) {
   try {
     [[a, '.city.left'], [b, '.city.right']].forEach(function (pair) {
@@ -3757,7 +3794,7 @@ function renderGuide(a, b) {
   if (pd.type === 'action') {
     // ⭐ 「宣布进攻」必须给入口：单主按钮只负责"推进（结束回合）"，
     //    进攻是**另一个动作**，放引导位上（与开局的换牌按钮同一处理方式）
-    // ⭐ 2026-10-16（C+）：宣布**不看单位**（预留「宣布→瞬时召唤→确认」召唤流）；有没有兵在拍 3 确认按钮上区分
+    // ⭐ 2026-10-16（C+）：宣布**不看单位**（预留「宣布→瞬发召唤→确认」召唤流）；有没有兵在拍 3 确认按钮上区分
     var canAtk = (G.token === G.human) && (G.attacksLeft > 0) && !G.combat && !M.liveStack(G) && G.active === G.human;
     g.innerHTML = '<span class="beat">你的行动环节</span><span class="todo">点手牌出牌（需要目标的会高亮合法目标）；'
       + (canAtk ? '也可以<b>宣布进攻</b>；' : '') + '点「结束回合」把令牌交出去' + stk + '</span>'
@@ -3779,8 +3816,8 @@ function endStatsHtml(s) {
   // ⭐ 2026-10-25 S3-13：第 4 格原来是「引擎判定 —」，恒为「—」（占位）。删掉占位，换成真数字。
   //   2×2 的网格少一格会空一块，所以必须补一个**有意义且真实**的数：本局打出张数 = 我方弃牌堆张数。
   return '<div class="st"><b>' + s.turn + '</b><small>回合数</small></div>'
-    + '<div class="st"><b>' + s.my + '</b><small>我方城池</small></div>'
-    + '<div class="st"><b>' + s.foe + '</b><small>敌方城池</small></div>'
+    + '<div class="st"><b>' + s.my + '</b><small>我方城邦</small></div>'
+    + '<div class="st"><b>' + s.foe + '</b><small>敌方城邦</small></div>'
     + '<div class="st"><b>' + s.plays + '</b><small>本局打出</small></div>';
 }
 function renderEnd() {
@@ -3799,7 +3836,7 @@ function renderEnd() {
   $('#endWord').textContent = win ? '胜 利' : '城 破';
   SFX.play('result');
   try { BGM.duck(); } catch (e) { }
-  $('#endSub').textContent = win ? (FACNAME[op().faction] + '城池陷落，' + FACNAME[a.faction] + '凯旋') : ('你的城池被突破，' + FACNAME[a.faction] + '溃败');
+  $('#endSub').textContent = win ? (FACNAME[op().faction] + '城邦陷落，' + FACNAME[a.faction] + '凯旋') : ('你的城邦被突破，' + FACNAME[a.faction] + '溃败');
   $('#endStats').innerHTML = endStatsHtml({
     turn: G.turn,
     my: a.cityHp + ' / ' + a.maxCityHp,
@@ -4060,17 +4097,17 @@ function skillIcon(name) {
 }
 
 var KWDETAIL = {
-  '疾步': '进攻结算时，此单位先于普通单位造成伤害；若快速单位消灭了格挡者，溢出伤害直冲城池。',
-  '决斗': '拍 3 摆人时，把敌方单位拖到【决斗】单位所在轨（也可点该敌方单位）＝指定它来挡，指定后它立刻站上战场。点它可取消；拖另一个敌方单位到同一轨可换人；拖到别的【决斗】单位那轨可改挂。确认出击后锁定，拍 6 强制改对位。可指定敌方军营或战场上的单位。',
-  '锁链': '被锁链标记的单位受到单体法术伤害时，其余被标记者受到等量伤害；随后所有锁链一并解除。',
-  '法术护盾': '每层抵挡一次法术或法术效果，抵挡后消耗 1 层。',
-  '无双': '攻击时对敌方单位造成的溢出伤害作用于敌方城池。',
+  '疾步': '在本条轨内，若对方格挡单位没有疾步，你先结算攻击、再承受反击；先手打死格挡者就不吃反击。',
+  '决斗': '摆人出击时，把敌方单位拖到【决斗】单位所在轨（也可点该敌方单位）＝指定它来挡，指定后它立刻站上战场。点它可取消；拖另一个敌方单位到同一轨可换人；拖到别的【决斗】单位那轨可改挂。确认出击后锁定，确认防守时强制改对位。可指定敌方军营或战场上的单位。',
+  '锁链': '被锁链标记的单位受到任何对单位的法术伤害（含多目标 AOE）时，其余被标记者受到等量伤害；随后所有锁链一并解除。打城邦不触发。',
+  '法术护盾': '每层抵挡一次法术／技能／亡语伤害或减益效果（含锁链），抵挡后消耗 1 层；不挡进攻与格挡伤害。',
+  '无双': '攻击时对敌方单位造成的溢出伤害作用于敌方城邦。',
   '不屈': '此牌首次受到致命伤害时，改为保留 1 点生命。',
-  '无法行动': '此单位不能出击。'
+  '无法行动': '此单位不能进攻，也不能格挡（只能占据格子）。'
 };
 function kwCls(k) { if (k === '疾步') return 'q'; if (k.indexOf('锁链') >= 0) return 'x'; if (k === '法术护盾') return 'q'; return ''; }
-var SPEED_CN = { '行动': '慢速', '同步': '快速', '瞬时': '瞬发' };
-function speedLabel(spd) { return SPEED_CN[spd] || spd || ''; }
+// 2026-11-29 用户裁决：数据层与显示层统一为 慢速/快速/瞬发，不再映射
+function speedLabel(spd) { return spd || ''; }
 function kwIcon(k) {
   // ⚠️ 关键词可带后缀（赤壁「锁链法术」＝锁链+法术）—— 旧版直接回退到「无双」的图标 ⇒ 张冠李戴
   //    （查实：CB-02/03/10/18/19 五张全中）。改为与 kwCls 一致的**包含**匹配。2026-10-16
@@ -4267,7 +4304,7 @@ var _lastBanner = null;
 function snapState() {
   var m = {
     u: {}, city: [0, 0], stack: (G.stack || []).length, combat: !!(G && G.combat),
-    /* ⭐ 瞬时法术不入栈 ⇒ 只能从**引擎自己写的日志**认出"这一批打出过法术"。
+    /* ⭐ 瞬发法术不入栈 ⇒ 只能从**引擎自己写的日志**认出"这一批打出过法术"。
      *    记两个数就够：日志长度 + 最后一条（后者用来兜 800 条上限引起的位移）。 */
     logN: (G && G.log) ? G.log.length : 0,
     logTail: (G && G.log && G.log.length) ? G.log[G.log.length - 1] : null
@@ -4341,7 +4378,7 @@ function captureCombatNow() {
   } catch (e) { return null; }
 }
 function capturePairsNow() { var r = captureCombatNow(); return r ? r.pairOf : null; }
-/* ⭐ S5b —— **瞬时法术**：它不入栈，所以只能从引擎日志认。
+/* ⭐ S5b —— **瞬发法术**：它不入栈，所以只能从引擎日志认。
  *   引擎出牌时写的是「P1 打出法术【X】（瞬发）」/「P1 打出军备选项【X】（瞬发）」——
  *   ⛔ 两种都要认：军备法术就是常规法术牌，只是从军备值拿到，不该被漏掉。
  *   ⚠️ 文本耦合：认不出来就**什么都不做**（退回原状），绝不崩、绝不编。 */
@@ -4382,7 +4419,7 @@ function instantSpellsFrom(b, a) {
     if (out.length === 1) {
       /* ① 最优：出牌那一刻 UI 就知道玩家选了谁 ⇒ 直接用，不用猜（精确） */
       if (a && a.castTgt && a.castTgt.length) out[0].ids = a.castTgt.slice();
-      /* ② 兜底（AI 的瞬时法术没有点击路径）：只在**整批只有一个单位发生变化**时才敢认 ——
+      /* ② 兜底（AI 的瞬发法术没有点击路径）：只在**整批只有一个单位发生变化**时才敢认 ——
        *    多一个变化就分不清是谁被打的，宁可只报名字也不猜错对象。 */
       else if (b && a && !b.combat && !a.combat) {
         var ids = [];
@@ -4550,7 +4587,7 @@ function strikeAt(atkEl, hurtEl, onHit, cold, preAtk, preHurt, oneSided) {
 /* ⭐ S4b —— 受击：被打的那张卡自己要有反应（朝出手方的**反方向**弹一下 + 卡面闪血光）
  *   ⛔ 只动 transform / filter（不动 layout、不改 DOM 结构）；
  *   ⚠️ 撞人的 `.striking` 与挨打的 `.hurt-hit` 都写在 `.cc` 的 transform 上 ⇒ 互相摘掉，绝不叠。
- *   ⚠️ 没有对手（法术伤害 / 城池）时给一个向下的小顿挫，保证"受击"这件事永远有反馈。 */
+ *   ⚠️ 没有对手（法术伤害 / 城邦）时给一个向下的小顿挫，保证"受击"这件事永远有反馈。 */
 var HURT_MS = 140;
 /* ⭐ 2026-11-20 P0a：血条同步 —— 战斗"先演后画"期间（render 被推迟），让卡面血量跟着伤害数字走。
  *   显示值 = 战前血量 − 演出层累计变化（ctx.hpAccum），逐段更新；最终 render() 会用引擎真实值收口。
@@ -4593,7 +4630,7 @@ function paintAtkNow(el, uid, ctx) {
   } catch (e) { }
 }
 
-/* ⭐ 2026-11-20 P0b：城池血量同步 —— 同 paintHpNow，冲城演出期间城门数字/血条跟着 city 事件走。 */
+/* ⭐ 2026-11-20 P0b：城邦血量同步 —— 同 paintHpNow，冲城演出期间城门数字/血条跟着 city 事件走。 */
 function paintCityNow(idx, ctx) {
   try {
     if (!ctx || !ctx.startCity) return;
@@ -4639,7 +4676,7 @@ function hurtFx(hurtEl, n, atkEl) {
   } catch (e) { }
 }
 /* ⭐ S4c —— 冲城：没被格挡的攻击者真的扑向对面城门，撞在门上，城门才掉血
- *   原来"漏过去的那个人"打城池只有城池自己在抖 + 一个数字，**看不出是谁冲过去的**。
+ *   原来"漏过去的那个人"打城邦只有城邦自己在抖 + 一个数字，**看不出是谁冲过去的**。
  *   ⛔ 只动 transform；`--lx/--ly` 用"剩余跑道"算（`#battle` 是 `overflow:hidden`，
  *      卡一旦被推出战场边界就会被裁 ⇒ 冲到边界前 90% 就收，绝不撞墙）。
  *   ⚠️ 冲不过去的那段距离由**城门上的爆光**补上（爆光挂 body 层，不受战场裁切影响）。 */
@@ -4926,7 +4963,7 @@ function diffEvents(b, a) {
 }
 function elByUid(uid) { return document.querySelector('.cc[data-uid="' + uid + '"]'); }
 /* ⭐ ③-B 事件时间轴：按事件类型给时长（原来一律 70ms/条 ⇒ 5 条动作 0.35 秒闪完，等于没演）
- *   取值依据：① 越"重"的事件越长（城池 > 阵亡 > 施法 > 上阵 > 受击）
+ *   取值依据：① 越"重"的事件越长（城邦 > 阵亡 > 施法 > 上阵 > 受击）
  *             ② 最短 170ms ≈ 人能辨认一次视觉变化的下限
  *             ③ 音效在 oneEvent 里同步触发 ⇒ 声画天然对齐，不需要额外对表
  *   慢放（对手回合逐动作）在基础时长上 ×1.9 + 抖动，保持"对手在思考"的节奏感。 */
@@ -5135,7 +5172,7 @@ function fxExecGroup(g, ctx) {
 }
 
 /* 对账：只比「硬事实」，不比伤害总量（diff 对死者不产生 hurt，两者天然不等）
- *   ① die 的 uid 集合必须一致；② 城池掉血总量必须一致；
+ *   ① die 的 uid 集合必须一致；② 城邦掉血总量必须一致；
  *   ③ 每条 die 之前必须出现过同 uid 的 hurt（因果链完整）。 */
 function fxReconcile(fxList, evList) {
   try {
@@ -5158,7 +5195,7 @@ function fxReconcile(fxList, evList) {
     if (!nStrike && !nHurt && !nDie && !fxCity) return { ok: false, why: 'fx 无任何实质事件（疑似残留批次）' };
     var fk = Object.keys(fxDie).sort().join(','), ek = Object.keys(evDie).sort().join(',');
     if (fk !== ek) return { ok: false, why: 'die 集合不一致 fx=[' + fk + '] diff=[' + ek + ']' };
-    if (fxCity !== evCity) return { ok: false, why: '城池总量不一致 fx=' + fxCity + ' diff=' + evCity };
+    if (fxCity !== evCity) return { ok: false, why: '城邦总量不一致 fx=' + fxCity + ' diff=' + evCity };
     var noCause = Object.keys(fxDie).filter(function (u) { return !seenHurt[u]; });
     if (noCause.length) return { ok: false, why: '有阵亡缺前置伤害 uid=' + noCause.join(',') };
     /* 第二道闸：fx 里涉及的每个 uid 都必须在 diff 里也出现过。 */
@@ -5299,7 +5336,7 @@ function foeTalkFor(e) {
     foeTalk((e.owner === G.human ? '我方' : '对手') + '单位' + _pk); return;
   }
   if (e.t === 'die') { foeTalk(e.u.owner === G.human ? '我方单位阵亡' : '对手单位阵亡'); return; }
-  if (e.t === 'city') { foeTalk(e.idx === G.human ? '我方城池受创' : '敌方城池受创'); return; }
+  if (e.t === 'city') { foeTalk(e.idx === G.human ? '我方城邦受创' : '敌方城邦受创'); return; }
   if (e.t === 'levelup') { foeTalk('对手统帅升级！'); return; }
   foeTalk('对手行动');
 }
@@ -5447,7 +5484,7 @@ function oneEvent(e, ctx) {
   if (e.t === 'hurt') {
     /* ⭐ S4a：伤害不再"凭空出现"。三段：出手方前冲 → 接触爆光 → 这时才掉数字。
      *   对手是谁来自 ctx.pairOf（M.run 之前抄的配对表）。
-     *   ⚠️ 查不到对手（法术伤害 / 城池 / 阵亡前的最后一击对不上）就**直接落地**，
+     *   ⚠️ 查不到对手（法术伤害 / 城邦 / 阵亡前的最后一击对不上）就**直接落地**，
      *      绝不因为演出缺料而吞掉伤害数字。 */
     var el = elByUid(e.uid);
     var oppUid = ctx.pairOf ? ctx.pairOf[e.uid] : null;
@@ -5471,7 +5508,7 @@ function oneEvent(e, ctx) {
     };
     /* ⭐ S4d：出手方带【疾步】⇒ 这一下属于**先制段**，爆光改用冷色，和普通段区分开 */
     var isQuick = !!(ctx.quick && oppUid != null && ctx.quick[oppUid]);
-    /* ⭐ 2026-11-21 P4：降级路径可观测 —— 抄不到对手（法术/城池/结算后对位丢失）时前冲演出静默退化，
+    /* ⭐ 2026-11-21 P4：降级路径可观测 —— 抄不到对手（法术/城邦/结算后对位丢失）时前冲演出静默退化，
      *   排查困难（审计发现）。console.warn 一条（DevTools 可见）+ ui._fxFallback 计数（自动化断言可读）。
      *   ⛔ 刻意**不进玩家可见层**（战报/浮字）：文案铁律不许写元语言，玩家也不需要知道内部降级。 */
     if (!(el && oppEl)) {
@@ -5531,13 +5568,13 @@ function oneEvent(e, ctx) {
         var pct = pp.maxCityHp ? (pp.cityHp / pp.maxCityHp) : 0.5;
         shakeScreen(1 - pct);
       })();
-      /* ⭐ C1：推镜聚焦受创城池（与震屏分层，不同元素各写 transform，不打架、不延后以保 U31 断言） */
+      /* ⭐ C1：推镜聚焦受创城邦（与震屏分层，不同元素各写 transform，不打架、不延后以保 U31 断言） */
       try { focusCity(e.idx); } catch (err) { }
       /* ⭐ P0b：城门血量跟着 city 事件走（先演后画期间逐段更新）；ctx 判空同上 */
       if (ctx && ctx.cityAccum) { ctx.cityAccum[e.idx] = (ctx.cityAccum[e.idx] || 0) + e.n; paintCityNow(e.idx, ctx); }
       try { SFX.play('city'); } catch (err) { }
       floatOn(c, '−' + e.n, 'city');
-      feedAdd((e.idx === G.human ? '你的' : '敌方的') + '城池受到 <b class="d">' + e.n + '</b> 点伤害');
+      feedAdd((e.idx === G.human ? '你的' : '敌方的') + '城邦受到 <b class="d">' + e.n + '</b> 点伤害');
     };
     var chargers = [];
     /* ⭐ 2026-11-25 修「多轨不格挡 = 每人冲 N 次」：city 事件现在带 `by`（打进来的那个攻击者）。
@@ -5935,10 +5972,10 @@ function ensureStyles() {
     '.dmgnum.indom{font-size:16px;color:#ffe8b0;letter-spacing:.16em;text-indent:.16em;text-shadow:0 0 14px rgba(255,205,120,.95),0 2px 8px #000}',
     '.indomring{position:fixed;pointer-events:none;z-index:148;border-radius:50%;border:2px solid rgba(255,232,176,.95);box-shadow:0 0 24px rgba(255,206,120,.6) inset,0 0 30px rgba(255,206,120,.45);animation:indomRing .66s cubic-bezier(.2,.6,.3,1) forwards}',
     '@keyframes indomRing{0%{opacity:.95;transform:scale(.52)}60%{opacity:.62;transform:scale(1.05)}100%{opacity:0;transform:scale(1.22)}}',
-    /* ⭐ 2026-11-20 C1：相机语义 —— 城池受创时 .board 推镜聚焦受创方。
+    /* ⭐ 2026-11-20 C1：相机语义 —— 城邦受创时 .board 推镜聚焦受创方。
      *   ⚠️ 与震屏分层：震屏在 .stage（@screenShake 写 transform），推镜在 .board（本规则写 transform），
      *      两个不同元素各写各的 transform，绝不抢同一属性 —— 这是"focus 与 shake 分层"的落地方式。
-     *   受约束：scale≤1.06、位移≤24px，transform-origin 指向受创城池，只叠视觉层、不动 layout() 位置。 */
+     *   受约束：scale≤1.06、位移≤24px，transform-origin 指向受创城邦，只叠视觉层、不动 layout() 位置。 */
     '.board{transition:transform .30s cubic-bezier(.4,0,.2,1)}',
     '.board.cam-left{transform-origin:12% 50%;transform:scale(1.05) translate(14px,0)}',
     '.board.cam-right{transform-origin:88% 50%;transform:scale(1.05) translate(-14px,0)}',
@@ -6404,7 +6441,7 @@ function ensureDrawer() {
   d.innerHTML = '<div class="lghead">战 报</div>'
     + '<div class="lgtabs"><button id="logTabEngine" class="on">引擎战报</button>'
     + '<button id="logTabFeed">事件流</button></div>'
-    + '<div class="lgsub" id="lgSub">引擎原始流水：按轨显示谁打谁、伤害、亡语、阵亡、未格挡、无双、城池伤害</div>'
+    + '<div class="lgsub" id="lgSub">引擎原始流水：按轨显示谁打谁、伤害、亡语、阵亡、未格挡、无双、城邦伤害</div>'
     + '<div id="logBody"></div>'
     + '<div class="lgfoot"><button id="logCopy">复制战报</button><button id="logClose">关 闭</button></div>';
   document.body.appendChild(d);
@@ -6449,7 +6486,7 @@ function renderDrawer() {
   _logLen = logs.length;
   if (_logTab === 'feed') {
     var sub0 = document.getElementById('lgSub');
-    if (sub0) sub0.textContent = '事件流：按玩家可见层归纳的摘要（伤害 / 阵亡 / 增益 / 城池）';
+    if (sub0) sub0.textContent = '事件流：按玩家可见层归纳的摘要（伤害 / 阵亡 / 增益 / 城邦）';
     body.innerHTML = _feed.length ? _feed.slice(-80).map(function (t) { return '<div>' + t + '</div>'; }).join('')
       : '<div style="opacity:.5">（本局还没有事件）</div>';
     return;
@@ -6458,13 +6495,13 @@ function renderDrawer() {
   var start = Math.max(0, logs.length - 800);
   var sub = document.getElementById('lgSub');
   if (sub) sub.textContent = '引擎原始流水 · 共 ' + logs.length + ' 行'
-    + (start > 0 ? '（只显示最后 800 行）' : '') + ' · 按轨显示谁打谁 / 亡语 / 城池伤害';
+    + (start > 0 ? '（只显示最后 800 行）' : '') + ' · 按轨显示谁打谁 / 亡语 / 城邦伤害';
   body.innerHTML = logs.slice(start).map(function (s) {
     s = lgPhaseText(s);
     var cls = 'lgline';
     if (/^—— 第 |^【[BE]\d/.test(s)) cls += ' lg-turn';
     else if (/^  ─ |^  ├ |^  └ |^  结算：/.test(s)) cls += ' lg-combat';
-    if (/城池|未格挡|无双|完美格挡|冲城/.test(s)) cls += ' lg-city';
+    if (/城邦|未格挡|无双|完美格挡|冲城/.test(s)) cls += ' lg-city';
     if (/阵亡|亡语|击杀/.test(s)) cls += ' lg-dead';
     if (/【宣布进攻】|【RANK|【征途】/.test(s)) cls += ' lg-note';
     return '<div class="' + cls + '">' + escAttr(s) + '</div>';
@@ -7601,7 +7638,7 @@ body.df-open{overflow:hidden}
     if (!DF.main) {
       box.innerHTML = '<div class="df-emptyid">' +
         '<span class="ring">邦</span><b>还没有主城邦</b>' +
-        '<p>主城邦决定城池血量、本城统帅与可用卡池。先定主城邦，其余都能在这一屏里改。</p>' +
+        '<p>主城邦决定城邦血量、本城统帅与可用卡池。先定主城邦，其余都能在这一屏里改。</p>' +
         '<button class="df-btn gold" data-act="city">选择主城邦</button>' +
         '</div>';
       return;
@@ -7613,7 +7650,7 @@ body.df-open{overflow:hidden}
       '<div class="tx"><div><span class="code">' + f + '</span>' +
         '<span class="nm">' + esc(facName(f)) + '</span>' +
         '<span class="tagline">' + esc(FAC_TAG[f] || '') + '</span></div>' +
-        '<div class="hp"><b>' + (CITY[f] || '—') + '</b><i>城池血量</i></div></div></button>';
+        '<div class="hp"><b>' + (CITY[f] || '—') + '</b><i>城邦血量</i></div></div></button>';
 
     html += '<div class="df-sech">统帅 <em>' + DF.cmds.filter(Boolean).length + '/3</em></div><div class="df-cmds">';
     for (var i = 0; i < 3; i++) {
@@ -7891,14 +7928,14 @@ body.df-open{overflow:hidden}
       return '<button class="df-cityopt' + (sel ? ' on' : '') + '" data-city="' + f + '" style="--fac:' + meta.c + '">' +
         '<div class="gate">' + (g ? '<img src="' + g + '" alt="">' : '') + '</div>' +
         '<div class="info"><span class="code">' + f + '</span><h4>' + esc(facName(f)) + '</h4>' +
-        '<div class="hp">' + (CITY[f] || '—') + '<i>城池血量</i></div>' +
+        '<div class="hp">' + (CITY[f] || '—') + '<i>城邦血量</i></div>' +
         '<div class="cm">' + cmdsOfFac(f).map(cName).join(' · ') + '</div>' +
         '<div class="tag">' + esc(FAC_TAG[f] || '') + '</div></div>' +
         (sel ? '<span class="pick">当前主城邦</span>' : '') + '</button>';
     }).join('');
     openModal(
       '<div class="df-mhead"><div><h3>选择主城邦</h3>' +
-      '<p>主城邦决定城池血量、本城统帅与可用卡池。更换主城邦会清空当前统帅与卡组（可 Ctrl+Z 撤销）。</p></div>' +
+      '<p>主城邦决定城邦血量、本城统帅与可用卡池。更换主城邦会清空当前统帅与卡组（可 Ctrl+Z 撤销）。</p></div>' +
       '<button class="df-mx" data-close>✕</button></div>' +
       '<div class="df-citygrid">' + cards + '</div>' +
       '<div class="df-mfoot">城邦 = 阵营 · 一套构筑最多 2 个城邦 · 统帅里至少 1 张属于主城邦</div>',
@@ -8902,7 +8939,7 @@ function vsConfirm() {
 var DEX_TABS = [['rules', '规则入门'], ['kw', '关键词'], ['arm', '军备'], ['pool', '全卡池'], ['journey', '征途专属']];
 var DEX_RULES = [
   { g: '场上与资源', items: [
-    { i: '🏛', t: '城池血量', x: '沙河 28 / 苍穹 22 / 赤壁 25 / 镜庭 25。一方城池血量归零 → 对方获胜。', s: '§9' },
+    { i: '🏛', t: '城邦血量', x: '沙河 28 / 苍穹 22 / 赤壁 25 / 镜庭 25。一方城邦血量归零 → 对方获胜。', s: '§9' },
     { i: '⛺', t: '军营 7 格 · 战场 5 格', x: '单位都在军营待命；宣布进攻后才摆上战场，格挡者同样要上阵（站到来袭者的轨位上）。', s: '§5.1 / §7.1' },
     { i: '⚡', t: '能量', x: '每回合能量上限 +1（第 1 回合 1 点，第 10 回合起封顶 10）并回满；未用完的 1:1 转入军备值（上限 3）。', s: 'B3 / E4' },
     { i: '📚', t: '牌库 33 张', x: '3 统帅 + 30 常规混洗；起手 4 张。第 1 回合开始时可从牌库里选 1 位统帅直接入手（替代当回合抽牌，其余留在牌库）。牌库抽空、无法抽牌 → 判负。', s: '§5.3 / §9' },
@@ -8910,54 +8947,59 @@ var DEX_RULES = [
   ]},
   { g: '回合时序（四段）', items: [
     { i: '🌅', t: '回合开始（B1–B3）', x: '结算「回合开始时」效果与上一回合登记的延迟效果 → 双方各抽 1 张 → 能量上限 +1 并回满。', s: '§5.2' },
-    { i: '⚔', t: '行动环节', x: '双方轮流各做一个行动：打 1 张牌 / 宣布进攻 / 过牌。瞬发法术不占行动、不交优先权，可连打多张；摆人与打牌可任意交替。', s: '§5.2' },
+    { i: '⚔', t: '行动环节', x: '双方轮流各做一个行动段：**慢速每段最多 1 张**（需栈空且非战斗）；快速与瞬发可连打多张；**三档法术都不交权，只有点「过牌」才把机会交给对手**。摆人与打牌可任意交替。', s: '§5.2' },
     { i: '🌙', t: '回合结束（E1–E5）', x: '回合结束效果 → 其他回合末效果 → 「本回合」效果过期 → 未用完能量 1:1 转入军备值（上限 3）→ 攻击令牌无条件交给对方。', s: '§5.2' },
-    { i: '🔑', t: '令牌与优先权', x: '同时持令牌者有行动优先权。法术打出<strong>不交权</strong>（2026-10-28 改版），可在一拍内连打多张；过牌才交权。', s: '§5.1 / 10-28' }
+    { i: '🔑', t: '令牌与优先权', x: '同时持令牌者有行动优先权。<strong>三档法术打出都不交权</strong>（2026-10-28 裁决）：常规行动回合与防守方响应窗口同样成立；慢速每段最多 1 张，快速／瞬发可连打多张；过牌才交权。', s: '§5.1 / 10-28' }
   ]},
   { g: '一次进攻的流程', items: [
     { i: '🚩', t: '宣布进攻', x: '按「宣布进攻」只是宣告，还没摆人；随后防守方先获得一个行动窗口（可打单位 / 法术，或过牌）。', s: '§7.1' },
     { i: '🧍', t: '摆人出击', x: '进攻方把单位摆上战场（可同时打瞬发 / 快速法术）；确认进攻 → 「攻击时」技能进入法术栈。', s: '§7.1' },
     { i: '🧱', t: '分配格挡', x: '防守方摆格挡（可同时打瞬发 / 快速）；确认防守 = 一次过牌。若防守方全程无动作（未摆格挡且未打牌）→ 直接结算，跳过收尾（2026-10-19 裁决）。', s: '§7.1' },
-    { i: '💥', t: '结算与收尾', x: '回到进攻方：可追加法术或过牌；连续两次过牌 → 先结算法术栈、再结算战斗。未格挡的伤害 = 攻击力打城池。', s: '§7.1' },
+    { i: '💥', t: '结算与收尾', x: '回到进攻方：可追加法术或过牌；连续两次过牌 → 先结算法术栈、再结算战斗。未格挡的伤害 = 攻击力打城邦。', s: '§7.1' },
     { i: '📜', t: '进攻流程（七步）', x: '宣布进攻 → 防守方行动 → 摆人出击 → 确认进攻（技能入栈）→ 分配格挡 → 确认防守（这一次确认本身就等于过牌）→ 进攻方窗口（追加法术或过牌 → 结算）。', s: '§7.1' }
   ]},
   { g: '战斗细则', items: [
-    { i: '🛡', t: '格挡失效', x: '格挡者即使被打死也不算「失效」——伤害照样按原格挡结算（MUF 与 LoR 的关键差异）。', s: '§7.7' },
-    { i: '✨', t: '完美格挡', x: '格挡者存活且完全挡下攻击 → 触发相应奖励（完美格挡）。', s: '§7.8' },
-    { i: '0️⃣', t: '0 攻击力单位', x: '0 攻单位可以摆上场，但打城池不造成伤害，也不会反向治疗。', s: '§7.9' },
-    { i: '🏹', t: '城池伤害公式', x: '未格挡伤害 = 攻击力打城池；无双的溢出伤害也作用于城池。城池伤害统一走 damageCity()。', s: '§7.4' },
+    { i: '🛡', t: '格挡失效', x: '在战斗伤害那一步被打死的格挡者不算「失效」，伤害照样按原格挡结算；但**结算前被法术／技能移除**就算失效、攻击直接冲城（MUF 与 LoR 的关键差异）。', s: '§7.7' },
+    { i: '✨', t: '完美格挡', x: '格挡者存活且所有来袭都被挡下 → **城邦不掉血**；战报记一条「完美格挡」。**没有额外奖励**（城邦无被动）。', s: '§7.8' },
+    { i: '0️⃣', t: '0 攻击力单位', x: '0 攻单位可以摆上场，但打城邦不造成伤害，也不会反向治疗。', s: '§7.9' },
+    { i: '🏹', t: '城邦伤害公式', x: '未格挡伤害 = 攻击力打城邦；无双的溢出伤害也作用于城邦。城邦伤害统一走 damageCity()。', s: '§7.4' },
     { i: '⏱', t: '法术栈结算', x: '法术入栈后，双方各过一次牌（连续两次过牌）才结算；同批次技能按结算顺序入栈。', s: '§7.3·补' }
   ]},
   { g: '卡牌类型与属性', items: [
     { i: '🧙', t: '统帅', x: '单位牌，等级在 u.level；同名再打出 = 升级（最高 Lv3），异名作为新单位上场。升到 Lv3 解锁专属能力。', s: '§4.1 / §6' },
     { i: '⚔', t: '单位属性', x: '攻击力 / 生命值 / 费用是三个基础数值；「最强 / 最弱」按 攻击力→生命值→费用 排序。', s: '§4.2.1' },
-    { i: '💫', t: '法术三速', x: '慢速法术占一次行动、交权；快速法术不占行动但交权；瞬发法术不占行动、不交权，可连打多张。', s: '§4.3' },
+    { i: '💫', t: '法术三速', x: '**慢速**：每个行动段最多 1 张，且需栈空 + 非战斗。**快速／瞬发**：打出不算一次行动，可继续连打其他快速／瞬发法术，直到你点「过牌」。**三档都不交权**。', s: '§4.3' },
     { i: '⚙', t: '军备值', x: '回合末未用完能量 1:1 转入（上限 3），只能买本城邦的选项牌；每档每回合限 1 次，用后不进弃牌堆。', s: '§6.2' },
-    { i: '🗑', t: '离场去向', x: '单位阵亡 → 其牌进弃牌堆（统帅同口径，打出时不进）；碾压 → 撕卡；召唤物不离场入堆。弃牌堆内容不可查看。', s: '§3.2.1' }
+    { i: '🗑', t: '离场去向', x: '单位阵亡 → 其牌进弃牌堆（统帅同口径，打出时不进）；军营满被替换 → 撕卡；召唤物不离场入堆。弃牌堆内容不可查看。', s: '§3.2.1' }
   ]},
   { g: '机制速查', items: [
-    { i: '🔗', t: '锁链', x: '带锁链的单位受到任何对单位的法术伤害（含多目标 AOE）时，所有其他带锁链的单位受到等额伤害，随后锁链全部解除。锁链不带归属——我方单位也会被对手挂上、一起参与扩散；只有打城池不触发。', s: '术语表 §五' },
+    { i: '🔗', t: '锁链', x: '带锁链的单位受到任何对单位的法术伤害（含多目标 AOE）时，所有其他带锁链的单位受到等额伤害，随后锁链全部解除。锁链不带归属——我方单位也会被对手挂上、一起参与扩散；只有打城邦不触发。', s: '术语表 §五' },
     { i: '💠', t: '法术护盾', x: '挡法术伤害（含技能伤害、亡语伤害）与减益效果（含锁链）；不挡进攻与格挡伤害。可叠加，每次抵挡消耗一层；卡面明写「无视法术护盾」才穿透。', s: '§8.3' },
     { i: '⚔', t: '决斗', x: '带【决斗】的攻击者上阵后，可指定一个敌方单位（军营或战场均可）强制来格挡自己。', s: '§8.4' },
-    { i: '🏃', t: '未格挡与先制', x: '未格挡的伤害 = 攻击力打城池；带疾步的单位在先制段先打，先手打死格挡者不吃反击。', s: '§7.3 / §8.1' },
+    { i: '🏃', t: '未格挡与先制', x: '未格挡的伤害 = 攻击力打城邦；带疾步的单位在先制段先打，先手打死格挡者不吃反击。', s: '§7.3 / §8.1' },
     { i: '👑', t: '统帅与升级', x: '同名统帅在场时再打出同名牌 = 升级（不占新格位），异名统帅则作为新单位上场；升级条件见统帅详情，最高 3 级。统帅牌与常规单位同一口径——打出时留在场上，阵亡后才进弃牌堆。', s: '§6' }
   ]}
 ];
 var DEX_KW = {
   common: [
-    { n: '疾步', def: '战斗分两段：带疾步的单位在「先制段」先结算攻击，先手打死格挡者不吃反击；疾步是对称的——格挡单位带疾步也先打。每个单位每场战斗只打一次。', src: '§8.1' },
+    { n: '疾步', def: '在**本条轨**内，若对方格挡单位没有疾步，你先结算攻击、再承受反击；先手打死格挡者就不吃反击。格挡单位带疾步也同样先打。每个单位每场战斗只打一次。', src: '§8.1' },
     { n: '不屈', def: '受到任何伤害都不会直接死亡，至少保留 1 点血量；触发后此词条移除（一次性）。护盾先结算——护盾完全免伤时不屈不触发。', src: '§8.2' },
     { n: '法术护盾', def: '挡法术伤害（含技能伤害、亡语伤害）与减益效果（含锁链）；不挡进攻与格挡伤害。可叠加，每次抵挡消耗一层；只有卡面明写「无视法术护盾」才穿透。', src: '§8.3' },
     { n: '决斗', def: '进攻阶段可指定对方一名单位（军营或战场均可）来格挡自己，由你决定谁挡谁。', src: '§8.4' },
-    { n: '无双', def: '攻击时对敌方单位造成的溢出伤害（攻击力 − 格挡者当前血量，>0 的部分）作用于敌方城池。', src: '术语表 §三' },
+    { n: '无双', def: '攻击时对敌方单位造成的溢出伤害（攻击力 − 格挡者当前血量，>0 的部分）作用于敌方城邦。', src: '术语表 §三' },
     { n: '无法行动', def: '此牌不能进攻，也不能格挡（只能占据格子）。', src: '术语表 §三' },
+    { n: '无法进攻', def: '此牌不能主动出击，但仍可格挡（与【无法行动】的区别：后者连格挡也不行）。', src: '术语表 §三' },
+    /* ⭐ 2026-11-29：基石从「阵营关键词」挪到「通用」——
+     *   它虽然由沙河军备 Ⅰ 档「奠基之石」引入，但征途敌方单位「镇石」也在用，
+     *   是**跨城邦的记账词**，不是城邦专属（用户指出：锁链/增幅才是阵营关键词）。 */
+    { n: '基石', def: '与场上已有<strong>基石</strong>合并成一个单位：<strong>按层数叠加</strong>（合并 2 张 = 2 层，身材 0/2；写「该效果可叠加」的卡按层数结算）。出现在标准模式军备 Ⅰ 档「奠基之石」、征途模式敌方单位「镇石」（<strong>−1 × 层数</strong>），不进入 103 张常规卡池。', src: '§8 军备 / 征途' },
     { n: '技能', def: '专属于某个单位的法术——不是牌、无费用、不入牌库弃牌堆。<strong>技能伤害 = 法术伤害的一种</strong>：吃「法术伤害 +1」、参与锁链扩散、被法术护盾挡。有名字的技能（火攻/织镜等）按「有名字才入栈」结算；无名能力（如「攻击时此牌 +3/+0」）直接结算，不算技能伤害。', src: '术语表 §三' },
     { n: '亡语', def: '阵亡单位最后施放的法术。<strong>亡语伤害 = 法术伤害的一种</strong>：与技能同待遇——吃「法术伤害 +1」、参与锁链扩散、被法术护盾挡。', src: '术语表 §三' }
   ],
   faction: [
-    { n: '锁链', fac: 'CB', def: '赤壁关键词。带锁链的单位受到任何对单位的法术伤害（含多目标 AOE）时，<strong>所有</strong>带锁链的单位（不分敌我）受到等额伤害，随后全部解除；打城池不触发。', cross: '少量跨界：每座城邦可有 0–2 个单位掌握' },
-    { n: '基石', fac: 'SD', def: '与场上已有<strong>基石</strong>合并成一个单位：<strong>身材相加、层数相加</strong>（合并 2 张 = 2 层；写「该效果可叠加」的卡按层数结算）。标准模式：军备 Ⅰ 档「奠基之石」；征途模式：敌方单位「镇石」（<strong>−1 × 层数</strong>）。', cross: '少量跨界（现存量极少）' },
-    { n: '增幅', fac: 'MZ', def: '镜庭统帅机制（MC-03 千镜织华特性）。该单位受到的增益数值 ×1.5（Lv3 为 ×2）——是倍率而非加值、向下取整；常规卡池里 0 张。', cross: '极少跨界（从严）：跨城邦叠加会带来数值膨胀' }
+    { n: '锁链', fac: 'CB', def: '赤壁关键词。带锁链的单位受到任何对单位的法术伤害（含多目标 AOE）时，<strong>所有</strong>带锁链的单位（不分敌我）受到等额伤害，随后全部解除；打城邦不触发。', cross: '少量跨界：每座城邦可有 0–2 个单位掌握' },
+    { n: '增幅', fac: 'MZ', def: '镜庭统帅机制（<strong>MC-03 镜外无名</strong>的特性；千镜织华是 MC-01，技能为「织镜」，别混）。该单位受到的增益数值 ×1.5（Lv3 为 ×2）——是倍率而非加值、向下取整；常规卡池里 0 张。', cross: '极少跨界（从严）：跨城邦叠加会带来数值膨胀' }
+    /* ⛔ 基石不在这里：它跨城邦（沙河军备 + 征途敌方单位），已移到上面的「通用关键词」。 */
   ],
   boundary: '以下不是关键词，而是绑定在特定卡牌 / 统帅上的能力，既不共享也不跨界（判据：关键词 = 可被多张卡拥有、需要记账的词）：',
   named: ['火攻', '织镜', '呼唤你的名字', '天赐神力'],
@@ -9002,7 +9044,7 @@ function dexRenderKw(body) {
   var html = '<div class="dex-sec"><h4>通用关键词（全城邦共享）</h4>' +
     DEX_KW.common.map(function (k) {
       return '<div class="kw-item">' + icon(k.n) + '<div><b>' + k.n + '</b><div class="kd">' + k.def + '</div></div>' +
-        '<span class="kc">' + (dexKwCount(k.n) ? dexKwCount(k.n) + ' 张卡' : '阵营机制') + '</span></div>';
+        '<span class="kc">' + (dexKwCount(k.n) ? dexKwCount(k.n) + ' 张卡' : '机制') + '</span></div>';
     }).join('') + '</div>';
   html += '<div class="dex-sec"><h4>阵营关键词（城邦专属）</h4>' +
     DEX_KW.faction.map(function (k) {
@@ -9398,9 +9440,9 @@ var TUT_GOALS = [
     onEnter: function () { TUT._blockSeen = false; },
     tick: function (g) { if (g.pending && g.pending.type === 'block') TUT._blockSeen = true; },
     done: function (g) { return !g.combat && TUT._blockSeen; },
-    storyDone: '<b>格挡者站到哪个格位，该格位的攻击就打不到城池</b>。' },
+    storyDone: '<b>格挡者站到哪个格位，该格位的攻击就打不到城邦</b>。' },
   { tag: '宣布进攻',
-    line: '城池是棋局的终点。',
+    line: '城邦是棋局的终点。',
     hint: function (g) {
       return tutCanAtk(g) ? '点「宣布进攻」→ 摆人上战场 → 「确认出击」'
         : '点「结束回合」，下一回合轮到你进攻';
@@ -9410,7 +9452,7 @@ var TUT_GOALS = [
     onEnter: function (g) {
       g.players[1].cityHp = 15;                                  // ⭐ 剧情事件（2026-10-28 修：原 6 会被第 6 步攻击直接打穿 ⇒ 第 7 步闪没）
       TUT._attackSeen = false;
-      banner('【剧情】赤壁城防在火攻中塌陷 —— <b>敌方城池血量过半！</b>');
+      banner('【剧情】赤壁城防在火攻中塌陷 —— <b>敌方城邦血量过半！</b>');
       feedAdd('<b class="s">教学</b> 敌城塌陷：血量过半');
     },
     // ⛔ 不能用 attacksLeft===0 判定：对手的进攻也会消耗它 ⇒ 进这一步时就已满足（空过）。
@@ -9419,11 +9461,11 @@ var TUT_GOALS = [
       if (g.combat && g.combat.att && g.combat.att.idx === g.human) TUT._attackSeen = true;
     },
     done: function (g) { return TUT._attackSeen && g.combat === null; },
-    storyDone: '<b>未被格挡的攻击直取城池</b>——这就是进攻的基本盘。' },
+    storyDone: '<b>未被格挡的攻击直取城邦</b>——这就是进攻的基本盘。' },
   { tag: '自由收官',
     line: '现在，为我赢下这一局。',
     hint: function (g) {
-      return tutCanAtk(g) ? '继续进攻，把敌方城池打到 0' : '点「结束回合」，下一回合继续进攻';
+      return tutCanAtk(g) ? '继续进攻，把敌方城邦打到 0' : '点「结束回合」，下一回合继续进攻';
     },
     hl: function (g) { return tutCanAtk(g) ? ['#goAtk', '#myBench .cc'] : ['#mainBtn']; },
     free: true,                                                   // 自由收官：解除全部限制
@@ -9482,8 +9524,8 @@ var TUT_PACKS = {
       play: 'CH-01',
       done: function (g) { var u = M.cmdUnit(g.players[0], 'CH-01'); return !!(u && (u.level || 1) >= 3); } },
     { tag: '神威已至',
-      line: '属性提升、城池守护——这就是 Lv3 的我。',
-      hint: '三要素：属性 15/20 · 城池伤害转移 · 立绘再变',
+      line: '属性提升、城邦守护——这就是 Lv3 的我。',
+      hint: '三要素：属性 15/15 · 城邦伤害转移 · 立绘再变',
       onEnter: function (g) { setTimeout(function () { try { tutAscCardShow(3); } catch (e) { } }, 1100); },
       done: function (g) { return !!TUT._ascCardClosed; } },
     { tag: '收官',
@@ -9543,7 +9585,7 @@ var TUT_PACKS = {
       onEnter: function (g) { g.pending = null; },
       done: function (g) { return g.turn >= 3; } },
     { tag: '出法术',
-      line: '慢速法术打出后不交权——打完你还能继续行动。点牌之后要**再点一个目标**，有金边的才是合法目标。',
+      line: '瞬发法术打出后不交权、也不占行动——打完你还能继续行动。点牌之后要再点一个目标，有金边的才是合法目标。',
       hint: '点【开口仪式】→ 再点我方的单位（给它 +0/+2）',
       hl: ['#hand .hc', '#myBench .cc'], play: 'SD-22', free: true,
       done: function (g) { return g.players[0].discard.some(function (c) { return c.cardId === 'SD-22'; }); } },
@@ -9930,7 +9972,7 @@ function banner(txt) {
 }
 /* ⭐ 2026-10-29：飘字一律挂 body 层，不再挂目标元素的父节点。
  *   为什么必须改：
- *     原实现把 .dmgnum 塞进目标单位的宿主容器（军营 = .niche、城池 = .city —— 都是 overflow:hidden），
+ *     原实现把 .dmgnum 塞进目标单位的宿主容器（军营 = .niche、城邦 = .city —— 都是 overflow:hidden），
  *     而 .dmgnum 自身是 top:-14px 再叠加 @floatUp 向上平移 30px ⇒ 上浮过程被容器裁掉。
  *     实测（probe_ux U36，1440×900）：改前伤害数字只有约 120ms 处在「不透明度≥0.5 且至少六成可见」
  *     的可读窗口内，随后完全消失；玩家看到的不是数字，是一次抖动。
@@ -10190,7 +10232,7 @@ var COACH = [
   {
     t: '分配格挡：把来犯者挡在城前',
     body: '<p>对手的进攻回合里，你要为每条来袭轨道<b>配对格挡者</b>。</p>'
-      + '<p>点<b>来袭者</b>再点<b>你的单位</b>＝配对；再点一次取消。<b>不挡，就让它直冲你的城池</b>。</p>'
+      + '<p>点<b>来袭者</b>再点<b>你的单位</b>＝配对；再点一次取消。<b>不挡，就让它直冲你的城邦</b>。</p>'
       + '<div class="picline"><div style="background-image:url(\'art-anchor/sobek.jpg\')"></div><div style="background-image:url(\'art-anchor/gate-sd.jpg\')"></div></div>',
     nx: '下 一 步'
   },
@@ -10203,7 +10245,7 @@ var COACH = [
   },
   {
     t: '右键，看任何一张牌的全貌',
-    body: '<p>在任意卡牌上<b>右键</b>（手牌右上角也有 ⓘ）可以查看：全幅原画、完整效果文本、关键词逐条释义。</p>'
+    body: '<p>在任意卡牌上<b>右键</b>可以查看：全幅原画、完整效果文本、关键词逐条释义。</p>'
       + '<div class="picline"><div style="background-image:url(\'art/SD-14.jpg\')"></div><div style="background-image:url(\'art/SD-04.jpg\')"></div><div style="background-image:url(\'art/ARM-SD-1.jpg\')"></div></div>',
     nx: '开 始 对 战'
   }
@@ -10686,7 +10728,7 @@ var MUF_REP = (function () {
     m.turns = game.turn;
     m.winner = game.winner;
     m.firstPlayer = game.token;
-    /* ⛔ 标准模式的城池允许为负（`clampCityHp` 只在征途开）——实测出现过 p1_city=-3。
+    /* ⛔ 标准模式的城邦允许为负（`clampCityHp` 只在征途开）——实测出现过 p1_city=-3。
      *   ⇒ 上报归一化到 0，溢出量单独记 over：既不丢信息，也不会让统计把负数当真实血量。 */
     m.p0.city = Math.max(0, p0.cityHp); m.p0.max = p0.maxCityHp;
     m.p0.over = p0.cityHp < 0 ? -p0.cityHp : 0;

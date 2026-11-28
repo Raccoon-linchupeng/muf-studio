@@ -120,22 +120,52 @@ for (var i = 0; i < N; i++) {
   if (drawLogs.some(function (x) { return /各抽 1 张/.test(x); })) bad(0, '仍有每回合抽 1 张：' + drawLogs[0]);
   if (!drawLogs.some(function (x) { return /各抽 5 张/.test(x); })) bad(0, '没有每回合抽 5 张的日志');
 
+  /* ⭐ 2026-11-29 用户裁决：**统帅等级不跨关继承**。
+   *   旧断言测的是「开局 heroLv:3 就换专属牌」——那条路已删除（见 journey.js ⑤.5 注释）。
+   *   新口径：开局恒为 Lv1 统帅牌；**关内升到 Lv3 那一刻**牌库里的统帅牌才换成专属牌；
+   *   统帅阵亡后专属牌再变回 Lv1 统帅牌（restoreCommanderCard 不变）。
+   *   ⚠️ 用 CH-01 拉美西斯：升级条件是「生命值不小于 N」，可以直接 buff 撑血通过，
+   *      不依赖"火攻次数 / 击杀数"这类需要真打的计数器。 */
   var g3 = J.newGame({
-    seed: 92, human: 0, city: 30, foeCity: 20, p0cmd: 'CC-02', heroLv: 3, p0: 'CB', p1: 'MZ',
+    seed: 92, human: 0, city: 30, foeCity: 20, p0cmd: 'CH-01', p0: 'SD', p1: 'MZ',
     p0deck: ['CB-X01', 'CB-X02', 'CB-X03', 'CB-X04', 'CB-17', 'CB-21', 'CB-02'],
     p1deck: ['MZ-X02', 'MZ-X03', 'MZ-20', 'MZ-19', 'MZ-24', 'MZ-14', 'MZ-15']
   });
   var p3 = g3.players[0];
   var ids0 = p3.deck.concat(p3.hand).map(function (c) { return c.cardId; });
-  if (ids0.indexOf('CC-S1') < 0) bad(0, 'Lv3 专属牌未替换统帅牌');
+  if (ids0.indexOf('CH-S1') >= 0) bad(0, '开局就出现专属牌 ⇒ 等级仍在跨关继承：' + ids0.join(','));
+  if (ids0.indexOf('CH-01') < 0) bad(0, '开局牌库应有 Lv1 统帅牌 CH-01：' + ids0.join(','));
+
   var cmd3 = M.allUnits(p3).filter(function (u) { return u.isCommander; })[0];
-  if (cmd3) M.damage(g3, cmd3, 999, 'spell');
+  function grabCmd() {                        // 把牌库里那张 CH-01 挪到手上
+    var card = p3.deck.concat(p3.hand).filter(function (c) { return c.cardId === 'CH-01'; })[0];
+    if (!card) return null;
+    var i = p3.deck.indexOf(card); if (i >= 0) p3.deck.splice(i, 1);
+    var j = p3.hand.indexOf(card); if (j >= 0) p3.hand.splice(j, 1);
+    p3.hand.push(card);
+    g3.active = p3.idx; p3.energy = 99; g3.passCount = 0;
+    return card;
+  }
+  M.fx.buff(g3, cmd3, 0, 5, 'perm', true);    // 5/5 → 5/10，满足 Lv1→Lv2
+  var c1 = grabCmd();
+  if (!c1 || !M.humanPlayAI(g3, p3, c1, [])) bad(0, 'Lv1→Lv2 升级失败');
+  if ((cmd3.level || 1) !== 2) bad(0, 'Lv1→Lv2 后等级应为 2，实际 ' + cmd3.level);
+  M.fx.buff(g3, cmd3, 0, 5, 'perm', true);    // 10 → 15（征途口径，标准是 20）
+  var c2 = grabCmd();
+  if (!c2 || !M.humanPlayAI(g3, p3, c2, [])) bad(0, 'Lv2→Lv3 升级失败');
+  if ((cmd3.level || 1) !== 3) bad(0, 'Lv2→Lv3 后等级应为 3，实际 ' + cmd3.level);
+
   var ids1 = p3.deck.concat(p3.hand).map(function (c) { return c.cardId; });
-  if (ids1.indexOf('CC-02') < 0) bad(0, 'Lv3 统帅阵亡后没有变回 Lv1 统帅牌：' + ids1.filter(function (x) { return /^CC/.test(x); }).join(','));
-  if (ids1.indexOf('CC-S1') >= 0) bad(0, 'Lv3 统帅阵亡后专属牌仍在牌库');
-  var back = p3.hand.concat(p3.deck).filter(function (c) { return c.cardId === 'CC-02'; })[0];
+  if (ids1.indexOf('CH-S1') < 0) bad(0, '升到 Lv3 后牌库没有换成专属牌 CH-S1：' + ids1.join(','));
+  if (ids1.indexOf('CH-01') >= 0) bad(0, '升到 Lv3 后牌库仍留着 Lv1 统帅牌 CH-01');
+
+  M.damage(g3, cmd3, 999, 'spell');           // 阵亡 → 专属牌变回 Lv1 统帅牌
+  var ids2 = p3.deck.concat(p3.hand).map(function (c) { return c.cardId; });
+  if (ids2.indexOf('CH-01') < 0) bad(0, 'Lv3 统帅阵亡后没有变回 Lv1 统帅牌：' + ids2.join(','));
+  if (ids2.indexOf('CH-S1') >= 0) bad(0, 'Lv3 统帅阵亡后专属牌仍在牌库');
+  var back = p3.hand.concat(p3.deck).filter(function (c) { return c.cardId === 'CH-01'; })[0];
   if (back) {
-    var i = p3.deck.indexOf(back); if (i >= 0) { p3.deck.splice(i, 1); p3.hand.push(back); }
+    var bi = p3.deck.indexOf(back); if (bi >= 0) { p3.deck.splice(bi, 1); p3.hand.push(back); }
     g3.active = 0; p3.energy = 99;
     var ok = M.humanPlayAI(g3, p3, back, []);
     var re = M.allUnits(p3).filter(function (u) { return u.isCommander; })[0];

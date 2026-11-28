@@ -253,7 +253,7 @@
   "cost": 5,
   "atk": 0,
   "hp": 0,
-  "spell_speed": "瞬时",
+  "spell_speed": "瞬发",
   "effect": "赋予 1 名我方单位「协议：歼灭」",
   "keywords": "",
   "status": "征途专属"
@@ -266,7 +266,7 @@
   "cost": 5,
   "atk": 0,
   "hp": 0,
-  "spell_speed": "瞬时",
+  "spell_speed": "瞬发",
   "effect": "赋予 1 名我方单位「协议：坚守」",
   "keywords": "",
   "status": "征途专属"
@@ -279,7 +279,7 @@
   "cost": 5,
   "atk": 0,
   "hp": 0,
-  "spell_speed": "瞬时",
+  "spell_speed": "瞬发",
   "effect": "赋予 1 名我方单位「协议：升级」",
   "keywords": "",
   "status": "征途专属"
@@ -292,7 +292,7 @@
   "cost": 3,
   "atk": 0,
   "hp": 0,
-  "spell_speed": "瞬时",
+  "spell_speed": "瞬发",
   "effect": "本回合，我方攻击力大于 5 的单位获得【疾步】；我方全体单位获得 +1/+0",
   "keywords": "",
   "status": "征途专属"
@@ -305,7 +305,7 @@
   "cost": 5,
   "atk": 0,
   "hp": 0,
-  "spell_speed": "瞬时",
+  "spell_speed": "瞬发",
   "effect": "对敌方所有已受伤的单位各造成 2 点伤害",
   "keywords": "",
   "status": "征途专属"
@@ -318,7 +318,7 @@
   "cost": 4,
   "atk": 0,
   "hp": 0,
-  "spell_speed": "瞬时",
+  "spell_speed": "瞬发",
   "effect": "赋予我方所有已有增益的单位 +2/+2",
   "keywords": "",
   "status": "征途专属"
@@ -331,7 +331,7 @@
   "cost": 5,
   "atk": 0,
   "hp": 0,
-  "spell_speed": "瞬时",
+  "spell_speed": "瞬发",
   "effect": "我方统帅回复 7 点生命值",
   "keywords": "",
   "status": "征途专属"

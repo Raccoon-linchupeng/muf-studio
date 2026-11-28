@@ -208,7 +208,7 @@ ws_sk.cell(row=_note_r + 2, column=1,
 ws_sk.cell(row=_note_r + 3, column=1,
     value="注：H 列「出现位置」由 d_skill.py 自动派生，只统计「关键词」列 / 统帅身材列后缀的直接携带者，不含由效果文本临时赋予的情况（如 GD-08 温泉关的守兵「本回合获得不屈」）。").font = Font(size=9, italic=True, color="FF595959", name="微软雅黑")
 ws_sk.cell(row=_note_r + 4, column=1,
-    value="注：「阵营关键词」（锁链 / 基石）2026-10-08 补登记 —— 此前这两词只有「出处」没有「条目」，查得到引用却查不到定义。").font = Font(size=9, italic=True, color="FF595959", name="微软雅黑")
+    value="注：「关键词」（锁链 / 基石；基石 2026-11-29 起归通用）2026-10-08 补登记 —— 此前这两词只有「出处」没有「条目」，查得到引用却查不到定义。").font = Font(size=9, italic=True, color="FF595959", name="微软雅黑")
 
 # =========================================================
 # Sheet: 费用曲线

@@ -27,8 +27,8 @@ setTimeout(function () {
   P.bench[0] = u1; P.bench[1] = u2;
   g.stack = [
     { caster: P, skillName: '测试技能·攻击时', fn: function () { } },                                   // ③ 技能条目（最左=最先结算）
-    { caster: P, card: { cardId: 'SD-03', def: { name: '铭刻永生', effect: '抽 1 张牌', cost: 3, spell_speed: '同步' } }, fn: function () { } },  // ② 普通法术
-    { caster: P, card: { cardId: 'SD-14', def: { name: '沙暴葬礼', effect: '对两个目标各造成 2 点伤害（演示）', cost: 4, spell_speed: '同步' } }, targets: [u1, u2], defer: true, fn: function () { } }  // ① 栈顶：多目标 + 延迟
+    { caster: P, card: { cardId: 'SD-03', def: { name: '铭刻永生', effect: '抽 1 张牌', cost: 3, spell_speed: '快速' } }, fn: function () { } },  // ② 普通法术
+    { caster: P, card: { cardId: 'SD-14', def: { name: '沙暴葬礼', effect: '对两个目标各造成 2 点伤害（演示）', cost: 4, spell_speed: '快速' } }, targets: [u1, u2], defer: true, fn: function () { } }  // ① 栈顶：多目标 + 延迟
   ];
   w.renderAll();
 

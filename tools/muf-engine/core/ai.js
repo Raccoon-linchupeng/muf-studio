@@ -16,12 +16,12 @@
  *   ⚠️ 策略方法内部**只用 `this.xxx` 调自己档位的其它决策点**（这样换档才是整体换档）。
  *
  * `strong` 档的 3 处强化（都针对 MUF 特有的**对位 / 格挡**博弈）：
- *   S1 **保守 lethal 预判**：算出"最少能穿透几个"，只有**最坏情况**下也够打穿城主才判定 lethal
- *      ⇒ lethal 时**不派【决斗】**（把攻击力全留给城主）。
+ *   S1 **保守 lethal 预判**：算出"最少能穿透几个"，只有**最坏情况**下也够打穿城邦才判定 lethal
+ *      ⇒ lethal 时**不派【决斗】**（把攻击力全留给城邦）。
  *      ⚠️ 不能照搬参考项目的"总攻击 ≥ 敌血量 → 全打脸" —— 那是**没有格挡博弈**的游戏才成立的假设，
  *      在 MUF 里会做出一个**送人头**的 AI。
- *   S2 **城池会被打穿时愿意"白送格挡"**：旧 `autoBlock` 只接受 rank > 0（能杀/能活）的挡；
- *      但当"全部放行"会直接打死城主时，**送一个最便宜的单位去挡也是对的**（挡住 = 该攻击不打城主）。
+ *   S2 **城邦会被打穿时愿意"白送格挡"**：旧 `autoBlock` 只接受 rank > 0（能杀/能活）的挡；
+ *      但当"全部放行"会直接打死城邦时，**送一个最便宜的单位去挡也是对的**（挡住 = 该攻击不打城邦）。
  *   S3 **伤害法术优先一击必杀**：目标里有"这一下就能打死"的，优先挑其中攻击力最高的；没有才挑弱的。
  * ==========================================================================*/
 (function (g) {
@@ -96,7 +96,7 @@
     },
 
     // 格挡分配：rank 3(能杀且能活) > 2(能杀且不亏) > 0；旧行为**跳过纯白送**。
-    //   `opts.allowChump`（strong 档在"放行会死城主"时打开）= 允许 rank 0，挑**最便宜**的单位去送。
+    //   `opts.allowChump`（strong 档在"放行会死城邦"时打开）= 允许 rank 0，挑**最便宜**的单位去送。
     autoBlock: function (game, combat, opts) {
       var M = g.MUF, def = combat.def, pool = M.aliveUnits(def).slice();
       function val(u) { return u.atk + u.hp; }
@@ -350,13 +350,13 @@
     combatWindow: AI.strategies.greedy.combatWindow,
     respond: AI.strategies.greedy.respond,
 
-    // S1：lethal 时不派【决斗】—— 攻击力全留给城主
+    // S1：lethal 时不派【决斗】—— 攻击力全留给城邦
     commitAttack: function (game, p) {
       var M = g.MUF, info = AI.lethalInfo(game, p);
       M.aiCommitAttack(game, p, info.send.map(function (u) { return u.uid; }),
         info.lethal ? [] : AI.pickChallenges(game, p, info.send));
     },
-    // S2：全部放行会打死城主 ⇒ 允许白送格挡（挑最便宜的送）
+    // S2：全部放行会打死城邦 ⇒ 允许白送格挡（挑最便宜的送）
     chooseBlockers: function (game, cb) {
       var total = cb.attackers.reduce(function (s, a) { return s + a.atk; }, 0);
       return AI.autoBlock(game, cb, { allowChump: total >= cb.def.cityHp });

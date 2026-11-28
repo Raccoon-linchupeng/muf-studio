@@ -35,7 +35,7 @@
 |---|---|---|
 | ☰ 菜单 | `menuBtn` `menuPop` `restartBtn` `coachMenuBtn` `resetViewBtn` `devBeatBtn` `devEndWinBtn` `devEndLoseBtn` | 后三个是**开发项** |
 | 顶栏 | `turnPill` | 回合丸（`.beattabs` 走 `body.devmode`，无 id） |
-| 我方城邦 | `myGate` `myTally` `myHp` | ⚠️ **缺**：城池上限、血条元素无 id |
+| 我方城邦 | `myGate` `myTally` `myHp` | ⚠️ **缺**：城邦上限、血条元素无 id |
 | 敌方城邦 | `foeTally` | ⚠️ **缺**：敌方城邦容器**根本没有 id**（`<div class="city right">`） |
 | 军营 | `myBench` `foeBench` | 7 个 `.niche[data-niche="1..7"]` **无 id** |
 | 战场 | `battle` `stackZone` `stackCard` `seal` | 5 条 `.lane[data-lane="1..5"]` **无 id** |

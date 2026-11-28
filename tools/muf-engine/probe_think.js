@@ -85,7 +85,7 @@ setTimeout(function () {
     [{ t: 'move', to: 'field' }, '对手上阵单位'],
     [{ t: 'cast' }, '对手施放法术'],
     [{ t: 'hurt', owner: 0, n: 2 }, '我方单位受创 −2'],
-    [{ t: 'city', idx: 1 }, '敌方城池受创'],
+    [{ t: 'city', idx: 1 }, '敌方城邦受创'],
     [{ t: 'levelup' }, '对手统帅升级！']
   ];
   cases.forEach(function (c) {

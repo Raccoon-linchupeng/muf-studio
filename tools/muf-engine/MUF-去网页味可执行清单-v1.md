@@ -36,10 +36,10 @@ MUF 的**静态美术已经到位**（常规 103/103 + 军备 12/12，调子 v2 
 
 **MUF 改哪里**：
 - 震屏源 `ui_v2.js:2883-2902` `shakeScreen()`；CSS keyframes 在 `demo/index.html:184-191` `.stage.shaking` / `@keyframes screenShake`
-- 聚焦目标：出牌落点、城池受创方、胜负结算。取元素用现有 `elByUid(uid)`（`ui_v2.js:4005`），**不要新写几何测量**（铁律：界面交互零几何测量）
+- 聚焦目标：出牌落点、城邦受创方、胜负结算。取元素用现有 `elByUid(uid)`（`ui_v2.js:4005`），**不要新写几何测量**（铁律：界面交互零几何测量）
 
 **怎么改（低风险方案，推荐）**：
-1. 不动 DOM 结构。`#stage` 的 focus 与 shake **在时间上错开**：一段 focus 推镜期间不触发 `shakeScreen()`，城池受创的 shake 结束后再恢复 focus。
+1. 不动 DOM 结构。`#stage` 的 focus 与 shake **在时间上错开**：一段 focus 推镜期间不触发 `shakeScreen()`，城邦受创的 shake 结束后再恢复 focus。
 2. focus 用 `.stage` 的独立 CSS 变量组 `--cam-x / --cam-y / --cam-z`，与 `@screenShake` 的 `--shake-*` 分开；transform 合成顺序固定为 `translate(cam) scale(cam) translate(shake)`。
 3. 推镜幅度上限 `scale ≤ 1.06`、位移 ≤ 24px —— 防止把 5 槽战场切出视野（skill 的 "clamp the view, not the center"）。
 4. 事件进 `oneEvent()`（`ui_v2.js:4113`）分支，走 `EV_MS`（`:4011`）时长，不新建并行时间轴。

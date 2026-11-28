@@ -147,7 +147,7 @@ console.log('\n=== 军备不进弃牌堆 · 裁决验证 ===\n');
    *   ⇒ 列表里挑第一张"不传目标也能打出来"的，把选择条件交给引擎本身。 */
   var ids = Object.keys(M.CARD).filter(function (k) {
     var d = M.CARD[k];
-    return d && d.type === '法术' && d.spell_speed === '瞬时';
+    return d && d.type === '法术' && d.spell_speed === '瞬发';
   });
   var used = null;
   for (var i = 0; i < ids.length; i++) {

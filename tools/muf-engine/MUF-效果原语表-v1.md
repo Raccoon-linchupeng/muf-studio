@@ -61,8 +61,8 @@
 | `REMOVE` | 移除（离场） | |
 | `DISPELL` | 解除状态（增益 / 护盾 / 锁链） | |
 | `CHAIN` | 施加 / 解除「锁链」 | 赤壁 |
-| `CITY_DAMAGE` | 对城池造成伤害 | GD-04 |
-| `CITY_HEAL` | 回复城池 | 当前无卡使用（预留） |
+| `CITY_DAMAGE` | 对城邦造成伤害 | GD-04 |
+| `CITY_HEAL` | 回复城邦 | 当前无卡使用（预留） |
 | `SET_STAT` | 属性设定（降低为 / 提升至某值） | GD-20 / GD-25 |
 | `DONATE_STAT` | 把自身身材赋予另一单位（GD-19） | |
 | `COST_MOD` | 费用修正（本回合 / 本牌局） | |
@@ -199,7 +199,7 @@
 |---|---|---|---|---|---|---|
 | CH-01 拉美西斯二世 | Lv1 | GLOBAL_DEATH | BUFF | SELF | +0/+1 | PERMANENT |
 | | Lv2 | TURN_START | GRANT_KW(法术护盾) | SELF | 若无法术护盾则 1 层 | PERMANENT |
-| | Lv3 | STATIC | TRANSFER_DMG | SELF ← 我方城池所受伤害 | — | 源在场 |
+| | Lv3 | STATIC | TRANSFER_DMG | SELF ← 我方城邦所受伤害 | — | 源在场 |
 | CH-02 图特摩斯三世 | Lv1 | TURN_END | BUFF | SELF + ALLY_NONCMD_STRONGEST | +1/+1 各 | PERMANENT |
 | | Lv2 | UPGRADE + TURN_START | SUMMON | — | 法老战车（场上无法老战车时） | — |
 | | Lv3 | TURN_START | BUFF | SELF + ALLY_NONCMD_STRONGEST | +2/+2 各 | PERMANENT |
@@ -211,7 +211,7 @@
 | | Lv3 | TURN_END | DESTROY | ENEMY_ALL(攻击力≤3) | — | — |
 | GC-02 赫拉克勒斯 | Lv1 | TURN_START | CREATE | HAND | 1 张「跻身神列」 | — |
 | | Lv2 | ATTACK | BUFF(表达式) | SELF | +2/+0 × `count(战场我方 攻击力≥8)` | PERMANENT |
-| | Lv3 | ATTACK | SKILL(天赐神力) | — | 每 10 点攻击力 → 2 点城池伤害（**整除**） | — |
+| | Lv3 | ATTACK | SKILL(天赐神力) | — | 每 10 点攻击力 → 2 点城邦伤害（**整除**） | — |
 | GC-03 珀尔修斯 | Lv1 | PLAY + ATTACK | BUFF | SELF | +2/+2 | PERMANENT |
 | | Lv2 | STATIC | DEBUFF | ENEMY_NONCMD_ALL | −2/−0 | 源在场 |
 | | Lv3 | KILL | BUFF + GRANT_KW | SELF | +4/+0 ／ 不屈（击杀统帅时） | PERMANENT |

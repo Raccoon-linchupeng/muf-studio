@@ -642,7 +642,7 @@ async function U31(browser) {
     && hi.shaking && lo.shaking && !cleaned.shaking && !cleaned.vig
     && !hi.lowhp && lo.lowhp
     && ring >= 1 && ringGone === 0;
-  record('U31', '城池受损震屏：血量越低越强（幅度/红晕/低血脉搏/碎光）', ok,
+  record('U31', '城邦受损震屏：血量越低越强（幅度/红晕/低血脉搏/碎光）', ok,
     ok ? `高血 amp ${hi.amp} vig ${hi.vig} → 濒死 amp ${lo.amp} vig ${lo.vig} · 低血脉搏 ✓ · 碎光 ${ring} 个（600ms 后 ${ringGone}）`
       : `hi=${JSON.stringify(hi)} lo=${JSON.stringify(lo)} cleaned=${JSON.stringify(cleaned)} ring=${ring}/${ringGone}`);
 }

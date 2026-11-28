@@ -78,7 +78,7 @@ footer{margin-top:36px;padding-top:14px;border-top:1px solid var(--line);
       <tr><td>单位预算</td><td class="v">2C + 1</td><td class="note">攻 + 血 = 2C + 1，C 为费用</td><td class="src">基线</td></tr>
       <tr><td>法术预算</td><td class="v">2C − 1</td><td class="note">2026-10-04 起由 2C 下调（法术亏模）</td><td class="src">基线</td></tr>
       <tr><td>统帅每级预算</td><td class="v">1.5 × (2C + 1)</td><td class="note">Lv1 / Lv2 / Lv3 每级同额</td><td class="src">基线</td></tr>
-      <tr><td>攻 / 血权重</td><td class="v">w_a = w_h = 1.0</td><td class="note">v1.2 起攻击力可直接兑换城池伤害，故与血量同权</td><td class="src">v1.2</td></tr>
+      <tr><td>攻 / 血权重</td><td class="v">w_a = w_h = 1.0</td><td class="note">v1.2 起攻击力可直接兑换城邦伤害，故与血量同权</td><td class="src">v1.2</td></tr>
       <tr><td>Δ 定义</td><td class="v">总VP − 预算VP</td><td class="note"><b>参考刻度，不是及格线</b>（v4 口径）</td><td class="src">v4 口径</td></tr>
       <tr><td>亏模基准</td><td class="v">同费正常卡 × 0.7</td><td class="note">即亏 30%；甜点区 20%~46%</td><td class="src">基线</td></tr>
     </tbody>
@@ -91,7 +91,7 @@ footer{margin-top:36px;padding-top:14px;border-top:1px solid var(--line);
     <thead><tr><th style="width:150px">项</th><th class="c" style="width:150px">值</th><th>说明</th><th class="src" style="width:100px">来源</th></tr></thead>
     <tbody>
       <tr><td>单体法术伤害</td><td class="v">2 VP / 点</td><td class="note">单目标 5 伤 = 10 VP。这是"能打到单位"的基准价</td><td class="src">锚提案 / 赤壁口径</td></tr>
-      <tr><td>城池直伤</td><td class="v">4 VP / 点</td><td class="note">= 单体伤害的 <b>2.0 倍</b>。理由：城池伤害不可交互、不可格挡。城池按 HP 计算</td><td class="src"><span class="tag t-ok">已定稿</span></td></tr>
+      <tr><td>城邦直伤</td><td class="v">4 VP / 点</td><td class="note">= 单体伤害的 <b>2.0 倍</b>。理由：城邦伤害不可交互、不可格挡。城邦按 HP 计算</td><td class="src"><span class="tag t-ok">已定稿</span></td></tr>
       <tr><td>AOE 伤害</td><td class="v">X × [1 + 0.3(N−1)]</td><td class="note">X = 每个目标的伤害，N = 命中目标数。<b>N 上限为 6</b>（军营 7 格 − 统帅 1 格），不是战场格数 5</td><td class="src">基线 §5.4</td></tr>
       <tr><td>目标过滤取 N</td><td class="v">宽 3 / 窄 2 / 极窄 1</td><td class="note">带条件时不能取上限，按典型吻合数：宽（血≥3、攻≤3）取 3；窄（血≥8、攻≥8）取 2；极窄（攻≥20）取 1</td><td class="src">锚提案 §七</td></tr>
       <tr><td>攻击力降低</td><td class="v">减少量 × 0.7 VP</td><td class="note">软解：不减血、不击杀，只削弱输出与交换能力，故打 7 折</td><td class="src">锚提案 §四</td></tr>
@@ -113,7 +113,7 @@ footer{margin-top:36px;padding-top:14px;border-top:1px solid var(--line);
       <tr><td>疾步</td><td class="v">+2 VP</td><td class="c">+1 费</td><td class="note">先手结算，把"同归于尽"变成"白赚一个"。实测 3/4 vs 4/3：无疾步双亡，有疾步己方满血存活</td><td class="src">基线 §4</td></tr>
       <tr><td>不屈</td><td class="v">+2 VP</td><td class="c">+1 费</td><td class="note">一次性免死，保住场面数量（数量 = 胜利进度）</td><td class="src">基线 §4</td></tr>
       <tr><td>决斗</td><td class="v">+1 VP</td><td class="c">+0.5 费</td><td class="note">目标选择权，工具性价值；代价是必须硬碰该单位</td><td class="src">基线 §4</td></tr>
-      <tr><td>无双（trample）</td><td class="v">4 VP</td><td class="c">—</td><td class="note">格挡后溢出的伤害作用于敌方城池。走"穿透"定义（候选 b）</td><td class="src"><span class="tag t-low">🅒 占位</span></td></tr>
+      <tr><td>无双（trample）</td><td class="v">4 VP</td><td class="c">—</td><td class="note">格挡后溢出的伤害作用于敌方城邦。走"穿透"定义（候选 b）</td><td class="src"><span class="tag t-low">🅒 占位</span></td></tr>
       <tr><td>无法行动</td><td class="v">−2 VP</td><td class="c">—</td><td class="note">反向关键词，与疾步对称取负值。模型首次引入负价</td><td class="src"><span class="tag t-low">🅒 占位</span></td></tr>
     </tbody>
   </table>
@@ -145,7 +145,7 @@ footer{margin-top:36px;padding-top:14px;border-top:1px solid var(--line);
       <tr><td>生成 1 张<b>指定</b>新牌</td><td class="v">4 VP</td><td class="note">不消耗牌库（比检索好），但生成的牌固定（比抽牌差）</td><td class="src">锚提案 §三</td></tr>
       <tr><td>生成 1 张<b>阵亡单位复制</b></td><td class="v">5 VP</td><td class="note">等价于"定向回收"</td><td class="src">锚提案 §三</td></tr>
       <tr><td>减费</td><td class="v">1.2 VP / 点</td><td class="note">时机性价值，不是资源价值 → 面值 2 × 0.6。<b>减费超过 3 点时，超出部分按 0.6 VP/点</b>（能量上限 10，大幅减费会浪费）</td><td class="src">锚提案 §一</td></tr>
-      <tr><td>立即获得 1 次进攻权</td><td class="v">4 VP</td><td class="note">按"抢先一回合展开"计价（抽 1 张 3 VP + 节奏溢价 1 VP），不是按城池直伤价</td><td class="src">锚提案 §二</td></tr>
+      <tr><td>立即获得 1 次进攻权</td><td class="v">4 VP</td><td class="note">按"抢先一回合展开"计价（抽 1 张 3 VP + 节奏溢价 1 VP），不是按城邦直伤价</td><td class="src">锚提案 §二</td></tr>
     </tbody>
   </table>
 
@@ -154,13 +154,13 @@ footer{margin-top:36px;padding-top:14px;border-top:1px solid var(--line);
   <table>
     <thead><tr><th style="width:110px">类型</th><th class="c" style="width:110px">系数</th><th>对手能否响应</th><th>使用窗口</th><th class="src" style="width:100px">来源</th></tr></thead>
     <tbody>
-      <tr><td><b>瞬时</b>（瞬发）</td><td class="v">× 1.15</td><td class="note">不能</td><td class="note">任意时点</td><td class="src">SD-21 口径</td></tr>
+      <tr><td><b>瞬发</b>（瞬发）</td><td class="v">× 1.15</td><td class="note">不能</td><td class="note">任意时点</td><td class="src">SD-21 口径</td></tr>
       <tr><td><b>同步</b>（快速）</td><td class="v">× 1.00</td><td class="note">能</td><td class="note">任意行动环节（基准）</td><td class="src">SD-21 口径</td></tr>
       <tr><td><b>行动</b>（慢速）</td><td class="v">× 0.85</td><td class="note">能</td><td class="note">仅法术栈为空 + 非进攻/防守阶段</td><td class="src">SD-21 口径</td></tr>
     </tbody>
   </table>
   <div class="note-box">
-    <b>⚠️ 这条系数的置信度是 🅒</b>——15% 这个数给不出硬依据，但<b>方向是确定的</b>：瞬时 &gt; 同步 &gt; 行动。<br>
+    <b>⚠️ 这条系数的置信度是 🅒</b>——15% 这个数给不出硬依据，但<b>方向是确定的</b>：瞬发 &gt; 同步 &gt; 行动。<br>
     它会影响<b>所有法术</b>的 Δ，包括已定稿的卡。按锚提案原文，需逐条确认后才正式并入。
   </div>
 
