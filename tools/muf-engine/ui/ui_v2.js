@@ -10439,7 +10439,7 @@ var MUF_REP = (function () {
      码不是密钥（人数上限由服务端 invites.max_uses 控），写在包里只为省一步；
      换码只改这一行（服务端建码返回的 8 位大写字母数字）。 */
   var TEAM_CODE = '6KQQY5F3';
-  var K = { uid: 'muf_uid', tok: 'muf_token', tel: 'muf_telemetry', q: 'muf_upload_q', seen: 'muf_tel_prompt' };
+  var K = { uid: 'muf_uid', tok: 'muf_token', hd: 'muf_handle', tel: 'muf_telemetry', q: 'muf_upload_q', seen: 'muf_tel_prompt' };
   var R = { cur: null };
   var MAX_Q = 20;
 
@@ -10668,14 +10668,15 @@ var MUF_REP = (function () {
   var BTN2 = 'padding:8px 14px;border-radius:8px;border:1px solid rgba(255,255,255,.16);'
     + 'background:transparent;color:#a8a29a;font:inherit;cursor:pointer';
 
-  function openJoin(restoreMode) {
-    var title = restoreMode ? '用恢复码登录' : '加入测试';
+  function openJoin(restoreMode, changing) {
+    var title = restoreMode ? '用恢复码登录' : (changing ? '更换测试码' : '加入测试');
     var body = restoreMode
       ? '<p style="margin:0 0 4px;color:#a8a29a">粘贴之前那串恢复码（64 位）。</p>'
         + '<input id="repTok" placeholder="恢复码" style="' + INP + '">'
-      : '<p style="margin:0 0 4px;color:#a8a29a">测试码已填好，取个名字就能开始（名字会出现在数据里）。</p>'
+      : (changing ? '<p style="margin:0 0 8px;color:#e0b34c;line-height:1.6">换码会换成一个新身份：已经上传的几局仍挂在旧名字下，不会搬过来。</p>' : '')
+        + '<p style="margin:0 0 4px;color:#a8a29a">测试码已填好，取个名字就能开始（名字会出现在数据里）。</p>'
         + '<input id="repCode" value="' + TEAM_CODE + '" placeholder="测试码" maxlength="12" style="' + INP + '">'
-        + '<input id="repName" placeholder="给自己取个名字，例：老林" maxlength="24" style="' + INP + '">';
+        + '<input id="repName" value="' + (changing ? (ls(K.hd) || '') : '') + '" placeholder="给自己取个名字，例：老林" maxlength="24" style="' + INP + '">';
     var d = overlay(
       '<h3 style="margin:0 0 10px;font-size:15px;color:#f2d99a;font-weight:500">' + title + '</h3>'
       + body
@@ -10699,7 +10700,7 @@ var MUF_REP = (function () {
             fetch(API + '/api/me', { headers: { 'Authorization': 'Bearer ' + tok } }).then(function (r) { return r.json(); })
               .then(function (j) {
                 if (!j || !j.ok) throw new Error('无效');
-                lsSet(K.tok, tok); lsSet(K.uid, j.userId); lsSet(K.tel, '1');
+                lsSet(K.tok, tok); lsSet(K.uid, j.userId); lsSet(K.hd, j.handle || ''); lsSet(K.tel, '1');
                 close(); toast('<span class="tag">已恢复</span>' + j.handle + ' · 共 ' + j.matches + ' 局', 2600);
                 R.flush();
               }).catch(function () { msg.textContent = '恢复码无效或已失效'; go.disabled = false; });
@@ -10716,8 +10717,12 @@ var MUF_REP = (function () {
               var map = { code_invalid: '测试码不存在', code_expired: '测试码已过期', code_full: '测试码已用完', code_revoked: '测试码已作废' };
               throw new Error(map[j && j.reason] || '登记失败');
             }
-            lsSet(K.tok, j.token); lsSet(K.uid, j.userId); lsSet(K.tel, '1'); lsSet(K.seen, '1');
-            close(); toast('<span class="tag">已登记</span>' + j.handle + ' · 对局会自动记录', 3000);
+            lsSet(K.tok, j.token); lsSet(K.uid, j.userId); lsSet(K.hd, j.handle || name);
+            lsSet(K.tel, '1'); lsSet(K.seen, '1');
+            close();
+            toast(changing
+              ? '<span class="tag">已更换</span>' + (j.handle || name) + ' · 之后的局记在新身份下'
+              : '<span class="tag">已登记</span>' + (j.handle || name) + ' · 对局会自动记录', 3000);
           }).catch(function (e) { msg.textContent = e.message || '登记失败，稍后再试'; go.disabled = false; });
         };
       }
@@ -10762,11 +10767,22 @@ var MUF_REP = (function () {
       mp.appendChild(b);
       b.onclick = function () {
         var on = telemetryOn(), has = hasId();
+        /* 老客户端只存了 uid/token、没存 handle ⇒ 开面板时补一次，
+           否则身份行只能显示 u_xxxx，看不出是谁。下一次打开即生效。 */
+        if (has && !ls(K.hd)) {
+          try {
+            fetch(API + '/api/me', { headers: { 'Authorization': 'Bearer ' + ls(K.tok) } })
+              .then(function (r) { return r.json(); })
+              .then(function (j) { if (j && j.ok && j.handle) lsSet(K.hd, j.handle); })
+              .catch(function () { });
+          } catch (e) { }
+        }
         overlay(
           '<h3 style="margin:0 0 10px;font-size:15px;color:#f2d99a;font-weight:500">测试码 / 数据</h3>'
-          + '<div style="color:#a8a29a;margin-bottom:12px">身份：' + (has ? ('已登记 · ' + (ls(K.uid) || '')) : '未登记') + '</div>'
+          + '<div style="color:#a8a29a;margin-bottom:12px">身份：' + (has ? ('已登记 · ' + (ls(K.hd) || ls(K.uid) || '')) : '未登记') + '</div>'
           + '<div style="display:flex;flex-direction:column;gap:9px">'
           + (has ? '' : '<button id="repJoin2" style="' + BTN + '">加入测试</button>')
+          + (has ? '<button id="repChange" style="' + BTN2 + '">更换测试码</button>' : '')
           + '<button id="repRestore" style="' + BTN2 + '">用恢复码登录</button>'
           + '<button id="repTel" style="' + BTN2 + '">数据上传：' + (on ? '开' : '关') + '</button>'
           + (has ? '<button id="repCopy" style="' + BTN2 + '">复制我的恢复码</button>' : '')
@@ -10774,6 +10790,7 @@ var MUF_REP = (function () {
           + '<div style="display:flex;justify-content:flex-end;margin-top:14px"><button data-close style="' + BTN2 + '">关闭</button></div>',
           function (root, close) {
             var j2 = root.querySelector('#repJoin2'); if (j2) j2.onclick = function () { close(); openJoin(false); };
+            var ch = root.querySelector('#repChange'); if (ch) ch.onclick = function () { close(); openJoin(false, true); };
             root.querySelector('#repRestore').onclick = function () { close(); openJoin(true); };
             root.querySelector('#repTel').onclick = function () {
               lsSet(K.tel, on ? '0' : '1');
