@@ -3,6 +3,23 @@
 > 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)；版本号遵循 SemVer。
 > 测试数字只从 CI / 本地闸门输出粘贴，不手写。
 
+## [0.7.2+beat2] · 2026-11-28（未发版 · 工作区 dirty 构建）
+
+**节点主题**：修「拍2 打法术后过牌残留一次防守方窗口」。
+
+### 根因
+`pass` 的栈响应分支只记 `stackPass++` 与交权，没置 `defPassed`。防守方打同步/快速法术入栈后主动过牌，栈结完 `step` 按 `wasBeat2` 回到拍2，因关窗标记缺失又停在防守方手里 —— 玩家要多过一次牌才进拍3。瞬时法术不进栈，不受影响。
+
+### 改动
+- `engine.js` 栈响应分支加 `拍2 + 过牌者是防守方 ⇒ defPassed=true`，让那次过牌同时算关窗；严格限定拍2，拍7 的 `pass7` 计数与响应链不受影响。
+- `probe_window_duel.js` 拍2断言按新口径更新（过牌→栈结完直接拍3）。
+- 碰撞演出「看不到」经排查为可感知性不足（非断链），按用户指示搁置并登记待办，未改代码。
+
+### 读数
+- 反证先红后绿（临时脚本 `FAILS=3 → 0`）；`probe_window_duel` 基线绿→改中红→更新断言绿。
+- `probe_rules` / `probe_stack` / `probe_slice3` / `probe_c1` / `card_test`(173) / `arm_test` / `probe_indom`(22) / `ui_test` / `sim_scenarios` / `journey_test`(40) / `probe_tutorial` / `probe_journey`(85) / `probe_timeline` 全绿。
+- `dist` v0.7.2 dirty，SHA `8d5563252932789cb33fc77e19ac3a484572730a0b33cc22d424073405b7ebbb`，smoke 全绿；线上 0.7.2 未更新。
+
 ## [0.7.2+arm] · 2026-11-28（未发版 · 工作区 dirty 构建，SHA 见下）
 
 **节点主题**：修「拍3/拍5 军备坞三档全灰」。

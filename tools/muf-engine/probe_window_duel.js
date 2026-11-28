@@ -50,18 +50,19 @@ function drain(s) { var n = 0; while (M.liveStack(s.g) && n++ < 12) { M.pass(s.g
   K.cast(b.s, P, 'SD-03', [b.tgt]);
   t('拍 2 打同步法术：进栈、窗口仍在我方',
     M.liveStack(g) && g.active === P.idx, '栈=' + M.liveStack(g) + ' active=' + g.active);
-  drain(b.s);
-  M.step(g, null);
-  /* ⭐ 2026-11-21 用户裁决（玩法详解 §7.3·补 三）：拍 2 只有**单位/统帅**关窗；
-   *   三方法术一律**不关窗**，可连续追加，直到**主动过牌**才进拍 3。
-   *   （这条推翻了 2026-11-20 的"非瞬时法术也算一个行动"口径，旧实现 `defSpellCast` 已删。） */
-  t('拍 2 打完同步法术后 → **仍在拍 2**（法术不关窗，等过牌）',
+  /* ⭐ 2026-11-28 用户裁决（口径更新）：拍 2 三方法术都**不立刻关窗**（可连续追加），
+   *   但防守方**那次过牌同时算关窗** —— 打完法术→过牌→攻方反应→双方过牌期间无追加即结算法术，
+   *   **直接进拍 3**，不该残留一次「防守方拍 2」。
+   *   ⛔ 旧断言（drain 后仍在拍 2 / 需再过一次牌）已按此口径作废。
+   *   `drain()` 里防守方的过牌就是"那次过牌"，会置 defPassed ⇒ 栈结完进拍 3。 */
+  t('拍 2 打完同步法术（未过牌）→ 仍在拍 2（法术不立刻关窗）',
     g.combat && g.combat.beat === 2 && g.active === P.idx,
     'beat=' + (g.combat && g.combat.beat) + ' active=' + g.active);
-  M.pass(g, P); M.step(g, null);
-  t('拍 2 主动过牌 → 进拍 3（交给进攻方摆人）',
-    g.combat && g.combat.beat === 3 && g.active === b.O.idx,
-    'beat=' + (g.combat && g.combat.beat) + ' active=' + g.active);
+  drain(b.s);
+  M.step(g, null);
+  t('拍 2 防守方过牌 → 栈结完**直接进拍 3**（那次过牌同时关窗）',
+    g.combat && g.combat.beat === 3,
+    'beat=' + (g.combat && g.combat.beat) + ' active=' + g.active + ' defPassed=' + (g.combat && g.combat.defPassed));
 })();
 
 (function () {                                    // 对照：瞬时法术不占行动

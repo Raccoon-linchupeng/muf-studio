@@ -3021,6 +3021,13 @@
       //    2026-10-11 修：旧代码在这里写 `atkPassed = true`，于是"拍 7 一打同步 → 对手一过牌"
       //    就把栈和战斗一起结算，另一方**再也拿不到拍 7 窗口**（用户报的就是这个）。
       if (g.combat && g.combat.beat === 7) g.combat.pass7 = (g.combat.pass7 || 0) + 1;
+      /* ⭐ 2026-11-28：拍 2 防守方对**自己那张法术栈**的过牌，同时算「关窗」——
+       *   用户口径：打一张慢速 / 多张快速法术后点过牌 ⇒ 攻方反应、双方过牌期间无追加即结算法术，
+       *   **直接进拍 3**，不该残留一次「防守方拍 2」。
+       *   ⛔ 旧实现这里只 stackPass++ / endAction，defPassed 没置 ⇒ 栈结完 stepCombat 回到拍 2 防守方窗口（2890–2903），
+       *      玩家要多过一次牌才进拍 3（实测 A/B 场景均卡住）。
+       *   ⚠️ 严格限定「拍 2 + 过牌者=防守方」：攻方在拍 7 的栈响应过牌绝不走这条，pass7 计数不受影响。 */
+      if (g.combat && g.combat.beat === 2 && p.idx === g.combat.def.idx) g.combat.defPassed = true;
       log(g, 'P' + (p.idx + 1) + ' 过牌（响应）'); endAction(g); return;
     }
     var cb = g.combat;
