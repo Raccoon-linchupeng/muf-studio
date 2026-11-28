@@ -17174,6 +17174,13 @@ function ensureSettings() {
       '.mufset-sound .lab{font-family:var(--serif);font-size:clamp(12.5px,0.85vw,13.5px);line-height:1;letter-spacing:.18em;color:#b8ab8c;white-space:nowrap}' +
       '.mufset-sound input[type=range]{flex:1;min-width:0;accent-color:#e0b34c;height:4px}' +
       '.mufset-sound .val{width:36px;text-align:right;font-family:ui-monospace,Consolas,monospace;font-size:clamp(12.5px,0.85vw,13.5px);line-height:1;color:#e0c893}' +
+      '.mufset-id{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 16px;margin-bottom:20px;' +
+      'border:1px solid rgba(224,179,76,.18);border-radius:12px;background:rgba(255,255,255,.025)}' +
+      '.mufset-id .lab{font-family:var(--serif);font-size:clamp(12.5px,0.85vw,13.5px);line-height:1;letter-spacing:.18em;color:#b8ab8c;white-space:nowrap}' +
+      '.mufset-id .idv{flex:1;min-width:110px;font-size:clamp(12.5px,0.85vw,13.5px);color:#e0c893}' +
+      '.mufset-id button{padding:6px 12px;border-radius:999px;border:1px solid rgba(224,179,76,.5);' +
+      'background:rgba(224,179,76,.14);color:#f2d99a;font:inherit;font-size:clamp(11.5px,0.8vw,12.5px);cursor:pointer}' +
+      '.mufset-id button.alt{border-color:rgba(255,255,255,.16);background:transparent;color:#a8a29a}' +
       '.mufset-switch{display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none;white-space:nowrap}' +
       '.mufset-switch input{position:absolute;opacity:0;pointer-events:none}' +
       '.mufset-switch .trk{position:relative;width:38px;height:20px;border-radius:999px;background:rgba(255,255,255,.12);' +
@@ -17240,6 +17247,15 @@ function ensureSettings() {
     '<label class="mufset-switch"><input id="mufSetMuteChk" type="checkbox">' +
     '<span class="trk"></span><span class="txt">静音</span></label>' +
     '</div>' +
+    /* ⭐ 2026-11-28：测试身份从 ☰ 菜单搬到这里 —— 那是对局内的菜单，标题页根本看不到，
+       测试者在首页找不到"换码"的地方。 */
+    '<div class="mufset-id">' +
+    '<span class="lab">测试身份</span>' +
+    '<span class="idv" id="mufSetId">未登记</span>' +
+    '<button id="mufSetJoin" type="button">加入测试</button>' +
+    '<button id="mufSetChange" type="button" class="alt">更换测试码</button>' +
+    '<button id="mufSetRestore" type="button" class="alt">用恢复码登录</button>' +
+    '</div>' +
     '<div class="mufset-tabs" role="tablist">' +
     '<button type="button" data-set-tab="credits" class="on" role="tab">制作名单</button>' +
     '<button type="button" data-set-tab="test" role="tab">测试说明</button></div>' +
@@ -17270,14 +17286,33 @@ function ensureSettings() {
     '</div></div>';
   document.body.appendChild(panel);
 
+  var refreshId = function () {
+    var el = document.getElementById('mufSetId');
+    var jb = document.getElementById('mufSetJoin');
+    var cb = document.getElementById('mufSetChange');
+    if (!el || !jb || !cb) return;
+    var st = (window.MUF_REP && MUF_REP.identity) ? MUF_REP.identity() : { has: false };
+    el.textContent = st.has ? ('已登记 · ' + (st.handle || st.uid)) : '未登记（对局不会上传）';
+    jb.style.display = st.has ? 'none' : '';
+    cb.style.display = st.has ? '' : 'none';
+    if (st.has && !st.handle && MUF_REP.pullHandle) MUF_REP.pullHandle();
+  };
+
   var open = function () {
     panel.classList.add('open');
     applyMufVol(mufVol());
+    refreshId();
   };
   var close = function () { panel.classList.remove('open'); };
   btn.onclick = function (e) { e.stopPropagation(); open(); };
   panel.onclick = function (e) { if (e.target === panel) close(); };
   document.getElementById('mufSetClose').onclick = close;
+  var jb0 = document.getElementById('mufSetJoin');
+  if (jb0) jb0.onclick = function () { if (!window.MUF_REP) return; close(); MUF_REP.join(false); };
+  var cb0 = document.getElementById('mufSetChange');
+  if (cb0) cb0.onclick = function () { if (!window.MUF_REP) return; close(); MUF_REP.join(true); };
+  var rb0 = document.getElementById('mufSetRestore');
+  if (rb0) rb0.onclick = function () { if (!window.MUF_REP) return; close(); MUF_REP.restore(); };
 
   Array.prototype.forEach.call(panel.querySelectorAll('[data-set-tab]'), function (b) {
     b.onclick = function () {
@@ -17615,9 +17650,9 @@ var MUF_REP = (function () {
       ? '<p style="margin:0 0 4px;color:#a8a29a">粘贴之前那串恢复码（64 位）。</p>'
         + '<input id="repTok" placeholder="恢复码" style="' + INP + '">'
       : (changing ? '<p style="margin:0 0 8px;color:#e0b34c;line-height:1.6">换码会换成一个新身份：已经上传的几局仍挂在旧名字下，不会搬过来。</p>' : '')
-        + '<p style="margin:0 0 4px;color:#a8a29a">测试码已填好，取个名字就能开始（名字会出现在数据里）。</p>'
+        + '<p style="margin:0 0 4px;color:#a8a29a">测试码已填好，填个昵称就能开始。</p>'
         + '<input id="repCode" value="' + TEAM_CODE + '" placeholder="测试码" maxlength="12" style="' + INP + '">'
-        + '<input id="repName" value="' + (changing ? (ls(K.hd) || '') : '') + '" placeholder="给自己取个名字，例：老林" maxlength="24" style="' + INP + '">';
+        + '<input id="repName" value="' + (changing ? (ls(K.hd) || '') : '') + '" placeholder="昵称" maxlength="24" style="' + INP + '">';
     var d = overlay(
       '<h3 style="margin:0 0 10px;font-size:15px;color:#f2d99a;font-weight:500">' + title + '</h3>'
       + body
@@ -17682,79 +17717,39 @@ var MUF_REP = (function () {
       d.style.cssText = 'position:absolute;left:12px;right:12px;bottom:16px;z-index:5;max-width:640px;margin:0 auto;'
         + 'background:rgba(16,14,11,.97);border:1px solid rgba(224,179,76,.35);border-radius:12px;'
         + 'padding:12px 14px;font:12px/1.6 var(--ui,sans-serif);color:#cfc8bb;display:flex;gap:12px;align-items:center;flex-wrap:wrap';
-      d.innerHTML = '<span style="flex:1 1 260px">测试版会记录对局数据用于平衡分析，不含个人信息。</span>'
-        + '<button id="repYes" style="' + BTN + '">加入测试</button>'
-        + '<button id="repNo" style="' + BTN2 + '">不参与</button>';
+      d.innerHTML = '<span style="flex:1 1 220px">测试版会记录对局数据用于平衡分析，不含个人信息。</span>'
+        + '<button id="repYes" style="' + BTN + '">加入测试</button>';
       var host = document.getElementById('titleScreen') || document.body;
       host.appendChild(d);
       d.querySelector('#repYes').onclick = function () {
         lsSet(K.seen, '1'); d.parentNode.removeChild(d); openJoin(false);
       };
-      d.querySelector('#repNo').onclick = function () {
-        lsSet(K.seen, '1'); lsSet(K.tel, '0'); d.parentNode.removeChild(d);
-        toast('<span class="tag">已关闭</span>不会上传任何数据', 2400);
-      };
     } catch (e) { warn('prompt', e); }
   };
 
-  /* 菜单入口：测试码 / 恢复码 / 上传开关 */
-  R.menuItems = function () {
-    try {
-      var mp = document.getElementById('menuPop');
-      if (!mp || mp.querySelector('#repMenuBtn')) return;
-      var b = document.createElement('button');
-      b.id = 'repMenuBtn';
-      b.textContent = '测试码 / 数据';
-      mp.appendChild(b);
-      b.onclick = function () {
-        var on = telemetryOn(), has = hasId();
-        /* 老客户端只存了 uid/token、没存 handle ⇒ 开面板时补一次，
-           否则身份行只能显示 u_xxxx，看不出是谁。下一次打开即生效。 */
-        if (has && !ls(K.hd)) {
-          try {
-            fetch(API + '/api/me', { headers: { 'Authorization': 'Bearer ' + ls(K.tok) } })
-              .then(function (r) { return r.json(); })
-              .then(function (j) { if (j && j.ok && j.handle) lsSet(K.hd, j.handle); })
-              .catch(function () { });
-          } catch (e) { }
-        }
-        overlay(
-          '<h3 style="margin:0 0 10px;font-size:15px;color:#f2d99a;font-weight:500">测试码 / 数据</h3>'
-          + '<div style="color:#a8a29a;margin-bottom:12px">身份：' + (has ? ('已登记 · ' + (ls(K.hd) || ls(K.uid) || '')) : '未登记') + '</div>'
-          + '<div style="display:flex;flex-direction:column;gap:9px">'
-          + (has ? '' : '<button id="repJoin2" style="' + BTN + '">加入测试</button>')
-          + (has ? '<button id="repChange" style="' + BTN2 + '">更换测试码</button>' : '')
-          + '<button id="repRestore" style="' + BTN2 + '">用恢复码登录</button>'
-          + '<button id="repTel" style="' + BTN2 + '">数据上传：' + (on ? '开' : '关') + '</button>'
-          + (has ? '<button id="repCopy" style="' + BTN2 + '">复制我的恢复码</button>' : '')
-          + '</div>'
-          + '<div style="display:flex;justify-content:flex-end;margin-top:14px"><button data-close style="' + BTN2 + '">关闭</button></div>',
-          function (root, close) {
-            var j2 = root.querySelector('#repJoin2'); if (j2) j2.onclick = function () { close(); openJoin(false); };
-            var ch = root.querySelector('#repChange'); if (ch) ch.onclick = function () { close(); openJoin(false, true); };
-            root.querySelector('#repRestore').onclick = function () { close(); openJoin(true); };
-            root.querySelector('#repTel').onclick = function () {
-              lsSet(K.tel, on ? '0' : '1');
-              toast('<span class="tag">数据上传</span>' + (on ? '已关闭' : '已开启'), 2000);
-              close(); R.menuItemsForce && R.menuItemsForce();
-            };
-            var cp = root.querySelector('#repCopy');
-            if (cp) cp.onclick = function () {
-              var t = ls(K.tok) || '';
-              var ok = false;
-              try { if (navigator.clipboard) { navigator.clipboard.writeText(t); ok = true; } } catch (e) { }
-              toast(ok ? '<span class="tag">恢复码</span>已复制，换设备时用它登录' : '复制失败', 3000);
-            };
-          }
-        );
-      };
-    } catch (e) { warn('menuItems', e); }
+  /* 身份查询 / 入口（首页 ⚙ 设置面板用；☰ 菜单入口已于 2026-11-28 移除） */
+  R.identity = function () {
+    return { has: hasId(), handle: ls(K.hd) || '', uid: ls(K.uid) || '' };
   };
+  /* 老客户端只存了 uid/token、没存 handle ⇒ 补拉一次，面板才显示得出"是谁" */
+  R.pullHandle = function () {
+    if (!hasId() || ls(K.hd)) return;
+    try {
+      fetch(API + '/api/me', { headers: { 'Authorization': 'Bearer ' + ls(K.tok) } })
+        .then(function (r) { return r.json(); })
+        .then(function (j) { if (j && j.ok && j.handle) lsSet(K.hd, j.handle); })
+        .catch(function () { });
+    } catch (e) { }
+  };
+  R.join = function (changing) { openJoin(false, changing); };
+  R.restore = function () { openJoin(true); };
 
   /* 启动：补传积压 + 首次告知 */
   R.boot = function () {
     try {
-      R.menuItems();
+      /* 旧版有"不参与"开关，会留下 tel='0'；取消开关后一律回到默认上传 */
+      if (ls(K.tel) === '0') lsDel(K.tel);
+      R.pullHandle();
       R.flush();
       setTimeout(function () { R.prompt(); }, 1200);
     } catch (e) { warn('boot', e); }
