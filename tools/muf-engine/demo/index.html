@@ -8218,7 +8218,7 @@ function jrEnsureCss() {
     + '.jn-rank.lock{opacity:.36;cursor:not-allowed;border-style:dashed}'
     + '.jn-rank.lock:hover{color:#a49a86;border-color:rgba(255,255,255,.14)}'
     + '.jn-rank.lock i{opacity:.55}'
-    + '.jn-bypassrow{display:flex;justify-content:center;position:relative;z-index:2;margin-top:9px}'
+    + '.jn-bypassrow{display:flex;justify-content:center;gap:9px;position:relative;z-index:2;margin-top:9px}'
     + '.jn-bypass{font:11.5px/1 var(--serif,Georgia);letter-spacing:.1em;padding:6px 14px;border-radius:99px;cursor:pointer;'
     + 'color:#8f8674;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.14);transition:.14s}'
     + '.jn-bypass:hover{color:#cfc4ac;border-color:rgba(224,179,76,.45)}'
@@ -8404,13 +8404,13 @@ function jrUnlockMax() {
   var v = null;
   try { v = localStorage.getItem(JR_UNLOCK_KEY); } catch (e) { }
   if (v == null) {
-    var rk = 0;
-    try {
-      var r = (window.MUF_RUN && window.MUF_RUN.load) ? window.MUF_RUN.load() : null;
-      rk = Math.max(0, Math.min(JR_MAX_RANK, (r && r.rank) || 0));
-    } catch (e) { }
-    try { localStorage.setItem(JR_UNLOCK_KEY, String(rk)); } catch (e) { }
-    return rk;
+    /* ⛔ 2026-11-28 改判（用户实测：关掉提前解锁仍能选 RANK 7）：
+       原先拿"进行中的 run 的 rank"当起点 —— 旧版本 8 档全开时，玩家只要点过一次 RANK 7，
+       存档里就躺着 rank=7 的 run，首次进入直接把 unlock 写成 7 ⇒ 开关彻底失效、全档解锁。
+       旧版本根本没有"解锁"概念，进行中的 run 只证明"点过那一档"，不证明"打通过"。
+       ⇒ 一律从 0 开始；已有越界进度用面板上的【重置解锁进度】回退。 */
+    try { localStorage.setItem(JR_UNLOCK_KEY, '0'); } catch (e) { }
+    return 0;
   }
   var n = parseInt(v, 10);
   return isNaN(n) ? 0 : Math.max(0, Math.min(JR_MAX_RANK, n));
@@ -8438,7 +8438,8 @@ function jrPickPanel() {
     + '<div class="jn-heroes" id="jnHeroRow"></div>'
     + '<div class="jn-ranks" id="jnRankRow"></div>'
     /* ⭐ 2026-11-28：提前解锁开关（默认关 = 一档一档爬） */
-    + '<div class="jn-bypassrow"><button class="jn-bypass" id="jnBypass"></button></div>'
+    + '<div class="jn-bypassrow"><button class="jn-bypass" id="jnBypass"></button>'
+    + '<button class="jn-bypass" id="jnReset"></button></div>'
     + '<div class="jn-ranksub" id="jnRankSub"></div>'
     + '<div class="jn-deckwrap"><div class="jn-deckhead"><div class="t">选 7 张进牌库</div>'
     + '<div class="n" id="jnPickCount">0 / 7</div></div>'
@@ -8493,6 +8494,27 @@ function jrRenderPick() {
       if (!next && JRP.rank > jrUnlockMax()) JRP.rank = jrUnlockMax();   // 关掉时把越界的选择收回来
       jrRenderPick();
       toast(next ? '已开启提前解锁：8 档全可选（不影响结算）' : '已关闭提前解锁：只能选已通关的档位', 2400);
+    };
+  }
+  /* ⭐ 2026-11-28：重置解锁进度 —— 旧版本把"点过的高档"当成了进度，得给一条退路。
+     两段式确认（不弹 confirm，避免和全局风格打架）：第一次变「再点一次确认」，3 秒后自动收回。 */
+  var rsEl = document.getElementById('jnReset');
+  if (rsEl) {
+    rsEl.style.display = (unlocked > 0) ? '' : 'none';
+    rsEl.textContent = '重置解锁进度';
+    var _armR = 0, _armT = null;
+    rsEl.onclick = function () {
+      if (!_armR) {
+        _armR = 1; rsEl.textContent = '再点一次确认';
+        clearTimeout(_armT);
+        _armT = setTimeout(function () { _armR = 0; rsEl.textContent = '重置解锁进度'; }, 3000);
+        return;
+      }
+      clearTimeout(_armT); _armR = 0;
+      try { localStorage.setItem(JR_UNLOCK_KEY, '0'); } catch (e) { }
+      JRP.rank = 0;
+      jrRenderPick();
+      toast('已重置：只能从 RANK 0 开始（要跳档可打开提前解锁）', 2600);
     };
   }
   var sub = ['RANK ' + JRP.rank, LV[JRP.rank] + ' 关'];

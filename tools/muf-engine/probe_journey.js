@@ -104,6 +104,21 @@ w.jrGrantRank(3);
 chk('J1g6', '通关 RANK 3 解锁到 4（跳档也把中间算已通关）', w.jrUnlockMax() === 4,
   'unlock=' + w.jrUnlockMax());
 
+/* ⭐ J1g7（2026-11-28 补，用户实测漏项）：旧版本 8 档全开时，玩家只要点过一次高档，
+ *   存档里就有 `rank=7` 的进行中 run。原迁移策略把它当"已解锁 7 档" ⇒ 关掉提前解锁也能选 RANK 7。
+ *   新规则：迁移一律从 0 开始（进行中的 run 只证明"点过"，不证明"打通过"）。 */
+{
+  const _bakRun = w.localStorage.getItem('muf_journey_run_v1');
+  w.localStorage.removeItem('muf_jr_unlock');
+  try { w.MUF_RUN.save(w.MUF_RUN.newRun({ hero: 'GC-01', rank: 7 })); } catch (e) { }
+  w.jrRenderPick();
+  chk('J1g7', '旧档（进行中 run=RANK 7）不被当成已解锁，仍锁 7 档',
+    w.jrUnlockMax() === 0 && lockedIdx().length === 7,
+    'unlock=' + w.jrUnlockMax() + ' 锁=' + lockedIdx().length);
+  if (_bakRun) w.localStorage.setItem('muf_journey_run_v1', _bakRun);
+  else w.localStorage.removeItem('muf_journey_run_v1');
+}
+
 w.localStorage.setItem('muf_jr_unlock', '7');       // 复原：后面的流程要打 RANK 6
 w.localStorage.setItem('muf_jr_bypass', '0');
 w.jrRenderPick();
