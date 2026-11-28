@@ -16,6 +16,8 @@
 - **删掉「数据上传：开 / 关」开关**：测试期只有"加入 / 没加入"两种状态，不需要半开的旋钮（旧档里 `muf_tel='0'` 在 boot 时清掉，回到默认上传）。首次告知条同步去掉「不参与」，只留「加入测试」。
 - **昵称占位符去示例**：`placeholder` 从「给自己取个名字，例：老林」改为「昵称」（示例名不该出现在别人的游戏里）。
 - ⛔ **踩坑（闸门抓到）**：设置面板两个次要按钮最初写成 `class="ghost"` —— 与棋盘**草稿残影** `.ghost` 同名，`ui_test` 闸门 J 立刻红「非草稿窗口仍残留 ghost 2 个」。改名 `.alt` 后恢复全绿。**共用 class 名等于污染别的模块的全局选择器**，下次给新 UI 起类名先 grep。
+- **统一滚动条**：设置面板右侧露出一条 UA 默认的浅灰白滚动条（征途选将 / 选卡 / 战报抽屉同理），在暗金面板上非常扎眼。改为全局兜底：`::-webkit-scrollbar` 10px、thumb `rgba(224,179,76,.32)` + `border:2px transparent` + `background-clip:padding-box`（视觉约 6px 细条）、track `rgba(255,255,255,.035)`、hover 提到 .58；Firefox 侧 `html{scrollbar-width:thin;scrollbar-color:…}`（该属性继承）。图鉴 `.dex-*` 与工坊 `#editScreen` 已有各自更细覆盖（8px）， specificity 更高，保持不动。
+- ⛔ **验证方法（重要）**：无头 Edge 用的是 **overlay 滚动条**，截图里根本不会出现——按"截图里有没有白条"判断会得到假绿。唯一可靠判据是读伪元素计算样式：`getComputedStyle(el,'::-webkit-scrollbar-thumb').backgroundColor`，实测 `.mufset-card` / `#logDrawer` / `#jnPick` 全部 `rgba(224,179,76,0.32)` + `10px`，`#jnDeckGrid` 保留自有 `8px / 0.28`。
 - **身份行补 handle**：原来只显示 `u_xxxx`，看不出是谁。新增 `muf_handle` 本地键（claim / 恢复码登录时写入），老客户端开面板时向 `/api/me` 补拉一次。
 - **团队码 `6KQQY5F3`**：100 人 / 30 天（旧码 `UNFMX4NU` 10 人仍在有效期，未撤销 —— 撤销需要 D1 权限，等下次带 `CF_TOKEN` 时清）。
 - 验证：真机 Edge 打开 `demo/index.html` → 点「加入测试」→ 输入框值 `6KQQY5F3`、`activeElement=repName`、无 pageerror；`probe_ux --only U2` 1/1（浮层外按钮不泄漏）。换码三态同机验：未登记（只有「加入测试」）/ 已登记（身份 `老林` + 「更换测试码」）/ 换码面板（标题、警示、码 `6KQQY5F3`、名字预填 `老林`、焦点 `repName`）；`ui_test` 全绿。搬到设置后复验：`?settings=1` 打开 → 身份行「未登记（对局不会上传）」、按钮 72×29 金边可见、「更换测试码」display=none、`.ghost` 计数 0；告知条只剩 1 个按钮「加入测试」；`☰` 菜单无 `#repMenuBtn`。

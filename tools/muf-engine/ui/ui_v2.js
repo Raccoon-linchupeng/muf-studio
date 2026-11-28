@@ -6315,7 +6315,17 @@ function ensureStyles() {
     + '--cf-base:12s;--cf-bbase:11s;--cf-sk:-4deg;--cf-wd:17%;'
     + '--cf-foil:repeating-linear-gradient(104deg,rgba(232,244,255,.055) 0 1px,transparent 1px 2px),'
     + 'radial-gradient(ellipse 60% 36% at 50% 68%,var(--cf-gl) 0%,transparent 70%)}',
-    '@media (prefers-reduced-motion:reduce){.cf,.cf::before,.cf::after{display:none!important}}' 
+    '@media (prefers-reduced-motion:reduce){.cf,.cf::before,.cf::after{display:none!important}}',
+    /* ⭐ 2026-11-28 统一滚动条：UA 默认的滚动条是浅灰白，落在暗金面板上非常扎眼
+       （设置面板、征途选将/选卡、战报抽屉都会露出来）。这里做一条全局兜底，
+       以后新面板自动继承；图鉴 / 工坊已有各自更细的覆盖，不动它们。 */
+    '::-webkit-scrollbar{width:10px;height:10px}',
+    '::-webkit-scrollbar-track{background:rgba(255,255,255,.035);border-radius:10px}',
+    '::-webkit-scrollbar-thumb{background:rgba(224,179,76,.32);border-radius:10px;'
+      + 'border:2px solid transparent;background-clip:padding-box}',
+    '::-webkit-scrollbar-thumb:hover{background:rgba(224,179,76,.58);background-clip:padding-box}',
+    '::-webkit-scrollbar-corner{background:transparent}',
+    'html{scrollbar-width:thin;scrollbar-color:rgba(224,179,76,.38) rgba(255,255,255,.04)}'
   ].join('\n');
   document.head.appendChild(st);
 }
