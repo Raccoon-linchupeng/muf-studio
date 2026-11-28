@@ -17376,6 +17376,10 @@ function applyNarrowGate() {
  * ========================================================================== */
 var MUF_REP = (function () {
   var API = 'https://muf-api.pages.dev';
+  /* ⭐ 2026-11-28：团队码预填 —— 测试者不用手动抄码再粘。
+     码不是密钥（人数上限由服务端 invites.max_uses 控），写在包里只为省一步；
+     换码只改这一行（服务端建码返回的 8 位大写字母数字）。 */
+  var TEAM_CODE = '6KQQY5F3';
   var K = { uid: 'muf_uid', tok: 'muf_token', tel: 'muf_telemetry', q: 'muf_upload_q', seen: 'muf_tel_prompt' };
   var R = { cur: null };
   var MAX_Q = 20;
@@ -17606,14 +17610,13 @@ var MUF_REP = (function () {
     + 'background:transparent;color:#a8a29a;font:inherit;cursor:pointer';
 
   function openJoin(restoreMode) {
-    var title = restoreMode ? '用恢复码登录' : '输入测试码';
+    var title = restoreMode ? '用恢复码登录' : '加入测试';
     var body = restoreMode
       ? '<p style="margin:0 0 4px;color:#a8a29a">粘贴之前那串恢复码（64 位）。</p>'
         + '<input id="repTok" placeholder="恢复码" style="' + INP + '">'
-      : '<p style="margin:0 0 4px;color:#a8a29a">测试码由发码人提供，8 位字母数字。</p>'
-        + '<input id="repCode" placeholder="测试码" maxlength="12" style="' + INP + '">'
-        + '<p style="margin:0 0 4px;color:#a8a29a">给自己取个名字（会显示在数据里）</p>'
-        + '<input id="repName" placeholder="例：老林" maxlength="24" style="' + INP + '">';
+      : '<p style="margin:0 0 4px;color:#a8a29a">测试码已填好，取个名字就能开始（名字会出现在数据里）。</p>'
+        + '<input id="repCode" value="' + TEAM_CODE + '" placeholder="测试码" maxlength="12" style="' + INP + '">'
+        + '<input id="repName" placeholder="给自己取个名字，例：老林" maxlength="24" style="' + INP + '">';
     var d = overlay(
       '<h3 style="margin:0 0 10px;font-size:15px;color:#f2d99a;font-weight:500">' + title + '</h3>'
       + body
@@ -17623,6 +17626,12 @@ var MUF_REP = (function () {
       + '<button id="repGo" style="' + BTN + '">确认</button></div>',
       function (root, close) {
         var go = root.querySelector('#repGo'), msg = root.querySelector('#repMsg');
+        /* ⭐ 码已预填 ⇒ 光标直接落在名字框，回车即提交（测试者只需输入名字） */
+        var nm = root.querySelector('#repName');
+        if (nm) {
+          try { nm.focus(); } catch (e) { }
+          nm.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); go.click(); } });
+        }
         go.onclick = function () {
           go.disabled = true; msg.textContent = '';
           if (restoreMode) {
@@ -17669,7 +17678,7 @@ var MUF_REP = (function () {
         + 'background:rgba(16,14,11,.97);border:1px solid rgba(224,179,76,.35);border-radius:12px;'
         + 'padding:12px 14px;font:12px/1.6 var(--ui,sans-serif);color:#cfc8bb;display:flex;gap:12px;align-items:center;flex-wrap:wrap';
       d.innerHTML = '<span style="flex:1 1 260px">测试版会记录对局数据用于平衡分析，不含个人信息。</span>'
-        + '<button id="repYes" style="' + BTN + '">输入测试码</button>'
+        + '<button id="repYes" style="' + BTN + '">加入测试</button>'
         + '<button id="repNo" style="' + BTN2 + '">不参与</button>';
       var host = document.getElementById('titleScreen') || document.body;
       host.appendChild(d);
@@ -17698,7 +17707,7 @@ var MUF_REP = (function () {
           '<h3 style="margin:0 0 10px;font-size:15px;color:#f2d99a;font-weight:500">测试码 / 数据</h3>'
           + '<div style="color:#a8a29a;margin-bottom:12px">身份：' + (has ? ('已登记 · ' + (ls(K.uid) || '')) : '未登记') + '</div>'
           + '<div style="display:flex;flex-direction:column;gap:9px">'
-          + (has ? '' : '<button id="repJoin2" style="' + BTN + '">输入测试码</button>')
+          + (has ? '' : '<button id="repJoin2" style="' + BTN + '">加入测试</button>')
           + '<button id="repRestore" style="' + BTN2 + '">用恢复码登录</button>'
           + '<button id="repTel" style="' + BTN2 + '">数据上传：' + (on ? '开' : '关') + '</button>'
           + (has ? '<button id="repCopy" style="' + BTN2 + '">复制我的恢复码</button>' : '')
