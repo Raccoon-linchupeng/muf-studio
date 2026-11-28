@@ -5,7 +5,7 @@
 
 ## [0.7.1] · 2026-11-28
 
-**节点主题**：测试招募前的入口减负 —— 团队码预填，测试者不必再手抄 8 位码；团队码上限放到 100 人。
+**节点主题**：首次对外测试包 —— 测试码预填（不必手抄 / 上限放到 100 人）+ 身份入口搬进首页设置 + 全局统一滚动条 + 设置内嵌反馈问卷 + **征途模式接上战报**（PvE 每关一条）。
 
 ### 改动
 
@@ -16,6 +16,8 @@
 - **删掉「数据上传：开 / 关」开关**：测试期只有"加入 / 没加入"两种状态，不需要半开的旋钮（旧档里 `muf_tel='0'` 在 boot 时清掉，回到默认上传）。首次告知条同步去掉「不参与」，只留「加入测试」。
 - **昵称占位符去示例**：`placeholder` 从「给自己取个名字，例：老林」改为「昵称」（示例名不该出现在别人的游戏里）。
 - ⛔ **踩坑（闸门抓到）**：设置面板两个次要按钮最初写成 `class="ghost"` —— 与棋盘**草稿残影** `.ghost` 同名，`ui_test` 闸门 J 立刻红「非草稿窗口仍残留 ghost 2 个」。改名 `.alt` 后恢复全绿。**共用 class 名等于污染别的模块的全局选择器**，下次给新 UI 起类名先 grep。
+- **征途模式接上战报（PvE 从此有数据）**：`jrBeginLevel()` 这条路径**不走 `startMatch`**（G 由 `MUF_RUN.startLevel` 直接造），所以 `MUF_REP.begin` 从未被调用；而 `renderEnd()` 里 `if (JRN.on) { renderJourneyEnd(); return; }` 又排在 `finish()` 之前 ⇒ 打完一整个 RANK 一条都传不出去。两处补上：开局 `begin`（带 run 上下文）、结算 `finish`（每关一条）。⛔ 各关 `game.seed = run.seed + level*101`，**每关都不同**，串不成一次爬塔 ⇒ L0 新增 `run:{runSeed,rank,level,totalLevels,hero}`，并把关卡号写进 D1 的 `node` 列（标准局仍为 null）。整局结果不另发汇总行，由最后一关的 `winner` + `level===totalLevels` 推。
+- **征途上传实测**（fetch 拦截，不打真库）：一档 RANK 打完两关 → 2 条 POST，`mode=journey`、`node=1/2`、`run={runSeed:421309513,rank:0,level,totalLevels:4,hero:GC-01}`；喂进一对 strike/hurt 后 `beats=1`（`{r:1,l:1,s:"n",a:140,d:141,n:3,h:3,p:11}`）、`fx=2`、`units=18`、`log=10`。标准模式回归：`mode=standard`、`node=null`、`run=null`、`units=66`，仍 1 条/局。`probe_journey` 84/84。
 - **统一滚动条**：设置面板右侧露出一条 UA 默认的浅灰白滚动条（征途选将 / 选卡 / 战报抽屉同理），在暗金面板上非常扎眼。改为全局兜底：`::-webkit-scrollbar` 10px、thumb `rgba(224,179,76,.32)` + `border:2px transparent` + `background-clip:padding-box`（视觉约 6px 细条）、track `rgba(255,255,255,.035)`、hover 提到 .58；Firefox 侧 `html{scrollbar-width:thin;scrollbar-color:…}`（该属性继承）。图鉴 `.dex-*` 与工坊 `#editScreen` 已有各自更细覆盖（8px）， specificity 更高，保持不动。
 - ⛔ **验证方法（重要）**：无头 Edge 用的是 **overlay 滚动条**，截图里根本不会出现——按"截图里有没有白条"判断会得到假绿。唯一可靠判据是读伪元素计算样式：`getComputedStyle(el,'::-webkit-scrollbar-thumb').backgroundColor`，实测 `.mufset-card` / `#logDrawer` / `#jnPick` 全部 `rgba(224,179,76,0.32)` + `10px`，`#jnDeckGrid` 保留自有 `8px / 0.28`。
 - **身份行补 handle**：原来只显示 `u_xxxx`，看不出是谁。新增 `muf_handle` 本地键（claim / 恢复码登录时写入），老客户端开面板时向 `/api/me` 补拉一次。

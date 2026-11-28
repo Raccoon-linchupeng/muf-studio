@@ -8824,6 +8824,19 @@ function jrBeginLevel() {
   if (!JRN.run) return;
   G = window.MUF_RUN.startLevel(JRN.run);
   JRN.lv = JRN.run.level;
+  /* ⭐ 2026-11-28：征途采集接线 —— 这条路径**不走 startMatch**（G 由 MUF_RUN.startLevel 直接造），
+     所以 begin 从来没被调用过，PvE 一条战报都没有。这里补上；mode 由 JRN.on 自动判成 journey。 */
+  try {
+    if (window.MUF_REP) {
+      var jh = (JRN.run.hero && JRN.run.hero.name) || '征途';
+      var jTot = JRN.run.totalLevels || (JRN.run.route ? JRN.run.route.length : 4);
+      MUF_REP.begin(G,
+        { name: '征途·' + jh },
+        { name: '第 ' + JRN.run.level + ' 关' },
+        { runSeed: JRN.run.seed, rank: JRN.run.rank, level: JRN.run.level,
+          totalLevels: jTot, hero: (JRN.run.hero && JRN.run.hero.id) || '' });
+    }
+  } catch (e) { }
   JRN._sig = null; JRN._lastDeck = G.players[0].deck.length;   // 换关时重置「回库」计数基线
   /* ⭐ 2026-11-27 BGM：征途按深度选曲（1–3 / 4–6 / 最后一关）。
      不写死 4–6：RANK 0 只有 4 关，L4 直接进 Boss 曲；5/6 关时 late 段自动缩短。
@@ -8867,6 +8880,10 @@ function jrEndPanel() {
 function renderJourneyEnd() {
   if (JRN.away || !JRN.run) return;
   if (!G || G.winner === null) return;
+  /* ⭐ 2026-11-28：每关一条战报。原来这里直接 `renderJourneyEnd(); return;`（在 renderEnd 里），
+     把 `MUF_REP.finish()` 整段跳过了 ⇒ 打完一整个 RANK 也传不出任何东西。
+     finish 内部幂等（发完把 cur 置 null），而本函数每帧都会跑到，所以只会发一次。 */
+  try { if (window.MUF_REP) MUF_REP.finish(G); } catch (e) { }
   var el = jrEndPanel();
   if (el.classList.contains('open')) return;              // 同 renderEnd：避免每帧重入（音效会重放）
 
@@ -17446,7 +17463,10 @@ var MUF_REP = (function () {
 
   /* ---------------- 采集 ---------------- */
 
-  R.begin = function (game, deck, foe) {
+  /* extra（2026-11-28，征途用）：{runSeed, rank, level, totalLevels, hero}
+   *   —— 征途的各关 `game.seed` 每关不同（run.seed + level*101），
+   *      只靠 matches.id 串不成一次爬塔；把 run 级上下文写进 L0，事后才拼得回来。 */
+  R.begin = function (game, deck, foe, extra) {
     try {
       if (!game) return;
       var p0 = game.players[0], p1 = game.players[1];
@@ -17465,7 +17485,10 @@ var MUF_REP = (function () {
           startedAt: Date.now(), endedAt: 0, durationMs: 0,
           p0: { faction: p0.faction || '', deck: (deck && deck.name) || '', cmd: (p0.commanderIds || [])[0] || '', city: 0, max: 0 },
           p1: { faction: p1.faction || '', deck: (foe && foe.name) || '', cmd: (p1.commanderIds || [])[0] || '', city: 0, max: 0 },
-          firstPlayer: game.token, turns: 0, winner: null, node: null
+          firstPlayer: game.token, turns: 0, winner: null,
+          /* node 走 D1 的 node 列（征途 = 关卡号 1..7；标准 = null） */
+          node: (extra && extra.level != null) ? extra.level : null,
+          run: extra || null
         }
       };
     } catch (e) { warn('begin', e); R.cur = null; }
