@@ -1,11 +1,11 @@
 {
   "version": "0.7.1",
-  "build": "7290007",
+  "build": "162627e",
   "date": "2026-11-28",
   "dirty": false,
-  "dist_bytes": 1170421,
-  "dist_sha256": "a6fe0e5eaa8b0ef90258345e548eeb048f0cdd9d1d5bf9e29207a80500cbb277",
+  "dist_bytes": 1152533,
+  "dist_sha256": "62e4d8eb0e5fa1f77a9a210bd6eaf6ff61cd2673465f1f1319efb28944e835b8",
   "url": "https://muf-demo.pages.dev",
   "verified_online": false,
-  "note": "v0.7.1（测试招募前的入口减负）：团队码预填（6KQQY5F3，100 人 / 30 天）+ 入口文案「加入测试」+ 菜单内可「更换测试码」（换码 = 换新身份，旧局不迁移，面板已明写）+ 身份行显示 handle（新增 muf_handle 本地键，老客户端向 /api/me 补拉）。验证：真机 Edge 三态（未登记 / 已登记 / 换码面板）读数正确（码 6KQQY5F3、名字预填老林、焦点 repName、无 pageerror）；probe_ux --only U2 1/1；ui_test 全绿；sync_demo --check 14/14；smoke 13/13。⏳ 待用户手动上传 dist 到 Cloudflare Pages（线上仍是 0.6.4 / e412bfe，本机无 wrangler/CF token），上传后跑 verify_online.js 并把 verified_online 改 true。已知限制：① 换码不迁移历史局（要迁移得加后端 /api/reclaim，需 CF_TOKEN）；② 旧码 UNFMX4NU 未撤销；③ 征途采集未接前端；④ 未领码仍不上传（post() 无 token 直接 return）。"
+  "note": "v0.7.1（测试招募前的入口减负）：团队码预填（6KQQY5F3，100 人 / 30 天）；测试身份入口搬到**首页 ⚙ 设置**（音量下方一行：未登记 / 已登记·昵称 + 加入测试 / 更换测试码 / 用恢复码登录），☰ 菜单里的「测试码 / 数据」整块删除；删除「数据上传开关」与首次告知条的「不参与」（旧档 muf_tel='0' 在 boot 清除）；昵称占位符去掉示例名。⛔ 本轮踩坑：设置按钮误用 class=\"ghost\"，与棋盘草稿残影同名 ⇒ ui_test 闸门 J 立刻红，改 .alt 后全绿（共用类名=污染全局选择器）。验证：真机 Edge 读数（身份行文案 / 按钮 72×29 金边 / .ghost 计数 0 / 告知条仅 1 按钮 / ☰ 无 #repMenuBtn / 码 6KQQY5F3 / 焦点 repName / 无 pageerror）；ui_test 全绿；probe_ux --only U2 1/1；sync_demo --check 14/14；smoke 13/13。⏳ 待用户手动上传 dist 到 Cloudflare Pages（线上仍是 0.6.4 / e412bfe，本机无 wrangler/CF token），上传后跑 verify_online.js 并把 verified_online 改 true。已知限制：① 换码不迁移历史局（需后端 /api/reclaim + CF_TOKEN）；② 旧码 UNFMX4NU 未撤销；③ 征途采集未接前端；④ 未领码仍不上传。"
 }
